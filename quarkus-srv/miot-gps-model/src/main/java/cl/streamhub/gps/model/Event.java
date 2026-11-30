@@ -3,6 +3,7 @@ package cl.streamhub.gps.model;
 import java.time.ZonedDateTime;
 import org.eclipse.microprofile.openapi.annotations.extensions.Extension;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -94,11 +95,16 @@ public class Event {
         this.description = description;
     }
 
+    public Boolean getThresholdExceeded() {
+        return thresholdExceeded;
+    }
+
+    @JsonIgnore
     public boolean isThresholdExceeded() {
         return Boolean.TRUE.equals(thresholdExceeded);
     }
 
-    public void setThresholdExceeded(boolean thresholdExceeded) {
+    public void setThresholdExceeded(Boolean thresholdExceeded) {
         this.thresholdExceeded = thresholdExceeded;
     }
 

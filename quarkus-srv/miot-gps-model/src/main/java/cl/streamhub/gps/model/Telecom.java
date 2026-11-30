@@ -91,6 +91,15 @@ public class Telecom {
     @JsonProperty("gps_provider")
     private String gpsProvider;
 
+    @Schema(
+        description = "IMEI (International Mobile Equipment Identity) of the tracking device. "
+            + "Identifies the device itself; ICCID and IMSI identify the SIM card.",
+        examples = {"863719062160560"},
+        required = false, //
+        extensions = {@Extension(name = "x-order", value = "10", parseValue = true)} //
+    )
+    private String imei;
+
     public String getIccid() {
         return iccid;
     }
@@ -161,6 +170,14 @@ public class Telecom {
 
     public void setGpsProvider(String gpsProvider) {
         this.gpsProvider = gpsProvider;
+    }
+
+    public String getImei() {
+        return imei;
+    }
+
+    public void setImei(String imei) {
+        this.imei = imei;
     }
 
 

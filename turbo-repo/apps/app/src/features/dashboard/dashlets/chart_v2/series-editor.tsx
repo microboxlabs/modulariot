@@ -195,6 +195,8 @@ interface SeriesItemProps {
   index: number;
   color: string;
   isCartesian: boolean;
+  /** False for a pie: its slices are colored by category, not by series. */
+  colorable?: boolean;
   canRemove: boolean;
   columnOptions: readonly string[];
   schemaSuggestions?: string[];
@@ -209,6 +211,7 @@ function SeriesItem({
   index,
   color,
   isCartesian,
+  colorable = true,
   canRemove,
   columnOptions,
   schemaSuggestions,
@@ -227,12 +230,14 @@ function SeriesItem({
   return (
     <li className="space-y-2.5 p-3">
       <div className="flex items-center gap-2.5">
-        <AdvancedColorPicker
-          value={color.replace(/^#/, "")}
-          onChange={(c) => onColor(index, `#${c}`)}
-          className={`h-8.5 w-8.5 shrink-0 ${WELL_CLASS}`}
-          title={title}
-        />
+        {colorable && (
+          <AdvancedColorPicker
+            value={color.replace(/^#/, "")}
+            onChange={(c) => onColor(index, `#${c}`)}
+            className={`h-8.5 w-8.5 shrink-0 ${WELL_CLASS}`}
+            title={title}
+          />
+        )}
         {/* The series' name is its heading: one field that shows and edits
             it, falling back to its column, then to "Serie 1". */}
         <HbInlineInput

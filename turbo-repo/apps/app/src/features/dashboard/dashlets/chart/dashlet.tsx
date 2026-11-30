@@ -41,6 +41,8 @@ export interface DashletConfig {
   xAxisDateFormat?: XAxisDateFormat;
   defaultDateRange?: DateRange;
   valueColorRules?: ChartColorRulesConfig;
+  /** Pie: fixed slice colors by category name. */
+  categoryColors?: Record<string, string>;
   tooltipTemplate?: string;
   // Data source
   dataMode: "static" | "pgrest" | "planner";

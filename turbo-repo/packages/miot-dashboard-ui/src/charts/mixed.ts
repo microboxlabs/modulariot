@@ -41,6 +41,8 @@ export interface MixedChartOptions extends ChartLegendPlacement {
   dualYAxis?: boolean;
   xAxisDateFormat?: XAxisDateFormat;
   tooltipTemplate?: string;
+  /** Pie only: fixed slice colors by category name (see LegacyChartOptions). */
+  categoryColors?: Record<string, string>;
 }
 
 function buildCartesianOption(

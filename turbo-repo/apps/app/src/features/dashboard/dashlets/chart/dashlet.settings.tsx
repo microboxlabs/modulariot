@@ -26,6 +26,10 @@ import { usePlannerContext } from "../../context/planner-context";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
 import { useChartColorSettings, ChartColorRulesEditor } from "./value-color-rules";
 import { SettingsSelect } from "../common/settings-select";
+import {
+  CategoryColorsEditor,
+  useCategoryColors,
+} from "../common/category-colors-editor";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
@@ -78,6 +82,7 @@ export function DashletSettings({
   const [showBarLabels, setShowBarLabels] = useState(config.showBarLabels ?? false);
   const [xAxisDateFormat, setXAxisDateFormat] = useState<XAxisDateFormat>(config.xAxisDateFormat ?? "none");
   const colorRules = useChartColorSettings({ valueColorRules: config.valueColorRules });
+  const categoryColors = useCategoryColors(config.categoryColors);
   const [tooltipTemplate, setTooltipTemplate] = useState(config.tooltipTemplate ?? "");
 
   // Data state
@@ -179,6 +184,7 @@ export function DashletSettings({
     title, chartType, xAxisColumn, series, xAxisLabel, yAxisLabel, showLegend,
     customColors, smooth, stacked, horizontal, showBarLabels, xAxisDateFormat,
     tooltipTemplate, colorRulesJson: JSON.stringify(colorRules.rules),
+    categoryColors: categoryColors.saveValue,
     dataMode, rowsJson, pgFn: pg.pgrestFunctionName, pgParams: pg.pgrestParams,
     pgMethod: pg.pgrestHttpMethod, dataSourceId, plannerVariableName,
     refreshValue: refresh.value,
@@ -202,7 +208,10 @@ export function DashletSettings({
       title, chartType, xAxisColumn,
       series: series.filter((s) => s.columnKey).map(({ _id: _, ...rest }) => rest),
       xAxisLabel, yAxisLabel, showLegend,
-      colorPalette: "custom", customColors,
+      colorPalette: "custom",
+      // A pie's slices take category colors, not the series' color.
+      customColors: chartType === "pie" ? [] : customColors,
+      categoryColors: categoryColors.saveValue,
       smooth, stacked, horizontal, showBarLabels,
       xAxisDateFormat: xAxisDateFormat === "none" ? undefined : xAxisDateFormat,
       tooltipTemplate: tooltipTemplate || undefined,
@@ -295,11 +304,13 @@ export function DashletSettings({
                   schemaSuggestions={schemaSuggestions}
                   filterSuggestions={filterSuggestions}
                 />
-                <AdvancedColorPicker
-                  value={(customColors[i] ?? "5470c6").replace(/^#/, "")}
-                  onChange={(c) => updateCustomColor(i, `#${c}`)}
-                  title={s.label || tr("dashboard.dashlets.chart.seriesNumber", dictionary, { n: String(i + 1) })}
-                />
+                {chartType !== "pie" && (
+                  <AdvancedColorPicker
+                    value={(customColors[i] ?? "5470c6").replace(/^#/, "")}
+                    onChange={(c) => updateCustomColor(i, `#${c}`)}
+                    title={s.label || tr("dashboard.dashlets.chart.seriesNumber", dictionary, { n: String(i + 1) })}
+                  />
+                )}
                 {series.length > 1 && (
                   <DeleteItemButton
                     onClick={() => removeSeries(s._id)}
@@ -384,6 +395,22 @@ export function DashletSettings({
 
       {/* ── Colors & Rules ────────────────────────────────────────── */}
       <ExpandableSection title={tr("dashboard.settings.sectionColors", dictionary)} defaultOpen={false}>
+        {chartType === "pie" && (
+          <CategoryColorsEditor
+            state={categoryColors}
+            source={{
+              dataMode,
+              column: xAxisColumn,
+              rowsJson,
+              pgrestFunctionName: pg.pgrestFunctionName,
+              pgrestHttpMethod: pg.pgrestHttpMethod,
+              pgrestParams: pg.pgrestParams,
+              dataSourceId,
+              plannerVariableName,
+            }}
+            dictionary={dictionary}
+          />
+        )}
         <ChartColorRulesEditor
           rules={colorRules.rules}
           dictionary={dictionary}

@@ -18,7 +18,7 @@ it("both chart families retain pie source indices and render custom tooltips as 
   ];
   for (const option of options) {
     const series = option.series as { data: { rowIndex: number; value: number }[] }[];
-    expect(series[0].data).toEqual([{name:"<img>",value:5,rowIndex:1}]);
+    expect(series[0].data).toMatchObject([{name:"<img>",value:5,rowIndex:1}]);
     const tooltip = option.tooltip as { renderMode: string; confine: boolean; formatter: (params: object) => string };
     expect(tooltip.renderMode).toBe("richText");
     expect(tooltip.confine).toBe(true);

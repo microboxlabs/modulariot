@@ -38,6 +38,10 @@ import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
 import { useChartColorSettings, ChartColorRulesEditor } from "../chart/value-color-rules";
 import { SettingsSelect } from "../common/settings-select";
+import {
+  CategoryColorsEditor,
+  useCategoryColors,
+} from "../common/category-colors-editor";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
@@ -96,6 +100,7 @@ export function DashletSettings({
     config.xAxisDateFormat ?? "none"
   );
   const colorRules = useChartColorSettings({ valueColorRules: config.valueColorRules });
+  const categoryColors = useCategoryColors(config.categoryColors);
   const [tooltipTemplate, setTooltipTemplate] = useState(config.tooltipTemplate ?? "");
   const [clickActions, setClickActions] = useState<RowActionItemWithId[]>(() =>
     toRowActionItems(normalizeRowActions(config.clickActions))
@@ -262,6 +267,7 @@ export function DashletSettings({
     tooltipTemplate,
     clickActions,
     colorRulesJson: JSON.stringify(colorRules.rules),
+    categoryColors: categoryColors.saveValue,
     dataMode,
     rowsJson,
     pgFn: pg.pgrestFunctionName,
@@ -318,7 +324,9 @@ export function DashletSettings({
       // A second Y axis exists once a series is put on the right one.
       dualYAxis: (isCartesian && usesRightAxis) || undefined,
       colorPalette: "custom",
-      customColors,
+      // A pie's slices take category colors, not the series' color.
+      customColors: chartFamily === "pie" ? [] : customColors,
+      categoryColors: categoryColors.saveValue,
       xAxisDateFormat: xAxisDateFormat === "none" ? undefined : xAxisDateFormat,
       tooltipTemplate: tooltipTemplate || undefined,
       clickActions: fromRowActionItems(
@@ -394,6 +402,7 @@ export function DashletSettings({
           colors={customColors}
           single={isSingle}
           isCartesian={isCartesian}
+          colorable={chartFamily !== "pie"}
           columnOptions={detectedColumns}
           schemaSuggestions={schemaSuggestions}
           dictionary={dictionary}
@@ -469,6 +478,22 @@ export function DashletSettings({
         title={tr("dashboard.settings.sectionColors", dictionary)}
         defaultOpen={false}
       >
+        {chartFamily === "pie" && (
+          <CategoryColorsEditor
+            state={categoryColors}
+            source={{
+              dataMode,
+              column: xAxisColumn,
+              rowsJson,
+              pgrestFunctionName: pg.pgrestFunctionName,
+              pgrestHttpMethod: pg.pgrestHttpMethod,
+              pgrestParams: pg.pgrestParams,
+              dataSourceId,
+              plannerVariableName,
+            }}
+            dictionary={dictionary}
+          />
+        )}
         <ChartColorRulesEditor
           rules={colorRules.rules}
           dictionary={dictionary}

@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jose4j.jws.AlgorithmIdentifiers;
@@ -137,6 +138,23 @@ class EdgeAuthenticatorTest {
         assertEquals(2, calls.get());
         now.set(now.get().plusSeconds(31));
         assertEquals(503, refusal(auth, "Bearer " + KEY));
+    }
+
+    @Test
+    void anExchangeThatCompletesAtOnceIsNotReusedByTheNextRequest() {
+        AtomicInteger exchanges = new AtomicInteger();
+        ApiKeyExchange exchange = new ApiKeyExchange(Optional.of("http://127.0.0.1:1"), Duration.ofSeconds(1),
+                Clock.systemUTC()) {
+            @Override
+            CompletableFuture<String> exchange(String id, String apiKey) {
+                return exchanges.incrementAndGet() == 1
+                        ? CompletableFuture.failedFuture(EdgeAuthException.unavailable("down"))
+                        : CompletableFuture.completedFuture("token");
+            }
+        };
+        assertThrows(Exception.class, () -> exchange.token(KEY).join());
+        assertEquals("token", exchange.token(KEY).join());
+        assertEquals(2, exchanges.get());
     }
 
     @Test

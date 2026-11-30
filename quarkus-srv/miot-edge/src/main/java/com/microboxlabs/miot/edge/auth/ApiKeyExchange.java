@@ -78,11 +78,23 @@ public class ApiKeyExchange {
         if (refusedUntil != null && refusedUntil.isAfter(now)) {
             return CompletableFuture.failedFuture(refused());
         }
-        return inFlight.computeIfAbsent(id, ignored -> exchange(id, apiKey)
-                .whenComplete((token, error) -> inFlight.remove(id)));
+        CompletableFuture<String> created = new CompletableFuture<>();
+        CompletableFuture<String> running = inFlight.putIfAbsent(id, created);
+        if (running != null) {
+            return running;
+        }
+        exchange(id, apiKey).whenComplete((token, error) -> {
+            inFlight.remove(id, created);
+            if (error != null) {
+                created.completeExceptionally(error);
+            } else {
+                created.complete(token);
+            }
+        });
+        return created;
     }
 
-    private CompletableFuture<String> exchange(String id, String apiKey) {
+    CompletableFuture<String> exchange(String id, String apiKey) {
         HttpRequest request = HttpRequest.newBuilder(endpoint.orElseThrow())
                 .timeout(timeout)
                 .header("Authorization", "Bearer " + apiKey)

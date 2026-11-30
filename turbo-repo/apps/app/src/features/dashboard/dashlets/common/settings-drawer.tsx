@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
+import { Tooltip } from "flowbite-react";
 import { HiXMark, HiClipboardDocument, HiCheck } from "react-icons/hi2";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -13,6 +14,7 @@ import {
   useDirtySettings,
 } from "./dirty-settings-context";
 import { UnsavedChangesModal } from "./unsaved-changes-modal";
+import { MarkdownTooltipContent } from "./settings-fields";
 
 interface SettingsDrawerProps {
   /** Whether the drawer is open */
@@ -25,7 +27,7 @@ interface SettingsDrawerProps {
   className?: string;
   /** Drawer content */
   children: ReactNode;
-  /** Widget ID for anchor navigation (displayed automatically at top) */
+  /** Widget ID for anchor navigation (a copy button beside the title) */
   widgetId?: string;
   /** i18n dictionary for translations */
   dictionary?: I18nRecord;
@@ -180,11 +182,48 @@ function SettingsDrawerInner({
           className ?? "w-[28rem]"
         )}
       >
-        <div className="flex items-center justify-between border-b border-gray-200 p-3 dark:border-gray-700">
+        <div className="flex items-center gap-1 border-b border-gray-200 p-3 dark:border-gray-700 dark:bg-gray-700/50">
           {title && (
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
+            <h2 className="truncate text-sm font-semibold text-gray-900 dark:text-white">
               {title}
             </h2>
+          )}
+          {widgetId && (
+            <Tooltip
+              placement="bottom"
+              content={
+                <MarkdownTooltipContent
+                  content={tr(
+                    "dashboard.settings.widgetAnchorHelp",
+                    dictionary ?? {},
+                    { anchor: `#widget-${widgetId}` }
+                  )}
+                />
+              }
+            >
+              <button
+                type="button"
+                onClick={handleCopyAnchor}
+                aria-label={tr(
+                  "dashboard.settings.copyWidgetAnchor",
+                  dictionary ?? {}
+                )}
+                className="no-drag relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-300"
+              >
+                <HiClipboardDocument
+                  className={twMerge(
+                    "absolute h-4 w-4 transition-all duration-200",
+                    copied ? "scale-0 opacity-0" : "scale-100 opacity-100"
+                  )}
+                />
+                <HiCheck
+                  className={twMerge(
+                    "absolute h-4 w-4 text-green-500 transition-all duration-200",
+                    copied ? "scale-100 opacity-100" : "scale-0 opacity-0"
+                  )}
+                />
+              </button>
+            </Tooltip>
           )}
           <button
             type="button"
@@ -198,35 +237,6 @@ function SettingsDrawerInner({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {/* Widget anchor ID - shown automatically at the top */}
-          {widgetId && (
-            <div className="p-3 dark:border-gray-700">
-              <button
-                type="button"
-                onClick={handleCopyAnchor}
-                title={tr("common.copy", dictionary ?? {})}
-                className="flex h-8 w-full cursor-pointer items-center gap-2 rounded border border-gray-200 bg-gray-50 px-2 text-xs transition-colors hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:hover:bg-gray-700"
-              >
-                <span className="relative h-3.5 w-3.5 shrink-0">
-                  <HiClipboardDocument
-                    className={twMerge(
-                      "absolute inset-0 h-3.5 w-3.5 text-gray-400 transition-all duration-200",
-                      copied ? "scale-0 opacity-0" : "scale-100 opacity-100"
-                    )}
-                  />
-                  <HiCheck
-                    className={twMerge(
-                      "absolute inset-0 h-3.5 w-3.5 text-green-500 transition-all duration-200",
-                      copied ? "scale-100 opacity-100" : "scale-0 opacity-0"
-                    )}
-                  />
-                </span>
-                <code className="truncate font-mono text-gray-500 dark:text-gray-400">
-                  #widget-{widgetId}
-                </code>
-              </button>
-            </div>
-          )}
           {open && children}
         </div>
       </dialog>

@@ -1,13 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Label, ToggleSwitch } from "flowbite-react";
-import { HiPlus } from "react-icons/hi2";
 import { ReactSortable } from "react-sortablejs";
-import { twMerge } from "tailwind-merge";
+import { SegmentedControl } from "@/features/common/components/segmented-control";
+import {
+  ChoiceField,
+  SETTINGS_LIST_ITEMS_CLASS,
+  SETTINGS_WELL_CLASS,
+  SettingsList,
+  SettingsSections,
+} from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, ChartType } from "./dashlet";
-import { HbTextFieldList, HbInlineInput } from "../common/settings-fields";
+import {
+  ExpandableSection,
+  HbTextFieldList,
+  HbInlineInput,
+  SettingsToggleRow,
+} from "../common/settings-fields";
 import { PgrestDataTab } from "../common/pgrest-data-tab";
 import { useSimplePgrestSettings } from "../common/use-simple-pgrest-settings";
 import { useThresholdSettings } from "../common/use-threshold-settings";
@@ -155,8 +165,6 @@ export function DashletSettings({
     onClose();
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => e.stopPropagation();
-
   const addItem = () => {
     const nextColor = DEFAULT_COLORS[items.length % DEFAULT_COLORS.length];
     setItems([
@@ -183,174 +191,150 @@ export function DashletSettings({
     );
   };
 
+  const t = (key: string) => tr(`dashboard.settings.${key}`, dictionary);
   const visualizationTab = (
-    <>
-      <div className="flex items-center justify-between py-1">
-        <Label className="text-sm font-medium">Show Header</Label>
-        <div className="shrink-0">
-          <ToggleSwitch
-            checked={showHeader}
-            onChange={setShowHeader}
-            sizing="sm"
+    <SettingsSections>
+      <ExpandableSection title={t("sectionGeneral")}>
+        <SettingsToggleRow
+          label={t("showHeader")}
+          checked={showHeader}
+          onChange={setShowHeader}
+        />
+        <ChoiceField label={t("chartType")}>
+          <SegmentedControl
+            kind="radio"
+            size="sm"
+            fill
+            label={t("chartType")}
+            value={chartType}
+            onChange={setChartType}
+            className={SETTINGS_WELL_CLASS}
+            options={[
+              { key: "bar", label: t("bar") },
+              { key: "donut", label: t("donut") },
+            ]}
           />
-        </div>
-      </div>
+        </ChoiceField>
+        <HbTextFieldList
+          fields={FIELDS}
+          fieldValues={fieldValues}
+          fieldSetters={fieldSetters}
+          isPgrest={isPgrest}
+          dictionary={dictionary}
+          schemaSuggestions={schemaSuggestions}
+          filterSuggestions={filterSuggestions}
+        />
+      </ExpandableSection>
 
-      {/* Chart Type Toggle */}
-      <div className="space-y-1 py-1">
-        <Label className="text-sm font-medium">
-          {tr("dashboard.settings.chartType", dictionary)}
-        </Label>
-        <div className="flex rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setChartType("bar")}
-            className={twMerge(
-              "flex-1 px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
-              chartType === "bar"
-                ? "bg-primary-600 text-white"
-                : "bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-            )}
-          >
-            {tr("dashboard.settings.bar", dictionary)}
-          </button>
-          <button
-            type="button"
-            onClick={() => setChartType("donut")}
-            className={twMerge(
-              "flex-1 px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
-              chartType === "donut"
-                ? "bg-primary-600 text-white"
-                : "bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-            )}
-          >
-            {tr("dashboard.settings.donut", dictionary)}
-          </button>
-        </div>
-      </div>
-
-      <HbTextFieldList
-        fields={FIELDS}
-        fieldValues={fieldValues}
-        fieldSetters={fieldSetters}
-        isPgrest={isPgrest}
-        dictionary={dictionary}
-        schemaSuggestions={schemaSuggestions}
-        filterSuggestions={filterSuggestions}
-      />
-
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <Label className="text-sm font-medium">Categories</Label>
-          <Button
-            size="xs"
-            color="light"
-            onClick={addItem}
-            onMouseDown={handleMouseDown}
-            className="no-drag"
-          >
-            <HiPlus className="mr-1 h-3 w-3" />
-            Add
-          </Button>
-        </div>
-        <ReactSortable
-          list={items}
-          setList={setItems}
-          animation={150}
-          handle=".drag-handle"
-          className="space-y-2"
+      <ExpandableSection title={t("categories")}>
+        <SettingsList
+          title={t("categories")}
+          count={items.length}
+          addLabel={t("addCategory")}
+          onAdd={addItem}
+          unwrapped
         >
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center gap-2 rounded border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700"
-            >
-              <button
-                type="button"
-                className="drag-handle shrink-0 cursor-grab p-0.5 text-gray-400 hover:text-gray-600 active:cursor-grabbing dark:text-gray-500 dark:hover:text-gray-300"
-                aria-label="Drag to reorder"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 16 16"
-                  fill="currentColor"
-                  className="h-3.5 w-3.5"
-                  aria-hidden="true"
-                  focusable="false"
+          <ReactSortable
+            list={items}
+            setList={setItems}
+            animation={150}
+            handle=".drag-handle"
+            tag="ul"
+            className={SETTINGS_LIST_ITEMS_CLASS}
+          >
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center gap-2 p-2">
+                <button
+                  type="button"
+                  className="drag-handle shrink-0 cursor-grab p-0.5 text-gray-400 hover:text-gray-600 active:cursor-grabbing dark:text-gray-500 dark:hover:text-gray-300"
+                  aria-label="Drag to reorder"
                 >
-                  <path
-                    fillRule="evenodd"
-                    d="M2 3.75A.75.75 0 0 1 2.75 3h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 3.75ZM2 8a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 8Zm0 4.25a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              </button>
-              <HbInlineInput
-                value={item.label}
-                onChange={(v) => updateItem(item.id, "label", v)}
-                placeholder={
-                  isPgrest
-                    ? "{{row.label}}"
-                    : tr("dashboard.settings.label", dictionary)
-                }
-                className="flex-1"
-                schemaSuggestions={schemaSuggestions}
-                filterSuggestions={filterSuggestions}
-                aria-label={tr(
-                  "dashboard.settings.categoryAriaLabel",
-                  dictionary,
-                  {
-                    name:
-                      item.label || tr("dashboard.settings.new", dictionary),
-                    field: tr("dashboard.settings.label", dictionary),
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M2 3.75A.75.75 0 0 1 2.75 3h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 3.75ZM2 8a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 8Zm0 4.25a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75Z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </button>
+                <HbInlineInput
+                  value={item.label}
+                  onChange={(v) => updateItem(item.id, "label", v)}
+                  placeholder={
+                    isPgrest
+                      ? "{{row.label}}"
+                      : tr("dashboard.settings.label", dictionary)
                   }
-                )}
-              />
-              <HbInlineInput
-                value={item.value}
-                onChange={(v) => updateItem(item.id, "value", v)}
-                placeholder={isPgrest ? "{{row.value}}" : "0"}
-                className="w-20"
-                schemaSuggestions={schemaSuggestions}
-                filterSuggestions={filterSuggestions}
-                aria-label={tr(
-                  "dashboard.settings.categoryAriaLabel",
-                  dictionary,
-                  {
-                    name:
-                      item.label || tr("dashboard.settings.new", dictionary),
-                    field: tr("common.value", dictionary),
-                  }
-                )}
-              />
-              <AdvancedColorPicker
-                value={item.color}
-                onChange={(c) => updateItem(item.id, "color", c)}
-                title="Color"
-              />
-              <DeleteItemButton
-                onClick={() => removeItem(item.id)}
-                ariaLabel={tr("dashboard.settings.deleteItem", dictionary)}
-              />
-            </div>
-          ))}
-        </ReactSortable>
-      </div>
-      <ThresholdEditor
-        enabled={threshold.thresholdEnabled}
-        onToggle={threshold.setThresholdEnabled}
-        field={threshold.thresholdField}
-        onFieldChange={threshold.setThresholdField}
-        applyTo={threshold.thresholdApplyTo}
-        onApplyToChange={threshold.setThresholdApplyTo}
-        rules={threshold.thresholdRules}
-        onAdd={threshold.addThresholdRule}
-        onRemove={threshold.removeThresholdRule}
-        onUpdate={threshold.updateThresholdRule}
-        schemaSuggestions={schemaSuggestions}
-        dictionary={dictionary}
-      />
-    </>
+                  className="flex-1"
+                  schemaSuggestions={schemaSuggestions}
+                  filterSuggestions={filterSuggestions}
+                  aria-label={tr(
+                    "dashboard.settings.categoryAriaLabel",
+                    dictionary,
+                    {
+                      name:
+                        item.label || tr("dashboard.settings.new", dictionary),
+                      field: tr("dashboard.settings.label", dictionary),
+                    }
+                  )}
+                />
+                <HbInlineInput
+                  value={item.value}
+                  onChange={(v) => updateItem(item.id, "value", v)}
+                  placeholder={isPgrest ? "{{row.value}}" : "0"}
+                  className="w-20"
+                  schemaSuggestions={schemaSuggestions}
+                  filterSuggestions={filterSuggestions}
+                  aria-label={tr(
+                    "dashboard.settings.categoryAriaLabel",
+                    dictionary,
+                    {
+                      name:
+                        item.label || tr("dashboard.settings.new", dictionary),
+                      field: tr("common.value", dictionary),
+                    }
+                  )}
+                />
+                <AdvancedColorPicker
+                  value={item.color}
+                  onChange={(c) => updateItem(item.id, "color", c)}
+                  className={`h-8 w-8 shrink-0 ${SETTINGS_WELL_CLASS}`}
+                  title="Color"
+                />
+                <DeleteItemButton
+                  onClick={() => removeItem(item.id)}
+                  ariaLabel={tr("dashboard.settings.deleteItem", dictionary)}
+                />
+              </li>
+            ))}
+          </ReactSortable>
+        </SettingsList>
+      </ExpandableSection>
+
+      <ExpandableSection title={t("thresholds")}>
+        <ThresholdEditor
+          enabled={threshold.thresholdEnabled}
+          onToggle={threshold.setThresholdEnabled}
+          field={threshold.thresholdField}
+          onFieldChange={threshold.setThresholdField}
+          applyTo={threshold.thresholdApplyTo}
+          onApplyToChange={threshold.setThresholdApplyTo}
+          rules={threshold.thresholdRules}
+          onAdd={threshold.addThresholdRule}
+          onRemove={threshold.removeThresholdRule}
+          onUpdate={threshold.updateThresholdRule}
+          schemaSuggestions={schemaSuggestions}
+          dictionary={dictionary}
+        />
+      </ExpandableSection>
+    </SettingsSections>
   );
 
   const dataTab = (

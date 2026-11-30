@@ -1,11 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Label } from "flowbite-react";
+import {
+  InlineRow,
+  SETTINGS_LABEL_CLASS,
+  SETTINGS_SWATCH_CLASS,
+  SettingsSections,
+} from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig } from "./dashlet";
 import { defaultConfig, DEFAULT_BAR_COLOR } from "./dashlet";
-import { HbTextField, SettingsFieldGrid } from "../common/settings-fields";
+import {
+  ExpandableSection,
+  HbTextField,
+  SettingsFieldGrid,
+} from "../common/settings-fields";
 import { useDataProvider } from "../common/use-data-provider";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
@@ -122,69 +131,75 @@ export function DashletSettings({
   };
 
   const visualizationTab = (
-    <>
-      <p className="text-xs text-gray-500 dark:text-gray-400">
-        {tr("dashboard.settings.dynamicValuesHint", dictionary, {
-          code: "{{data_provider.key}}",
-        })}
-      </p>
-      <HbTextField
-        id="sc-title"
-        label={tr("common.title", dictionary)}
-        value={title}
-        onChange={setTitle}
-        placeholder="Storage Used"
-        schemaSuggestions={schemaSuggestions}
-        filterSuggestions={filterSuggestions}
-      />
-      <SettingsFieldGrid cols={3}>
+    <SettingsSections>
+      <ExpandableSection
+        title={tr("dashboard.settings.sectionGeneral", dictionary)}
+      >
+        <p className={SETTINGS_LABEL_CLASS}>
+          {tr("dashboard.settings.dynamicValuesHint", dictionary, {
+            code: "{{data_provider.key}}",
+          })}
+        </p>
         <HbTextField
-          id="sc-value"
-          label={tr("common.value", dictionary)}
-          value={value}
-          onChange={setValue}
-          placeholder="67"
+          id="sc-title"
+          label={tr("common.title", dictionary)}
+          value={title}
+          onChange={setTitle}
+          placeholder="Storage Used"
           schemaSuggestions={schemaSuggestions}
           filterSuggestions={filterSuggestions}
         />
-        <HbTextField
-          id="sc-max"
-          label="Max"
-          value={maxValue}
-          onChange={setMaxValue}
-          placeholder="100"
-          schemaSuggestions={schemaSuggestions}
-          filterSuggestions={filterSuggestions}
+        <SettingsFieldGrid cols={3}>
+          <HbTextField
+            id="sc-value"
+            label={tr("common.value", dictionary)}
+            value={value}
+            onChange={setValue}
+            placeholder="67"
+            schemaSuggestions={schemaSuggestions}
+            filterSuggestions={filterSuggestions}
+          />
+          <HbTextField
+            id="sc-max"
+            label={tr("common.max", dictionary)}
+            value={maxValue}
+            onChange={setMaxValue}
+            placeholder="100"
+            schemaSuggestions={schemaSuggestions}
+            filterSuggestions={filterSuggestions}
+          />
+          <HbTextField
+            id="sc-unit"
+            label={tr("common.unit", dictionary)}
+            value={unit}
+            onChange={setUnit}
+            placeholder="GB"
+            schemaSuggestions={schemaSuggestions}
+            filterSuggestions={filterSuggestions}
+          />
+        </SettingsFieldGrid>
+      </ExpandableSection>
+
+      <ExpandableSection
+        title={tr("dashboard.settings.sectionAppearance", dictionary)}
+      >
+        <InlineRow label={tr("dashboard.settings.ringColor", dictionary)}>
+          <AdvancedColorPicker
+            value={ringColor}
+            onChange={setRingColor}
+            className={SETTINGS_SWATCH_CLASS}
+            title={tr("dashboard.settings.selectColor", dictionary)}
+          />
+        </InlineRow>
+        <RingColorRulesEditor
+          rules={ringColorRules.rules}
+          dictionary={dictionary}
+          onAdd={ringColorRules.addRule}
+          onRemove={ringColorRules.removeRule}
+          onUpdate={ringColorRules.updateRule}
         />
-        <HbTextField
-          id="sc-unit"
-          label="Unit"
-          value={unit}
-          onChange={setUnit}
-          placeholder="GB"
-          schemaSuggestions={schemaSuggestions}
-          filterSuggestions={filterSuggestions}
-        />
-      </SettingsFieldGrid>
-      {/* Ring color picker */}
-      <div className="mt-3 flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-        <Label className="text-sm font-medium">
-          {tr("dashboard.settings.ringColor", dictionary)}
-        </Label>
-        <AdvancedColorPicker
-          value={ringColor}
-          onChange={setRingColor}
-          title={tr("dashboard.settings.selectColor", dictionary)}
-        />
-      </div>
-      <RingColorRulesEditor
-        rules={ringColorRules.rules}
-        dictionary={dictionary}
-        onAdd={ringColorRules.addRule}
-        onRemove={ringColorRules.removeRule}
-        onUpdate={ringColorRules.updateRule}
-      />
-    </>
+      </ExpandableSection>
+    </SettingsSections>
   );
 
   const dataTab = (

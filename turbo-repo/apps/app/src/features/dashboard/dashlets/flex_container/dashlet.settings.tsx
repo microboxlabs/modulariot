@@ -1,5 +1,7 @@
 "use client";
 
+import { ExpandableSection } from "../common/settings-fields";
+import { SettingsSections } from "../common/settings-layout";
 import { useState, useEffect } from "react";
 import { Label } from "flowbite-react";
 import type { DashletSettingsProps } from "../types";
@@ -104,7 +106,12 @@ export function DashletSettings({
       widgetId={widgetId}
       isDirty={isDirty}
     >
-      {content}
+      {/* One section, as every dashlet's drawer (and its search). */}
+      <SettingsSections>
+        <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
+          {content}
+        </ExpandableSection>
+      </SettingsSections>
     </SettingsShell>
   );
 }

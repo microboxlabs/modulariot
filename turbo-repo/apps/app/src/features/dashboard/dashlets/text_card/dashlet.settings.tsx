@@ -1,12 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { TextCardFields } from "@microboxlabs/miot-dashboard-ui/react";
-import "@microboxlabs/miot-dashboard-ui/styles.css";
+import { HiBars3, HiBars3BottomLeft, HiBars3BottomRight } from "react-icons/hi2";
+import { SegmentedControl } from "@/features/common/components/segmented-control";
 import { tr } from "@/features/i18n/tr.service";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, TextAlign } from "./dashlet";
-import { getHandlebarsStatus } from "../common/handlebars-helpers";
+import {
+  ExpandableSection,
+  HbTextareaField,
+  SettingsToggleRow,
+} from "../common/settings-fields";
+import {
+  ChoiceField,
+  SETTINGS_WELL_CLASS,
+  SettingsSections,
+} from "../common/settings-layout";
 import { useDataProvider } from "../common/use-data-provider";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
@@ -105,28 +114,40 @@ export function DashletSettings({
     onClose();
   };
 
-  const textStatus = getHandlebarsStatus(text);
+  const t = (key: string) => tr(`dashboard.textCard.${key}`, dictionary);
 
+  // The drawer's own fields: the text (with {{template}} checking), the
+  // alignment as the shared selector and italic as a switch.
   const visualizationTab = (
-    <TextCardFields
-      value={{ text, italic, align }}
-      onChange={(next) => {
-        setText(next.text);
-        setItalic(next.italic);
-        setAlign(next.align);
-      }}
-      textStatus={textStatus}
-      labels={{
-        legend: tr("dashboard.textCard.appearance", dictionary),
-        text: tr("dashboard.textCard.text", dictionary),
-        placeholder: tr("dashboard.textCard.placeholder", dictionary),
-        alignment: tr("dashboard.textCard.alignment", dictionary),
-        left: tr("dashboard.textCard.left", dictionary),
-        center: tr("dashboard.textCard.center", dictionary),
-        right: tr("dashboard.textCard.right", dictionary),
-        italic: tr("dashboard.textCard.italic", dictionary),
-      }}
-    />
+    <SettingsSections>
+      <ExpandableSection title={t("appearance")}>
+        <HbTextareaField
+          id="tc-text"
+          label={t("text")}
+          value={text}
+          onChange={setText}
+          placeholder={t("placeholder")}
+          rows={4}
+        />
+        <ChoiceField label={t("alignment")}>
+          <SegmentedControl
+            kind="radio"
+            size="sm"
+            fill
+            label={t("alignment")}
+            value={align}
+            onChange={setAlign}
+            className={SETTINGS_WELL_CLASS}
+            options={[
+              { key: "left", label: t("left"), icon: HiBars3BottomLeft },
+              { key: "center", label: t("center"), icon: HiBars3 },
+              { key: "right", label: t("right"), icon: HiBars3BottomRight },
+            ]}
+          />
+        </ChoiceField>
+        <SettingsToggleRow label={t("italic")} checked={italic} onChange={setItalic} />
+      </ExpandableSection>
+    </SettingsSections>
   );
 
   const dataTab = (

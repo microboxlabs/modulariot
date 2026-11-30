@@ -55,7 +55,6 @@ export function ThresholdEditor({
 
   return (
     <>
-      <hr className="border-gray-200 dark:border-gray-700" />
       <div className="space-y-2">
         <ToggleSectionHeader
           label={tr("dashboard.settings.thresholds", dictionary)}

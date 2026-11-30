@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Button, TextInput, Label } from "flowbite-react";
-import { HiPlus } from "react-icons/hi2";
+import { TextInput } from "flowbite-react";
+import {
+  InlineRow,
+  SETTINGS_SWATCH_CLASS,
+  SettingsList,
+} from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig } from "./dashlet";
 import { SimpleDashletSettings } from "../common/simple-dashlet-settings";
-import { getHandlebarsStatus, getFlowbiteColor } from "../common/handlebars-helpers";
+import { hbValidationProps } from "../common/handlebars-helpers";
 import { DeleteItemButton } from "../common/delete-item-button";
 import { AdvancedColorPicker } from "@/features/common/components/advanced-color-picker";
 import { tr } from "@/features/i18n/tr.service";
@@ -68,7 +72,6 @@ export function DashletSettings(
     valueColorRules: config.valueColorRules,
   });
 
-  const handleMouseDown = (e: React.MouseEvent) => e.stopPropagation();
 
   const addDetail = () =>
     setDetails([...details, { id: crypto.randomUUID(), label: "", value: "" }]);
@@ -91,19 +94,15 @@ export function DashletSettings(
         ...colorRules.buildSavePayload(),
       }}
       extraVisualization={
-        <div className="space-y-2">
-          {/* Value color picker */}
-          <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <Label className="text-sm font-medium">
-              {tr("dashboard.settings.valueColor", dictionary)}
-            </Label>
+        <>
+          <InlineRow label={tr("dashboard.settings.valueColor", dictionary)}>
             <AdvancedColorPicker
               value={valueColor}
               onChange={setValueColor}
+              className={SETTINGS_SWATCH_CLASS}
               title={tr("dashboard.settings.selectColor", dictionary)}
             />
-          </div>
-          {/* Color rules */}
+          </InlineRow>
           <ValueColorRulesEditor
             rules={colorRules.rules}
             dictionary={dictionary}
@@ -112,45 +111,40 @@ export function DashletSettings(
             onUpdate={colorRules.updateRule}
             onToggleTarget={colorRules.toggleTarget}
           />
-          {/* Expandable Details */}
-          <div className="flex items-center justify-between">
-            <Label className="text-sm font-medium">Expandable Details</Label>
-            <Button
-              size="xs"
-              color="light"
-              onClick={addDetail}
-              onMouseDown={handleMouseDown}
-              className="no-drag"
-            >
-              <HiPlus className="mr-1 h-3 w-3" />
-              Add
-            </Button>
-          </div>
-          {details.map((d) => (
-            <div key={d.id} className="flex items-center gap-2">
-              <TextInput
-                value={d.label}
-                onChange={(e) => updateDetail(d.id, "label", e.target.value)}
-                placeholder="{{row.label}}"
-                sizing="sm"
-                className="flex-1"
-                color={getFlowbiteColor(getHandlebarsStatus(d.label))}
-              />
-              <TextInput
-                value={d.value}
-                onChange={(e) => updateDetail(d.id, "value", e.target.value)}
-                placeholder="{{row.value}}"
-                sizing="sm"
-                className="flex-1"
-                color={getFlowbiteColor(getHandlebarsStatus(d.value))}
-              />
-              <DeleteItemButton
-                onClick={() => removeDetail(d.id)}
-                ariaLabel="Delete detail"
-              />
-            </div>
-          ))}
-        </div>
+          <SettingsList
+            title={tr("dashboard.settings.expandableDetails", dictionary)}
+            count={details.length}
+            addLabel={tr("dashboard.settings.addDetail", dictionary)}
+            onAdd={addDetail}
+          >
+            {details.map((d) => (
+              <li key={d.id} className="flex items-center gap-2 p-2">
+                <TextInput
+                  value={d.label}
+                  onChange={(e) => updateDetail(d.id, "label", e.target.value)}
+                  placeholder="{{row.label}}"
+                  aria-label={tr("dashboard.settings.label", dictionary)}
+                  sizing="sm"
+                  className="min-w-0 flex-1"
+                  {...hbValidationProps(d.label)}
+                />
+                <TextInput
+                  value={d.value}
+                  onChange={(e) => updateDetail(d.id, "value", e.target.value)}
+                  placeholder="{{row.value}}"
+                  aria-label={tr("common.value", dictionary)}
+                  sizing="sm"
+                  className="min-w-0 flex-1"
+                  {...hbValidationProps(d.value)}
+                />
+                <DeleteItemButton
+                  onClick={() => removeDetail(d.id)}
+                  ariaLabel={tr("dashboard.settings.deleteDetail", dictionary)}
+                />
+              </li>
+            ))}
+          </SettingsList>
+        </>
       }
     />
   );

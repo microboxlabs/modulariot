@@ -162,4 +162,26 @@ describe("SegmentedControl", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "Beta" })).toHaveFocus();
   });
+
+  it("lets several options be on at once with `selected`", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <SegmentedControl
+        options={options}
+        selected={["a"]}
+        onChange={onChange}
+      />
+    );
+    expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Beta" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    await user.click(screen.getByRole("button", { name: "Beta" }));
+    expect(onChange).toHaveBeenCalledWith("b");
+  });
 });

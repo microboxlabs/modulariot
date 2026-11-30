@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Label } from "flowbite-react";
-import { twMerge } from "tailwind-merge";
+import { SegmentedControl } from "@/features/common/components/segmented-control";
+import { ChoiceField, SETTINGS_WELL_CLASS } from "../common/settings-layout";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import {
@@ -148,30 +148,23 @@ export function ProgressBarColorRulesEditor({
 }: Readonly<ProgressBarColorRulesEditorProps>) {
   return (
     <>
-      <hr className="border-gray-200 dark:border-gray-700" />
-      <div className="space-y-3">
-        <Label className="text-sm font-medium">
-          {tr("dashboard.settings.barColorRules", dictionary)}
-        </Label>
-        {/* Eval mode toggle */}
-        <div className="flex overflow-hidden rounded-lg border border-gray-200 dark:border-gray-600">
-          {EVAL_MODE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onEvalModeChange(opt.value)}
-              className={twMerge(
-                "flex-1 cursor-pointer px-3 py-1.5 text-sm font-medium transition-colors",
-                evalMode === opt.value
-                  ? "bg-primary-600 text-white"
-                  : "bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-              )}
-            >
-              {opt.labelKey === "%" ? "%" : trDynamic(opt.labelKey, dictionary)}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* What the rules compare: the percentage or the count. */}
+      <ChoiceField label={tr("dashboard.settings.barColorRules", dictionary)}>
+        <SegmentedControl
+          kind="radio"
+          size="sm"
+          fill
+          label={tr("dashboard.settings.barColorRules", dictionary)}
+          value={evalMode}
+          onChange={onEvalModeChange}
+          className={SETTINGS_WELL_CLASS}
+          options={EVAL_MODE_OPTIONS.map((opt) => ({
+            key: opt.value,
+            label:
+              opt.labelKey === "%" ? "%" : trDynamic(opt.labelKey, dictionary),
+          }))}
+        />
+      </ChoiceField>
 
       {/* Rules using ColorRuleSetter */}
       <ColorRuleSetter<BarColorTarget, string>

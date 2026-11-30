@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from "react";
-import { Label, Select, Button, ToggleSwitch } from "flowbite-react";
-import { HiChevronDown } from "react-icons/hi2";
+import { useState, useMemo, useEffect } from "react";
+import { Label, Select } from "flowbite-react";
 import type { DashletSettingsProps } from "../types";
 import type {
   DashletConfig,
@@ -12,22 +11,18 @@ import type {
   XAxisDateFormat,
 } from "./dashlet";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import { AdvancedColorPicker } from "@/features/common/components/advanced-color-picker";
 import {
-  SettingsTextareaField,
   SettingsFieldGrid,
   HbTextField,
   HbTextareaField,
-  HbInlineInput,
   ExpandableSection,
   SettingsToggleRow,
 } from "../common/settings-fields";
-import { DeleteItemButton } from "../common/delete-item-button";
-import { CHART_ICON } from "../chart/chart-type-picker";
+import { ChartFamilyField, SeriesList, type SeriesItemConfig } from "./series-editor";
+import { PgrestDataTab, RowsJsonEditor } from "../common/pgrest-data-tab";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
 import { buildSimplePgrestConfig } from "../common/pgrest-settings-helpers";
-import { PgrestDataTab } from "../common/pgrest-data-tab";
 import { useActiveProviders } from "../common/use-active-providers";
 import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
@@ -42,205 +37,10 @@ import { useSettingsDirty } from "../common/use-settings-dirty";
 
 const SINGLE_SERIES_FAMILIES = new Set<ChartFamily>(["pie", "gauge"]);
 
-type RepresentationItem = RepresentationConfig & { _id: string };
+type RepresentationItem = SeriesItemConfig;
 let repIdCounter = 0;
 function toRepresentationItems(items: RepresentationConfig[]): RepresentationItem[] {
   return items.map((r) => ({ ...r, _id: `rep-${++repIdCounter}` }));
-}
-
-// ============================================================================
-// Chart Family Picker
-// ============================================================================
-
-const LINE_ICON_SVG = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true" focusable="false">
-    <polyline points="3,17 7,10 12,14 17,6 21,9" />
-  </svg>
-);
-const BAR_ICON_SVG = (
-  <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true" focusable="false">
-    <rect x="3" y="13" width="4" height="8" rx="1" />
-    <rect x="10" y="8" width="4" height="13" rx="1" />
-    <rect x="17" y="4" width="4" height="17" rx="1" />
-  </svg>
-);
-
-const ChartIconPie = CHART_ICON.pie;
-const ChartIconGauge = CHART_ICON.gauge;
-
-const FAMILY_DEFS: {
-  value: ChartFamily;
-  labelKey: string;
-  descKey: string;
-  icon: React.ReactNode;
-}[] = [
-  {
-    value: "cartesian",
-    labelKey: "dashboard.dashlets.chart_v2.familyCartesian",
-    descKey: "dashboard.dashlets.chart_v2.familyCartesianDesc",
-    icon: (
-      <span className="flex gap-0.5">
-        {BAR_ICON_SVG}
-        {LINE_ICON_SVG}
-      </span>
-    ),
-  },
-  {
-    value: "pie",
-    labelKey: "dashboard.dashlets.chart_v2.familyPie",
-    descKey: "dashboard.dashlets.chart_v2.familyPieDesc",
-    icon: <ChartIconPie className="h-5 w-5" />,
-  },
-  {
-    value: "gauge",
-    labelKey: "dashboard.dashlets.chart_v2.familyGauge",
-    descKey: "dashboard.dashlets.chart_v2.familyGaugeDesc",
-    icon: <ChartIconGauge className="h-5 w-5" />,
-  },
-];
-
-interface ChartFamilyPickerProps {
-  value: ChartFamily;
-  onChange: (f: ChartFamily) => void;
-  dictionary: DashletSettingsProps<DashletConfig>["dictionary"];
-}
-
-function useClickOutside(ref: React.RefObject<HTMLElement | null>, onClose: () => void) {
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [ref, onClose]);
-}
-
-function ChartFamilyPicker({ value, onChange, dictionary }: Readonly<ChartFamilyPickerProps>) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const activeDef = FAMILY_DEFS.find((d) => d.value === value)!;
-
-  useClickOutside(containerRef, () => setOpen(false));
-
-  return (
-    <div>
-      <Label className="mb-1.5 block text-xs font-normal text-gray-500 dark:text-gray-400">
-        {trDynamic("dashboard.dashlets.chart_v2.chartFamily", dictionary)}
-      </Label>
-      <div ref={containerRef} className="relative">
-        <Button
-          type="button"
-          color="light"
-          size="sm"
-          onClick={() => setOpen((v) => !v)}
-          className="w-full flex justify-between"
-        >
-          <span className="flex items-center gap-2">
-            <span className="shrink-0 text-gray-600 dark:text-gray-300">{activeDef.icon}</span>
-            {trDynamic(activeDef.labelKey, dictionary)}
-          </span>
-          <HiChevronDown
-            className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
-          />
-        </Button>
-
-        {open && (
-          <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-600 dark:bg-gray-800">
-            {FAMILY_DEFS.map((f) => {
-              const isActive = value === f.value;
-              return (
-                <button
-                  key={f.value}
-                  type="button"
-                  onClick={() => { onChange(f.value); setOpen(false); }}
-                  className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-700 ${isActive ? "bg-blue-50 dark:bg-blue-900/20" : ""}`}
-                >
-                  <span
-                    className={`h-7 w-7 shrink-0 flex items-center justify-center ${isActive ? "text-blue-600 dark:text-blue-400" : "text-gray-500 dark:text-gray-400"}`}
-                  >
-                    {f.icon}
-                  </span>
-                  <div>
-                    <div className={`text-sm font-medium leading-tight ${isActive ? "text-blue-600 dark:text-blue-400" : "text-gray-900 dark:text-white"}`}>
-                      {trDynamic(f.labelKey, dictionary)}
-                    </div>
-                    <div className="text-xs text-gray-500 dark:text-gray-400">
-                      {trDynamic(f.descKey, dictionary)}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// Per-representation type dropdown (line / bar / scatter)
-// ============================================================================
-
-const REP_TYPE_DEFS: {
-  value: RepresentationType;
-  labelKey: string;
-  icon: React.ElementType;
-}[] = [
-  { value: "line",    labelKey: "dashboard.dashlets.chart.typeLine",    icon: CHART_ICON.line },
-  { value: "bar",     labelKey: "dashboard.dashlets.chart.typeBar",     icon: CHART_ICON.bar },
-  { value: "scatter", labelKey: "dashboard.dashlets.chart.typeScatter", icon: CHART_ICON.scatter },
-];
-
-interface RepTypeDropdownProps {
-  value: RepresentationType;
-  onChange: (t: RepresentationType) => void;
-  dictionary: DashletSettingsProps<DashletConfig>["dictionary"];
-}
-
-function RepTypeDropdown({ value, onChange, dictionary }: Readonly<RepTypeDropdownProps>) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const activeDef = REP_TYPE_DEFS.find((d) => d.value === value) ?? REP_TYPE_DEFS[0];
-  const ActiveIcon = activeDef.icon;
-
-  useClickOutside(containerRef, () => setOpen(false));
-
-  return (
-    <div ref={containerRef} className="relative shrink-0">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 cursor-pointer"
-      >
-        <ActiveIcon className="h-4 w-4 shrink-0" />
-        <span>{trDynamic(activeDef.labelKey, dictionary)}</span>
-        <HiChevronDown className={`h-3 w-3 shrink-0 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-
-      {open && (
-        <div className="absolute left-0 z-50 mt-1 w-36 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-600 dark:bg-gray-800">
-          {REP_TYPE_DEFS.map((def) => {
-            const Icon = def.icon;
-            const isActive = value === def.value;
-            return (
-              <button
-                key={def.value}
-                type="button"
-                onClick={() => { onChange(def.value); setOpen(false); }}
-                className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-gray-50 dark:hover:bg-gray-700 ${isActive ? "bg-blue-50 dark:bg-blue-900/20" : ""}`}
-              >
-                <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-blue-600 dark:text-blue-400" : "text-gray-500 dark:text-gray-400"}`} />
-                <span className={`font-medium ${isActive ? "text-blue-600 dark:text-blue-400" : "text-gray-900 dark:text-white"}`}>
-                  {trDynamic(def.labelKey, dictionary)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ============================================================================
@@ -276,7 +76,6 @@ export function DashletSettings({
   const [yAxisLabelRight, setYAxisLabelRight] = useState(config.yAxisLabelRight ?? "");
   const [showLegend, setShowLegend] = useState(config.showLegend ?? true);
   const [horizontal, setHorizontal] = useState(config.horizontal ?? false);
-  const [dualYAxis, setDualYAxis] = useState(config.dualYAxis ?? false);
   const [customColors, setCustomColors] = useState<string[]>(config.customColors ?? []);
   const [xAxisDateFormat, setXAxisDateFormat] = useState<XAxisDateFormat>(
     config.xAxisDateFormat ?? "none"
@@ -419,7 +218,6 @@ export function DashletSettings({
     yAxisLabelRight,
     showLegend,
     horizontal,
-    dualYAxis,
     customColors,
     xAxisDateFormat,
     tooltipTemplate,
@@ -433,6 +231,9 @@ export function DashletSettings({
     plannerVariableName,
     refreshValue: refresh.value,
   });
+
+  const isCartesian = chartFamily === "cartesian";
+  const usesRightAxis = representations.some((r) => (r.yAxisIndex ?? 0) === 1);
 
   // ── Save ───────────────────────────────────────────────────────────────────
 
@@ -472,7 +273,8 @@ export function DashletSettings({
       yAxisLabelRight: yAxisLabelRight || undefined,
       showLegend,
       horizontal,
-      dualYAxis: dualYAxis || undefined,
+      // A second Y axis exists once a series is put on the right one.
+      dualYAxis: (isCartesian && usesRightAxis) || undefined,
       colorPalette: "custom",
       customColors,
       xAxisDateFormat: xAxisDateFormat === "none" ? undefined : xAxisDateFormat,
@@ -490,7 +292,6 @@ export function DashletSettings({
     onClose();
   };
 
-  const isCartesian = chartFamily === "cartesian";
   const isSingle = SINGLE_SERIES_FAMILIES.has(chartFamily);
   const xAxisColumnLabel =
     chartFamily === "pie"
@@ -502,7 +303,7 @@ export function DashletSettings({
   // ===========================================================================
 
   const visualizationTab = (
-    <div className="space-y-2">
+    <div className="-my-4">
 
       {/* ── General ───────────────────────────────────────────────── */}
       <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
@@ -513,7 +314,7 @@ export function DashletSettings({
           onChange={setTitle}
           schemaSuggestions={schemaSuggestions}
         />
-        <ChartFamilyPicker value={chartFamily} onChange={handleChartFamilyChange} dictionary={dictionary} />
+        <ChartFamilyField value={chartFamily} onChange={handleChartFamilyChange} dictionary={dictionary} />
       </ExpandableSection>
 
       {/* ── Data Mapping ──────────────────────────────────────────── */}
@@ -550,139 +351,19 @@ export function DashletSettings({
         )}
 
         {/* Representations */}
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <Label className="text-xs font-normal text-gray-500 dark:text-gray-400">
-              {trDynamic("dashboard.dashlets.chart_v2.representations", dictionary)}
-            </Label>
-            {!isSingle && (
-              <Button size="xs" color="light" onClick={addRepresentation}>
-                {trDynamic("dashboard.dashlets.chart_v2.addRepresentation", dictionary)}
-              </Button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {representations.map((rep, i) => (
-              <div
-                key={rep._id}
-                className="rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700"
-              >
-                {/* Row 1: type toggle + column + label + color + delete */}
-                <div className="flex items-center gap-2">
-                  {isCartesian && (
-                    <RepTypeDropdown
-                      value={rep.type}
-                      onChange={(t) => updateRepresentation(rep._id, { type: t })}
-                      dictionary={dictionary}
-                    />
-                  )}
-                  <Select
-                    value={rep.columnKey}
-                    onChange={(e) => updateRepresentation(rep._id, { columnKey: e.target.value })}
-                    sizing="sm"
-                    className="flex-1 [&>select]:cursor-pointer"
-                  >
-                    <option value="">
-                      {tr("dashboard.settings.seriesColumn", dictionary)}
-                    </option>
-                    {columnOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <HbInlineInput
-                    value={rep.label}
-                    onChange={(v) => updateRepresentation(rep._id, { label: v })}
-                    placeholder={tr("dashboard.settings.seriesLabel", dictionary)}
-                    className="flex-1"
-                    schemaSuggestions={schemaSuggestions}
-                  />
-                  <AdvancedColorPicker
-                    value={(customColors[i] ?? "5470c6").replace(/^#/, "")}
-                    onChange={(c) => updateCustomColor(i, `#${c}`)}
-                    title={
-                      rep.label ||
-                      trDynamic("dashboard.dashlets.chart_v2.repNumber", dictionary, {
-                        n: String(i + 1),
-                      })
-                    }
-                  />
-                  {representations.length > 1 && (
-                    <DeleteItemButton
-                      onClick={() => removeRepresentation(rep._id)}
-                      ariaLabel={trDynamic(
-                        "dashboard.dashlets.chart_v2.removeRepresentation",
-                        dictionary
-                      )}
-                    />
-                  )}
-                </div>
-
-                {/* Row 2: per-type inline toggles + axis selector (cartesian only) */}
-                {isCartesian && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-3 pl-0.5">
-                    {dualYAxis && (
-                      <div className="flex gap-0.5 rounded border border-gray-200 p-0.5 dark:border-gray-600">
-                        {([0, 1] as const).map((idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => updateRepresentation(rep._id, { yAxisIndex: idx })}
-                            className={`rounded px-2 py-0.5 text-xs font-semibold transition-colors cursor-pointer ${
-                              (rep.yAxisIndex ?? 0) === idx
-                                ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400"
-                                : "text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                            }`}
-                          >
-                            {idx === 0 ? "L" : "R"}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {rep.type === "line" && (
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
-                        <ToggleSwitch
-                          checked={rep.smooth ?? false}
-                          onChange={(v) => updateRepresentation(rep._id, { smooth: v })}
-                          label=""
-                          sizing="sm"
-                          theme={{ toggle: { checked: { off: "bg-gray-200 after:border-gray-300 dark:bg-gray-800" } } }}
-                        />
-                        {trDynamic("dashboard.dashlets.chart_v2.repSmooth", dictionary)}
-                      </label>
-                    )}
-                    {(rep.type === "line" || rep.type === "bar") && (
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
-                        <ToggleSwitch
-                          checked={rep.stacked ?? false}
-                          onChange={(v) => updateRepresentation(rep._id, { stacked: v })}
-                          label=""
-                          sizing="sm"
-                          theme={{ toggle: { checked: { off: "bg-gray-200 after:border-gray-300 dark:bg-gray-800" } } }}
-                        />
-                        {trDynamic("dashboard.dashlets.chart_v2.repStacked", dictionary)}
-                      </label>
-                    )}
-                    {rep.type === "bar" && (
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
-                        <ToggleSwitch
-                          checked={rep.showLabels ?? false}
-                          onChange={(v) => updateRepresentation(rep._id, { showLabels: v })}
-                          label=""
-                          sizing="sm"
-                          theme={{ toggle: { checked: { off: "bg-gray-200 after:border-gray-300 dark:bg-gray-800" } } }}
-                        />
-                        {trDynamic("dashboard.dashlets.chart_v2.repShowLabels", dictionary)}
-                      </label>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+        <SeriesList
+          series={representations}
+          colors={customColors}
+          single={isSingle}
+          isCartesian={isCartesian}
+          columnOptions={detectedColumns}
+          schemaSuggestions={schemaSuggestions}
+          dictionary={dictionary}
+          onAdd={addRepresentation}
+          onUpdate={updateRepresentation}
+          onRemove={removeRepresentation}
+          onColor={updateCustomColor}
+        />
       </ExpandableSection>
 
       {/* ── Appearance ────────────────────────────────────────────── */}
@@ -705,7 +386,7 @@ export function DashletSettings({
                 schemaSuggestions={schemaSuggestions}
               />
             </SettingsFieldGrid>
-            {dualYAxis && (
+            {usesRightAxis && (
               <HbTextField
                 id="cv2-y-label-right"
                 label={trDynamic("dashboard.dashlets.chart_v2.yAxisLabelRight", dictionary)}
@@ -728,14 +409,6 @@ export function DashletSettings({
             label={tr("dashboard.settings.horizontalBars", dictionary)}
             checked={horizontal}
             onChange={setHorizontal}
-          />
-        )}
-
-        {isCartesian && (
-          <SettingsToggleRow
-            label={trDynamic("dashboard.dashlets.chart_v2.dualYAxis", dictionary)}
-            checked={dualYAxis}
-            onChange={setDualYAxis}
           />
         )}
 
@@ -783,36 +456,32 @@ export function DashletSettings({
   // Data Tab
   // ===========================================================================
 
+  const rowsLabel = tr("dashboard.settings.rowsJsonArray", dictionary);
   const dataTab = (
-    <>
-      <PgrestDataTab
-        id="cv2-data-mode"
-        dataMode={dataMode}
-        onDataModeChange={setDataMode}
-        pgrest={pg}
-        dictionary={dictionary}
-        plannerVariableName={plannerVariableName}
-        onPlannerVariableNameChange={setPlannerVariableName}
-        onPlannerSchemaDetected={reconcileColumns}
-        dataSourceId={dataSourceId}
-        onDataSourceIdChange={setDataSourceId}
-        activeProviders={activeProviders}
-      />
-      {dataMode === "static" && (
-        <>
-          <SettingsTextareaField
-            id="cv2-rows-json"
-            label={tr("dashboard.settings.rowsJsonArray", dictionary)}
+    <PgrestDataTab
+      id="cv2-data-mode"
+      dataMode={dataMode}
+      onDataModeChange={setDataMode}
+      pgrest={pg}
+      dictionary={dictionary}
+      plannerVariableName={plannerVariableName}
+      onPlannerVariableNameChange={setPlannerVariableName}
+      onPlannerSchemaDetected={reconcileColumns}
+      dataSourceId={dataSourceId}
+      onDataSourceIdChange={setDataSourceId}
+      activeProviders={activeProviders}
+      staticEditor={{
+        title: rowsLabel,
+        content: (
+          <RowsJsonEditor
             value={rowsJson}
             onChange={handleRowsJsonChange}
-            rows={6}
+            error={rowsError}
+            label={rowsLabel}
           />
-          {rowsError && (
-            <p className="mt-1 text-xs text-red-600 dark:text-red-400">{rowsError}</p>
-          )}
-        </>
-      )}
-    </>
+        ),
+      }}
+    />
   );
 
   return (

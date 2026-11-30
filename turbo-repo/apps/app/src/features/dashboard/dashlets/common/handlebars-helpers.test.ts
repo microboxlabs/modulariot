@@ -3,6 +3,7 @@ import {
   findHandlebarsExpressions,
   getHandlebarsStatus,
   getFlowbiteColor,
+  hbValidationProps,
   resolveDataProperty,
 } from "./handlebars-helpers";
 
@@ -128,5 +129,22 @@ describe("resolveDataProperty", () => {
 
   it("returns null for template with text mixed", () => {
     expect(resolveDataProperty("prefix-{{a}}")).toBeNull();
+  });
+});
+
+describe("hbValidationProps", () => {
+  it("keeps Flowbite's gray look and marks the template's status", () => {
+    expect(hbValidationProps("{{row.name}}")).toEqual({
+      color: "gray",
+      "data-validation": "valid",
+      "aria-invalid": undefined,
+    });
+    expect(hbValidationProps("{{row.}}")).toMatchObject({
+      "data-validation": "invalid",
+      "aria-invalid": true,
+    });
+    expect(hbValidationProps("plain")).toMatchObject({
+      "data-validation": "none",
+    });
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Label } from "flowbite-react";
+import { InlineRow, SETTINGS_SWATCH_CLASS } from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig } from "./dashlet";
 import { SimpleDashletSettings } from "../common/simple-dashlet-settings";
@@ -58,16 +58,14 @@ export function DashletSettings(
       }}
       extraVisualization={
         <>
-          <div className="mt-3 flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <Label className="text-sm font-medium">
-              {tr("dashboard.settings.barColor", dictionary)}
-            </Label>
+          <InlineRow label={tr("dashboard.settings.barColor", dictionary)}>
             <AdvancedColorPicker
               value={barColor}
               onChange={setBarColor}
+              className={SETTINGS_SWATCH_CLASS}
               title={tr("dashboard.settings.selectColor", dictionary)}
             />
-          </div>
+          </InlineRow>
           <ProgressBarColorRulesEditor
             evalMode={barColorRules.evalMode}
             onEvalModeChange={barColorRules.setEvalMode}

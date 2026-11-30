@@ -38,7 +38,7 @@ miot-cli/             Application entrypoint
 # Start specific components
 ./start.sh fleet            # fleet only
 ./start.sh gateway          # gateway only (no DB required)
-./start.sh edge             # ingest edge only (no DB required)
+MIOT_DB_ACTIVE=false MIOT_API_ENABLED=false ./start.sh edge   # ingest edge only, no database
 ./start.sh integrations     # integration connections and credential profiles
 ./start.sh symptoms         # symptoms dispatcher (RouteTable + Pulsar; GPS optional for readiness)
 
@@ -85,7 +85,7 @@ Only the schemas for enabled DB-backed components are created by Flyway. Startin
 
 ## Ingest edge pod
 
-The edge runs as its own Deployment with the same image. It needs no database.
+The edge runs as its own Deployment with the same image. It needs no database. The edge beans are chosen at build time: build the image with `-Dmiot.component.edge.enabled=true` (CI does). `MIOT_COMPONENT_EDGE_ENABLED` then turns on the routes and the `edge-frames` channel.
 
 | Variable | Value | Purpose |
 |---|---|---|

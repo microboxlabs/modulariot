@@ -75,6 +75,10 @@ class EdgeOnlyPodTest {
         assertEquals(503, response.statusCode(), response.body());
         assertEquals("30", response.headers().firstValue("Retry-After").orElse(null));
         assertEquals("publish_failed", JSON.readTree(response.body()).path("reason").asText());
+        String metrics = send("GET", "/q/metrics", null, null).body();
+        assertTrue(metrics.lines().anyMatch(l -> l.startsWith("miot_edge_frames_total{")
+                && l.contains("format=\"zonar.v1\"") && l.contains("reason=\"publish_failed\"")
+                && l.contains("result=\"unavailable\"")), metrics);
     }
 
     @Test

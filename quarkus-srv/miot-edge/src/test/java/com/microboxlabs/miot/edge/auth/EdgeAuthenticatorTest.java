@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.net.httpserver.HttpServer;
+import io.vertx.core.Vertx;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jose4j.jws.AlgorithmIdentifiers;
@@ -155,6 +157,34 @@ class EdgeAuthenticatorTest {
         assertThrows(Exception.class, () -> exchange.token(KEY).join());
         assertEquals("token", exchange.token(KEY).join());
         assertEquals(2, exchanges.get());
+    }
+
+    @Test
+    void anExchangedKeyIsVerifiedOnTheCallersVertxContext() throws Exception {
+        ApiKeyExchange exchange = new ApiKeyExchange(Optional.of("http://127.0.0.1:1"), Duration.ofSeconds(1),
+                Clock.systemUTC()) {
+            @Override
+            CompletableFuture<String> exchange(String id, String apiKey) {
+                return CompletableFuture.supplyAsync(() -> EdgeAuthenticatorTest.token("org-app@clients", "asset:track:write", 300),
+                        CompletableFuture.delayedExecutor(50, TimeUnit.MILLISECONDS));
+            }
+        };
+        EdgeAuthenticator auth = new EdgeAuthenticator(EdgeAuthenticator.consumer(SECRET, ISSUER, AUDIENCE),
+                exchange, "asset:track:write");
+        Vertx vertx = Vertx.vertx();
+        try {
+            CompletableFuture<String[]> threads = new CompletableFuture<>();
+            vertx.getOrCreateContext().runOnContext(ignored -> {
+                String caller = Thread.currentThread().getName();
+                auth.authenticate("Bearer " + KEY).subscribe().with(
+                        c -> threads.complete(new String[] {caller, Thread.currentThread().getName()}),
+                        threads::completeExceptionally);
+            });
+            String[] names = threads.get(5, TimeUnit.SECONDS);
+            assertEquals(names[0], names[1]);
+        } finally {
+            vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        }
     }
 
     @Test

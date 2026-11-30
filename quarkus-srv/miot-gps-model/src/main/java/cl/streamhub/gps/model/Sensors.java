@@ -104,7 +104,7 @@ public class Sensors {
         return Boolean.TRUE.equals(engineStatus);
     }
 
-    public void setEngineStatus(boolean engineStatus) {
+    public void setEngineStatus(Boolean engineStatus) {
         this.engineStatus = engineStatus;
     }
 

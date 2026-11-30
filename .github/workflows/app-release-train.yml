@@ -238,7 +238,7 @@ jobs:
 
       - name: Bump modulith Maven version
         if: steps.plan.outputs.modulith_changed == 'true'
-        run: ./mvnw versions:set -DnewVersion="${{ steps.plan.outputs.modulith_version }}" -DgenerateBackupPoms=false -DprocessAllModules=true
+        run: ./mvnw versions:set -DnewVersion="${{ steps.plan.outputs.modulith_version }}" -DgenerateBackupPoms=false
         working-directory: quarkus-srv
 
       - name: Bump harness package version

@@ -29,6 +29,10 @@
             <artifactId>miot-gps-model</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-validator</artifactId>
+        </dependency>
+        <dependency>
             <!-- The S2 cell of a position, the key of the GPS database's route history (signal.trip.eta_deviation_min). -->
             <groupId>com.google.geometry</groupId>
             <artifactId>s2-geometry</artifactId>

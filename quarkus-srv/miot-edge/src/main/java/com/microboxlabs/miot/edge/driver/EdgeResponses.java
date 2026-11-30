@@ -52,12 +52,18 @@ public final class EdgeResponses {
                 .entity(Map.of("status", "unavailable", "reason", reason, "message", message)).build();
     }
 
-    /** The APISIX receive time ({@code X-Request-Timestamp}, epoch seconds) in whole seconds, else {@code now}. */
+    private static final long MAX_SKEW_SECONDS = 86_400;
+
+    /**
+     * The APISIX receive time ({@code X-Request-Timestamp}, epoch seconds) in whole seconds, else {@code now}. A value
+     * more than a day away from {@code now} is ignored.
+     */
     public static Instant receivedAt(String header, Instant now) {
         if (header != null) {
             try {
                 double seconds = Double.parseDouble(header.trim());
-                if (Double.isFinite(seconds) && seconds > 0) {
+                long nowSeconds = now.getEpochSecond();
+                if (seconds >= nowSeconds - MAX_SKEW_SECONDS && seconds <= nowSeconds + MAX_SKEW_SECONDS) {
                     return Instant.ofEpochSecond((long) seconds);
                 }
             } catch (NumberFormatException e) {

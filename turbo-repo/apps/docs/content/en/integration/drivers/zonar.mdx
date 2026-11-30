@@ -9,7 +9,7 @@ The Zonar driver receives GPSTrackIt webhook readings and publishes each one as 
 | `POST` | `https://ingest.streamhub.cl/v1/zonar/readings` | Receive one reading and publish it |
 | `POST` | `https://ingest.streamhub.cl/v1/zonar/validate` | Return the frame a reading becomes, without publishing it |
 | `GET` | `https://ingest.streamhub.cl/v1/drivers` | List the drivers and their paths |
-| `GET` | `https://ingest.streamhub.cl/v1/zonar/openapi` | OpenAPI document of the Zonar endpoints |
+| `GET` | `https://ingest.streamhub.cl/q/openapi-zonar` | OpenAPI document of the Zonar endpoints |
 
 Send one reading per request, with `Content-Type: application/json`.
 
@@ -49,6 +49,8 @@ The organization that receives the positions is the one that owns the token or t
   }
 }
 ```
+
+Before you send this sample, set `unitTime` to the current time in epoch milliseconds. A reading older than 7 days is rejected with `timestamp_too_old`.
 
 Only `entityName: DeviceReading` with `event: created` is published. Any other event gets `200` with `"status": "ignored"`.
 

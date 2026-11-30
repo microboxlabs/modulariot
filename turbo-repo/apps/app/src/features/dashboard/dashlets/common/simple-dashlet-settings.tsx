@@ -248,6 +248,15 @@ export function SimpleDashletSettings<C extends object>({
       title={dashletName}
       widgetId={widgetId}
       isDirty={isDirty}
+      rowsSource={{
+        dataMode,
+        rowsJson: staticData,
+        pgrestFunctionName: dataTabProps.pgrest.pgrestFunctionName,
+        pgrestHttpMethod: dataTabProps.pgrest.pgrestHttpMethod,
+        pgrestParams: dataTabProps.pgrest.pgrestParams,
+        dataSourceId: dataTabProps.dataSourceId,
+        plannerVariableName: dataTabProps.plannerVariableName,
+      }}
     />
   );
 }

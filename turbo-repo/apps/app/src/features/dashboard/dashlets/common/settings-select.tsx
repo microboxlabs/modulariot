@@ -8,6 +8,8 @@ import { twMerge } from "tailwind-merge";
 export interface SettingsSelectOption<V extends string = string> {
   value: V;
   label: ReactNode;
+  /** Shown in the closed field instead of `label` (e.g. "≥" for "≥ mayor o igual"). */
+  shortLabel?: ReactNode;
   disabled?: boolean;
 }
 
@@ -88,7 +90,7 @@ export function SettingsSelect<V extends string>({
                 !current && "text-gray-400 dark:text-gray-500"
               )}
             >
-              {current?.label ?? placeholder}
+              {current ? (current.shortLabel ?? current.label) : placeholder}
             </span>
             <HiChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-500 dark:text-gray-400" />
           </button>

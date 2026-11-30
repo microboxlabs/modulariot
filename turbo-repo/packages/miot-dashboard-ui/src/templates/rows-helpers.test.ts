@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTemplateEngine } from "./engine";
 import { createTemplateContext, parseTemplateRows } from "./data-context";
+import { compareCell } from "./rows-helpers";
 
 const rows = [
   { estado: "Entregado", total: "10" },
@@ -62,6 +63,59 @@ describe("row helpers", () => {
     expect(render("{{count}} {{max}} {{sum}} {{pick}}", data)).toBe(
       "40 50 x 0",
     );
+  });
+
+  it("narrow the rows with a condition", () => {
+    expect(
+      render(
+        '{{sumRows rows "total" where="estado" op="ne" value="Entregado"}}',
+      ),
+    ).toBe("7");
+    expect(render('{{countRows rows where="total" op="gte" value="5"}}')).toBe(
+      "2",
+    );
+    expect(
+      render('{{countRows rows where="estado" op="contains" value="EN"}}'),
+    ).toBe("2");
+    expect(render('{{pickRow rows "total" "4" "estado" op="lt"}}')).toBe(
+      "Fallido",
+    );
+    expect(render('{{pickRow rows "estado" "Fallido" "total" op="eq"}}')).toBe(
+      "2",
+    );
+  });
+
+  it("combine several conditions with allOf (and) and anyOf (or)", () => {
+    expect(
+      render(
+        '{{sumRows rows "total" where=(allOf (cond "estado" "ne" "Entregado") (cond "total" "gte" "3"))}}',
+      ),
+    ).toBe("5");
+    expect(
+      render(
+        '{{countRows rows where=(anyOf (cond "estado" "eq" "Fallido") (cond "total" "gt" "8"))}}',
+      ),
+    ).toBe("2");
+    expect(
+      render(
+        '{{pickRow rows "estado" where=(allOf (cond "total" "lt" "6") (cond "estado" "contains" "ruta"))}}',
+      ),
+    ).toBe("En ruta");
+    expect(
+      render(
+        '{{pickRow rows "estado" where=(allOf (cond "total" "gt" "99"))}}',
+      ),
+    ).toBe("-");
+    expect(
+      render('{{pickRow rows "estado" where=(cond "total" "eq" "2")}}'),
+    ).toBe("Fallido");
+  });
+
+  it("compare numbers as numbers and text as text", () => {
+    expect(compareCell("10", "gt", "9")).toBe(true);
+    expect(compareCell("b", "gt", "a")).toBe(true);
+    expect(compareCell("Abc", "contains", "bC")).toBe(true);
+    expect(compareCell("x", "unknown", "x")).toBe(true);
   });
 
   it("avoid float noise", () => {

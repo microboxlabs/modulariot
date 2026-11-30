@@ -9,9 +9,16 @@ El driver de Zonar recibe las lecturas del webhook de GPSTrackIt y publica cada 
 | `POST` | `https://ingest.streamhub.cl/v1/zonar/readings` | Recibe una lectura y la publica |
 | `POST` | `https://ingest.streamhub.cl/v1/zonar/validate` | Devuelve la trama que produce una lectura, sin publicarla |
 | `GET` | `https://ingest.streamhub.cl/v1/drivers` | Lista los drivers y sus rutas |
-| `GET` | `https://ingest.streamhub.cl/q/openapi-zonar` | Documento OpenAPI de los endpoints de Zonar |
+| `GET` | `https://ingest.streamhub.cl/v1/zonar/openapi` | Documento OpenAPI de los endpoints de Zonar |
+| `GET` | `https://ingest.streamhub.cl/v1/zonar/docs` | Swagger UI del documento OpenAPI |
 
 Envía una lectura por solicitud, con `Content-Type: application/json`.
+
+## Contrato
+
+El documento OpenAPI define el payload que acepta el driver y las respuestas. Para probar una solicitud, abre [Swagger UI](https://ingest.streamhub.cl/v1/zonar/docs), pulsa **Authorize** e ingresa el token o la API key.
+
+<iframe src="https://ingest.streamhub.cl/v1/zonar/docs" title="Contrato OpenAPI de Zonar" style={{ width: '100%', height: '900px', border: '1px solid #e5e7eb', borderRadius: '8px' }} />
 
 ## Autenticación
 

@@ -132,7 +132,7 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
     @Override
     public DriverDescriptor descriptor() {
         return new DriverDescriptor(NAME, FORMAT, "http-webhook", PATH + "/readings", PATH + "/validate",
-                "/q/openapi-zonar");
+                PATH + "/openapi", PATH + "/docs");
     }
 
     private static double finite(BigDecimal value, ZonarReading reading, String field) {

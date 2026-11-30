@@ -1,6 +1,8 @@
 package com.microboxlabs.miot.edge.auth;
 
 import io.smallrye.mutiny.Uni;
+import io.vertx.core.Context;
+import io.vertx.core.Vertx;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.nio.charset.StandardCharsets;
@@ -102,9 +104,15 @@ public class EdgeAuthenticator {
             return Uni.createFrom().failure(
                     EdgeAuthException.unauthorized("auth.api_key_malformed", "The API key is malformed"));
         }
-        return Uni.createFrom().completionStage(() -> exchange.token(token))
+        Uni<String> exchanged = Uni.createFrom().completionStage(() -> exchange.token(token));
+        // The exchange completes on a JDK HttpClient thread, whose class loader cannot see the application's classes.
+        Context context = Vertx.currentContext();
+        if (context != null) {
+            exchanged = exchanged.emitOn(task -> context.runOnContext(ignored -> task.run()));
+        }
+        return exchanged
                 .onFailure(CompletionException.class).transform(Throwable::getCause)
-                .map(exchanged -> verify(exchanged, keyId));
+                .map(t -> verify(t, keyId));
     }
 
     EdgeCaller verify(String token, String keyId) {

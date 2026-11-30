@@ -159,7 +159,10 @@ class ZonarDriverTest {
                 Arguments.of("{\"unittime\": 1800000000000}", "unittime"),
                 Arguments.of("{\"rowid\": \"123456789012345678901234567890\"}", "rowid"),
                 Arguments.of("{\"speed\": \"fast\"}", "speed"),
-                Arguments.of("{\"heading\": []}", "heading"));
+                Arguments.of("{\"heading\": []}", "heading"),
+                Arguments.of("{\"speed\": \"1e1000\"}", "speed"),
+                Arguments.of("{\"heading\": \"-1e1000\"}", "heading"),
+                Arguments.of("{\"engineOdometer\": \"1e1000\"}", "engineOdometer"));
     }
 
     @ParameterizedTest

@@ -118,7 +118,7 @@ A `400` body names the field by its path in your JSON, as you sent it:
 | `format.duplicate_key` | A key appears twice, or twice with different case |
 | `format.invalid_type` | A value has the wrong type, such as `"abc"` or `""` for a number |
 | `missing_field` | A required field is missing or `null` |
-| `out_of_range` | Latitude or longitude out of range |
+| `out_of_range` | Latitude or longitude out of range, or `speed`, `heading` or `engineOdometer` too large |
 | `zero_position` | Latitude and longitude are both 0 |
 | `timestamp_too_old` | `unitTime` is more than 7 days old |
 | `timestamp_in_future` | `unitTime` is more than 5 minutes ahead |

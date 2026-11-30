@@ -76,10 +76,10 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
         gps.setLatitude(p.latitude().doubleValue());
         gps.setLongitude(p.longitude().doubleValue());
         if (p.speed() != null) {
-            gps.setSpeed(p.speed().doubleValue());
+            gps.setSpeed(finite(p.speed(), reading, "speed"));
         }
         if (p.heading() != null) {
-            gps.setHeading(p.heading().doubleValue());
+            gps.setHeading(finite(p.heading(), reading, "heading"));
         }
         frame.setGps(gps);
 
@@ -89,7 +89,7 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
             sensors.setEngineStatus(engine);
             if (p.engineOdometer() != null) {
                 var odometer = new Odometer();
-                odometer.setTotalDistance(p.engineOdometer().doubleValue());
+                odometer.setTotalDistance(finite(p.engineOdometer(), reading, "engineOdometer"));
                 sensors.setOdometer(odometer);
             }
             frame.setSensors(sensors);
@@ -133,6 +133,15 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
     public DriverDescriptor descriptor() {
         return new DriverDescriptor(NAME, FORMAT, "http-webhook", PATH + "/readings", PATH + "/validate",
                 "/q/openapi-zonar");
+    }
+
+    private static double finite(BigDecimal value, ZonarReading reading, String field) {
+        double d = value.doubleValue();
+        if (!Double.isFinite(d)) {
+            throw new Rejection(Rejection.OUT_OF_RANGE, ZonarReader.payloadPath(reading, field),
+                    "The value is too large");
+        }
+        return d;
     }
 
     private static Boolean ignition(String status) {

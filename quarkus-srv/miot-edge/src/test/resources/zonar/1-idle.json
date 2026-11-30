@@ -1,0 +1,39 @@
+{
+  "entityName": "DeviceReading",
+  "entityId": "200000001",
+  "event": "created",
+  "payload": {
+    "Latitude": "4.123456789",
+    "Longitude": "-74.123456789",
+    "deviceLabel": "VEH-001",
+    "deviceId": "200000001",
+    "unitId": "860000000000001",
+    "speed": 0,
+    "heading": 141,
+    "ignitionStatus": "on",
+    "eventName": "Idle",
+    "serverTime": 1700000056590,
+    "unitTime": "1700000023000",
+    "rowId": 170000005659,
+    "driverId": 0,
+    "driverName": null,
+    "ecuVin": null,
+    "engineHours": 5000000,
+    "engineOdometer": 15000.0,
+    "deviceData": {
+      "ingestVersion": "1.0.4",
+      "tripID": "00000001-0000-0000-0000-000000000001",
+      "addressStatus": { "success": true, "source": "google", "message": "address resolved" },
+      "speedLimitStatus": { "success": true, "source": "none", "message": "topfly" },
+      "engineHourInfo": { "previousReadingHours": 5000000, "currentReadingHours": 5000001 }
+    },
+    "address": {
+      "address": "Calle Ejemplo #00-00",
+      "city": "Bogota",
+      "state": "Bogota",
+      "zip": "110000",
+      "formatted": "Calle Ejemplo #00-00, Bogota, Colombia",
+      "country": "CO"
+    }
+  }
+}

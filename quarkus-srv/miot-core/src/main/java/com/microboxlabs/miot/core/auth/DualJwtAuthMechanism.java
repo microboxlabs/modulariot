@@ -86,10 +86,11 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
                     String hs256Audience,
             @ConfigProperty(name = "miot.auth.rs256-audience", defaultValue = NOT_CONFIGURED)
                     String rs256Audience,
+            @ConfigProperty(name = "quarkus.http.root-path", defaultValue = "/") String root,
             IamAuthentication iam,
             Instance<StandaloneRoutes> standalone) {
         this.iam = iam;
-        this.standalonePaths = standalone.stream().flatMap(r -> r.paths().stream()).toList();
+        this.standalonePaths = StandaloneRoutes.under(root, standalone);
         this.hs256Issuer = hs256Issuer;
         this.rs256Issuer = rs256Issuer;
         this.jwksUrl = jwksUrl;

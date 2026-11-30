@@ -8,7 +8,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
-import java.util.ArrayList;
 import java.util.List;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
@@ -35,9 +34,7 @@ public class ApiSurface {
         String nonApplicationRoot = managementPath(root, management);
         this.managementPaths = List.of(nonApplicationRoot,
                 managementPath(nonApplicationRoot, health), managementPath(nonApplicationRoot, metrics));
-        List<String> paths = new ArrayList<>();
-        standalone.forEach(routes -> routes.paths().forEach(p -> paths.add(managementPath(root, p.substring(1)))));
-        this.standalonePaths = List.copyOf(paths);
+        this.standalonePaths = StandaloneRoutes.under(root, standalone);
     }
 
     void routes(@Observes @Priority(1) Router router) {

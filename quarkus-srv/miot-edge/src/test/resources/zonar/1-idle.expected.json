@@ -7,6 +7,6 @@
     "timestamp": 1700000023.000000000,
     "gps": { "latitude": 4.123456789, "longitude": -74.123456789, "altitude": 0.0, "speed": 0.0, "heading": 141.0, "satellites": 0 },
     "sensors": { "odometer": { "total_distance": 15000.0 }, "engine_status": true },
-    "events": [ { "timestamp": 1700000023.000000000, "event_type": "Idle", "threshold_exceeded": false } ]
+    "events": [ { "timestamp": 1700000023.000000000, "event_type": "Idle" } ]
   }
 }

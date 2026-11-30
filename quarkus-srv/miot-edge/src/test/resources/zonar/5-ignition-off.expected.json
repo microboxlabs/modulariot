@@ -1,0 +1,12 @@
+{
+  "requestId": "zn:170000135947",
+  "timestamp": 1700000100.000000000,
+  "clientId": "client-a",
+  "payload": {
+    "asset_id": "VEH-003",
+    "timestamp": 1700000021.000000000,
+    "gps": { "latitude": 4.345678901, "longitude": -74.345678901, "altitude": 0.0, "speed": 3.0, "heading": 159.0, "satellites": 0 },
+    "sensors": { "odometer": { "total_distance": 10000.0 }, "engine_status": false },
+    "events": [ { "timestamp": 1700000021.000000000, "event_type": "Ignition Off", "threshold_exceeded": false } ]
+  }
+}

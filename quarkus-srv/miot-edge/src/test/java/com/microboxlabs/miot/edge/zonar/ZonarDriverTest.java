@@ -184,6 +184,21 @@ class ZonarDriverTest {
     }
 
     @Test
+    void rejectionsNameThePayloadKeyAsSent() throws IOException {
+        ObjectNode body = sample("1-idle");
+        ObjectNode payload = (ObjectNode) body.remove("payload");
+        body.set("PAYLOAD", payload);
+        payload.put("Latitude", 95);
+        assertEquals("PAYLOAD.Latitude", reject(JSON.writeValueAsBytes(body)).field());
+        payload.remove("rowId");
+        assertEquals("PAYLOAD.rowId", reject(JSON.writeValueAsBytes(body)).field());
+        payload.put("speed", "fast");
+        assertEquals("PAYLOAD.speed", reject(JSON.writeValueAsBytes(body)).field());
+        body.put("PAYLOAD", "text");
+        assertEquals("PAYLOAD", reject(JSON.writeValueAsBytes(body)).field());
+    }
+
+    @Test
     void keysThatDifferOnlyInCaseAreRejected() {
         String body = "{\"entityName\":\"DeviceReading\",\"event\":\"created\",\"payload\":"
                 + "{\"Latitude\":4.1,\"latitude\":4.2,\"Longitude\":-74,\"deviceLabel\":\"A\",\"unitTime\":1,\"rowId\":1}}";

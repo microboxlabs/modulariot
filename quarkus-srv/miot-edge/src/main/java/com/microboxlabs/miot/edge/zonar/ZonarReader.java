@@ -72,30 +72,36 @@ public class ZonarReader {
         rejectCaseDuplicates(root, "");
         ZonarReading reading = convert(root, ZonarReading.class, root, "");
         check(validator.validate(reading), root, "");
-        return reading;
+        return new ZonarReading(reading.entityName(), reading.entityId(), reading.event(), reading.payload(),
+                actualKey(root, PAYLOAD));
     }
 
     /** The payload of a device reading, validated. */
     public ZonarPayload payload(ZonarReading reading) {
         JsonNode node = reading.payload();
+        String key = payloadKey(reading);
         if (node == null || node.isNull() || node.isMissingNode()) {
-            throw new Rejection(Rejection.MISSING_FIELD, PAYLOAD, "The payload is missing");
+            throw new Rejection(Rejection.MISSING_FIELD, key, "The payload is missing");
         }
         if (!node.isObject()) {
-            throw new Rejection(Rejection.INVALID_TYPE, PAYLOAD, "The payload must be an object");
+            throw new Rejection(Rejection.INVALID_TYPE, key, "The payload must be an object");
         }
-        rejectCaseDuplicates(node, PAYLOAD + ".");
-        ZonarPayload payload = convert(node, ZonarPayload.class, node, PAYLOAD + ".");
-        check(validator.validate(payload), node, PAYLOAD + ".");
+        rejectCaseDuplicates(node, key + ".");
+        ZonarPayload payload = convert(node, ZonarPayload.class, node, key + ".");
+        check(validator.validate(payload), node, key + ".");
         return payload;
     }
 
     /**
-     * Path of a payload field as sent: {@code payload.} plus the key whose name matches {@code jsonName} without
-     * regard to case, or {@code jsonName} itself when the key is absent.
+     * Path of a payload field as sent: the payload key, a dot, and the key whose name matches {@code jsonName}
+     * without regard to case, or {@code jsonName} itself when the key is absent.
      */
     public static String payloadPath(ZonarReading reading, String jsonName) {
-        return PAYLOAD + "." + actualKey(reading.payload(), jsonName);
+        return payloadKey(reading) + "." + actualKey(reading.payload(), jsonName);
+    }
+
+    private static String payloadKey(ZonarReading reading) {
+        return reading.payloadKey() != null ? reading.payloadKey() : PAYLOAD;
     }
 
     /** The value of a payload key matched without regard to case, or null. */

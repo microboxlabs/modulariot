@@ -1,0 +1,44 @@
+{
+  "entityName": "DeviceReading",
+  "entityId": "200000003",
+  "event": "created",
+  "payload": {
+    "latitude": "4.345678901",
+    "Longitude": "-74.345678901",
+    "deviceLabel": "VEH-003",
+    "deviceId": "200000003",
+    "unitId": "860000000000003",
+    "speed": 3,
+    "heading": 159,
+    "ignitionStatus": "off",
+    "eventName": "Travel Stop",
+    "serverTime": 1700000058864,
+    "unitTime": 1700000020500,
+    "rowId": 170000032050,
+    "engineHours": 3000000,
+    "engineOdometer": 10000.0,
+    "deviceData": {
+      "ingestVersion": "1.0.4",
+      "tripID": "00000001-0000-0000-0000-000000000003",
+      "LastTripStartTime": 1700000020500,
+      "detail": {
+        "tripID": "00000001-0000-0000-0000-000000000003",
+        "transitioningToNoMotionUnitTime": "1699999946000",
+        "LastTravelEventGenerated": "SemiStopped",
+        "LastTravelEventUnitTime": "1699999946000",
+        "LastTravelEventSpeed": 3,
+        "completed": false,
+        "eventName": "Drive",
+        "unitTime": "1700000013000",
+        "rowId": 170000033024
+      },
+      "engineHourInfo": { "previousReadingHours": 2999999, "currentReadingHours": 3000000 }
+    },
+    "address": {
+      "address": "Cra. Ejemplo #000-00",
+      "city": "Bogota",
+      "formatted": "Cra. Ejemplo #000-00, Bogota, Colombia",
+      "country": "CO"
+    }
+  }
+}

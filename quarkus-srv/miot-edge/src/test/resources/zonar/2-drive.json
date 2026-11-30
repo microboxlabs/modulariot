@@ -1,0 +1,33 @@
+{
+  "entityName": "DeviceReading",
+  "entityId": "200000002",
+  "event": "created",
+  "payload": {
+    "Latitude": "4.234567890",
+    "Longitude": "-74.234567890",
+    "deviceLabel": "VEH-002",
+    "deviceId": "200000002",
+    "unitId": "860000000000002",
+    "speed": 37,
+    "heading": 36,
+    "ignitionStatus": "on",
+    "eventName": "Drive",
+    "serverTime": 1700000057351,
+    "unitTime": "1700000019000",
+    "rowId": 170000013573,
+    "engineHours": 3000000,
+    "engineOdometer": 9000.0,
+    "deviceData": {
+      "ingestVersion": "1.0.4",
+      "tripID": "00000001-0000-0000-0000-000000000002",
+      "speedLimitStatus": { "success": true, "source": "cache", "message": "speed limit found" },
+      "engineHourInfo": { "previousReadingHours": 2999940, "currentReadingHours": 3000000 }
+    },
+    "address": {
+      "address": "Av. Ejemplo",
+      "formatted": "Av. Ejemplo, Bogota, Colombia",
+      "country": "CO"
+    },
+    "speedLimit": 60.0
+  }
+}

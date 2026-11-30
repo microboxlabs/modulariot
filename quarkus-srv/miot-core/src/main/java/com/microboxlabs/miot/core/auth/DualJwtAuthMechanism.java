@@ -1,5 +1,6 @@
 package com.microboxlabs.miot.core.auth;
 
+import com.microboxlabs.miot.core.config.StandaloneRoutes;
 import com.microboxlabs.miot.core.iam.ApiKeyService;
 import com.microboxlabs.miot.core.iam.IamAuthentication;
 import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
@@ -15,6 +16,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Alternative;
+import jakarta.enterprise.inject.Instance;
 import jakarta.ws.rs.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,7 +43,8 @@ import org.jose4j.keys.resolvers.HttpsJwksVerificationKeyResolver;
  * </ul>
  *
  * <p>M2M paths are auto-discovered at startup by scanning CDI beans
- * for the {@code @M2MAuth} + {@code @Path} annotations.
+ * for the {@code @M2MAuth} + {@code @Path} annotations. Paths of {@link StandaloneRoutes} stay anonymous here:
+ * their resources verify the caller.
  */
 @ApplicationScoped
 @Alternative
@@ -65,6 +68,7 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
     private JwtConsumer hs256Consumer;
     private JwtConsumer rs256Consumer;
     private List<Pattern> m2mPathPatterns;
+    private final List<String> standalonePaths;
 
     /** API key sign-in and the organization permission checker; this mechanism skips the identity augmentors. */
     private final IamAuthentication iam;
@@ -82,8 +86,10 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
                     String hs256Audience,
             @ConfigProperty(name = "miot.auth.rs256-audience", defaultValue = NOT_CONFIGURED)
                     String rs256Audience,
-            IamAuthentication iam) {
+            IamAuthentication iam,
+            Instance<StandaloneRoutes> standalone) {
         this.iam = iam;
+        this.standalonePaths = standalone.stream().flatMap(r -> r.paths().stream()).toList();
         this.hs256Issuer = hs256Issuer;
         this.rs256Issuer = rs256Issuer;
         this.jwksUrl = jwksUrl;
@@ -176,11 +182,14 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
             return Uni.createFrom().nullItem();
         }
 
+        String path = context.request().path();
+        if (standalonePaths.stream().anyMatch(route -> StandaloneRoutes.matches(path, route))) {
+            return Uni.createFrom().nullItem();
+        }
         String token = authHeader.substring(BEARER_PREFIX.length()).trim();
         if (ApiKeyService.looksLikeKey(token)) {
             return iam.apiKey(token);
         }
-        String path = context.request().path();
         boolean isM2m = isM2mPath(path);
         String devEmail = context.request().getHeader(IamIdentityAugmentor.DEV_EMAIL_HEADER);
         return Uni.createFrom().item(() -> verify(token, path, isM2m, devEmail));

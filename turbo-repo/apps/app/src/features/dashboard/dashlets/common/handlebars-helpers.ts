@@ -24,9 +24,20 @@ export function findHandlebarsExpressions(text: string): string[] {
   return results;
 }
 
+/**
+ * Outside quotes, only the allowed characters; inside a quoted argument
+ * (`{{pickRow rows "estado" "Envío" "total"}}`) any text, accents included.
+ */
 function isValidInner(inner: string): boolean {
+  let quote: string | null = null;
   for (const ch of inner) {
-    if (!ALLOWED_INNER_CHARS.has(ch)) return false;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (!ALLOWED_INNER_CHARS.has(ch)) {
+      return false;
+    }
   }
   return true;
 }

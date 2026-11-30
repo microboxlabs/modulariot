@@ -20,3 +20,5 @@ export {
   type ChartLegendAlign,
   type ChartLegendPlacement,
 } from "./charts/legend";
+
+export { categoryColorMap } from "./charts/category-colors";

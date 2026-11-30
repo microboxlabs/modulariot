@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { parseTemplateRows } from "@microboxlabs/miot-dashboard-ui/templates";
 import { useDashletData } from "./use-dashlet-data";
 import {
   fromPgrestParamItems,
@@ -23,21 +24,6 @@ export function categoriesIn(
     .map(String)
     .filter((name) => name.trim() !== "");
   return [...new Set(names)];
-}
-
-/** The static rows being edited, or none while their JSON is invalid. */
-function parseStaticRows(rowsJson: string): Record<string, unknown>[] {
-  try {
-    const rows: unknown = JSON.parse(rowsJson);
-    return Array.isArray(rows)
-      ? rows.filter(
-          (row): row is Record<string, unknown> =>
-            row !== null && typeof row === "object" && !Array.isArray(row)
-        )
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 /** The columns of the rows, in the order they first appear. */
@@ -79,7 +65,7 @@ export function useSourceRows(source: RowsSource) {
     plannerVariableName: source.plannerVariableName,
   });
   const staticRows = useMemo(
-    () => (isStatic ? parseStaticRows(source.rowsJson) : []),
+    () => (isStatic ? parseTemplateRows(source.rowsJson) : []),
     [isStatic, source.rowsJson]
   );
   return {

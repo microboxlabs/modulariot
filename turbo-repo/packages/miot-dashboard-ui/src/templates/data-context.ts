@@ -17,19 +17,44 @@ export function parseTemplateRow(
   return undefined;
 }
 
-/** Reserved namespaces cannot be replaced by fields in a query/static row. */
+/** Static templates' rows: every object of an array, or the one object. */
+export function parseTemplateRows(json?: string): Record<string, unknown>[] {
+  if (!json) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    const rows: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+    // As parseTemplateRow: only when the first item is a row.
+    if (parseTemplateRow(json) === undefined) return [];
+    return rows.filter(
+      (row): row is Record<string, unknown> =>
+        row !== null && typeof row === "object" && !Array.isArray(row),
+    );
+  } catch {
+    // Invalid static data is absent; never log dashboard contents.
+  }
+  return [];
+}
+
+/**
+ * Reserved namespaces cannot be replaced by fields in a query/static row.
+ * `row` is the first row; `rows`, when given, all of them (for the row
+ * helpers: `{{sum rows "total"}}`, `{{pick rows "estado" "x" "total"}}`).
+ */
 export function createTemplateContext({
   row,
+  rows,
   filters,
   dataProvider,
 }: {
   row?: Readonly<Record<string, unknown>>;
+  rows?: readonly Readonly<Record<string, unknown>>[];
   filters: Readonly<Record<string, string>>;
   dataProvider?: readonly { key: string; value: string }[];
 }): Record<string, unknown> {
   return {
     ...row,
     ...(row ? { row } : {}),
+    ...(rows ? { rows } : {}),
     ...(dataProvider ? buildDataProviderContext(dataProvider) : {}),
     filter: filters,
   };

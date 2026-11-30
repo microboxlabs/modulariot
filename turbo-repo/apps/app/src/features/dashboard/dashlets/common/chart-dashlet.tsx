@@ -125,12 +125,12 @@ export function useChartDashletData(
   let effectiveDateFormat: XAxisDateFormat = "none";
   if (isDateAxis) effectiveDateFormat = config.xAxisDateFormat ?? "day";
 
-  // Template context: first row plus active filters.
+  // Template context: the first row (`row`), every row and the filters.
   const { activeFilters } = useDashboardFilters();
   const templateContext = useMemo((): Record<string, unknown> => {
     if (rows.length > 0) {
       const firstRow = rows[0];
-      return { ...firstRow, row: firstRow, filter: activeFilters };
+      return { ...firstRow, row: firstRow, rows, filter: activeFilters };
     }
     return { filter: activeFilters };
   }, [rows, activeFilters]);

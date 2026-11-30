@@ -1,5 +1,6 @@
 export {
   parseTemplateRow,
+  parseTemplateRows,
   createTemplateContext,
   resolveTemplateFields,
 } from "./templates/data-context";
@@ -22,5 +23,13 @@ export {
   datePartHelper,
   timeAgoHelper,
 } from "./templates/helpers";
+export {
+  sumHelper,
+  avgHelper,
+  minHelper,
+  maxHelper,
+  countHelper,
+  pickHelper,
+} from "./templates/rows-helpers";
 
 export { createChartTooltipFormatter } from "./templates/chart-tooltip";

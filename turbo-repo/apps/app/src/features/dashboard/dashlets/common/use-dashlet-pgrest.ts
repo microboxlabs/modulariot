@@ -6,7 +6,7 @@ import { usePgrestResolvedFields } from "./use-pgrest-resolved-fields";
 import { usePgrestRows } from "./use-pgrest-rows";
 import { usePlannerData } from "./use-planner-data";
 import {
-  parseTemplateRow,
+  parseTemplateRows,
   createTemplateContext,
 } from "@microboxlabs/miot-dashboard-ui/templates";
 import { resolveFilterParams } from "./resolve-filter-params";
@@ -86,7 +86,8 @@ export function useDashletPgrest<C extends PgrestDashletFields>(
 // ============================================================================
 
 /**
- * Wraps usePgrestRows and merges the first row into a data-provider context.
+ * Wraps usePgrestRows and merges the rows (`row` the first, `rows` all of
+ * them) into a data-provider context.
  * Used by dashlets that combine a DataProvider with optional pgrest data.
  */
 export function useHybridPgrestContext(
@@ -133,20 +134,22 @@ export function useHybridPgrestContext(
   const loading = dataMode === "planner" ? plannerLoading : pgrestLoading;
   const fetchError = dataMode === "planner" ? plannerError : pgrestError;
 
-  const staticRow = useMemo(
-    () =>
-      dataMode === "static" ? parseTemplateRow(config.staticData) : undefined,
+  const staticRows = useMemo(
+    () => (dataMode === "static" ? parseTemplateRows(config.staticData) : []),
     [dataMode, config.staticData]
   );
-  const firstRow = dataMode === "static" ? staticRow : rows[0];
+  // Every row reaches the templates as `rows`; `row` stays the first one.
+  const allRows: Record<string, unknown>[] =
+    dataMode === "static" ? staticRows : rows;
   const templateContext = useMemo(
     () =>
       createTemplateContext({
-        row: firstRow,
+        row: allRows[0],
+        rows: allRows,
         filters: activeFilters,
         dataProvider,
       }),
-    [firstRow, activeFilters, dataProvider]
+    [allRows, activeFilters, dataProvider]
   );
 
   return { templateContext, loading, fetchError };

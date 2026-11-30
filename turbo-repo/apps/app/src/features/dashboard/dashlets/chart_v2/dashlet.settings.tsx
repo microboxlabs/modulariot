@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Label, Select } from "flowbite-react";
+import { Label } from "flowbite-react";
 import type { DashletSettingsProps } from "../types";
 import type {
   DashletConfig,
@@ -37,6 +37,7 @@ import { useActiveProviders } from "../common/use-active-providers";
 import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
 import { useChartColorSettings, ChartColorRulesEditor } from "../chart/value-color-rules";
+import { SettingsSelect } from "../common/settings-select";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
@@ -373,24 +374,17 @@ export function DashletSettings({
             >
               {xAxisColumnLabel}
             </Label>
-            <Select
+            <SettingsSelect
               id="cv2-x-col"
               value={xAxisColumn}
-              onChange={(e) => setXAxisColumn(e.target.value)}
-              sizing="sm"
-              className="[&>select]:cursor-pointer"
-            >
-              <option value="">
-                {detectedColumns.length === 0
+              onChange={setXAxisColumn}
+              placeholder={
+                detectedColumns.length === 0
                   ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
-                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)}
-              </option>
-              {columnOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
+                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)
+              }
+              options={columnOptions}
+            />
           </div>
         )}
 

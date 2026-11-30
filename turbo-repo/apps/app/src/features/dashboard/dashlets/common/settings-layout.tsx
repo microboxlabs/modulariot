@@ -203,9 +203,11 @@ export function SettingsList({
   return (
     <section
       aria-label={heading}
-      className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800/50"
+      // No overflow-hidden: a field's menu opens past the list's edge. The
+      // header and add button round their own corners instead.
+      className="rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800/50"
     >
-      <h4 className="flex items-center gap-1.5 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+      <h4 className="flex items-center gap-1.5 rounded-t-[7px] border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
         {heading}
         {help && <span className="flex font-normal normal-case">{help}</span>}
       </h4>
@@ -219,7 +221,7 @@ export function SettingsList({
         <button
           type="button"
           onClick={onAdd}
-          className="flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-dashed border-gray-300 py-2 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-white"
+          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-b-[7px] border-t border-dashed border-gray-300 py-2 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-white"
         >
           <HiPlus className="h-3.5 w-3.5" />
           {addLabel}

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Textarea, Label, TextInput, Select, Dropdown, DropdownItem } from "flowbite-react";
+import { Textarea, Label, TextInput, Dropdown, DropdownItem } from "flowbite-react";
 import {
   HiChevronDown,
   HiPaintBrush,
@@ -19,6 +19,7 @@ import { DataSourceTab, type DataSourcePanel } from "./data-source-tab";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { hbValidationProps } from "./handlebars-helpers";
 import { SuggestionInput } from "./suggestion-input";
+import { SettingsSelect } from "./settings-select";
 import { COLUMN_TYPES, DATA_TYPES } from "./column-types";
 import type { ColorRuleItem } from "./color-rule-helpers";
 import type { ColorRuleOperator } from "./color-rule-types";
@@ -401,20 +402,15 @@ export function FilterEditor({
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <Select
-                      sizing="sm"
+                    <SettingsSelect
+                      ariaLabel={labels.filter}
                       value={fi.column}
-                      onChange={(e) =>
-                        onUpdate(fi._id, "column", e.target.value)
-                      }
-                      className="[&>select]:cursor-pointer"
-                    >
-                      {columnsWithKeys.map((c) => (
-                        <option key={c._id} value={c.key}>
-                          {c.label || c.key}
-                        </option>
-                      ))}
-                    </Select>
+                      onChange={(column) => onUpdate(fi._id, "column", column)}
+                      options={columnsWithKeys.map((c) => ({
+                        value: c.key,
+                        label: c.label || c.key,
+                      }))}
+                    />
                   </div>
                   <DeleteItemButton
                     onClick={() => onRemove(fi._id)}
@@ -747,24 +743,15 @@ export function ActionsEditor({
                     />
                   </div>
                   <div className="w-28 shrink-0">
-                    <Select
-                      sizing="sm"
-                      aria-label={labels.actionTarget}
+                    <SettingsSelect<ActionTarget>
+                      ariaLabel={labels.actionTarget}
                       value={item.target}
-                      onChange={(e) =>
-                        onUpdate(
-                          item._id,
-                          "target",
-                          e.target.value as ActionTarget
-                        )
-                      }
-                      className="[&>select]:cursor-pointer"
-                    >
-                      <option value="_blank">
-                        {labels.actionTargetBlank}
-                      </option>
-                      <option value="_self">{labels.actionTargetSelf}</option>
-                    </Select>
+                      onChange={(target) => onUpdate(item._id, "target", target)}
+                      options={[
+                        { value: "_blank", label: labels.actionTargetBlank },
+                        { value: "_self", label: labels.actionTargetSelf },
+                      ]}
+                    />
                   </div>
                   <DeleteItemButton
                     onClick={() => onRemove(item._id)}
@@ -911,9 +898,9 @@ function SettingsCard({
   return (
     // As the drawer's other lists: a bordered item, its header on the lighter
     // band, its fields on the item below.
-    <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800/50">
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800/50">
       {/* Header */}
-      <div className="flex items-center gap-1 border-b border-gray-200 bg-gray-50 px-2 py-1.5 dark:border-gray-700 dark:bg-gray-800">
+      <div className="flex items-center gap-1 rounded-t-[7px] border-b border-gray-200 bg-gray-50 px-2 py-1.5 dark:border-gray-700 dark:bg-gray-800">
         <button
           type="button"
           className={`${dragHandleClass} shrink-0 cursor-grab p-0.5 text-gray-400 hover:text-gray-600 active:cursor-grabbing dark:text-gray-500 dark:hover:text-gray-300`}
@@ -1075,9 +1062,9 @@ export function RowActionsEditor({
 
   // Both groups as the drawer's lists: a header band, then the cards.
   const GROUP_CLASS =
-    "overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700";
+    "rounded-lg border border-gray-200 dark:border-gray-700";
   const GROUP_HEADER_CLASS =
-    "border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400";
+    "rounded-t-[7px] border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400";
   const GROUP = "row-actions-dnd";
 
   const hasAny = primaryList.length > 0 || secondaryList.length > 0;

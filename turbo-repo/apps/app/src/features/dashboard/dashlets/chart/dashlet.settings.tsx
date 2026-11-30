@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Label, Select, Button } from "flowbite-react";
+import { Label, Button } from "flowbite-react";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, ChartType, SeriesConfig, XAxisDateFormat } from "./dashlet";
 import { tr } from "@/features/i18n/tr.service";
@@ -25,6 +25,7 @@ import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
 import { useChartColorSettings, ChartColorRulesEditor } from "./value-color-rules";
+import { SettingsSelect } from "../common/settings-select";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
@@ -249,22 +250,17 @@ export function DashletSettings({
             <Label htmlFor="ch-x-col" className="mb-1 block text-xs font-normal text-gray-500 dark:text-gray-400">
               {xAxisColumnLabel}
             </Label>
-            <Select
+            <SettingsSelect
               id="ch-x-col"
               value={xAxisColumn}
-              onChange={(e) => setXAxisColumn(e.target.value)}
-              sizing="sm"
-              className="[&>select]:cursor-pointer"
-            >
-              <option value="">
-                {detectedColumns.length === 0
+              onChange={setXAxisColumn}
+              placeholder={
+                detectedColumns.length === 0
                   ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
-                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)}
-              </option>
-              {columnOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </Select>
+                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)
+              }
+              options={columnOptions}
+            />
           </div>
         )}
 
@@ -283,17 +279,14 @@ export function DashletSettings({
                 key={s._id}
                 className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-600 dark:bg-gray-700"
               >
-                <Select
+                <SettingsSelect
+                  className="flex-1"
+                  ariaLabel={tr("dashboard.settings.seriesColumn", dictionary)}
                   value={s.columnKey}
-                  onChange={(e) => updateSeries(s._id, { columnKey: e.target.value })}
-                  sizing="sm"
-                  className="flex-1 [&>select]:cursor-pointer"
-                >
-                  <option value="">{tr("dashboard.settings.seriesColumn", dictionary)}</option>
-                  {columnOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </Select>
+                  onChange={(columnKey) => updateSeries(s._id, { columnKey })}
+                  placeholder={tr("dashboard.settings.seriesColumn", dictionary)}
+                  options={columnOptions}
+                />
                 <HbInlineInput
                   value={s.label}
                   onChange={(v) => updateSeries(s._id, { label: v })}

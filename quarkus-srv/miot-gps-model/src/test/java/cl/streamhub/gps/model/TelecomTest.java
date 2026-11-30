@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 class TelecomTest {
@@ -32,5 +33,13 @@ class TelecomTest {
 
         assertNull(data.getTelecom().getImei());
         assertFalse(data.toJson().contains("imei"));
+    }
+
+    @Test
+    void absentImeiIsNotWrittenByAMapperThatWritesNulls() throws Exception {
+        ObjectMapper json = new ObjectMapper();
+        Telecom telecom = json.readValue("{\"iccid\":\"8956012345678901234\"}", Telecom.class);
+
+        assertFalse(json.writeValueAsString(telecom).contains("imei"));
     }
 }

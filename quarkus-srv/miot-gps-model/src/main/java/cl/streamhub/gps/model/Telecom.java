@@ -1,6 +1,7 @@
 package cl.streamhub.gps.model;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -98,6 +99,7 @@ public class Telecom {
         required = false, //
         extensions = {@Extension(name = "x-order", value = "10", parseValue = true)} //
     )
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String imei;
 
     public String getIccid() {

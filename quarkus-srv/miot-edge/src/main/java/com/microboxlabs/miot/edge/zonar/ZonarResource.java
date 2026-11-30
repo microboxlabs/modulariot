@@ -22,21 +22,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.microprofile.openapi.annotations.Operation;
-import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType;
 import org.eclipse.microprofile.openapi.annotations.extensions.Extension;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
-import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
-import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.jboss.logging.Logger;
 
 @Path(ZonarDriver.PATH)
 @Tag(name = "Zonar", description = "Zonar/GPSTrackIt webhook readings")
-@SecurityScheme(securitySchemeName = "edge", type = SecuritySchemeType.HTTP, scheme = "bearer",
-        description = "Auth0 M2M token with the asset:track:write scope, or a MIOT API key (miot_sk_...)")
 @IfBuildProperty(name = "miot.component.edge.enabled", stringValue = "true")
 public class ZonarResource {
 
@@ -60,7 +55,6 @@ public class ZonarResource {
     @Path("/readings")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    @SecurityRequirement(name = "edge")
     @Extension(name = PROFILE, value = "")
     @Operation(operationId = "zonarReading", summary = "Receive one Zonar reading and publish it as a GPS frame")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = ZonarReading.class)))
@@ -83,7 +77,6 @@ public class ZonarResource {
     @Path("/validate")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    @SecurityRequirement(name = "edge")
     @Extension(name = PROFILE, value = "")
     @Operation(operationId = "zonarValidate",
             summary = "Check one Zonar reading and return the GPS frame it becomes, without publishing it")

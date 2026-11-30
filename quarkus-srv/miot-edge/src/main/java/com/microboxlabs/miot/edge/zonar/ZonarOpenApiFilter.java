@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import org.eclipse.microprofile.openapi.OASFactory;
 import org.eclipse.microprofile.openapi.OASFilter;
+import org.eclipse.microprofile.openapi.models.Components;
 import org.eclipse.microprofile.openapi.models.OpenAPI;
 import org.eclipse.microprofile.openapi.models.Operation;
 import org.eclipse.microprofile.openapi.models.PathItem;
@@ -19,14 +20,15 @@ import org.eclipse.microprofile.openapi.models.media.Schema;
 import org.eclipse.microprofile.openapi.models.security.SecurityScheme;
 
 /**
- * The {@code zonar} OpenAPI document ({@code /q/openapi-zonar}): its own title and server, only the {@code edge}
- * security scheme, and only the schemas its operations reference.
+ * The {@code zonar} OpenAPI document ({@code /q/openapi-zonar}): its own title, server and bearer security scheme,
+ * and only the schemas its operations reference.
  */
 @OpenApiFilter(documentNames = ZonarOpenApiFilter.DOCUMENT)
 public class ZonarOpenApiFilter implements OASFilter {
 
     public static final String DOCUMENT = "zonar";
     static final String SERVER = "https://ingest.streamhub.cl";
+    static final String SCHEME = "bearer";
     private static final String PREFIX = "#/components/schemas/";
 
     @Override
@@ -39,16 +41,27 @@ public class ZonarOpenApiFilter implements OASFilter {
         openAPI.tags(openAPI.getTags() == null ? null
                 : openAPI.getTags().stream().filter(t -> "Zonar".equals(t.getName())).toList());
         if (openAPI.getComponents() == null) {
-            return;
+            openAPI.components(OASFactory.createComponents());
         }
-        Map<String, SecurityScheme> schemes = openAPI.getComponents().getSecuritySchemes();
-        if (schemes != null) {
-            schemes.keySet().removeIf(name -> !"edge".equals(name));
+        Components components = openAPI.getComponents();
+        if (components.getSecuritySchemes() != null) {
+            List.copyOf(components.getSecuritySchemes().keySet()).forEach(components::removeSecurityScheme);
         }
-        Map<String, Schema> schemas = openAPI.getComponents().getSchemas();
+        components.addSecurityScheme(SCHEME, OASFactory.createSecurityScheme()
+                .type(SecurityScheme.Type.HTTP)
+                .scheme("bearer")
+                .description("Auth0 M2M token with the asset:track:write scope, or a MIOT API key (miot_sk_...)"));
+        openAPI.security(List.of(OASFactory.createSecurityRequirement().addScheme(SCHEME)));
+        if (openAPI.getPaths() != null && openAPI.getPaths().getPathItems() != null) {
+            openAPI.getPaths().getPathItems().values().forEach(item -> item.getOperations().values()
+                    .forEach(op -> op.setSecurity(null)));
+        }
+        Map<String, Schema> schemas = components.getSchemas();
         if (schemas != null) {
             Set<String> used = referenced(openAPI.getPaths(), schemas);
-            schemas.keySet().removeIf(name -> !used.contains(name));
+            List.copyOf(schemas.keySet()).stream()
+                    .filter(name -> !used.contains(name))
+                    .forEach(components::removeSchema);
         }
     }
 

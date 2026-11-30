@@ -62,6 +62,15 @@ class EdgeOnlyPodTest {
         JsonNode zonar = JSON.readTree(drivers.body()).get(0);
         assertEquals("zonar.v1", zonar.path("format").asText());
         assertEquals("/v1/zonar/readings", zonar.path("path").asText());
+        assertEquals("/v1/zonar/openapi", zonar.path("openapi").asText());
+        assertEquals("/v1/zonar/docs", zonar.path("docs").asText());
+    }
+
+    @Test
+    void theZonarDocsPageLoadsItsOpenApiDocument() throws Exception {
+        HttpResponse<String> docs = send("GET", "/v1/zonar/docs", null, null);
+        assertEquals(200, docs.statusCode());
+        assertTrue(docs.body().contains("url: \"/v1/zonar/openapi\""), docs.body());
     }
 
     @Test

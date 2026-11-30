@@ -4,6 +4,7 @@ import cl.streamhub.gps.model.EnvelopedMessage;
 import com.microboxlabs.miot.edge.auth.EdgeAuthException;
 import com.microboxlabs.miot.edge.auth.EdgeAuthenticator;
 import com.microboxlabs.miot.edge.auth.EdgeCaller;
+import com.microboxlabs.miot.edge.driver.DocsPage;
 import com.microboxlabs.miot.edge.driver.EdgeIngest;
 import com.microboxlabs.miot.edge.driver.EdgeResponses;
 import com.microboxlabs.miot.edge.driver.Rejection;
@@ -11,6 +12,7 @@ import io.quarkus.arc.properties.IfBuildProperty;
 import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -37,6 +39,7 @@ public class ZonarResource {
 
     static final String PROFILE = "x-smallrye-profile-zonar";
     private static final Logger LOG = Logger.getLogger(ZonarResource.class);
+    private static final String DOCS = DocsPage.render("Zonar driver API", ZonarDriver.PATH + "/openapi");
 
     private final EdgeAuthenticator auth;
     private final ZonarReader reader;
@@ -49,6 +52,14 @@ public class ZonarResource {
         this.reader = reader;
         this.driver = driver;
         this.ingest = ingest;
+    }
+
+    @GET
+    @Path("/docs")
+    @Produces(MediaType.TEXT_HTML)
+    @Operation(hidden = true)
+    public String docs() {
+        return DOCS;
     }
 
     @POST

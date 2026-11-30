@@ -10,6 +10,7 @@ import {
   getChartColors as getColors,
   type ChartColorPalette as ColorPalette,
 } from "../core/chart-palettes";
+import { legendPlacement, type ChartLegendPlacement } from "./legend";
 
 export type ChartType = "line" | "bar" | "pie" | "gauge" | "scatter";
 export type ChartXAxisDateFormat = "none" | "day" | "month" | "year";
@@ -26,7 +27,7 @@ export interface ChartOptionHost {
   colorForValue?: (value: number) => string | undefined;
 }
 
-export interface LegacyChartOptions {
+export interface LegacyChartOptions extends ChartLegendPlacement {
   chartType: ChartType;
   xAxisColumn: string;
   series: SeriesConfig[];
@@ -182,6 +183,21 @@ function buildCartesianOption(
   };
 }
 
+/** The pie's center, moved away from the side its legend takes. */
+function pieCenter(config: LegacyChartOptions): [string, string] {
+  if (!config.showLegend) return ["50%", "50%"];
+  switch (config.legendPosition ?? "bottom") {
+    case "top":
+      return ["50%", "55%"];
+    case "left":
+      return ["60%", "50%"];
+    case "right":
+      return ["40%", "50%"];
+    default:
+      return ["50%", "45%"];
+  }
+}
+
 function buildPieOption(
   config: LegacyChartOptions,
   rows: Record<string, string>[],
@@ -222,13 +238,13 @@ function buildPieOption(
     legend: {
       show: config.showLegend,
       textStyle: { color: textColor },
-      bottom: 0,
+      ...legendPlacement(config),
     },
     series: [
       {
         type: "pie",
         radius: ["30%", "65%"],
-        center: ["50%", config.showLegend ? "45%" : "50%"],
+        center: pieCenter(config),
         data,
         label: { color: textColor },
       },

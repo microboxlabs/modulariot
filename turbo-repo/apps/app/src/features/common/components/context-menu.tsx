@@ -13,10 +13,11 @@ import {
 import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 
-export interface ExplorerMenuItem {
+/** One entry of a ContextMenu. */
+export interface ContextMenuItem {
   key: string;
   label: string;
-  icon: FC<ComponentProps<"svg">>;
+  icon?: FC<ComponentProps<"svg">>;
   onSelect: () => void;
   shortcut?: string;
   disabled?: boolean;
@@ -25,11 +26,11 @@ export interface ExplorerMenuItem {
   separated?: boolean;
 }
 
-interface ExplorerContextMenuProps {
+interface ContextMenuProps {
   x: number;
   y: number;
   label: string;
-  items: ExplorerMenuItem[];
+  items: ContextMenuItem[];
   onClose: () => void;
 }
 
@@ -68,7 +69,7 @@ function moveFocus(menu: HTMLElement | null, step: 1 | -1): void {
 function MenuButton({
   item,
   onClose,
-}: Readonly<{ item: ExplorerMenuItem; onClose: () => void }>) {
+}: Readonly<{ item: ContextMenuItem; onClose: () => void }>) {
   const Icon = item.icon;
   const select = () => {
     onClose();
@@ -92,7 +93,7 @@ function MenuButton({
           item.danger && "text-red-600 dark:text-red-400"
         )}
       >
-        <Icon className="h-4 w-4 shrink-0" />
+        {Icon && <Icon className="h-4 w-4 shrink-0" />}
         <span className="flex-1">{item.label}</span>
         {item.shortcut && (
           <span aria-hidden className="text-xs text-gray-400">
@@ -105,17 +106,18 @@ function MenuButton({
 }
 
 /**
- * The right-click menu at the pointer. Portaled to the body so the
+ * The app's one right-click menu (the dashboards list's, a chart's
+ * drill-down): opened at the pointer. Portaled to the body so the
  * panel's overflow does not clip it; mousedown inside is stopped so the
  * page's click-outside deselection does not run.
  */
-export default function ExplorerContextMenu({
+export function ContextMenu({
   x,
   y,
   label,
   items,
   onClose,
-}: Readonly<ExplorerContextMenuProps>) {
+}: Readonly<ContextMenuProps>) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: x, top: y });
 

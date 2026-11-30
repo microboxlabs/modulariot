@@ -131,7 +131,7 @@ export { createInfoCardRegistry, type InfoCardRegistryOptions } from "./react/in
 
 export { ChartCard, type ChartCardProps } from "./react/chart-card";
 
-export { ChartEngineView, type ChartEngine, type ChartEngineViewProps } from "./react/chart-engine";
+export { ChartEngineView, type ChartEngine, type ChartEngineViewProps, type ChartPointEvent } from "./react/chart-engine";
 
 export { SettingsPanel, type SettingsPanelProps, type SettingsPanelTab } from "./react/settings-panel";
 

@@ -10,7 +10,9 @@ import {
   ChartCard,
   ChartEngineView,
 } from "@microboxlabs/miot-dashboard-ui/react";
+import type { RowAction } from "@microboxlabs/miot-dashboard-ui/core";
 import { createDashboardChartEngine } from "./chart-engine";
+import { useChartClickActions } from "./chart-click-actions";
 import type { PgrestParam, PgrestHttpMethod } from "./pgrest-types";
 import { useDashletData } from "./use-dashlet-data";
 import { DashletLoading, DashletError } from "./dashlet-states";
@@ -162,6 +164,7 @@ export function useChartDashletData(
     setActiveDateRange,
     effectiveDateFormat,
     templateContext,
+    activeFilters,
     resolvedTitle,
     resolvedXAxisLabel,
     resolvedYAxisLabel,
@@ -176,11 +179,20 @@ export function ChartDashletView({
   data,
   option,
   seriesLabels,
+  clickActions,
 }: Readonly<{
   data: ReturnType<typeof useChartDashletData>;
   option: EChartsOption;
   seriesLabels: string[];
+  /** Drill-down: what clicking a point does (see chart-click-actions.tsx). */
+  clickActions?: readonly RowAction[];
 }>) {
+  const click = useChartClickActions({
+    actions: clickActions,
+    rows: data.filteredRows,
+    filters: data.activeFilters,
+    menuLabel: tr("dashboard.settings.moreActions", data.dictionary),
+  });
   if (data.loading) return <DashletLoading />;
   if (data.fetchError) return <DashletError message={data.fetchError} />;
   return (
@@ -214,7 +226,9 @@ export function ChartDashletView({
         ariaLabel={
           data.resolvedTitle || seriesLabels.join(", ") || data.noDataLabel
         }
+        onPoint={click.onPoint}
       />
+      {click.menu}
     </ChartCard>
   );
 }

@@ -2,7 +2,7 @@
 import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ChartEngineView } from "./chart-engine";
+import { ChartEngineView, type ChartPointEvent } from "./chart-engine";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -97,4 +97,48 @@ it("handles Strict Mode replay and cleans up fallback resize listeners", () => {
   fireEvent(window, new Event("resize"));
   expect(engines[1]!.dispose).toHaveBeenCalledOnce();
   expect(engines[1]!.resize).toHaveBeenCalledOnce();
+});
+
+it("forwards point events to the latest handler and unsubscribes on dispose", () => {
+  let emit: (event: ChartPointEvent) => void = () => {};
+  const unsubscribe = vi.fn();
+  const engine = {
+    ...makeEngine(),
+    onPoint: vi.fn((listener: (event: ChartPointEvent) => void) => {
+      emit = listener;
+      return unsubscribe;
+    }),
+  };
+  const create = () => engine;
+  const first = vi.fn();
+  const second = vi.fn();
+  const view = render(
+    <ChartEngineView
+      createEngine={create}
+      option={{}}
+      ariaLabel=""
+      onPoint={first}
+    />,
+  );
+  view.rerender(
+    <ChartEngineView
+      createEngine={create}
+      option={{}}
+      ariaLabel=""
+      onPoint={second}
+    />,
+  );
+  const event: ChartPointEvent = {
+    kind: "click",
+    rowIndex: 2,
+    clientX: 1,
+    clientY: 1,
+    newTab: false,
+  };
+  emit(event);
+  expect(engine.onPoint).toHaveBeenCalledOnce();
+  expect(first).not.toHaveBeenCalled();
+  expect(second).toHaveBeenCalledWith(event);
+  view.unmount();
+  expect(unsubscribe).toHaveBeenCalledOnce();
 });

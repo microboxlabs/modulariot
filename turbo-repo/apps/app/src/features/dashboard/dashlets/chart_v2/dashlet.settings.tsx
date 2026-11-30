@@ -6,6 +6,8 @@ import type { DashletSettingsProps } from "../types";
 import type {
   DashletConfig,
   ChartFamily,
+  LegendAlign,
+  LegendPosition,
   RepresentationConfig,
   RepresentationType,
   XAxisDateFormat,
@@ -19,6 +21,14 @@ import {
   SettingsToggleRow,
 } from "../common/settings-fields";
 import { ChartFamilyField, SeriesList, type SeriesItemConfig } from "./series-editor";
+import { LegendField } from "./legend-field";
+import { ClickActionsEditor } from "./click-actions-editor";
+import {
+  fromRowActionItems,
+  normalizeRowActions,
+  toRowActionItems,
+  type RowActionItemWithId,
+} from "@microboxlabs/miot-dashboard-ui/core";
 import { PgrestDataTab, RowsJsonEditor } from "../common/pgrest-data-tab";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
@@ -75,6 +85,10 @@ export function DashletSettings({
   const [yAxisLabel, setYAxisLabel] = useState(config.yAxisLabel ?? "");
   const [yAxisLabelRight, setYAxisLabelRight] = useState(config.yAxisLabelRight ?? "");
   const [showLegend, setShowLegend] = useState(config.showLegend ?? true);
+  const [legendPosition, setLegendPosition] = useState<LegendPosition>(
+    config.legendPosition ?? "bottom"
+  );
+  const [legendAlign, setLegendAlign] = useState<LegendAlign>(config.legendAlign ?? "center");
   const [horizontal, setHorizontal] = useState(config.horizontal ?? false);
   const [customColors, setCustomColors] = useState<string[]>(config.customColors ?? []);
   const [xAxisDateFormat, setXAxisDateFormat] = useState<XAxisDateFormat>(
@@ -82,6 +96,9 @@ export function DashletSettings({
   );
   const colorRules = useChartColorSettings({ valueColorRules: config.valueColorRules });
   const [tooltipTemplate, setTooltipTemplate] = useState(config.tooltipTemplate ?? "");
+  const [clickActions, setClickActions] = useState<RowActionItemWithId[]>(() =>
+    toRowActionItems(normalizeRowActions(config.clickActions))
+  );
 
   // Data state
   const [dataMode, setDataMode] = useState<SimpleDataMode>(config.dataMode ?? "static");
@@ -206,6 +223,25 @@ export function DashletSettings({
       return next;
     });
 
+  // ── Click actions (drill-down) ─────────────────────────────────────────────
+
+  const addClickAction = () =>
+    setClickActions((prev) => [
+      ...prev,
+      { _id: `ca-${Date.now()}`, method: "goto", name: "", link: "", target: "_self" },
+    ]);
+  const updateClickAction = (
+    id: string,
+    patch: Partial<Pick<RowActionItemWithId, "name" | "link" | "target">>
+  ) => setClickActions((prev) => prev.map((a) => (a._id === id ? { ...a, ...patch } : a)));
+  const removeClickAction = (id: string) =>
+    setClickActions((prev) => prev.filter((a) => a._id !== id));
+  const makeClickActionPrimary = (id: string) =>
+    setClickActions((prev) => {
+      const action = prev.find((a) => a._id === id);
+      return action ? [action, ...prev.filter((a) => a._id !== id)] : prev;
+    });
+
   // ── Dirty tracking ─────────────────────────────────────────────────────────
 
   const isDirty = useSettingsDirty(isOpen, {
@@ -217,10 +253,13 @@ export function DashletSettings({
     yAxisLabel,
     yAxisLabelRight,
     showLegend,
+    legendPosition,
+    legendAlign,
     horizontal,
     customColors,
     xAxisDateFormat,
     tooltipTemplate,
+    clickActions,
     colorRulesJson: JSON.stringify(colorRules.rules),
     dataMode,
     rowsJson,
@@ -272,6 +311,8 @@ export function DashletSettings({
       yAxisLabel,
       yAxisLabelRight: yAxisLabelRight || undefined,
       showLegend,
+      legendPosition,
+      legendAlign,
       horizontal,
       // A second Y axis exists once a series is put on the right one.
       dualYAxis: (isCartesian && usesRightAxis) || undefined,
@@ -279,6 +320,9 @@ export function DashletSettings({
       customColors,
       xAxisDateFormat: xAxisDateFormat === "none" ? undefined : xAxisDateFormat,
       tooltipTemplate: tooltipTemplate || undefined,
+      clickActions: fromRowActionItems(
+        clickActions.filter((a) => a.name.trim() || a.link.trim())
+      ),
       ...colorRules.buildSavePayload(),
       dataMode,
       rows: parsedRows,
@@ -398,10 +442,15 @@ export function DashletSettings({
           </>
         )}
 
-        <SettingsToggleRow
-          label={tr("dashboard.settings.showLegend", dictionary)}
-          checked={showLegend}
-          onChange={setShowLegend}
+        <LegendField
+          show={showLegend}
+          onShowChange={setShowLegend}
+          position={legendPosition}
+          onPositionChange={setLegendPosition}
+          align={legendAlign}
+          onAlignChange={setLegendAlign}
+          canPlace={chartFamily !== "gauge"}
+          dictionary={dictionary}
         />
 
         {isCartesian && representations.every((r) => r.type === "bar") && (
@@ -433,6 +482,22 @@ export function DashletSettings({
           onRemove={colorRules.removeRule}
           onUpdate={colorRules.updateRule}
           onToggleTarget={colorRules.toggleTarget}
+        />
+      </ExpandableSection>
+
+      {/* ── Click (drill-down) ────────────────────────────────────── */}
+      <ExpandableSection
+        title={trDynamic("dashboard.dashlets.chart_v2.sectionClick", dictionary)}
+        defaultOpen={clickActions.length > 0}
+      >
+        <ClickActionsEditor
+          items={clickActions}
+          schemaSuggestions={schemaSuggestions}
+          dictionary={dictionary}
+          onAdd={addClickAction}
+          onUpdate={updateClickAction}
+          onRemove={removeClickAction}
+          onMakePrimary={makeClickActionPrimary}
         />
       </ExpandableSection>
 

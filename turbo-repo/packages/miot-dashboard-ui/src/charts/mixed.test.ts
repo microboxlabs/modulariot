@@ -85,3 +85,51 @@ it("supports horizontal bars and shares pie/gauge empty-state translations", () 
     ).toMatchObject({ style: { text: "Sin datos" } });
   }
 });
+
+it("places the legend on its side and makes room for it", () => {
+  const rows = [{ name: "A", cost: "5", count: "2" }];
+  const bottom = buildMixedChartOption(config, rows);
+  expect(bottom.legend).toMatchObject({ bottom: 0, left: "center" });
+
+  const top = buildMixedChartOption(
+    { ...config, legendPosition: "top", legendAlign: "end" },
+    rows,
+  );
+  expect(top.legend).toMatchObject({
+    top: 0,
+    left: "right",
+    orient: "horizontal",
+  });
+  expect(top.grid).toMatchObject({ top: 64 });
+
+  const right = buildMixedChartOption(
+    { ...config, legendPosition: "right", legendAlign: "start" },
+    rows,
+  );
+  expect(right.legend).toMatchObject({
+    right: 0,
+    top: "top",
+    orient: "vertical",
+  });
+  expect((right.grid as { right: number }).right).toBeGreaterThan(8);
+});
+
+it("centers the pie away from its legend", () => {
+  const option = buildMixedChartOption(
+    {
+      ...config,
+      chartFamily: "pie",
+      legendPosition: "left",
+      legendAlign: "center",
+    },
+    [{ name: "A", cost: "5" }],
+  );
+  expect(option.legend).toMatchObject({
+    left: 0,
+    top: "middle",
+    orient: "vertical",
+  });
+  expect(option.series).toMatchObject([
+    { type: "pie", center: ["60%", "50%"] },
+  ]);
+});

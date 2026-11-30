@@ -1,0 +1,124 @@
+# Zonar / GPSTrackIt
+
+The Zonar driver receives GPSTrackIt webhook readings and publishes each one as a ModularIoT GPS frame. Format: `zonar.v1`.
+
+## Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `https://ingest.streamhub.cl/v1/zonar/readings` | Receive one reading and publish it |
+| `POST` | `https://ingest.streamhub.cl/v1/zonar/validate` | Return the frame a reading becomes, without publishing it |
+| `GET` | `https://ingest.streamhub.cl/v1/drivers` | List the drivers and their paths |
+| `GET` | `https://ingest.streamhub.cl/v1/zonar/openapi` | OpenAPI document of the Zonar endpoints |
+
+Send one reading per request, with `Content-Type: application/json`.
+
+## Authentication
+
+Send one of these in `Authorization: Bearer <value>`:
+
+| Credential | Requirement |
+| --- | --- |
+| Auth0 M2M token | Issued for the ModularIoT GPS API, with the `asset:track:write` scope |
+| ModularIoT API key (`miot_sk_...`) | The key's service account has the GPS publisher role |
+
+The organization that receives the positions is the one that owns the token or the key.
+
+## Sample input
+
+```json
+{
+  "entityName": "DeviceReading",
+  "entityId": "200000001",
+  "event": "created",
+  "payload": {
+    "Latitude": "4.123456789",
+    "Longitude": "-74.123456789",
+    "deviceLabel": "VEH-001",
+    "deviceId": "200000001",
+    "unitId": "860000000000001",
+    "speed": 0,
+    "heading": 141,
+    "ignitionStatus": "on",
+    "eventName": "Idle",
+    "unitTime": "1700000023000",
+    "rowId": 170000005659,
+    "driverId": 0,
+    "driverName": null,
+    "engineOdometer": 15000.0
+  }
+}
+```
+
+Only `entityName: DeviceReading` with `event: created` is published. Any other event gets `200` with `"status": "ignored"`.
+
+Keys are matched without regard to case: `Latitude` and `latitude` are the same field. Two keys that differ only in case are rejected. Numbers can be sent as JSON numbers or strings: `"123"` and `123` give the same frame.
+
+## Mapping
+
+| Zonar field (`payload.`) | Frame field | Notes |
+| --- | --- | --- |
+| `deviceLabel` | `asset_id` | Configurable: `deviceLabel`, `deviceId` or `unitId` |
+| `unitTime` | `timestamp` | Epoch milliseconds, required |
+| `Latitude` | `gps.latitude` | Required |
+| `Longitude` | `gps.longitude` | Required |
+| `speed` | `gps.speed` | km/h |
+| `heading` | `gps.heading` | Degrees |
+| `ignitionStatus` | `sensors.engine_status` | `on` → `true`, `off` → `false` |
+| `engineOdometer` | `sensors.odometer.total_distance` | |
+| `driverId` | `driver_info.driver_id` | `0`, `null` or `""` means no driver |
+| `driverName` | `driver_info.name` | `null` or `""` means no name |
+| `eventName` | `events[0].event_type` | Same timestamp as the frame |
+| `rowId` | request id `zn:<rowId>` | Required |
+
+These fields are not mapped: `serverTime`, `engineHours`, `hDop`, `speedLimit`, `address`, `deviceData`. Values inside `deviceData` (such as `deviceData.detail.unitTime` or `deviceData.detail.eventName`) never replace the top-level fields.
+
+## Limits
+
+| Check | Limit |
+| --- | --- |
+| Latitude | Between -90 and 90 |
+| Longitude | Between -180 and 180 |
+| Position | `0, 0` is rejected |
+| `unitTime` | From 7 days ago to 5 minutes ahead |
+| Request id | `zn:` plus `rowId`, at most 32 characters |
+
+A missing, empty or non-numeric `Latitude`, `Longitude` or `unitTime` is rejected. It is never read as 0.
+
+## Responses
+
+| Status | Body `status` | Meaning |
+| --- | --- | --- |
+| `200` | `accepted` | The frame was published. The response comes after the broker stored it. |
+| `200` | `ignored` | The event is not a new device reading |
+| `400` | `rejected` | The reading failed a check. See the codes below. |
+| `401` | `unauthorized` | Missing or invalid token or API key |
+| `403` | `forbidden` | The token lacks the `asset:track:write` scope |
+| `503` | `unavailable` | Publishing failed, or the API key could not be checked. Retry after the `Retry-After` seconds. |
+
+A `400` body names the field by its path in your JSON, as you sent it:
+
+```json
+{
+  "status": "rejected",
+  "reason": "out_of_range",
+  "field": "payload.Latitude",
+  "code": "out_of_range:payload.Latitude",
+  "message": "Latitude must be within [-90, 90]"
+}
+```
+
+## Rejection codes
+
+| `reason` | Cause |
+| --- | --- |
+| `format.unparseable` | The body is not a JSON object |
+| `format.duplicate_key` | A key appears twice, or twice with different case |
+| `format.invalid_type` | A value has the wrong type, such as `"abc"` or `""` for a number |
+| `missing_field` | A required field is missing or `null` |
+| `out_of_range` | Latitude or longitude out of range |
+| `zero_position` | Latitude and longitude are both 0 |
+| `timestamp_too_old` | `unitTime` is more than 7 days old |
+| `timestamp_in_future` | `unitTime` is more than 5 minutes ahead |
+| `request_id_too_long` | `zn:` plus `rowId` is longer than 32 characters |
+| `invalid_frame` | The frame failed the canonical model's validation |

@@ -1,0 +1,124 @@
+# Zonar / GPSTrackIt
+
+El driver de Zonar recibe las lecturas del webhook de GPSTrackIt y publica cada una como una trama GPS de ModularIoT. Formato: `zonar.v1`.
+
+## Endpoints
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| `POST` | `https://ingest.streamhub.cl/v1/zonar/readings` | Recibe una lectura y la publica |
+| `POST` | `https://ingest.streamhub.cl/v1/zonar/validate` | Devuelve la trama que produce una lectura, sin publicarla |
+| `GET` | `https://ingest.streamhub.cl/v1/drivers` | Lista los drivers y sus rutas |
+| `GET` | `https://ingest.streamhub.cl/v1/zonar/openapi` | Documento OpenAPI de los endpoints de Zonar |
+
+Envía una lectura por solicitud, con `Content-Type: application/json`.
+
+## Autenticación
+
+Envía uno de estos valores en `Authorization: Bearer <valor>`:
+
+| Credencial | Requisito |
+| --- | --- |
+| Token M2M de Auth0 | Emitido para la API GPS de ModularIoT, con el scope `asset:track:write` |
+| API key de ModularIoT (`miot_sk_...`) | La cuenta de servicio de la key tiene el rol de emisor GPS |
+
+Las posiciones quedan en la organización dueña del token o de la key.
+
+## Ejemplo de entrada
+
+```json
+{
+  "entityName": "DeviceReading",
+  "entityId": "200000001",
+  "event": "created",
+  "payload": {
+    "Latitude": "4.123456789",
+    "Longitude": "-74.123456789",
+    "deviceLabel": "VEH-001",
+    "deviceId": "200000001",
+    "unitId": "860000000000001",
+    "speed": 0,
+    "heading": 141,
+    "ignitionStatus": "on",
+    "eventName": "Idle",
+    "unitTime": "1700000023000",
+    "rowId": 170000005659,
+    "driverId": 0,
+    "driverName": null,
+    "engineOdometer": 15000.0
+  }
+}
+```
+
+Solo se publica `entityName: DeviceReading` con `event: created`. Cualquier otro evento recibe `200` con `"status": "ignored"`.
+
+Las claves se comparan sin distinguir mayúsculas: `Latitude` y `latitude` son el mismo campo. Se rechazan dos claves que solo difieren en mayúsculas. Los números pueden ir como número JSON o como texto: `"123"` y `123` producen la misma trama.
+
+## Correspondencia de campos
+
+| Campo de Zonar (`payload.`) | Campo de la trama | Notas |
+| --- | --- | --- |
+| `deviceLabel` | `asset_id` | Configurable: `deviceLabel`, `deviceId` o `unitId` |
+| `unitTime` | `timestamp` | Milisegundos epoch, obligatorio |
+| `Latitude` | `gps.latitude` | Obligatorio |
+| `Longitude` | `gps.longitude` | Obligatorio |
+| `speed` | `gps.speed` | km/h |
+| `heading` | `gps.heading` | Grados |
+| `ignitionStatus` | `sensors.engine_status` | `on` → `true`, `off` → `false` |
+| `engineOdometer` | `sensors.odometer.total_distance` | |
+| `driverId` | `driver_info.driver_id` | `0`, `null` o `""` significa sin conductor |
+| `driverName` | `driver_info.name` | `null` o `""` significa sin nombre |
+| `eventName` | `events[0].event_type` | Con la misma hora de la trama |
+| `rowId` | id de solicitud `zn:<rowId>` | Obligatorio |
+
+Estos campos no se usan: `serverTime`, `engineHours`, `hDop`, `speedLimit`, `address`, `deviceData`. Los valores dentro de `deviceData` (como `deviceData.detail.unitTime` o `deviceData.detail.eventName`) nunca reemplazan a los del nivel superior.
+
+## Límites
+
+| Control | Límite |
+| --- | --- |
+| Latitud | Entre -90 y 90 |
+| Longitud | Entre -180 y 180 |
+| Posición | Se rechaza `0, 0` |
+| `unitTime` | Desde hace 7 días hasta 5 minutos adelante |
+| Id de solicitud | `zn:` más `rowId`, máximo 32 caracteres |
+
+Se rechaza un `Latitude`, `Longitude` o `unitTime` ausente, vacío o no numérico. Nunca se lee como 0.
+
+## Respuestas
+
+| Código | `status` | Significado |
+| --- | --- | --- |
+| `200` | `accepted` | La trama se publicó. La respuesta llega después de que el broker la guardó. |
+| `200` | `ignored` | El evento no es una lectura nueva |
+| `400` | `rejected` | La lectura no pasó un control. Ver los códigos más abajo. |
+| `401` | `unauthorized` | Falta el token o la API key, o no es válido |
+| `403` | `forbidden` | El token no tiene el scope `asset:track:write` |
+| `503` | `unavailable` | No se pudo publicar o verificar la API key. Reintenta después de los segundos de `Retry-After`. |
+
+Un `400` indica el campo con su ruta en tu JSON, tal como lo enviaste:
+
+```json
+{
+  "status": "rejected",
+  "reason": "out_of_range",
+  "field": "payload.Latitude",
+  "code": "out_of_range:payload.Latitude",
+  "message": "Latitude must be within [-90, 90]"
+}
+```
+
+## Códigos de rechazo
+
+| `reason` | Causa |
+| --- | --- |
+| `format.unparseable` | El cuerpo no es un objeto JSON |
+| `format.duplicate_key` | Una clave aparece dos veces, o dos veces con distintas mayúsculas |
+| `format.invalid_type` | Un valor tiene el tipo equivocado, como `"abc"` o `""` en un número |
+| `missing_field` | Falta un campo obligatorio o es `null` |
+| `out_of_range` | Latitud o longitud fuera de rango |
+| `zero_position` | Latitud y longitud son 0 |
+| `timestamp_too_old` | `unitTime` tiene más de 7 días |
+| `timestamp_in_future` | `unitTime` está más de 5 minutos adelante |
+| `request_id_too_long` | `zn:` más `rowId` supera 32 caracteres |
+| `invalid_frame` | La trama no pasó la validación del modelo canónico |

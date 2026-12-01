@@ -6,6 +6,7 @@ import com.microboxlabs.miot.core.api.dto.OrganizationDto;
 import com.microboxlabs.miot.core.api.dto.PatchOrganizationRequest;
 import com.microboxlabs.miot.core.auth.WriteAuthorizer;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.model.OrganizationSlugs;
 import com.microboxlabs.miot.core.tax.ActiveTaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator.InvalidTaxIdException;
@@ -175,8 +176,8 @@ public class OrgAdminResource {
     }
 
     private Uni<Void> assertSlugAvailable(String slug) {
-        return Organization.findBySlug(slug)
-                .flatMap(existing -> existing == null
+        return Organization.slugTaken(slug)
+                .flatMap(taken -> !Boolean.TRUE.equals(taken)
                         ? Uni.createFrom().voidItem()
                         : Uni.createFrom().failure(new WebApplicationException(
                                 "Slug already in use: " + slug, Response.Status.CONFLICT)));
@@ -198,7 +199,7 @@ public class OrgAdminResource {
         if (body.slug() == null || body.slug().isBlank()) {
             throw new BadRequestException("slug is required");
         }
-        if (!body.slug().matches("[a-z0-9][a-z0-9-]{1,98}[a-z0-9]")) {
+        if (!body.slug().trim().matches(OrganizationSlugs.PATTERN)) {
             throw new BadRequestException(
                     "slug must be 3-100 chars: lowercase letters, digits and hyphens");
         }

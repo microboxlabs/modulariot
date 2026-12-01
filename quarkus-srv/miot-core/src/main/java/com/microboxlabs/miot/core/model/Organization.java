@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * An organization is the multi-tenant unit for web users.
@@ -68,10 +69,31 @@ public class Organization extends PanacheEntityBase {
     @Column(name = "membership_source", nullable = false)
     public String membershipSource = "NATIVE";
 
+    /** {@value #PLATFORM} or {@value #SELF_SERVICE}: who created the top-level organization. */
+    @Column(nullable = false)
+    public String origin = PLATFORM;
+
+    /** The person who created a self-service organization; null otherwise. */
+    @Column(name = "created_by_user_id")
+    public UUID createdByUserId;
+
+    public static final String PLATFORM = "PLATFORM";
+    public static final String SELF_SERVICE = "SELF_SERVICE";
+
     // --- Named finders (avoids static access via inherited PanacheEntityBase) ---
 
     public static Uni<Organization> findBySlug(String slug) {
         return find("slug = ?1 and active = true", slug).firstResult();
+    }
+
+    /** Whether any organization, active or not, has this slug. */
+    public static Uni<Boolean> slugTaken(String slug) {
+        return count("slug", slug).map(n -> n > 0);
+    }
+
+    /** The active self-service organization this person created, or null. */
+    public static Uni<Organization> findSelfServiceBy(UUID userId) {
+        return find("createdByUserId = ?1 and origin = ?2 and active = true", userId, SELF_SERVICE).firstResult();
     }
 
     public static Uni<List<Organization>> findByParent(Long parentId) {

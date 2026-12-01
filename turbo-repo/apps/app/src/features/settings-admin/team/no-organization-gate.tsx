@@ -9,6 +9,8 @@ import { HiOutlineUserGroup } from "react-icons/hi";
 import { IconTile } from "@/features/common/components/icon-tile/icon-tile";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
+import { EmailNotVerified } from "@/features/auth/components/email-not-verified/email-not-verified";
+import { EMAIL_NOT_VERIFIED } from "@/features/auth/access/email-not-verified";
 import { getJson } from "../data/json-client";
 import { useIsPlatformOwner } from "../platform/use-platform-membership";
 import { acceptInvitationById, switchOrganization } from "./team-api";
@@ -18,10 +20,16 @@ interface NoOrganizationGateProps {
   readonly d: I18nRecord;
 }
 
-/** True when the signed-in user belongs to no organization: the scopes route answers 403. */
-async function hasNoOrganization(url: string): Promise<boolean> {
+type Refusal = "none" | "unverified" | null;
+
+/** Why the scopes route refuses the signed-in user: no organization, or an email not confirmed yet. */
+async function refusalOf(url: string): Promise<Refusal> {
   const res = await fetch(url);
-  return res.status === 403;
+  if (res.status !== 403) return null;
+  const body = (await res.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return body?.code === EMAIL_NOT_VERIFIED ? "unverified" : "none";
 }
 
 /** SWR key of the gate's check; revalidate it when the caller gains an organization. */
@@ -47,12 +55,21 @@ export function NoOrganizationGate({
   const pathname = usePathname() ?? "";
   const onInvite = pathname.includes("/invite/");
   const { isPlatformOwner, isLoading: ownerLoading } = useIsPlatformOwner();
-  const { data: noOrganization } = useSWR(
+  const { data: refusal } = useSWR(
     onInvite ? null : NO_ORGANIZATION_GATE_KEY,
-    () => hasNoOrganization("/app/api/user/scopes"),
+    () => refusalOf("/app/api/user/scopes"),
     { revalidateOnFocus: false }
   );
-  if (!noOrganization) return <>{children}</>;
+  if (!refusal) return <>{children}</>;
+  if (refusal === "unverified") {
+    return (
+      <EmailNotVerified
+        title={tr("emailNotVerifiedTitle", d)}
+        body={tr("emailNotVerifiedBody", d)}
+        signInAgain={tr("signInAgain", d)}
+      />
+    );
+  }
   if (isPlatformOwnerPath(pathname)) {
     // Wait for the platform role rather than flash the no-access screen.
     if (ownerLoading) return <Spinner className="mx-auto mt-16" />;

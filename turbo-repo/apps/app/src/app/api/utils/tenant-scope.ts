@@ -6,6 +6,7 @@ import type { Session } from "next-auth";
 import { logger } from "@/lib/logger";
 import { modulithHost } from "@/lib/modulith-host";
 import { sessionAuthHeader } from "@/features/auth/services/session-auth";
+import { EMAIL_NOT_VERIFIED } from "@/features/auth/access/email-not-verified";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -47,7 +48,14 @@ export interface TenantScope {
 
 export type TenantScopeResult =
   | { resolved: true; scope: TenantScope; session: Session }
-  | { resolved: false; response: NextResponse };
+  | { resolved: false; response: NextResponse; code?: string };
+
+/** `GET /api/v1/me/scopes` refused the caller with an error code. */
+class ScopesRefused extends Error {
+  constructor(readonly code: string) {
+    super(`GET /api/v1/me/scopes refused: ${code}`);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Cache (in-process, short TTL — avoids hammering Quarkus on every request)
@@ -112,6 +120,16 @@ export async function resolveTenantScope(): Promise<TenantScopeResult> {
   try {
     scopes = await fetchScopes(session);
   } catch (err) {
+    if (err instanceof ScopesRefused) {
+      return {
+        resolved: false,
+        code: err.code,
+        response: NextResponse.json(
+          { error: "Email not verified", code: err.code },
+          { status: 403 }
+        ),
+      };
+    }
     logger.error({ err }, "Failed to resolve tenant scopes");
     return {
       resolved: false,
@@ -222,10 +240,22 @@ async function fetchScopes(session: Session): Promise<OrganizationScope[]> {
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
+    if (res.status === 403 && refusalCode(body) === EMAIL_NOT_VERIFIED) {
+      throw new ScopesRefused(EMAIL_NOT_VERIFIED);
+    }
     throw new Error(`GET /api/v1/me/scopes → ${res.status}: ${body}`);
   }
 
   const scopes: OrganizationScope[] = await res.json();
   setCache(userId, scopes);
   return scopes;
+}
+
+function refusalCode(body: string): string | undefined {
+  try {
+    const parsed = JSON.parse(body) as { code?: unknown };
+    return typeof parsed.code === "string" ? parsed.code : undefined;
+  } catch {
+    return undefined;
+  }
 }

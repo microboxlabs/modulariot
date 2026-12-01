@@ -59,6 +59,8 @@ public class PlatformTestProfile implements QuarkusTestProfile {
         overrides.put("quarkus.http.auth.permission.public.policy", "permit");
         overrides.put("quarkus.http.auth.permission.branding.paths", "/branding/*");
         overrides.put("quarkus.http.auth.permission.branding.policy", "permit");
+        overrides.put("quarkus.http.auth.permission.product-offers.paths", "/api/v1/products/*");
+        overrides.put("quarkus.http.auth.permission.product-offers.policy", "permit");
 
         overrides.put("quarkus.datasource.db-kind", "postgresql");
         overrides.put("quarkus.flyway.migrate-at-start", "true");

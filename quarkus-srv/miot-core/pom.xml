@@ -75,6 +75,18 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- Only WebhookSignatureValidator (core.billing.mercadopago); API calls use the REST client. -->
+        <dependency>
+            <groupId>com.mercadopago</groupId>
+            <artifactId>sdk-java</artifactId>
+            <version>3.7.0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <!-- MCP endpoint for the tools in core.mcp; configured in miot-cli. -->
         <dependency>
             <groupId>io.quarkiverse.mcp</groupId>

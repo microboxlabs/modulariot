@@ -1,0 +1,270 @@
+package com.microboxlabs.miot.core.billing;
+
+import com.microboxlabs.miot.core.billing.BillingProvider.Notice;
+import com.microboxlabs.miot.core.billing.BillingProvider.RemoteCharge;
+import com.microboxlabs.miot.core.billing.BillingProvider.RemotePayment;
+import com.microboxlabs.miot.core.billing.BillingProvider.RemoteSubscription;
+import com.microboxlabs.miot.core.billing.BillingProvider.SubscriptionState;
+import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
+import com.microboxlabs.miot.core.product.ProductSubscription;
+import com.microboxlabs.miot.core.product.ProductSubscription.Status;
+import io.quarkus.hibernate.reactive.panache.Panache;
+import io.quarkus.scheduler.Scheduled;
+import io.smallrye.mutiny.Uni;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import org.jboss.logging.Logger;
+
+/**
+ * Provider notices. The webhook only verifies and queues the resource it names; a worker reads that resource from
+ * the provider's API and applies it. Applying the same state twice changes nothing, and a state read late never
+ * undoes a newer one: APPROVED charges and CANCELED subscriptions are final, and a rejected charge older than the
+ * last approved one is ignored.
+ */
+@ApplicationScoped
+public class BillingNotices {
+
+    static final int MAX_ATTEMPTS = 8;
+    static final int BATCH = 20;
+    static final String ACTOR = "billing";
+    private static final int MAX_ERROR = 500;
+    private static final Logger LOG = Logger.getLogger(BillingNotices.class);
+
+    /** What happened to a received notice. */
+    public enum Receipt { QUEUED, IGNORED }
+
+    private final BillingProvider provider;
+    private final Clock clock;
+
+    @Inject
+    public BillingNotices(BillingProvider provider) {
+        this(provider, Clock.systemUTC());
+    }
+
+    BillingNotices(BillingProvider provider, Clock clock) {
+        this.provider = provider;
+        this.clock = clock;
+    }
+
+    /**
+     * Verifies and queues a notice.
+     *
+     * @throws SecurityException     on a missing or wrong signature
+     * @throws IllegalStateException when the provider is not configured
+     */
+    public Uni<Receipt> receive(Map<String, String> headers, Map<String, String> query, String body) {
+        Notice notice = provider.verify(headers, query, body);
+        if (notice == null) {
+            return Uni.createFrom().item(Receipt.IGNORED);
+        }
+        return Panache.withTransaction(() -> BillingNotice.queue(provider.name(), notice.kind().name(),
+                notice.resourceId())).replaceWith(Receipt.QUEUED);
+    }
+
+    @Scheduled(every = "${miot.billing.notices.every:10s}", delayed = "30s",
+            concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
+    Uni<Void> scheduled() {
+        if (!provider.configured()) {
+            return Uni.createFrom().voidItem();
+        }
+        return processDue().replaceWithVoid();
+    }
+
+    /** Processes the notices that are due, oldest first; answers how many were applied. */
+    public Uni<Integer> processDue() {
+        return Panache.withSession(() -> BillingNotice.due(clock.instant(), BATCH)).flatMap(rows -> {
+            Uni<Integer> chain = Uni.createFrom().item(0);
+            for (BillingNotice row : List.copyOf(rows)) {
+                chain = chain.flatMap(done -> process(row).map(ok -> Boolean.TRUE.equals(ok) ? done + 1 : done));
+            }
+            return chain;
+        });
+    }
+
+    private Uni<Boolean> process(BillingNotice notice) {
+        Instant received = notice.receivedAt;
+        return apply(notice.kind, notice.resourceId)
+                .flatMap(v -> finish(notice.id, received, null))
+                .replaceWith(true)
+                .onFailure().recoverWithUni(e -> finish(notice.id, received, e).replaceWith(false));
+    }
+
+    private Uni<Void> apply(String kind, String resourceId) {
+        return switch (BillingProvider.NoticeKind.valueOf(kind)) {
+            case SUBSCRIPTION -> provider.subscription(resourceId)
+                    .flatMap(remote -> Panache.withTransaction(() -> applySubscription(remote)));
+            case CHARGE -> provider.charge(resourceId)
+                    .flatMap(remote -> Panache.withTransaction(() -> applyCharge(remote)));
+            case PAYMENT -> provider.payment(resourceId)
+                    .flatMap(remote -> Panache.withTransaction(() -> applyPayment(remote)));
+        };
+    }
+
+    private Uni<Void> applySubscription(RemoteSubscription remote) {
+        return locked(remote.externalId()).flatMap(sub -> {
+            Instant now = clock.instant();
+            sub.providerStatus = remote.rawStatus();
+            sub.updatedAt = now;
+            if (sub.status == Status.CANCELED) {
+                return Uni.createFrom().voidItem();
+            }
+            if (remote.state() == SubscriptionState.CANCELED) {
+                sub.status = Status.CANCELED;
+                sub.canceledAt = now;
+                return audit(sub, "subscription.canceled-by-provider");
+            }
+            if (remote.state() == SubscriptionState.PAUSED && sub.status == Status.ACTIVE) {
+                sub.status = Status.PAST_DUE;
+                return audit(sub, "subscription.past-due");
+            }
+            return Uni.createFrom().voidItem();
+        });
+    }
+
+    private Uni<Void> applyCharge(RemoteCharge remote) {
+        return locked(remote.subscriptionExternalId()).flatMap(sub -> BillingCharge.find(provider.name(),
+                remote.externalId()).flatMap(existing -> {
+                    Instant now = clock.instant();
+                    BillingCharge charge = existing != null ? existing : newCharge(sub, remote, now);
+                    if (charge.settled()) {
+                        return Uni.createFrom().voidItem();
+                    }
+                    charge.paymentId = remote.paymentId();
+                    charge.amount = remote.amount();
+                    charge.currency = remote.currency();
+                    charge.chargedAt = remote.chargedAt();
+                    charge.updatedAt = now;
+                    Uni<Void> effect = switch (remote.state()) {
+                        case APPROVED -> approved(sub, charge, now);
+                        case REJECTED -> rejected(sub, charge);
+                        case PENDING -> {
+                            charge.status = BillingCharge.Status.PENDING;
+                            yield Uni.createFrom().voidItem();
+                        }
+                    };
+                    return charge.persist().flatMap(saved -> effect);
+                }));
+    }
+
+    private Uni<Void> approved(ProductSubscription sub, BillingCharge charge, Instant now) {
+        boolean expected = sub.currency.equals(charge.currency) && charge.amount != null
+                && charge.amount.compareTo(BigDecimal.valueOf(sub.currentAmount)) == 0;
+        if (!expected) {
+            charge.status = BillingCharge.Status.MISMATCHED;
+            LOG.warnf("Charge %s of subscription %s does not match the expected amount; no access given",
+                    charge.externalId, sub.id);
+            return Uni.createFrom().voidItem();
+        }
+        charge.status = BillingCharge.Status.APPROVED;
+        Instant when = charge.chargedAt != null ? charge.chargedAt : now;
+        boolean intro = sub.introChargesLeft > 0 && sub.introPrice != null && sub.currentAmount == sub.introPrice;
+        charge.intro = intro;
+        Instant from = sub.paidUntil != null && sub.paidUntil.isAfter(when) ? sub.paidUntil : when;
+        sub.paidUntil = sub.period.after(from);
+        if (sub.lastChargeAt == null || when.isAfter(sub.lastChargeAt)) {
+            sub.lastChargeAt = when;
+        }
+        if (intro) {
+            sub.introChargesLeft--;
+            if (sub.introUntil == null) {
+                sub.introUntil = when.atOffset(ZoneOffset.UTC).plusMonths(sub.introMonths).toInstant();
+            }
+        }
+        sub.updatedAt = now;
+        boolean first = sub.activatedAt == null;
+        if (first) {
+            sub.activatedAt = now;
+        }
+        if (sub.status == Status.CANCELED || sub.status == Status.ACTIVE) {
+            return first ? audit(sub, "subscription.activated") : Uni.createFrom().voidItem();
+        }
+        sub.status = Status.ACTIVE;
+        return audit(sub, "subscription.activated");
+    }
+
+    private Uni<Void> rejected(ProductSubscription sub, BillingCharge charge) {
+        charge.status = BillingCharge.Status.REJECTED;
+        boolean current = sub.lastChargeAt == null || charge.chargedAt == null
+                || !charge.chargedAt.isBefore(sub.lastChargeAt);
+        if (sub.status == Status.ACTIVE && current) {
+            sub.status = Status.PAST_DUE;
+            sub.updatedAt = clock.instant();
+            return audit(sub, "subscription.past-due");
+        }
+        return Uni.createFrom().voidItem();
+    }
+
+    private Uni<Void> applyPayment(RemotePayment remote) {
+        String subscription = remote.subscriptionExternalId();
+        if (subscription == null || !subscription.matches("[A-Za-z0-9_-]{1,64}")) {
+            return Uni.createFrom().voidItem();
+        }
+        return BillingNotice.queue(provider.name(), BillingProvider.NoticeKind.SUBSCRIPTION.name(), subscription)
+                .replaceWithVoid();
+    }
+
+    private Uni<ProductSubscription> locked(String externalId) {
+        if (externalId == null) {
+            return Uni.createFrom().failure(new IllegalStateException("The resource names no subscription"));
+        }
+        return ProductSubscription.lockByExternalId(provider.name(), externalId).map(sub -> {
+            if (sub == null) {
+                throw new IllegalStateException("Unknown subscription " + externalId);
+            }
+            return sub;
+        });
+    }
+
+    private BillingCharge newCharge(ProductSubscription sub, RemoteCharge remote, Instant now) {
+        BillingCharge charge = new BillingCharge();
+        charge.subscriptionId = sub.id;
+        charge.provider = provider.name();
+        charge.externalId = remote.externalId();
+        charge.status = BillingCharge.Status.PENDING;
+        charge.createdAt = now;
+        return charge;
+    }
+
+    /** DONE on success, unless the notice came again while this ran; on failure, retried later or FAILED. */
+    private Uni<Void> finish(Long id, Instant received, Throwable failure) {
+        return Panache.withTransaction(() -> BillingNotice.<BillingNotice>findById(id).invoke(row -> {
+            if (row == null || !row.receivedAt.equals(received)) {
+                return;
+            }
+            Instant now = clock.instant();
+            if (failure == null) {
+                row.status = BillingNotice.DONE;
+                row.processedAt = now;
+                row.lastError = null;
+                return;
+            }
+            row.attempts++;
+            String message = String.valueOf(failure.getMessage());
+            row.lastError = message.length() > MAX_ERROR ? message.substring(0, MAX_ERROR) : message;
+            if (row.attempts >= MAX_ATTEMPTS) {
+                row.status = BillingNotice.FAILED;
+                LOG.warnf("Billing notice %d (%s) failed after %d attempts: %s", row.id, row.kind, row.attempts,
+                        row.lastError);
+            } else {
+                row.nextAttemptAt = now.plus(backoff(row.attempts));
+            }
+        })).replaceWithVoid();
+    }
+
+    static Duration backoff(int attempts) {
+        return Duration.ofSeconds(30L * attempts * attempts);
+    }
+
+    private static Uni<Void> audit(ProductSubscription sub, String action) {
+        return IamAuditEvent.of(sub.organizationId, ACTOR, action, sub.id.toString(), Map.of(
+                "product", sub.product, "offer", sub.offer, "status", sub.status.name(),
+                "paidUntil", String.valueOf(sub.paidUntil))).persist().replaceWithVoid();
+    }
+}

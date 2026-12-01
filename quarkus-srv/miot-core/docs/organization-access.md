@@ -293,5 +293,7 @@ To keep the Alfresco group in step afterwards (BPM pooled tasks, document permis
 | `GET`, `PUT /api/v1/platform/orgs/{slug}/roles/{roleCode}` | platform owner | Give a new organization its first owner |
 | `POST /api/v1/platform/orgs/native-migration` | platform owner | Move the organizations left on Alfresco membership now |
 | `GET /api/v1/platform/orgs/{slug}/alfresco-projection` | platform owner | The latest 100 projection changes |
+| `POST /api/v1/orgs/{org}/products/trama/usage` | member, signed in as a person | Report Trama usage counters. See [Product usage](product-usage.md) |
+| `GET /api/v1/platform/products/trama/usage` | platform owner | Read the usage counters of every organization |
 
 Every change writes `miot_iam.iam_audit_event`.

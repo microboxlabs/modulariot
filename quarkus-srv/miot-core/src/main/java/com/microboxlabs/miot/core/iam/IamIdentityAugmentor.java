@@ -86,7 +86,7 @@ public class IamIdentityAugmentor implements SecurityIdentityAugmentor {
         return devHeaderEmail(headerEmail, LaunchMode.current());
     }
 
-    static String devHeaderEmail(String headerEmail, LaunchMode mode) {
+    public static String devHeaderEmail(String headerEmail, LaunchMode mode) {
         return devHeaderAllowed(mode) && headerEmail != null && !headerEmail.isBlank() ? headerEmail : null;
     }
 

@@ -2,6 +2,7 @@ package com.microboxlabs.miot.core.mcp;
 
 import com.microboxlabs.miot.core.auth.OrganizationAccess;
 import com.microboxlabs.miot.core.auth.TenantContext;
+import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import com.microboxlabs.miot.core.iam.Caller;
 import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
 import com.microboxlabs.miot.core.permission.OrganizationRoleService;
@@ -51,6 +52,10 @@ public class McpCaller {
     public Uni<Entered> member(String organization) {
         if (organization == null || organization.isBlank()) {
             return Uni.createFrom().failure(new ToolCallException("organization is required"));
+        }
+        if (VerifiedEmail.withheld(identity)) {
+            return Uni.createFrom().failure(new ToolCallException(
+                    VerifiedEmail.NOT_VERIFIED + ": confirm the email address before using this organization"));
         }
         String email = OrganizationAccess.email(identity);
         return access.enter(organization, email, OrganizationAccess.clientId(identity, clientIdClaims))

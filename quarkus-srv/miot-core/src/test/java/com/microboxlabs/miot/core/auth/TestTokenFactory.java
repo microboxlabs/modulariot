@@ -59,10 +59,12 @@ public final class TestTokenFactory {
         return signRs256(claims);
     }
 
+    /** A database-connection user ({@code auth0|}) whose email is verified. */
     public static String signWebToken(String email, Instant expiration) {
         JwtClaims claims = baseClaims(WEB_AUDIENCE, expiration);
         claims.setSubject("auth0|" + email);
         claims.setStringClaim("email", email);
+        claims.setClaim("email_verified", true);
         claims.setStringClaim("azp", "web-client-id");
         return signRs256(claims);
     }
@@ -72,8 +74,21 @@ public final class TestTokenFactory {
         JwtClaims claims = baseClaims(WEB_AUDIENCE, Instant.now().plusSeconds(300));
         claims.setSubject("auth0|" + email);
         claims.setStringClaim("email", email);
+        claims.setClaim("email_verified", true);
         claims.setStringClaim("azp", "web-client-id");
         claims.setClaim(claim, value);
+        return signRs256(claims);
+    }
+
+    /** A web token with the given subject; {@code emailVerified} null leaves the claim out. */
+    public static String signWebTokenAs(String subject, String email, Boolean emailVerified) {
+        JwtClaims claims = baseClaims(WEB_AUDIENCE, Instant.now().plusSeconds(300));
+        claims.setSubject(subject);
+        claims.setStringClaim("email", email);
+        if (emailVerified != null) {
+            claims.setClaim("email_verified", emailVerified);
+        }
+        claims.setStringClaim("azp", "web-client-id");
         return signRs256(claims);
     }
 

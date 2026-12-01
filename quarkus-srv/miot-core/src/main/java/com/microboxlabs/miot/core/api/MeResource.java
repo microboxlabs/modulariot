@@ -4,6 +4,7 @@ import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
 import com.microboxlabs.miot.core.api.dto.OrganizationScopeDto;
 import com.microboxlabs.miot.core.auth.PlatformAuthorizer;
 import com.microboxlabs.miot.core.auth.PlatformScope;
+import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import com.microboxlabs.miot.core.iam.AccessEvaluator;
 import com.microboxlabs.miot.core.iam.Caller;
 import com.microboxlabs.miot.core.iam.IamDirectory;
@@ -20,6 +21,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,6 +82,9 @@ public class MeResource {
                     + "including the effective tax ids and enabled product modules. "
                     + "Used by the Next.js app to inject cust_account filters into pgrest queries.")
     public Uni<List<OrganizationScopeDto>> scopes(@Context HttpHeaders headers) {
+        if (VerifiedEmail.withheld(securityIdentity)) {
+            return Uni.createFrom().failure(new WebApplicationException(VerifiedEmail.refusal()));
+        }
         String email = resolveEmail(headers);
         if (email == null) {
             return Uni.createFrom().item(List.of());
@@ -211,14 +216,9 @@ public class MeResource {
     }
 
     private String resolveEmail(HttpHeaders headers) {
-        if (securityIdentity != null && !securityIdentity.isAnonymous()) {
-            var principal = securityIdentity.getPrincipal();
-            if (principal instanceof JsonWebToken jwt) {
-                String email = jwt.getClaim("email");
-                if (email != null && !email.isBlank()) {
-                    return email;
-                }
-            }
+        String email = VerifiedEmail.of(securityIdentity);
+        if (email != null) {
+            return email;
         }
         // Dev fallback — matches OrganizationRequestFilter.resolveEmail()
         if (IamIdentityAugmentor.devHeaderAllowed()) {

@@ -18,6 +18,7 @@ public final class FixedWindowLimiter {
     private final Duration window;
     private final Clock clock;
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
+    private volatile Instant nextPrune = Instant.MIN;
 
     public FixedWindowLimiter(int limit, Duration window, Clock clock) {
         this.limit = limit;
@@ -28,7 +29,8 @@ public final class FixedWindowLimiter {
     /** Counts one call for {@code key}; false when the key has used its calls in the current window. */
     public boolean tryAcquire(String key) {
         Instant now = clock.instant();
-        if (windows.size() > PRUNE_ABOVE) {
+        if (windows.size() > PRUNE_ABOVE && !now.isBefore(nextPrune)) {
+            nextPrune = now.plus(window);
             windows.values().removeIf(w -> expired(w, now));
         }
         Window w = windows.compute(key, (k, old) -> old == null || expired(old, now)

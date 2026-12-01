@@ -105,8 +105,12 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
         if (configured == null || NOT_CONFIGURED.equals(configured)) {
             return new String[0];
         }
-        return Arrays.stream(configured.split(",")).map(String::trim).filter(a -> !a.isEmpty())
+        String[] audiences = Arrays.stream(configured.split(",")).map(String::trim).filter(a -> !a.isEmpty())
                 .toArray(String[]::new);
+        if (audiences.length == 0) {
+            throw new IllegalStateException("The audience setting has no values: '" + configured + "'");
+        }
+        return audiences;
     }
 
     @PostConstruct

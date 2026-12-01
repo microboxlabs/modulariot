@@ -126,7 +126,8 @@ public class ControlTowerMapService {
     public Uni<JsonNode> symptoms(String clientId, Map<String, String> filters) {
         Map<String, String> sent = symptomFilters(filters);
         Map<String, String> query = new LinkedHashMap<>(sent);
-        return call(clientId, "symptoms " + cacheKey(sent), JsonNodeFactory.instance.objectNode(), (rpc, bearer) -> rpc.symptoms(bearer, query)
+        return call(clientId, "symptoms " + cacheKey(sent), emptyPage(), (rpc, bearer) -> rpc.symptoms(bearer,
+                query)
                 .map(ControlTowerMapService::whole));
     }
 
@@ -251,6 +252,12 @@ public class ControlTowerMapService {
         }
         JsonNode data = response.data();
         return data == null || data.isNull() ? empty : data;
+    }
+
+    private static JsonNode emptyPage() {
+        ObjectNode page = JsonNodeFactory.instance.objectNode().put("total_rows", 0);
+        page.putArray("data");
+        return page;
     }
 
     /** The whole answer of a function that puts totals beside {@code data}. */

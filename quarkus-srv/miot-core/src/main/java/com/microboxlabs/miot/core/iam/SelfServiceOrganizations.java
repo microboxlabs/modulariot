@@ -39,6 +39,7 @@ public class SelfServiceOrganizations {
     static final int NAME_MAX = 255;
     private static final String UNIQUE_VIOLATION = "23505";
     private static final String CREATOR_INDEX = "ux_organizations_self_service_creator";
+    private static final String SLUG_INDEX = "organizations_slug_key";
 
     /** Why the request was refused: an HTTP status and a stable code. */
     public static final class Refused extends RuntimeException {
@@ -60,8 +61,8 @@ public class SelfServiceOrganizations {
         }
     }
 
-    /** Who signed in: email, token subject and name. */
-    public record Person(String email, String subject, String name) {
+    /** Who signed in. */
+    public record Person(String email) {
     }
 
     private final FixedWindowLimiter limiter;
@@ -95,7 +96,7 @@ public class SelfServiceOrganizations {
         if (!AccessEvaluator.emailVerified(identity)) {
             throw new Refused(403, EMAIL_UNVERIFIED, "The email is not verified");
         }
-        return new Person(IamUser.normalize(email), jwt.getSubject(), jwt.getClaim("name"));
+        return new Person(IamUser.normalize(email));
     }
 
     /** Creates the organization, the person's user if needed, their OWNER membership and an audit event. */
@@ -112,17 +113,14 @@ public class SelfServiceOrganizations {
             return Uni.createFrom().failure(e);
         }
         return Panache.withTransaction(() -> IamUser.findOrCreate(person.email())
-                        .flatMap(user -> create(user, person, validSlug, validName)))
+                        .flatMap(user -> create(user, validSlug, validName)))
                 .onFailure(SelfServiceOrganizations::uniqueViolation).transform(SelfServiceOrganizations::conflict);
     }
 
     @SuppressWarnings("java:S1612") // PanacheEntityBase::persist is ambiguous with Reactive Panache overloads.
-    private static Uni<OrganizationScopeDto> create(IamUser user, Person person, String slug, String name) {
+    private static Uni<OrganizationScopeDto> create(IamUser user, String slug, String name) {
         if (!"ACTIVE".equals(user.status)) {
             return Uni.createFrom().failure(new Refused(403, USER_DISABLED, "The user is disabled"));
-        }
-        if (user.subject == null && person.subject() != null) {
-            user.subject = person.subject();
         }
         return Organization.findSelfServiceBy(user.id).flatMap(existing -> existing != null
                 ? Uni.createFrom().failure(alreadyCreated())
@@ -166,12 +164,12 @@ public class SelfServiceOrganizations {
 
     /** A concurrent request took the slug or created this person's organization between the check and the insert. */
     private static boolean uniqueViolation(Throwable e) {
-        return constraint(e) != null;
+        String name = constraint(e);
+        return name != null && (name.contains(CREATOR_INDEX) || name.contains(SLUG_INDEX));
     }
 
     private static Throwable conflict(Throwable e) {
-        String name = constraint(e);
-        return name != null && name.contains(CREATOR_INDEX)
+        return constraint(e).contains(CREATOR_INDEX)
                 ? alreadyCreated()
                 : new OrganizationSlugs.Refused(OrganizationSlugs.TAKEN, "Slug already in use");
     }

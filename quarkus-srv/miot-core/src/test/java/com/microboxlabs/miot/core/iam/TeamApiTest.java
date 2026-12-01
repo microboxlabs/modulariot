@@ -245,6 +245,30 @@ class TeamApiTest {
         assertTrue(mailer.sent().isEmpty());
     }
 
+    @Test
+    void theDevHeaderStandsInOnlyForAMissingEmailClaim() {
+        String invitationId = given().header("Authorization", bearer(ADMIN)).contentType("application/json")
+                .body("{\"emails\":[\"" + NEWCOMER + "\"]}")
+                .when().post(BASE + "/invitations")
+                .then().statusCode(201).extract().path("[0].invitation.id");
+        String intruder = "Bearer " + TestTokenFactory.signWebToken("intruder@team.test");
+        String emailless = "Bearer " + TestTokenFactory.signWebTokenWithoutEmail();
+
+        given().header("Authorization", intruder).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().get("/api/v1/me/invitations")
+                .then().statusCode(200).body("$", empty());
+        given().header("Authorization", intruder).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().post("/api/v1/me/invitations/" + invitationId + "/accept")
+                .then().statusCode(403);
+
+        given().header("Authorization", emailless).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().get("/api/v1/me/invitations")
+                .then().statusCode(200).body("organization", contains(ORG));
+        given().header("Authorization", emailless).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().post("/api/v1/me/invitations/" + invitationId + "/accept")
+                .then().statusCode(200).body("organization", is(ORG));
+    }
+
     private static String bearer(String email) {
         return "Bearer " + TestTokenFactory.signWebToken(email);
     }

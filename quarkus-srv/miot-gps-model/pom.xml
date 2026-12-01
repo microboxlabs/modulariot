@@ -108,8 +108,8 @@
                             <goal>jandex</goal>
                         </goals>
                         <configuration>
-                            <!-- Version 12 is the newest that Quarkus 3.16 (the db-writer) can read. -->
-                            <indexVersion>12</indexVersion>
+                            <!-- Version 11: readable from Quarkus 3.0, the minimum in the README. -->
+                            <indexVersion>11</indexVersion>
                         </configuration>
                     </execution>
                 </executions>

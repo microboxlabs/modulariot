@@ -10,7 +10,7 @@ export default function PrivacyPolicy() {
   return (
     <LegalPageLayout
       title="ModularIoT Privacy Policy"
-      lastUpdated="September 5, 2026"
+      lastUpdated="December 1, 2026"
       activeLink="privacy"
     >
       <section className="mb-10">
@@ -153,6 +153,113 @@ export default function PrivacyPolicy() {
           data. We may verify your identity before handling the request.
           Information required for legal or security purposes may be retained as
           described in this policy.
+        </p>
+      </section>
+
+      <section className="mb-10" aria-labelledby="trama">
+        <h2 id="trama" className="text-accent mb-4 text-2xl font-semibold">
+          ModularIoT Trama Desktop Application
+        </h2>
+        <p className="text-ink-2 leading-relaxed">
+          ModularIoT Trama is a desktop application for boards with notes and
+          live data. This section describes what Trama keeps on your computer
+          and what it sends to us.
+        </p>
+
+        <h3 className="text-ink-1 mt-6 mb-3 text-xl font-medium">
+          Account and Organization
+        </h3>
+        <p className="text-ink-2 leading-relaxed">
+          To create an account or sign in, Trama sends your email address and
+          password to Auth0, or uses another sign-in option such as Google.
+          Trama does not store your password. When you create an organization in
+          Trama, we receive its name and identifier.
+        </p>
+
+        <h3 className="text-ink-1 mt-6 mb-3 text-xl font-medium">
+          Data Kept on Your Computer
+        </h3>
+        <ul className="text-ink-2 ml-4 list-inside list-disc space-y-2">
+          <li>Boards are saved in project folders on your computer.</li>
+          <li>
+            Data source connections are saved in a local database. Their
+            credentials are encrypted with a key kept in your operating
+            system&apos;s credential store (macOS Keychain, Windows Credential
+            Manager, or Secret Service on Linux).
+          </li>
+          <li>Your sign-in session is kept in the same credential store.</li>
+        </ul>
+        <p className="text-ink-2 mt-4 leading-relaxed">
+          We do not receive your boards, connections, or credentials unless you
+          share a board.
+        </p>
+
+        <h3 className="text-ink-1 mt-6 mb-3 text-xl font-medium">
+          Shared Boards
+        </h3>
+        <p className="text-ink-2 leading-relaxed">
+          When you share a board, Trama uploads to our sharing service the
+          board, its images, a preview image, and the data source connections
+          the board uses with their credentials. Trama lists those connections
+          and credentials before you publish. The sharing service stores the
+          credentials encrypted and uses them to run the board&apos;s queries
+          for the people who can view it. If you invite people by email, we
+          receive their email addresses. You can stop sharing a board at any
+          time.
+        </p>
+
+        <h3 className="text-ink-1 mt-6 mb-3 text-xl font-medium">
+          Usage Statistics
+        </h3>
+        <p className="text-ink-2 mb-4 leading-relaxed">
+          While you are signed in with an organization, Trama sends usage counts
+          to us at most once a day. We use them for your organization&apos;s
+          Trama plan. Each report is linked to your account and organization and
+          contains:
+        </p>
+        <ul className="text-ink-2 ml-4 list-inside list-disc space-y-2">
+          <li>
+            A random installation identifier that Trama creates on your
+            computer.
+          </li>
+          <li>
+            The Trama version, the operating system (macOS, Windows, or Linux),
+            and the time of the report.
+          </li>
+          <li>
+            Counts of boards, boards with queries, query nodes (in total and the
+            highest number on one board), view nodes by type, note nodes, and
+            shared boards.
+          </li>
+          <li>The shortest refresh interval set on a query.</li>
+          <li>
+            The number of AI application sessions started in Trama since the
+            last report.
+          </li>
+        </ul>
+        <p className="text-ink-2 mt-4 leading-relaxed">
+          Reports contain only numbers. They do not include board titles or
+          content, queries, connection details, or query results. You can turn
+          them off in Trama&apos;s settings.
+        </p>
+
+        <h3 className="text-ink-1 mt-6 mb-3 text-xl font-medium">
+          AI Applications
+        </h3>
+        <p className="text-ink-2 leading-relaxed">
+          Trama does not call AI models and does not use AI API keys. You
+          connect your own AI application, which reads and edits your boards
+          through a server that Trama runs on your computer. The data that
+          application reads from your boards is handled under the terms of its
+          provider. Dictation on macOS uses on-device speech recognition, and
+          the audio does not leave your computer.
+        </p>
+
+        <h3 className="text-ink-1 mt-6 mb-3 text-xl font-medium">Updates</h3>
+        <p className="text-ink-2 leading-relaxed">
+          Trama checks for updates when it starts and when you ask. It requests
+          the latest release information from trama.modulariot.com. An update is
+          installed only when you choose to install it.
         </p>
       </section>
 

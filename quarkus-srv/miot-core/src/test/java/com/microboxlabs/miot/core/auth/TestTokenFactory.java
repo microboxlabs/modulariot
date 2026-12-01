@@ -28,6 +28,8 @@ public final class TestTokenFactory {
     public static final String KID = "test-rs256-kid";
     public static final String ISSUER = "https://mock-oidc.test/";
     public static final String WEB_AUDIENCE = "https://api.miot.test/web";
+    /** Accepted only by {@link PlatformTestProfile}, which lists two RS256 audiences. */
+    public static final String SECOND_WEB_AUDIENCE = "https://api.miot.test/second-app";
     public static final String M2M_AUDIENCE = "https://api.miot.test/m2m";
     public static final String HS256_SECRET = "test-hs256-secret-please-rotate-32-bytes-min!";
 
@@ -77,6 +79,18 @@ public final class TestTokenFactory {
         claims.setClaim("email_verified", true);
         claims.setStringClaim("azp", "web-client-id");
         claims.setClaim(claim, value);
+        return signRs256(claims);
+    }
+
+    /** A web token for {@code email}, or with no email when null, issued for {@code audience} with these claims. */
+    public static String signWebToken(String email, String audience, java.util.Map<String, Object> extra) {
+        JwtClaims claims = baseClaims(audience, Instant.now().plusSeconds(300));
+        claims.setSubject(email == null ? "client-id@clients" : "auth0|" + email);
+        if (email != null) {
+            claims.setStringClaim("email", email);
+        }
+        claims.setStringClaim("azp", "web-client-id");
+        extra.forEach(claims::setClaim);
         return signRs256(claims);
     }
 

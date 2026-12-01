@@ -79,11 +79,12 @@ public class OrgAdminResource {
         return Panache.withTransaction(() ->
                 Organization.findBySlug(parentSlug)
                         .flatMap(parent -> {
-                            Throwable refusal = parentRefusal(parent, parentSlug, newSlug);
+                            Throwable refusal = parentRefusal(parent, parentSlug);
                             if (refusal != null) {
                                 return Uni.createFrom().failure(refusal);
                             }
                             return writeAuthorizer.require(parent, CoreAccessCatalog.ORG_UPDATE)
+                                    .flatMap(ignored -> assertSlugAllowed(parent, newSlug))
                                     .flatMap(ignored -> assertSlugAvailable(newSlug))
                                     .flatMap(ignored -> writeAuthorizer.requireTaxIdWrite(parent))
                                     .flatMap(ignored -> assertTaxIdAvailable(normalizedTaxId))
@@ -105,15 +106,12 @@ public class OrgAdminResource {
     }
 
     /** Why a sub-account cannot be created under {@code parent}, or null when it can. */
-    private static Throwable parentRefusal(Organization parent, String parentSlug, String newSlug) {
+    private static Throwable parentRefusal(Organization parent, String parentSlug) {
         if (parent == null) {
             return new NotFoundException("Parent organization not found: " + parentSlug);
         }
         if (parent.parent != null) {
             return new BadRequestException("Cannot nest sub-accounts beyond 2 levels");
-        }
-        if (Organization.SELF_SERVICE.equals(parent.origin) && OrganizationSlugs.RESERVED.contains(newSlug)) {
-            return new BadRequestException("slug is reserved: " + newSlug);
         }
         return null;
     }
@@ -180,6 +178,12 @@ public class OrgAdminResource {
         child.parent = parent;
         child.active = true;
         return child.<Organization>persistAndFlush();
+    }
+
+    private static Uni<Void> assertSlugAllowed(Organization parent, String slug) {
+        return Organization.SELF_SERVICE.equals(parent.origin) && OrganizationSlugs.RESERVED.contains(slug)
+                ? Uni.createFrom().failure(new BadRequestException("slug is reserved: " + slug))
+                : Uni.createFrom().voidItem();
     }
 
     private Uni<Void> assertSlugAvailable(String slug) {

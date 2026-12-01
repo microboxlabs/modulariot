@@ -37,7 +37,8 @@ class SelfServiceTaxIdTest {
     void clean() throws SQLException {
         exec("DELETE FROM miot_iam.iam_audit_event WHERE target LIKE '" + PREFIX + "%' OR actor LIKE '%" + DOMAIN
                 + "'");
-        exec("DELETE FROM miot_core.organizations WHERE slug LIKE '" + PREFIX + "%' AND parent_id IS NOT NULL");
+        exec("DELETE FROM miot_core.organizations WHERE parent_id IN (SELECT id FROM miot_core.organizations "
+                + "WHERE slug LIKE '" + PREFIX + "%')");
         exec("DELETE FROM miot_core.organizations WHERE slug LIKE '" + PREFIX + "%'");
         exec("DELETE FROM miot_iam.iam_user WHERE email LIKE '%" + DOMAIN + "'");
     }
@@ -52,10 +53,11 @@ class SelfServiceTaxIdTest {
     }
 
     @Test
-    void aSelfServiceOwnerCannotCreateOrChangeASubAccountTaxId() {
+    void aSelfServiceOwnerCannotCreateOrChangeASubAccountTaxId() throws SQLException {
         String owner = selfService("bo");
         createChild(owner, PREFIX + "bo", PREFIX + "bo-sub", "77.123.456-9").then().statusCode(403)
                 .body("code", is(CODE));
+        assertNull(query("SELECT slug FROM miot_core.organizations WHERE slug = '" + PREFIX + "bo-sub'"));
 
         createChild(platformOwner(), PREFIX + "bo", PREFIX + "bo-sub", "77.123.456-9").then().statusCode(201);
         patch(owner, PREFIX + "bo-sub", Map.of("taxId", "78.234.567-2")).then().statusCode(403)
@@ -88,9 +90,13 @@ class SelfServiceTaxIdTest {
     }
 
     @Test
-    void subAccountsOfASelfServiceOrganizationCannotTakeAReservedSlug() {
+    void subAccountsOfASelfServiceOrganizationCannotTakeAReservedSlug() throws SQLException {
         selfService("eve");
         createChild(platformOwner(), PREFIX + "eve", "billing", "79.345.678-6").then().statusCode(400);
+
+        exec("INSERT INTO miot_core.organizations (slug, name, tenant_client_id, active, membership_source) "
+                + "VALUES ('" + PREFIX + "fox', 'F', 'sstax-fox-client', true, 'NATIVE')");
+        createChild(platformOwner(), PREFIX + "fox", "billing", "79.345.678-6").then().statusCode(201);
     }
 
     private String selfService(String name) {

@@ -79,12 +79,13 @@ public class OrgAdminResource {
         return Panache.withTransaction(() ->
                 Organization.findBySlug(parentSlug)
                         .flatMap(parent -> {
-                            Throwable refusal = parentRefusal(parent, parentSlug);
+                            Throwable refusal = parentRefusal(parent, parentSlug, newSlug);
                             if (refusal != null) {
                                 return Uni.createFrom().failure(refusal);
                             }
                             return writeAuthorizer.require(parent, CoreAccessCatalog.ORG_UPDATE)
                                     .flatMap(ignored -> assertSlugAvailable(newSlug))
+                                    .flatMap(ignored -> writeAuthorizer.requireTaxIdWrite(parent))
                                     .flatMap(ignored -> assertTaxIdAvailable(normalizedTaxId))
                                     .flatMap(ignored -> persistNewChild(
                                             parent, newSlug, newName, newDisplayName,
@@ -104,12 +105,15 @@ public class OrgAdminResource {
     }
 
     /** Why a sub-account cannot be created under {@code parent}, or null when it can. */
-    private static Throwable parentRefusal(Organization parent, String parentSlug) {
+    private static Throwable parentRefusal(Organization parent, String parentSlug, String newSlug) {
         if (parent == null) {
             return new NotFoundException("Parent organization not found: " + parentSlug);
         }
         if (parent.parent != null) {
             return new BadRequestException("Cannot nest sub-accounts beyond 2 levels");
+        }
+        if (Organization.SELF_SERVICE.equals(parent.origin) && OrganizationSlugs.RESERVED.contains(newSlug)) {
+            return new BadRequestException("slug is reserved: " + newSlug);
         }
         return null;
     }
@@ -130,6 +134,9 @@ public class OrgAdminResource {
                                         "Organization not found: " + slug));
                             }
                             return writeAuthorizer.require(org, CoreAccessCatalog.ORG_UPDATE)
+                                    .flatMap(ignored -> taxIdChanges(org, normalizedTaxId)
+                                            ? writeAuthorizer.requireTaxIdWrite(org)
+                                            : Uni.createFrom().voidItem())
                                     .flatMap(ignored -> assertUpdatedTaxIdAvailable(org, normalizedTaxId))
                                     .map(ignored -> applyPatch(org, body, normalizedTaxId))
                                     .flatMap(updated -> updated.<Organization>persist());
@@ -231,11 +238,12 @@ public class OrgAdminResource {
         }
     }
 
+    private static boolean taxIdChanges(Organization org, String normalizedTaxId) {
+        return normalizedTaxId != null && !normalizedTaxId.equals(org.taxId);
+    }
+
     private Uni<Void> assertUpdatedTaxIdAvailable(Organization org, String normalizedTaxId) {
-        if (normalizedTaxId == null || normalizedTaxId.equals(org.taxId)) {
-            return Uni.createFrom().voidItem();
-        }
-        return assertTaxIdAvailable(normalizedTaxId);
+        return taxIdChanges(org, normalizedTaxId) ? assertTaxIdAvailable(normalizedTaxId) : Uni.createFrom().voidItem();
     }
 
     private static Organization applyPatch(Organization org,

@@ -50,6 +50,8 @@ Sign-in proves who the user is. Accounts are created in Auth0 Universal Login, n
 
 The organization records `origin = SELF_SERVICE` and `created_by_user_id`. Other organizations have `origin = PLATFORM`.
 
+In a self-service organization and its sub-accounts, only a platform owner can set or change a tax id, on creation or by `PATCH`. Anyone else gets `403` with code `tax_id_requires_platform_review`. Sub-account slugs follow the same reserved list.
+
 Errors carry `{"error": "...", "code": "..."}`:
 
 | Status | `code` | When |

@@ -6,14 +6,17 @@ import {
   Symptom,
 } from "@/features/geographic-view/types/map";
 import { FormattedDate } from "@/features/common/components/formatted-date";
+import VehicleDescription from "./vehicle-description";
+import { offlineLabel } from "@/features/geographic-view/utils/signal-state";
+import { engineOffLabel } from "@/features/geographic-view/utils/engine-state";
 
 export default function PinTooltip({
   object,
   dict,
-}: {
+}: Readonly<{
   object: MapPositionProperties | undefined;
   dict: I18nRecord;
-}) {
+}>) {
   if (!object) {
     return null;
   }
@@ -21,6 +24,13 @@ export default function PinTooltip({
   if (object.properties.cluster) {
     return null;
   }
+
+  const offline = offlineLabel(object.properties.signal, dict);
+  const engineOff = engineOffLabel(
+    object.properties.engine_off === true,
+    !!offline,
+    dict
+  );
 
   return (
     <div className="bg-white dark:bg-gray-800 px-3 pb-3 rounded-lg">
@@ -35,6 +45,7 @@ export default function PinTooltip({
         {(dict.symptoms as I18nRecord).license_plate as string}:{" "}
         {object?.properties.asset_id}
       </div>
+      <VehicleDescription assetId={object.properties.asset_id} dict={dict} />
       {object?.properties.trip_id && (
         <div className="text-sm text-gray-600 dark:text-gray-300">
           {(dict.geographic_view as I18nRecord).trip as string}:{" "}
@@ -56,14 +67,24 @@ export default function PinTooltip({
         )}
       </div>
       <hr className="my-2 border-gray-200 dark:border-gray-700" />
-      {object?.properties.lost_signal && (
-        <div>
+      {offline && (
+        <div data-signal-offline>
           <div className="flex items-center gap-2 bg-gray-200 dark:bg-gray-700 p-1 rounded-lg font-light text-sm">
             <span className="text-gray-600 dark:text-gray-300 font-normal">
               {(dict.geographic_view as I18nRecord).signal_status as string}:
             </span>{" "}
-            <span className="font-light text-red-500 dark:text-red-400">
-              {(dict.geographic_view as I18nRecord).lost_signal as string}
+            <span className="font-medium text-gray-700 dark:text-gray-200">
+              {offline}
+            </span>
+          </div>
+          <hr className="my-2 border-gray-200 dark:border-gray-700" />
+        </div>
+      )}
+      {engineOff && (
+        <div data-engine-off>
+          <div className="flex items-center gap-2 bg-gray-200 dark:bg-gray-700 p-1 rounded-lg font-light text-sm">
+            <span className="font-medium text-gray-700 dark:text-gray-200">
+              {engineOff}
             </span>
           </div>
           <hr className="my-2 border-gray-200 dark:border-gray-700" />
@@ -135,9 +156,19 @@ export default function PinTooltip({
         <div
           className={`text-sm text-gray-600 dark:text-gray-300 ${object?.properties.speed_limit ? "block" : "hidden"}`}
         >
-          {(dict.geographic_view as I18nRecord).speed_limit as string}:{" "}
+          {
+            (dict.geographic_view as I18nRecord)[
+              object.properties.speed_limit_source
+                ? "applied_speed_limit"
+                : "speed_limit"
+            ] as string
+          }
+          :{" "}
           <span className="text-green-500 dark:text-green-400">
             {object?.properties.speed_limit}Km/h
+            {object.properties.speed_limit_zone
+              ? ` · ${object.properties.speed_limit_zone}`
+              : ""}
           </span>
         </div>
       )}

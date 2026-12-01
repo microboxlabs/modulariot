@@ -6,6 +6,14 @@ import SymptomIcon from "@/features/symptoms/components/symtom-icon";
 import ConditionIcon from "@/features/symptoms/components/condition-icon";
 import { useTreatmentsTrip } from "@/features/symptoms/hooks/use-treatments-trip";
 import { TaskResponse } from "@/features/common/providers/alfresco-api/alfresco-api.types";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  engineSymptomConditions,
+  engineSymptomIcon,
+  engineSymptomListHref,
+  type EngineTripSymptom,
+} from "@/features/symptoms/model/trip-symptoms";
 
 // Symptom data structure
 interface SymptomData {
@@ -15,32 +23,8 @@ interface SymptomData {
   label: string;
   count: number;
   conditions: string[];
-}
-
-function getSymptom(symptoms: any[], id: string) {
-  if (!symptoms) {
-    return [];
-  }
-
-  if (Object.keys(symptoms).length === 0) {
-    return [];
-  }
-
-  return symptoms.filter((e) => e[id]);
-}
-
-function getTotalSymptoms(symptoms: any[], id: string): number {
-  const existingElement = getSymptom(symptoms, id);
-  return existingElement.length > 0 ? existingElement[0][id].total_symptoms : 0;
-}
-
-function getConditions(symptoms: any[], id: string): string[] {
-  const existingElement = getSymptom(symptoms, id);
-  return existingElement.length > 0
-    ? Object.keys(existingElement[0][id])
-        .filter((e) => e !== "total_symptoms")
-        .map((e: any) => e.toLowerCase())
-    : [];
+  /** The symptom list filtered to these cases; engine symptoms with cases only. */
+  href?: string | null;
 }
 
 // Symptom row component (same data as before, laid out as a compact row)
@@ -55,8 +39,12 @@ const SymptomCard = ({
 }) => {
   const conditions = symptom.conditions.filter(Boolean);
 
-  return (
-    <div className="flex items-center gap-2 py-1 px-1.5 rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+  const row = (
+    <div
+      className={`flex items-center gap-2 py-1 px-1.5 rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 ${
+        symptom.href ? "hover:bg-gray-50 dark:hover:bg-gray-700" : ""
+      }`}
+    >
       <div className="text-gray-600 dark:text-gray-400 dark:bg-gray-300 rounded-md p-0.5 shrink-0">
         <SymptomIcon
           type={symptom.icon}
@@ -98,7 +86,31 @@ const SymptomCard = ({
       )}
     </div>
   );
+
+  return symptom.href ? (
+    <Link href={symptom.href} data-testid={`symptom-link-${symptom.key}`}>
+      {row}
+    </Link>
+  ) : (
+    row
+  );
 };
+
+/** One row per engine symptom, with its cases on the trip. */
+function engineRows(
+  symptoms: EngineTripSymptom[],
+  lang: string
+): SymptomData[] {
+  return symptoms.map((s) => ({
+    id: s.definition_id,
+    key: s.definition_id,
+    icon: engineSymptomIcon(s),
+    label: s.name,
+    count: s.cases,
+    conditions: engineSymptomConditions(s),
+    href: engineSymptomListHref(lang, s),
+  }));
+}
 
 export default function SymptomsCard({
   dict,
@@ -109,155 +121,15 @@ export default function SymptomsCard({
   readonly task: TaskResponse;
   readonly reactive?: boolean;
 }) {
-  const {
-    treatmentsTripData: symptoms,
-    isLoading,
-    error,
-  } = useTreatmentsTrip(task.mintral_serviceCode);
+  const { lang } = useParams<{ lang: string }>();
+  const { tripSymptoms, isLoading, error } = useTreatmentsTrip(
+    task.mintral_serviceCode
+  );
   if (error) {
     return <div>Error: {error.message}</div>;
   }
 
-  // Define all symptoms with their icons and default values
-  const allSymptoms: SymptomData[] = [
-    {
-      key: "driver_change",
-      icon: "DOUBLE DRIVER ROTATION CHECK",
-      id: "Double Driver Rotation Check",
-      label: (dict.symptoms as I18nRecord)
-        .double_driver_rotation_check as string,
-      count: getTotalSymptoms(symptoms, "Double Driver Rotation Check") || 0,
-      conditions: getConditions(symptoms, "Double Driver Rotation Check") || [
-        "",
-      ],
-    },
-    {
-      key: "speed_limit",
-      icon: "SPEED LIMIT STANDARD",
-      id: "Speed Limit standard",
-      label: (dict.symptoms as I18nRecord)["Speed Limit Standard"] as string,
-      count: getTotalSymptoms(symptoms, "Speed Limit Standard") || 0,
-      conditions: getConditions(symptoms, "Speed Limit Standard") || [""],
-    },
-    {
-      key: "speed_limit_custom",
-      icon: "SPEED LIMIT CUSTOM",
-      id: "Speed Limit Custom",
-      label: (dict.symptoms as I18nRecord)["Speed Limit Custom"] as string,
-      count: getTotalSymptoms(symptoms, "Speed Limit Custom") || 0,
-      conditions: getConditions(symptoms, "Speed Limit Custom") || [""],
-    },
-    {
-      key: "stay_risk",
-      icon: "STAY RISK",
-      id: "Stay Risk",
-      label: (dict.symptoms as I18nRecord)["RISK ZONE STOP"] as string,
-      count: getTotalSymptoms(symptoms, "Stay Risk") || 0,
-      conditions: getConditions(symptoms, "Stay Risk") || [""],
-    },
-    {
-      key: "night_stay_risk",
-      icon: "NIGHT STAY RISK",
-      id: "Night Stay Risk",
-      label: (dict.symptoms as I18nRecord)["RISK ZONE SLEEP"] as string,
-      count: getTotalSymptoms(symptoms, "Night Stay Risk") || 0,
-      conditions: getConditions(symptoms, "Night Stay Risk") || [""],
-    },
-    {
-      key: "off_hours_driving",
-      icon: "OFF HOURS DRIVING",
-      id: "Off Hours Driving",
-      label: (dict.symptoms as I18nRecord)["OFF HOURS DRIVING"] as string,
-      count: getTotalSymptoms(symptoms, "Off Hours Driving") || 0,
-      conditions: getConditions(symptoms, "Off Hours Driving") || [""],
-    },
-    {
-      key: "continuous_driving",
-      icon: "CONTINUOUS DRIVE CHECK",
-      id: "Continuous Drive Check",
-      label: (dict.symptoms as I18nRecord)["CONTINUOUS DRIVE CHECK"] as string,
-      count: getTotalSymptoms(symptoms, "Continuous Drive Check") || 0,
-      conditions: getConditions(symptoms, "Continuous Drive Check") || [""],
-    },
-    {
-      key: "continuous_resting",
-      icon: "CONTINUOUS RESTING CHECK",
-      id: "Continuous Resting Check",
-      label: (dict.symptoms as I18nRecord)[
-        "CONTINUOUS RESTING CHECK"
-      ] as string,
-      count: getTotalSymptoms(symptoms, "Continuous Resting Check") || 0,
-      conditions: getConditions(symptoms, "Continuous Resting Check") || [""],
-    },
-    {
-      key: "signal_loss",
-      icon: "LOST SIGNAL",
-      id: "Lost Signal",
-      label: (dict.symptoms as I18nRecord)["LOST SIGNAL"] as string,
-      count: getTotalSymptoms(symptoms, "Lost Signal") || 0,
-      conditions: getConditions(symptoms, "Lost Signal") || [""],
-    },
-    {
-      key: "deficient_cargo_securing",
-      icon: "DEFICIENT CARGO SECURING",
-      id: "Deficient Cargo Securing",
-      label: (dict.symptoms as I18nRecord).deficient_cargo_securing as string,
-      count: getTotalSymptoms(symptoms, "Deficient Cargo Securing") || 0,
-      conditions: getConditions(symptoms, "Deficient Cargo Securing") || [""],
-    },
-    {
-      key: "absence_cargo_securing",
-      icon: "NO CARGO SECURING",
-      id: "No Cargo Securing",
-      label: (dict.symptoms as I18nRecord).absence_cargo_securing as string,
-      count: getTotalSymptoms(symptoms, "No Cargo Securing") || 0,
-      conditions: getConditions(symptoms, "No Cargo Securing") || [""],
-    },
-    {
-      key: "movement_with_cargo",
-      icon: "MOVEMENT WITH CARGO",
-      id: "Movement With Cargo",
-      label: (dict.symptoms as I18nRecord).movement_with_cargo as string,
-      count: getTotalSymptoms(symptoms, "Movement With Cargo") || 0,
-      conditions: getConditions(symptoms, "Movement With Cargo") || [""],
-    },
-    {
-      key: "Deviation_Eta_Late",
-      icon: "Deviation_Eta_Late",
-      id: "Deviation_Eta_Late",
-      label: (dict.symptoms as I18nRecord).Deviation_Eta_Late as string,
-      count: getTotalSymptoms(symptoms, "Deviation_Eta_Late") || 0,
-      conditions: getConditions(symptoms, "Deviation_Eta_Late") || [""],
-    },
-    {
-      key: "Deviation_Eta_Early",
-      icon: "Deviation_Eta_Early",
-      id: "Deviation_Eta_Early",
-      label: (dict.symptoms as I18nRecord).Deviation_Eta_Early as string,
-      count: getTotalSymptoms(symptoms, "Deviation_Eta_Early") || 0,
-      conditions: getConditions(symptoms, "Deviation_Eta_Early") || [""],
-    },
-    {
-      key: "Fatigue And Drowsiness",
-      icon: "Fatigue And Drowsiness",
-      id: "Fatigue And Drowsiness",
-      label: (dict.symptoms as I18nRecord)["Fatigue And Drowsiness"] as string,
-      count: getTotalSymptoms(symptoms, "Fatigue And Drowsiness") || 0,
-      conditions: getConditions(symptoms, "Fatigue And Drowsiness") || [""],
-    },
-    {
-      key: "Fatigue And Drowsiness Sensor",
-      icon: "Fatigue And Drowsiness Sensor",
-      id: "Fatigue And Drowsiness Sensor",
-      label: (dict.symptoms as I18nRecord)[
-        "Fatigue And Drowsiness Sensor"
-      ] as string,
-      count: getTotalSymptoms(symptoms, "Fatigue And Drowsiness Sensor") || 0,
-      conditions: getConditions(symptoms, "Fatigue And Drowsiness Sensor") || [
-        "",
-      ],
-    },
-  ];
+  const allSymptoms = engineRows(tripSymptoms?.symptoms ?? [], lang);
 
   return (
     <CustomCard

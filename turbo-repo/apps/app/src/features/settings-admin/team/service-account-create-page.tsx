@@ -17,19 +17,26 @@ import {
   CARD,
   DetailShell,
   EffectivePermissions,
+  CustomRolesCard,
   ModuleCard,
   SectionTitle,
 } from "./module-access";
 import { SecretOnce } from "./secret-once";
-import { createServiceAccount, useAccessCatalog } from "./team-api";
+import {
+  createServiceAccount,
+  useAccessCatalog,
+  useTeamAccess,
+} from "./team-api";
 import {
   catalogModules,
+  customRolesOf,
   effectivePermissions,
   expiryDays,
   MAX_KEY_DAYS,
   selectedRoles,
 } from "./team-model";
 import type { AccessCatalog, CreatedServiceAccount } from "./team.types";
+import HeaderIconTile from "@/features/common/components/header-icon-tile";
 
 interface ServiceAccountCreatePageProps {
   readonly dict: I18nRecord;
@@ -43,6 +50,8 @@ export default function ServiceAccountCreatePage({
 }: ServiceAccountCreatePageProps) {
   const d = dict?.team as I18nRecord;
   const { data: catalog, error } = useAccessCatalog();
+  const { access, accessError, can } = useTeamAccess();
+  const allowed = can("apikeys:manage");
   const keysPath = `/${lang}/users/settings/team?tab=keys`;
   const [created, setCreated] = useState<CreatedServiceAccount | null>(null);
 
@@ -53,9 +62,14 @@ export default function ServiceAccountCreatePage({
       backHref={keysPath}
       backLabel={tr("backToKeys", d)}
     >
-      {!catalog && !error && <Spinner className="mx-auto" />}
-      {error && <Alert color="gray">{tr("loadFailed", d)}</Alert>}
-      {catalog && !created && (
+      {((!catalog && !error) || (!access && !accessError)) && (
+        <Spinner className="mx-auto" />
+      )}
+      {(error || accessError) && (
+        <Alert color="gray">{tr("loadFailed", d)}</Alert>
+      )}
+      {access && !allowed && <Alert color="gray">{tr("noAccess", d)}</Alert>}
+      {catalog && access && allowed && !created && (
         <CreateForm
           catalog={catalog}
           keysPath={keysPath}
@@ -151,9 +165,7 @@ function CreateForm({
   return (
     <>
       <div className={`${CARD} flex items-center gap-4 p-5`}>
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-200">
-          <HiOutlineChip className="h-6 w-6" />
-        </div>
+        <HeaderIconTile icon={HiOutlineChip} />
         <div>
           <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
             {tr("accountCreateTitle", d)}
@@ -231,6 +243,15 @@ function CreateForm({
                 onChange={(key) => setByModule({ ...byModule, [mod.key]: key })}
               />
             ))}
+            <CustomRolesCard
+              roles={customRolesOf(catalog)}
+              catalog={catalog}
+              selection={byModule}
+              disabled={busy}
+              lang={lang}
+              d={d}
+              onChange={setByModule}
+            />
           </section>
         </div>
         <aside className="lg:col-span-1">

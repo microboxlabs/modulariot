@@ -2,12 +2,16 @@
 
 import { TreatmentsGeneralResponseItem } from "@/app/api/treatments/general/route.type";
 import { TreatmentsRequest } from "@/app/api/treatments/route.type";
-import { guardedInvalidateSymptom } from "./prototype-api-guard";
+import {
+  guardedInvalidateSymptom,
+  isCaseClosedError,
+  type EngineTreatmentProgress,
+} from "./prototype-api-guard";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { Button, Textarea } from "flowbite-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MdBlock } from "react-icons/md";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ShowNotification } from "@/features/notifications/notification";
 import { tr } from "@/features/i18n/tr.service";
 import {
@@ -47,8 +51,10 @@ export default function PrototypeInvalidateSymptom({
   setIsMenuOpen: (isMenuOpen: boolean) => void;
 }>) {
   const router = useRouter();
+  const { lang } = useParams<{ lang: string }>();
   const t = (k: string) => tr(`symptoms.${k}`, dict);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const engineProgress = useRef<EngineTreatmentProgress>({});
   const [motivoId, setMotivoId] = useState("");
 
   const { options: motivoOptions } = useSelectableOptions("invalidate_reason");
@@ -66,15 +72,22 @@ export default function PrototypeInvalidateSymptom({
       await guardedInvalidateSymptom({
         treatmentRequest,
         setTreatmentRequest,
-        treatmentData,
         reason: razonCompleta,
+        progress: engineProgress.current,
       });
 
       setIsMenuOpen(false);
-      router.push("/symptoms");
+      router.push(`/${lang}/symptoms`);
       ShowNotification({ type: "success", message: t("treatment_saved") });
-    } catch {
-      ShowNotification({ type: "error", message: t("invalidate_error") });
+    } catch (error) {
+      ShowNotification({
+        type: "error",
+        message: t(
+          isCaseClosedError(error)
+            ? "treatment_case_closed"
+            : "invalidate_error"
+        ),
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -91,6 +104,7 @@ export default function PrototypeInvalidateSymptom({
       <span className={fieldLabel}>{t("invalidate_motivo")} *</span>
       <SelectableDropdown
         fieldKey="invalidate_reason"
+        ariaLabel={t("invalidate_motivo")}
         dict={dict}
         value={motivoId}
         onSelect={(o) => setMotivoId(o.id)}
@@ -100,7 +114,7 @@ export default function PrototypeInvalidateSymptom({
   );
 
   const detailFields = (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex flex-1 flex-col">
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
           {t("invalidate_reason")} *

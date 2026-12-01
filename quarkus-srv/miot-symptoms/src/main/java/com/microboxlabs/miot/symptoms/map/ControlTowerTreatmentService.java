@@ -1,31 +1,27 @@
 package com.microboxlabs.miot.symptoms.map;
 
+import com.microboxlabs.miot.core.gps.GpsDatabase;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.microboxlabs.miot.symptoms.map.ControlTowerMapService.UnavailableException;
-import com.microboxlabs.miot.symptoms.process.StreamhubSymptomsGpsClient;
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.core.Vertx;
-import io.vertx.mutiny.pgclient.PgBuilder;
-import io.vertx.mutiny.sqlclient.Pool;
-import io.vertx.pgclient.PgConnectOptions;
-import io.vertx.sqlclient.PoolOptions;
-import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
- * The treatment page's data from the GPS database, read with read-only sessions through
- * {@code miot.symptoms.gps.*}: the symptom header, its signals, and the positions of a trip. A symptom or trip outside
+ * The treatment page's data from the GPS database ({@link GpsDatabase#readPool()}): the symptom header, its
+ * signals, and the positions of a trip. A symptom or trip outside
  * the organization's client ids is not found.
  */
 @ApplicationScoped
@@ -34,24 +30,13 @@ public class ControlTowerTreatmentService {
     private static final Logger LOG = Logger.getLogger(ControlTowerTreatmentService.class);
     private static final String FEATURES = "features";
     static final int MAX_POSITIONS = 20_000;
+    static final Duration MAX_RANGE = Duration.ofDays(7);
 
     private final TreatmentReads reads;
-    private Vertx vertx;
-    private Optional<String> url = Optional.empty();
-    private Optional<String> username = Optional.empty();
-    private Optional<String> password = Optional.empty();
-    private Pool pool;
 
     @Inject
-    public ControlTowerTreatmentService(Vertx vertx,
-            @ConfigProperty(name = "miot.symptoms.gps.reactive-url") Optional<String> url,
-            @ConfigProperty(name = "miot.symptoms.gps.username") Optional<String> username,
-            @ConfigProperty(name = "miot.symptoms.gps.password") Optional<String> password) {
-        this.vertx = vertx;
-        this.url = url.filter(s -> !s.isBlank());
-        this.username = username.filter(s -> !s.isBlank());
-        this.password = password;
-        this.reads = this.url.isPresent() && this.username.isPresent() ? new PgTreatmentReads(this::pool) : null;
+    public ControlTowerTreatmentService(GpsDatabase gps) {
+        this.reads = gps.configured() ? new PgTreatmentReads(gps::readPool) : null;
     }
 
     /** {@code reads} null: the GPS database is not configured. */
@@ -88,6 +73,14 @@ public class ControlTowerTreatmentService {
                 }));
     }
 
+    public Uni<JsonNode> tripGeofences(List<String> clientIds, String tripId) {
+        return guarded(() -> firstFound(clientIds, client -> reads.tripGeofences(tripId, client), "Trip not found")
+                .map(answer -> {
+                    JsonNode data = checked(answer).path("data");
+                    return data.isArray() ? data : JsonNodeFactory.instance.arrayNode();
+                }));
+    }
+
     /** The asset's positions during the trip, oldest first, sampled down to at most {@value #MAX_POSITIONS}. */
     public Uni<JsonNode> tripPositions(List<String> clientIds, String tripId, String assetId) {
         if (tripId == null || tripId.isBlank() || assetId == null || assetId.isBlank()) {
@@ -97,6 +90,66 @@ public class ControlTowerTreatmentService {
         String asset = assetId.trim();
         return guarded(() -> firstFound(clientIds, client -> reads.tripPositions(trip, asset, client, MAX_POSITIONS),
                 "Trip not found"));
+    }
+
+    /**
+     * The asset's positions from {@code from} to {@code to}, oldest first, at most {@value #MAX_POSITIONS}: those of
+     * the first client id that had the asset mapped, else none.
+     */
+    public Uni<JsonNode> assetPositions(List<String> clientIds, String assetId, Instant from, Instant to) {
+        return positions(clientIds, assetId, from, to, false);
+    }
+
+    /**
+     * The truck's positions during one of the organization's trips: the trip shows the truck was the organization's,
+     * with or without a mapping. Until fleet declares which vehicles are the organization's.
+     */
+    public Uni<JsonNode> tripAssetPositions(List<String> clientIds, String assetId, Instant from, Instant to) {
+        return positions(clientIds, assetId, from, to, true);
+    }
+
+    private Uni<JsonNode> positions(List<String> clientIds, String assetId, Instant from, Instant to, boolean onTrip) {
+        if (assetId == null || assetId.isBlank() || from == null || to == null) {
+            throw new IllegalArgumentException("assetId, from and to are required");
+        }
+        String asset = assetId.trim();
+        return guarded(() -> {
+            Uni<JsonNode> found = Uni.createFrom().item(JsonNodeFactory.instance.arrayNode());
+            for (String client : clientIds) {
+                found = found.flatMap(previous -> previous.isEmpty()
+                        ? reads.assetPositions(asset, from, to, client, MAX_POSITIONS, onTrip)
+                        : Uni.createFrom().item(previous));
+            }
+            return found;
+        });
+    }
+
+    /**
+     * The asset's positions in a range the caller picked: {@code from} and {@code to} are ISO-8601 instants or
+     * offset date-times, {@code from} before {@code to}, at most {@link #MAX_RANGE} apart. An asset that was not the
+     * organization's has none.
+     */
+    public Uni<JsonNode> rangePositions(List<String> clientIds, String assetId, String from, String to) {
+        Instant start = instant("from", from);
+        Instant end = instant("to", to);
+        if (!start.isBefore(end)) {
+            throw new IllegalArgumentException("from must be before to");
+        }
+        if (Duration.between(start, end).compareTo(MAX_RANGE) > 0) {
+            throw new IllegalArgumentException("The range may span at most " + MAX_RANGE.toDays() + " days");
+        }
+        return assetPositions(clientIds, assetId, start, end);
+    }
+
+    private static Instant instant(String name, String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        try {
+            return OffsetDateTime.parse(raw.trim()).toInstant();
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(name + " must be an ISO-8601 date-time with an offset");
+        }
     }
 
     /** The first client id, in order and one at a time, for which {@code read} finds something. */
@@ -150,31 +203,5 @@ public class ControlTowerTreatmentService {
         empty.putObject("description");
         empty.putArray(FEATURES);
         return empty;
-    }
-
-    private synchronized Pool pool() {
-        if (pool == null) {
-            StreamhubSymptomsGpsClient.ParsedUrl parsed = StreamhubSymptomsGpsClient.parseUrl(url.orElseThrow());
-            PgConnectOptions connect = new PgConnectOptions()
-                    .setHost(parsed.host())
-                    .setPort(parsed.port())
-                    .setDatabase(parsed.database())
-                    .setUser(username.orElseThrow())
-                    .setPassword(password.orElse(""))
-                    .setProperties(Map.of(
-                            "application_name", "miot-control-tower",
-                            "default_transaction_read_only", "on",
-                            "statement_timeout", "25000",
-                            "TimeZone", "UTC"));
-            pool = PgBuilder.pool().with(new PoolOptions().setMaxSize(2)).connectingTo(connect).using(vertx).build();
-        }
-        return pool;
-    }
-
-    @PreDestroy
-    synchronized void close() {
-        if (pool != null) {
-            pool.closeAndAwait();
-        }
     }
 }

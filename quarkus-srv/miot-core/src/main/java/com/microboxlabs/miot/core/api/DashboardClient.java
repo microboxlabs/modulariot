@@ -48,6 +48,8 @@ public interface DashboardClient {
     String ASSERTED_TENANT_HEADER = "X-Miot-Asserted-Tenant";
     String ASSERTED_SCOPE_HEADER = "X-Miot-Asserted-Scope";
     String ASSERTED_ROLE_HEADER = "X-Miot-Asserted-Role";
+    /** The caller's teams, as {@code team:<id>}, comma-separated; absent when none. */
+    String ASSERTED_GROUPS_HEADER = "X-Miot-Asserted-Groups";
 
     @GET
     Uni<Response> list(
@@ -114,6 +116,46 @@ public interface DashboardClient {
     @GET
     @Path("/{slug}/query-catalog")
     Uni<Response> queryCatalog(
+            @PathParam("tenantId") String tenantId,
+            @PathParam("scopeId") String scopeId,
+            @PathParam("slug") String slug,
+            @HeaderParam("Authorization") String authorization,
+            @BeanParam DashboardAssertion assertion);
+
+    /** Files the dashboard in a folder; the body is {@code {"folderId": "..." | null}}. */
+    @PUT
+    @Path("/{slug}/folder")
+    Uni<Response> fileInFolder(
+            @PathParam("tenantId") String tenantId,
+            @PathParam("scopeId") String scopeId,
+            @PathParam("slug") String slug,
+            @HeaderParam("Authorization") String authorization,
+            @BeanParam DashboardAssertion assertion,
+            Map<String, Object> body);
+
+    /** Stars the dashboard for the caller; stars are personal. */
+    @PUT
+    @Path("/{slug}/star")
+    Uni<Response> star(
+            @PathParam("tenantId") String tenantId,
+            @PathParam("scopeId") String scopeId,
+            @PathParam("slug") String slug,
+            @HeaderParam("Authorization") String authorization,
+            @BeanParam DashboardAssertion assertion);
+
+    @DELETE
+    @Path("/{slug}/star")
+    Uni<Response> unstar(
+            @PathParam("tenantId") String tenantId,
+            @PathParam("scopeId") String scopeId,
+            @PathParam("slug") String slug,
+            @HeaderParam("Authorization") String authorization,
+            @BeanParam DashboardAssertion assertion);
+
+    /** Notes that the caller opened the dashboard; opens are personal. */
+    @PUT
+    @Path("/{slug}/open")
+    Uni<Response> recordOpen(
             @PathParam("tenantId") String tenantId,
             @PathParam("scopeId") String scopeId,
             @PathParam("slug") String slug,

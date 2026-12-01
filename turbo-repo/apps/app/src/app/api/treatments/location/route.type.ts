@@ -1,12 +1,10 @@
-export type TreatmentsLocationResponse = {
-  data: TreatmentsLocationResponseItem;
-  status: number;
-  message: string;
-};
-
 export type DescriptionProps = {
   speed?: number;
   speed_limit?: number;
+  /** Engine cases: "road" or "custom", the limit the speed rule read. */
+  speed_limit_source?: string;
+  /** Engine cases: the organization's own zone the limit comes from. */
+  speed_limit_zone?: string;
   accumulated_drive_time?: string;
   accumulated_detention_time?: string;
   accumulated_time?: string;
@@ -23,6 +21,7 @@ export type DescriptionProps = {
 
 export type TreatmentsLocationResponseItem = {
   type: string;
+  closed?: boolean;
   features: TreatmentsLocationResponseItemFeature[];
   description: DescriptionProps;
 };

@@ -38,15 +38,29 @@ public class FlywayMigrator {
     @ConfigProperty(name = "miot.component.symptoms.enabled", defaultValue = "false")
     boolean symptomsEnabled;
 
+    @ConfigProperty(name = "miot.component.trips.enabled", defaultValue = "false")
+    boolean tripsEnabled;
+
+    @ConfigProperty(name = "miot.component.places.enabled", defaultValue = "false")
+    boolean placesEnabled;
+
     @ConfigProperty(name = "quarkus.datasource.active", defaultValue = "true")
     boolean dataSourceActive;
 
+    /** Off on a pod that leaves migrations to another; several pods migrating at once are safe (advisory lock). */
+    @ConfigProperty(name = "miot.flyway.enabled", defaultValue = "true")
+    boolean enabled;
+
     void onStart(@Observes StartupEvent ev) {
+        if (!enabled) {
+            LOG.info("Flyway is off on this pod (miot.flyway.enabled=false)");
+            return;
+        }
         // Gateway and other stateless components have no DB schema.
         // Skip migration entirely when no DB-dependent component is active
         // to avoid connecting to (or validating against) a database that isn't needed.
         if (!fleetEnabled && !trackingEnabled && !integrationsEnabled
-                && !conversationalEnabled && !symptomsEnabled) {
+                && !conversationalEnabled && !symptomsEnabled && !tripsEnabled && !placesEnabled) {
             LOG.debug("No DB-dependent components enabled — skipping Flyway");
             return;
         }
@@ -61,23 +75,7 @@ public class FlywayMigrator {
             return;
         }
 
-        List<String> locations = new ArrayList<>(baseLocations);
-
-        if (fleetEnabled) {
-            locations.add("db/migration/fleet");
-        }
-        if (trackingEnabled) {
-            locations.add("db/migration/tracking");
-        }
-        if (integrationsEnabled) {
-            locations.add("db/migration/integrations");
-        }
-        if (conversationalEnabled) {
-            locations.add("db/migration/conversational");
-        }
-        if (symptomsEnabled) {
-            locations.add("db/migration/symptoms");
-        }
+        List<String> locations = migrationLocations();
 
         LOG.infof("Flyway locations: %s", locations);
 
@@ -105,5 +103,35 @@ public class FlywayMigrator {
                 .load();
 
         flyway.migrate();
+    }
+
+    /** All enabled components share miot_core.flyway_schema_history; disabled locations must be absent. */
+    List<String> migrationLocations() {
+        List<String> locations = new ArrayList<>(baseLocations);
+
+        // trips reads miot_fleet's resources through FleetResources
+        if (fleetEnabled || tripsEnabled) {
+            locations.add("db/migration/fleet");
+        }
+        if (trackingEnabled) {
+            locations.add("db/migration/tracking");
+        }
+        if (integrationsEnabled) {
+            locations.add("db/migration/integrations");
+        }
+        if (conversationalEnabled) {
+            locations.add("db/migration/conversational");
+        }
+        if (symptomsEnabled) {
+            locations.add("db/migration/symptoms");
+        }
+        if (tripsEnabled) {
+            locations.add("db/migration/trips");
+        }
+        if (placesEnabled) {
+            locations.add("db/migration/places");
+        }
+
+        return locations;
     }
 }

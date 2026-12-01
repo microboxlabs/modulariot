@@ -9,9 +9,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * An organization is the multi-tenant unit for web users.
@@ -61,14 +63,38 @@ public class Organization extends PanacheEntityBase {
     @Column(nullable = false)
     public boolean active = true;
 
-    /** Where membership comes from: ALFRESCO (the org's Alfresco group) or NATIVE (the modulith's memberships). */
+    /**
+     * NATIVE once members come from the modulith's memberships; ALFRESCO until {@code NativeMembershipMigration} has
+     * imported the organization's Alfresco group. Nothing else reads it.
+     */
     @Column(name = "membership_source", nullable = false)
-    public String membershipSource = "ALFRESCO";
+    public String membershipSource = "NATIVE";
+
+    /** {@value #PLATFORM} or {@value #SELF_SERVICE}: who created the top-level organization. */
+    @Column(nullable = false)
+    public String origin = PLATFORM;
+
+    /** The person who created a self-service organization; null otherwise. */
+    @Column(name = "created_by_user_id")
+    public UUID createdByUserId;
+
+    public static final String PLATFORM = "PLATFORM";
+    public static final String SELF_SERVICE = "SELF_SERVICE";
 
     // --- Named finders (avoids static access via inherited PanacheEntityBase) ---
 
     public static Uni<Organization> findBySlug(String slug) {
         return find("slug = ?1 and active = true", slug).firstResult();
+    }
+
+    /** Whether any organization, active or not, has this slug. */
+    public static Uni<Boolean> slugTaken(String slug) {
+        return count("slug", slug).map(n -> n > 0);
+    }
+
+    /** The active self-service organization this person created, or null. */
+    public static Uni<Organization> findSelfServiceBy(UUID userId) {
+        return find("createdByUserId = ?1 and origin = ?2 and active = true", userId, SELF_SERVICE).firstResult();
     }
 
     public static Uni<List<Organization>> findByParent(Long parentId) {
@@ -80,13 +106,28 @@ public class Organization extends PanacheEntityBase {
         return findById(id);
     }
 
+    /** The organization with this id, locked for update until the transaction ends. */
+    public static Uni<Organization> lockById(Long id) {
+        return findById(id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
     /** The active top-level organization whose data is stored under {@code tenantClientId}, or null. */
     public static Uni<Organization> findTopLevelByClientId(String tenantClientId) {
         return find("tenantClientId = ?1 and parent is null and active = true", tenantClientId).firstResult();
     }
 
+    /** The organizations with these ids, active or not. */
+    public static Uni<List<Organization>> findByIds(List<Long> ids) {
+        return list("id in ?1", ids);
+    }
+
     public static Uni<List<Organization>> listAllActive() {
         return find("active = true").list();
+    }
+
+    /** Active top-level organizations whose members have not been moved off Alfresco yet. */
+    public static Uni<List<Organization>> listAlfrescoMembership() {
+        return find("parent is null and active = true and membershipSource = 'ALFRESCO' order by id").list();
     }
 
     /** Every active organization with its parent loaded, by slug. */

@@ -9,28 +9,56 @@ import StatusCard from "./components/card/status-card";
 import CardSkeleton from "./components/card/card-skeleton";
 import CustomCard from "./components/card/custom-card";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
+import { trDynamic } from "@/features/i18n/tr.service";
 import icuConditions from "./model/icu_condition.json";
-import { useSymptoms } from "../common/providers/client-api.provider";
-import { useSearchParams } from "next/navigation";
-import { Button } from "flowbite-react";
-import { FaGear } from "react-icons/fa6";
+import { useSymptomCounts } from "../common/providers/client-api.provider";
+import { useSymptomTableQuery } from "./hooks/use-symptom-names";
+
+function FleetTripCount({
+  count,
+  unavailable,
+  dict,
+}: Readonly<{
+  count: number | undefined;
+  unavailable: boolean;
+  dict: I18nRecord;
+}>) {
+  if (count !== undefined) {
+    return (
+      <span className="ml-3 flex items-center gap-1 self-center rounded-md bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">
+        {trDynamic("symptoms.vehicles_on_trip", dict, { count: String(count) })}
+      </span>
+    );
+  }
+  if (unavailable) {
+    return (
+      <output className="ml-3 self-center text-xs text-amber-700 dark:text-amber-400">
+        {trDynamic("symptoms.vehicles_on_trip_unavailable", dict)}
+      </output>
+    );
+  }
+  return null;
+}
 
 export default function SymptomsCards({
   showCards,
   dict,
-  settingsFunction,
 }: {
   showCards: boolean;
   dict: I18nRecord;
-  settingsFunction: () => void;
 }) {
-  const searchParams = useSearchParams();
-  const date_range = {
-    from: searchParams.get("date_from") || "",
-    to: searchParams.get("date_to") || "",
-  };
-
-  const { symptoms, loading, error } = useSymptoms(date_range);
+  const query = useSymptomTableQuery(1, 13);
+  const { date_range } = query;
+  // The cards count every case, whatever the operator filter selects.
+  const { counts, loading, error } = useSymptomCounts(
+    { ...query, operator: "all" },
+    showCards
+  );
+  // The vehicles on a trip in the whole fleet, whatever the filters select.
+  const { counts: fleet, error: fleetError } = useSymptomCounts(
+    { operator: "all" },
+    showCards
+  );
 
   // Handle loading and error states
   if (loading) {
@@ -41,7 +69,7 @@ export default function SymptomsCards({
     //Todo: Show error message
   }
 
-  // Default values in case symptoms is null
+  // The list's filters, except the operator filter, and its count buckets.
   const {
     codeBlack = 0,
     critic = 0,
@@ -50,7 +78,12 @@ export default function SymptomsCards({
     stable = 0,
     //remission = 0,
     compromised = 0,
-  } = symptoms || {};
+  } = counts?.conditions ?? {};
+  const ignored = counts?.ignored ?? 0;
+  const inTreatment =
+    query.treatment && query.treatment !== "in_treatment"
+      ? 0
+      : (counts?.treatmentStates?.in_treatment ?? treatment);
 
   return (
     <div
@@ -58,17 +91,15 @@ export default function SymptomsCards({
       ${showCards ? "max-h-[1000px] overflow-visible" : "max-h-0 overflow-hidden"}
       `}
     >
-      <div className="w-full flex flex-row justify-between">
+      <div className="w-full flex flex-row h-10">
         <h1 className="ml-5 text-xl font-bold tracking-tight text-gray-900 dark:text-white leading-tight flex items-center">
           {(dict.symptoms as I18nRecord).symptoms as string}
         </h1>
-        <Button
-          color="alternative"
-          className="mr-5 h-10 w-10 p-0"
-          onClick={settingsFunction}
-        >
-          <FaGear className="h-4 w-4 border-blue-500" />
-        </Button>
+        <FleetTripCount
+          count={fleet?.vehiclesOnTrip}
+          unavailable={!!fleetError}
+          dict={dict}
+        />
       </div>
 
       <div className="relative pb-3 px-5 pt-2 flex flex-row md:flex-row gap-4 overflow-x-auto">
@@ -200,7 +231,21 @@ export default function SymptomsCards({
               }
               title={(dict.symptoms as I18nRecord).in_treatment as string}
               icu_condition={icuConditions.under_treatment}
-              count={treatment.toString().padStart(2, "0")}
+              treatmentState="in_treatment"
+              count={inTreatment.toString().padStart(2, "0")}
+            />
+            <StatusCard
+              dict={dict}
+              icon={
+                <ConditionIcon
+                  condition="ignore condition"
+                  size="h-7 w-7"
+                  dict={dict}
+                />
+              }
+              title={(dict.symptoms as I18nRecord).ignored as string}
+              icu_condition={icuConditions.ignored}
+              count={ignored.toString().padStart(2, "0")}
             />
           </div>
         </CustomCard>

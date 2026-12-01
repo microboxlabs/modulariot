@@ -56,6 +56,35 @@ export type {
   DataSourceStore,
 } from "./seams/datasources";
 
+// ---- Seam: folders ----
+export type {
+  DashboardFolder,
+  DashboardFolderStore,
+  FolderPatch,
+  FolderScope,
+  FolderSubtree,
+  NewFolder,
+} from "./seams/folders";
+
+// ---- Seam: stars ----
+export type { DashboardStarStore, StarScope } from "./seams/stars";
+
+// ---- Seam: recents ----
+export type {
+  DashboardRecentStore,
+  RecentOpen,
+  RecentScope,
+} from "./seams/recents";
+
+// ---- Seam: query authoring ----
+export type {
+  AuthoringRequest,
+  QueryAuthoring,
+  QueryPlanContent,
+  QueryPlanStore,
+  SourceAccess,
+} from "./seams/authoring";
+
 // ---- Seam: audit ----
 export {
   noopAuditSink,
@@ -79,6 +108,8 @@ export {
 } from "./access/roles";
 
 export {
+  CREATOR_FLOOR,
+  ownsAsCreator,
   roleCapabilityPolicy,
   type CapabilityContext,
   type CapabilityPolicy,

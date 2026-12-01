@@ -11,24 +11,28 @@ import com.microboxlabs.miot.core.iam.model.IamUser;
 import com.microboxlabs.miot.core.model.Organization;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.quarkus.scheduler.Scheduled;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
+import java.util.Set;
+import java.util.UUID;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
- * Moves an organization from Alfresco membership to native membership without losing anyone, and keeps its Alfresco
- * group in step afterwards.
+ * Copies an organization's Alfresco group into memberships, and keeps the group in step afterwards.
  *
  * <ul>
- *   <li>{@link #importMembers}: every member of the org's Alfresco group becomes a membership (site and group
- *       managers as Admin, everyone else as Member). Existing memberships keep their role.</li>
+ *   <li>{@link #importSnapshot}: every member of the org's Alfresco group becomes a membership. Site and group
+ *       managers are Admin, or Owner when the organization has no owner; everyone else is Member. Existing
+ *       memberships keep their role. Memberships recorded from Alfresco for people no longer in the group are
+ *       suspended. {@link NativeMembershipMigration} runs it once per organization.</li>
  *   <li>Projection, when {@value #PROJECTION_PROPERTY} is true: adding or removing a member of a native
  *       organization with an Alfresco group writes an outbox row in the same transaction; {@link #sendPending}
  *       applies it to Alfresco and retries failures, so BPM pooled tasks and document permissions follow.</li>
@@ -38,74 +42,117 @@ import org.jboss.logging.Logger;
 public class AlfrescoBridge {
 
     public static final String PROJECTION_PROPERTY = "miot.iam.alfresco-projection.enabled";
+    private static final Set<String> MANAGER_ROLES = Set.of("SITE_MANAGER", "GROUP_ADMIN");
+    private static final String ALFRESCO = "ALFRESCO";
     static final int MAX_ATTEMPTS = 10;
-    static final int PAGE = 100;
     private static final Logger LOG = Logger.getLogger(AlfrescoBridge.class);
 
-    public record ImportResult(String organization, String groupId, int seen, int added, int alreadyMembers) {
+    public record ImportResult(String organization, String groupId, int seen, int added, int alreadyMembers,
+            int suspended) {
     }
 
     private final boolean projection;
-    private final AccessEvaluator evaluator;
     private final IAlfrescoDirectoryClient directory;
     private final IAlfrescoMembershipClient membership;
     private final IAlfrescoGroupAdminClient groups;
+    private final ProjectionQueue queue;
 
     @Inject
     public AlfrescoBridge(@ConfigProperty(name = PROJECTION_PROPERTY, defaultValue = "false") boolean projection,
-            AccessEvaluator evaluator, IAlfrescoDirectoryClient directory, IAlfrescoMembershipClient membership,
-            IAlfrescoGroupAdminClient groups) {
+            IAlfrescoDirectoryClient directory, IAlfrescoMembershipClient membership,
+            IAlfrescoGroupAdminClient groups, ProjectionQueue queue) {
         this.projection = projection;
-        this.evaluator = evaluator;
         this.directory = directory;
         this.membership = membership;
         this.groups = groups;
+        this.queue = queue;
     }
 
     // --- import ---
 
+    record Member(AlfrescoPerson person, String role) { }
+
+    record Snapshot(String groupId, List<Member> members) { }
+
+    /** Read remote data before opening the import transaction or taking its advisory lock. */
+    Uni<Snapshot> readMembers(String groupId) {
+        if (groupId == null) {
+            return Uni.createFrom().failure(new IllegalStateException("The organization has no Alfresco group"));
+        }
+        return directory.listAllGroupMembers(groupId).flatMap(people -> Multi.createFrom().iterable(people)
+                .onItem().transformToUniAndConcatenate(person -> emailOf(person) == null
+                        ? Uni.createFrom().item(new Member(person, null))
+                        : membership.getRole(emailOf(person), groupId).map(role -> new Member(person, role)))
+                .collect().asList().map(members -> new Snapshot(groupId, members)));
+    }
+
+    Uni<ImportResult> importSnapshot(Organization org, Snapshot snapshot, String actor) {
+        if (!snapshot.groupId().equals(org.alfrescoGroupId)) {
+            return Uni.createFrom().failure(new IllegalStateException("The organization's Alfresco group changed"));
+        }
+        return IamMembership.findByRole(org.id, BaseRole.OWNER.name())
+                .flatMap(owners -> addAll(org, snapshot.members(), owners.isEmpty(), actor))
+                .flatMap(result -> IamAuditEvent.of(org.id, actor, "alfresco.imported", org.alfrescoGroupId,
+                        Map.of("seen", result.seen(), "added", result.added(), "suspended", result.suspended()))
+                        .persist().replaceWith(result));
+    }
+
     /**
-     * Copies the Alfresco group of {@code slug}'s top-level organization into memberships. Run it before switching
-     * the organization to NATIVE.
+     * Holds a transaction-scoped lock for this organization's import until the transaction ends. Postgres gives up
+     * waiting for it or executing a statement after {@code limit}, and ends the transaction when it sits idle that
+     * long, so a run that stalls or is cancelled does not keep the lock or a pooled connection. All settings end
+     * with this transaction.
      */
-    public Uni<ImportResult> importMembers(String slug, String actor) {
-        return Panache.withTransaction(() -> Organization.findBySlug(slug).flatMap(found -> {
-            if (found == null) {
-                throw new NoSuchElementException("Organization not found: " + slug);
-            }
-            return evaluator.root(found);
-        }).flatMap(org -> {
-            if (org.alfrescoGroupId == null) {
-                throw new IllegalStateException("The organization has no Alfresco group");
-            }
-            return people(org.alfrescoGroupId, 0, new ArrayList<>())
-                    .flatMap(people -> addAll(org, people, actor))
-                    .flatMap(result -> IamAuditEvent.of(org.id, actor, "alfresco.imported", org.alfrescoGroupId,
-                            Map.of("seen", result.seen(), "added", result.added())).persist().replaceWith(result));
-        }));
+    static Uni<Void> lock(String slug, Duration limit) {
+        long ms = Math.max(1, limit.toMillis());
+        return Panache.getSession()
+                .flatMap(session -> session.createNativeQuery("SET LOCAL lock_timeout = '" + ms + "ms'")
+                        .executeUpdate()
+                        .flatMap(set -> session.createNativeQuery(
+                                "SET LOCAL idle_in_transaction_session_timeout = '" + ms + "ms'").executeUpdate())
+                        .flatMap(set -> session.createNativeQuery(
+                                "SET LOCAL statement_timeout = '" + ms + "ms'").executeUpdate())
+                        .flatMap(set -> session.createNativeQuery("select pg_advisory_xact_lock(hashtext(?1))")
+                                .setParameter(1, "iam-alfresco-import:" + slug)
+                                .executeUpdate()))
+                .replaceWithVoid();
     }
 
-    private Uni<List<AlfrescoPerson>> people(String groupId, int skip, List<AlfrescoPerson> acc) {
-        return directory.listGroupMembers(groupId, PAGE, skip).flatMap(page -> {
-            acc.addAll(page);
-            return page.size() < PAGE ? Uni.createFrom().item(acc) : people(groupId, skip + PAGE, acc);
-        });
-    }
-
-    private Uni<ImportResult> addAll(Organization org, List<AlfrescoPerson> people, String actor) {
+    private Uni<ImportResult> addAll(Organization org, List<Member> people, boolean noOwner, String actor) {
         int[] added = {0};
         int[] existing = {0};
-        Uni<Void> chain = Uni.createFrom().voidItem();
-        for (AlfrescoPerson person : people) {
-            String email = emailOf(person);
-            if (email != null) {
-                chain = chain.flatMap(i -> importOne(org, person, email, actor)
+        Set<String> inGroup = new HashSet<>();
+        return Multi.createFrom().iterable(people)
+                .select().where(member -> emailOf(member.person()) != null)
+                .onItem().transformToUniAndConcatenate(member -> {
+                    String email = emailOf(member.person());
+                    inGroup.add(email);
+                    return importOne(org, member, email, noOwner, actor)
                         .invoke(isNew -> (Boolean.TRUE.equals(isNew) ? added : existing)[0]++)
-                        .replaceWithVoid());
-            }
-        }
-        return chain.map(i -> new ImportResult(org.slug, org.alfrescoGroupId, people.size(), added[0],
-                existing[0]));
+                        .replaceWithVoid();
+                }).collect().asList()
+                .flatMap(i -> suspendLeavers(org.id, inGroup))
+                .map(suspended -> new ImportResult(org.slug, org.alfrescoGroupId, people.size(), added[0],
+                        existing[0], suspended));
+    }
+
+    /**
+     * Suspends the active memberships recorded from Alfresco for people who are no longer in the group: Alfresco
+     * decided their access before, so the row alone must not let them back in.
+     */
+    private static Uni<Integer> suspendLeavers(Long organizationId, Set<String> inGroup) {
+        return IamMembership.findByOrganization(organizationId).flatMap(rows -> {
+            List<IamMembership> fromAlfresco = rows.stream()
+                    .filter(m -> "ACTIVE".equals(m.status) && ALFRESCO.equals(m.source))
+                    .toList();
+            return IamUser.findByIds(fromAlfresco.stream().map(m -> m.userId).toList()).flatMap(users -> {
+                Set<UUID> gone = new HashSet<>();
+                users.stream().filter(u -> !inGroup.contains(IamUser.normalize(u.email))).forEach(u -> gone.add(u.id));
+                // Managed rows: the change is flushed on commit. One Uni per row would nest the stack.
+                fromAlfresco.stream().filter(m -> gone.contains(m.userId)).forEach(m -> m.status = "SUSPENDED");
+                return Uni.createFrom().item(gone.size());
+            });
+        });
     }
 
     /** The person's email, from the email field or the user id; null when neither is an email. */
@@ -117,14 +164,25 @@ public class AlfrescoBridge {
 
     /** Adds the person as a member unless they already are; true when added. */
     @SuppressWarnings("java:S1612") // PanacheEntityBase::persist is ambiguous with Reactive Panache overloads.
-    private Uni<Boolean> importOne(Organization org, AlfrescoPerson person, String email, String actor) {
-        return membership.getRole(email, org.alfrescoGroupId)
-                .flatMap(role -> IamUser.findOrCreate(email)
-                        .flatMap(user -> named(user, person))
-                        .flatMap(user -> IamMembership.findOne(org.id, user.id).flatMap(m -> m != null
-                                ? Uni.createFrom().item(false)
-                                : IamMembership.of(org.id, user.id, AccessEvaluator.alfrescoBaseRole(role).name(),
-                                        "ALFRESCO", actor).persist().replaceWith(true))));
+    private Uni<Boolean> importOne(Organization org, Member member, String email, boolean noOwner,
+            String actor) {
+        return IamUser.findOrCreate(email)
+                .flatMap(user -> named(user, member.person()))
+                .flatMap(user -> IamMembership.findOne(org.id, user.id).flatMap(m -> m != null
+                        ? Uni.createFrom().item(false)
+                        : IamMembership.of(org.id, user.id, baseRoleOf(member.role(), noOwner).name(),
+                                ALFRESCO, actor).persist().replaceWith(true)));
+    }
+
+    /**
+     * Site and group managers are Admin, or Owner while the organization has none, as Alfresco made them; everyone
+     * else is Member.
+     */
+    static BaseRole baseRoleOf(String alfrescoRole, boolean noOwner) {
+        if (alfrescoRole == null || !MANAGER_ROLES.contains(alfrescoRole)) {
+            return BaseRole.MEMBER;
+        }
+        return noOwner ? BaseRole.OWNER : BaseRole.ADMIN;
     }
 
     private static Uni<IamUser> named(IamUser user, AlfrescoPerson person) {
@@ -138,26 +196,30 @@ public class AlfrescoBridge {
 
     /** Queues adding {@code email} to the org's Alfresco group, when projection applies. Needs an open session. */
     public Uni<Void> memberAdded(Long organizationId, String email) {
-        return queue(organizationId, IamProjectionChange.MEMBER_ADDED, email);
+        return queue.memberChanged(organizationId, email, true);
     }
 
     /** Queues removing {@code email} from the org's Alfresco group, when projection applies. */
     public Uni<Void> memberRemoved(Long organizationId, String email) {
-        return queue(organizationId, IamProjectionChange.MEMBER_REMOVED, email);
+        return queue.memberChanged(organizationId, email, false);
     }
 
-    @SuppressWarnings({"java:S1612", "java:S3252"}) // Reactive Panache: persist overloads; finders per entity.
-    private Uni<Void> queue(Long organizationId, String kind, String email) {
-        if (!projection || email == null) {
-            return Uni.createFrom().voidItem();
+    /**
+     * The group a member is added to. A site's own group ({@code GROUP_site_<id>}) only holds the site's role groups,
+     * so members go to its Consumer group, which gives read access to the site. Any other group is used as is.
+     */
+    static String memberGroupOf(String alfrescoGroupId) {
+        if (alfrescoGroupId != null && alfrescoGroupId.startsWith("GROUP_site_")
+                && !alfrescoGroupId.matches(".*_Site(Manager|Collaborator|Contributor|Consumer)$")) {
+            return alfrescoGroupId + "_SiteConsumer";
         }
-        return Organization.<Organization>findById(organizationId).flatMap(org -> {
-            if (org == null || org.alfrescoGroupId == null || !evaluator.isNative(org)) {
-                return Uni.createFrom().voidItem();
-            }
-            return IamProjectionChange.of(org.id, kind, org.alfrescoGroupId, IamUser.normalize(email)).persist()
-                    .replaceWithVoid();
-        });
+        return alfrescoGroupId;
+    }
+
+    /** Whether {@code groupId} holds the org's members, so its content follows membership, not a role. */
+    static boolean isMemberGroup(Organization org, String groupId) {
+        return org.alfrescoGroupId != null
+                && (groupId.equals(org.alfrescoGroupId) || groupId.equals(memberGroupOf(org.alfrescoGroupId)));
     }
 
     /** Sends pending changes to Alfresco, oldest first; a failure is retried up to {@value #MAX_ATTEMPTS} times. */

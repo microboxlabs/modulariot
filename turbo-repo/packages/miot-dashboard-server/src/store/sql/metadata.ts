@@ -6,6 +6,7 @@
  * decides the outcome without a second read.
  */
 
+import { sqlScopeTransaction } from "./scope";
 import { DashboardServerError } from "../../access/errors";
 import { isDashboardRole } from "../../access/roles";
 import type {
@@ -20,7 +21,7 @@ import type {
 import { placeholders, type SqlDriver, type SqlValue } from "./driver";
 
 const COLUMNS =
-  "slug, name, sort_order, revision, document_key, updated_at, updated_by, created_by";
+  "slug, name, sort_order, revision, document_key, updated_at, updated_by, created_by, created_at";
 
 interface RawRow {
   slug: string;
@@ -31,6 +32,7 @@ interface RawRow {
   updated_at: string;
   updated_by: string;
   created_by: string | null;
+  created_at: string | null;
 }
 
 function toRow(raw: RawRow): DashboardMetadataRow {
@@ -43,6 +45,7 @@ function toRow(raw: RawRow): DashboardMetadataRow {
     updatedAt: raw.updated_at,
     updatedBy: raw.updated_by,
     ...(raw.created_by !== null ? { createdBy: raw.created_by } : {}),
+    ...(raw.created_at !== null ? { createdAt: raw.created_at } : {}),
   };
 }
 
@@ -87,8 +90,8 @@ export function createSqlMetadataStore(
     const p = placeholders(driver.dialect);
     const rows = await driver.all<RawRow>(
       `INSERT INTO dashboards
-         (tenant_id, scope_id, slug, name, sort_order, revision, document_key, updated_at, updated_by, created_by)
-       VALUES (${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()})
+         (tenant_id, scope_id, slug, name, sort_order, revision, document_key, updated_at, updated_by, created_by, created_at)
+       VALUES (${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()})
        ON CONFLICT DO NOTHING
        RETURNING ${COLUMNS}`,
       [
@@ -99,8 +102,10 @@ export function createSqlMetadataStore(
         write.documentKey,
         write.updatedAt,
         write.updatedBy,
-        // created_by: set here, and no later statement updates it.
+        // created_by and created_at: set here, and no later statement
+        // updates them.
         write.updatedBy,
+        write.updatedAt,
       ],
     );
     return first(rows);
@@ -144,8 +149,8 @@ export function createSqlMetadataStore(
     const p = placeholders(driver.dialect);
     const rows = await driver.all<RawRow>(
       `INSERT INTO dashboards
-         (tenant_id, scope_id, slug, name, sort_order, revision, document_key, updated_at, updated_by, created_by)
-       VALUES (${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()})
+         (tenant_id, scope_id, slug, name, sort_order, revision, document_key, updated_at, updated_by, created_by, created_at)
+       VALUES (${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()}, ${p()})
        ON CONFLICT (tenant_id, scope_id, slug) DO UPDATE
           SET name = excluded.name,
               sort_order = excluded.sort_order,
@@ -163,13 +168,14 @@ export function createSqlMetadataStore(
         write.updatedAt,
         write.updatedBy,
         write.updatedBy,
+        write.updatedAt,
       ],
     );
     return first(rows);
   }
 
   async function remove(ref: ServerDashboardRef, revision?: number) {
-    return driver.transaction(async () => {
+    return sqlScopeTransaction(driver, ref, async () => {
       const p = placeholders(driver.dialect);
       const values = refValues(ref);
       const predicate =
@@ -195,6 +201,8 @@ export function createSqlMetadataStore(
   }
 
   return {
+    scopeTransaction: (scope, body) => sqlScopeTransaction(driver, scope, body),
+    ...(driver.afterCommit ? { afterCommit: (work: () => Promise<void>) => driver.afterCommit!(work) } : {}),
     // Wrapped rather than passed through, so `lock` stays internal: it is not
     // part of the seam, and a caller of a method called `read` should not be
     // able to hold rows for the length of its transaction.
@@ -216,7 +224,7 @@ export function createSqlMetadataStore(
       // the same address, so a recreated dashboard cannot reuse an old ETag.
       const conflict = new Error("Dashboard revision conflict");
       try {
-        return await driver.transaction(async () => {
+        return await sqlScopeTransaction(driver, ref, async () => {
           const p = placeholders(driver.dialect);
           const [counter] = await driver.all<{ revision: number }>(
             `INSERT INTO dashboard_revisions (tenant_id, scope_id, slug, revision)
@@ -245,7 +253,10 @@ export function createSqlMetadataStore(
     },
 
     remove: (ref) => remove(ref),
-    removeIfRevision: (ref, revision) => Number.isSafeInteger(revision) && revision > 0 ? remove(ref, revision) : Promise.resolve(null),
+    removeIfRevision: (ref, revision) =>
+      Number.isSafeInteger(revision) && revision > 0
+        ? remove(ref, revision)
+        : Promise.resolve(null),
 
     async getPermissions(ref) {
       const p = placeholders(driver.dialect);
@@ -273,7 +284,7 @@ export function createSqlMetadataStore(
         byAuthority.set(assignment.authorityId, assignment);
       }
 
-      await driver.transaction(async () => {
+      await sqlScopeTransaction(driver, ref, async () => {
         // The caller authorized against a dashboard that may have been deleted
         // since. The foreign key rejects the inserts either way; reading first
         // makes that a 404 instead of a driver error. Locked, because on

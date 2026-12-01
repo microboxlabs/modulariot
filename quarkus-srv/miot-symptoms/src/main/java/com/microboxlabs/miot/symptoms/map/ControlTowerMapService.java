@@ -2,7 +2,9 @@ package com.microboxlabs.miot.symptoms.map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.microboxlabs.miot.core.gps.GpsTokenSource;
+import com.microboxlabs.miot.core.iam.SelfServiceOrganizations;
 import com.microboxlabs.miot.core.iam.ServiceAccountTokenIssuer.IssuedToken;
 import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 import io.smallrye.mutiny.Uni;
@@ -39,9 +41,10 @@ public class ControlTowerMapService {
 
     private static final Logger LOG = Logger.getLogger(ControlTowerMapService.class);
     static final Duration FRESH = Duration.ofSeconds(5);
+    private static final String ICU_CODE = "p_icu_code";
     private static final Set<String> SYMPTOM_TEXT_FILTERS = Set.of("p_asset_id", "p_trip_id", "p_driver_id",
             "p_carrier_id", "p_origin", "p_destination", "p_symptom_name");
-    private static final Set<String> SYMPTOM_NUMBER_FILTERS = Set.of("p_icu_code", "p_page", "p_page_size");
+    private static final Set<String> SYMPTOM_NUMBER_FILTERS = Set.of(ICU_CODE, "p_page", "p_page_size");
     private static final Set<String> SYMPTOM_DATE_FILTERS = Set.of("p_start_date_historic", "p_end_date_historic");
 
     /** The GPS data cannot be read: not configured, no token for the organization, or the database failed. */
@@ -85,12 +88,12 @@ public class ControlTowerMapService {
 
     /** Last position of each of the organization's assets, on a trip or not. */
     public Uni<JsonNode> positions(String clientId) {
-        return call(clientId, "positions",
+        return call(clientId, "positions", JsonNodeFactory.instance.arrayNode(),
                 (rpc, bearer) -> rpc.positions(bearer, true).map(r -> data(r, JsonNodeFactory.instance.arrayNode())));
     }
 
     public Uni<JsonNode> summary(String clientId) {
-        return call(clientId, "summary",
+        return call(clientId, "summary", JsonNodeFactory.instance.objectNode(),
                 (rpc, bearer) -> rpc.summary(bearer).map(r -> data(r, JsonNodeFactory.instance.objectNode())));
     }
 
@@ -107,7 +110,7 @@ public class ControlTowerMapService {
         }
         String start = hasFrom ? date(from) : null;
         String end = hasTo ? date(to) : null;
-        return call(clientId, "conditions " + start + " " + end, (rpc, bearer) -> rpc.conditions(bearer, start, end)
+        return call(clientId, "conditions " + start + " " + end, JsonNodeFactory.instance.objectNode(), (rpc, bearer) -> rpc.conditions(bearer, start, end)
                 .map(r -> data(r, JsonNodeFactory.instance.objectNode())));
     }
 
@@ -121,6 +124,41 @@ public class ControlTowerMapService {
      * @throws IllegalArgumentException for any other parameter, a non-numeric number or a non-ISO date
      */
     public Uni<JsonNode> symptoms(String clientId, Map<String, String> filters) {
+        Map<String, String> sent = symptomFilters(filters);
+        Map<String, String> query = new LinkedHashMap<>(sent);
+        return call(clientId, "symptoms " + cacheKey(sent), emptyPage(), (rpc, bearer) -> rpc.symptoms(bearer,
+                query)
+                .map(ControlTowerMapService::whole));
+    }
+
+    /** The GPS list's exact totals by condition, with the same filters and no rows loaded beyond page one. */
+    public Uni<JsonNode> filteredConditions(String clientId, Map<String, String> filters) {
+        Map<String, String> base = new LinkedHashMap<>(symptomFilters(filters));
+        base.remove(ICU_CODE);
+        base.put("p_page", "1");
+        base.put("p_page_size", "1");
+        List<String> conditions = List.of("Stable", "Under Observation", "Compromised condition",
+                "Critical condition", "Code Black", "Deteriorating condition", "Under Treatment",
+                "Recovery phase", "Remission", "Ignored");
+        Uni<JsonNode> result = Uni.createFrom().item(JsonNodeFactory.instance::objectNode);
+        for (int code = 0; code < conditions.size(); code++) {
+            Map<String, String> query = new LinkedHashMap<>(base);
+            query.put(ICU_CODE, Integer.toString(code));
+            String condition = conditions.get(code);
+            result = result.chain(counts -> symptoms(clientId, query).map(page -> {
+                ((ObjectNode) counts).put(condition, page.path("total_rows").asLong());
+                return counts;
+            }));
+        }
+        return result;
+    }
+
+    /**
+     * The symptom list filters that have a value, trimmed and sorted by name.
+     *
+     * @throws IllegalArgumentException for an unknown parameter, a non-numeric number or a non-ISO date
+     */
+    public static Map<String, String> symptomFilters(Map<String, String> filters) {
         Map<String, String> sent = new TreeMap<>();
         filters.forEach((name, value) -> {
             if (!SYMPTOM_TEXT_FILTERS.contains(name) && !SYMPTOM_NUMBER_FILTERS.contains(name)
@@ -131,9 +169,7 @@ public class ControlTowerMapService {
                 sent.put(name, symptomFilter(name, value.trim()));
             }
         });
-        Map<String, String> query = new LinkedHashMap<>(sent);
-        return call(clientId, "symptoms " + cacheKey(sent), (rpc, bearer) -> rpc.symptoms(bearer, query)
-                .map(ControlTowerMapService::whole));
+        return sent;
     }
 
     /** Each name and value prefixed with its length, so no two filter sets share a key. */
@@ -160,7 +196,12 @@ public class ControlTowerMapService {
         throw new IllegalArgumentException("Unknown filter: " + name);
     }
 
-    private Uni<JsonNode> call(String clientId, String name, BiFunction<GpsRpcApi, String, Uni<JsonNode>> rpc) {
+    /** {@code empty} answers for an organization without an Auth0 application: it has no GPS data. */
+    private Uni<JsonNode> call(String clientId, String name, JsonNode empty,
+            BiFunction<GpsRpcApi, String, Uni<JsonNode>> rpc) {
+        if (SelfServiceOrganizations.generated(clientId)) {
+            return Uni.createFrom().item(empty);
+        }
         if (url.isEmpty()) {
             return Uni.createFrom().failure(new UnavailableException("GPS data is not configured"));
         }
@@ -211,6 +252,12 @@ public class ControlTowerMapService {
         }
         JsonNode data = response.data();
         return data == null || data.isNull() ? empty : data;
+    }
+
+    private static JsonNode emptyPage() {
+        ObjectNode page = JsonNodeFactory.instance.objectNode().put("total_rows", 0);
+        page.putArray("data");
+        return page;
     }
 
     /** The whole answer of a function that puts totals beside {@code data}. */

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { HiChevronLeft } from "react-icons/hi";
+import { HiChevronLeft, HiOutlineClipboardCheck } from "react-icons/hi";
 import { ToggleSwitch } from "flowbite-react";
 
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -19,12 +19,23 @@ import type { CallFormDraft } from "./prototype-call-driver";
 import { useFieldEditorMode } from "./call-center/field-editor-mode";
 import WhatsAppContact from "../../blurrable-stepped-menu/menus/whatsapp-contact/whatsapp-contact";
 import { FaPhoneAlt, FaWhatsapp } from "react-icons/fa";
-import { startPendingTreatment } from "./prototype-api-guard";
 import PrototypeIgnoreCondition from "./prototype-ignore-condition";
 import PrototypeInvalidateSymptom from "./prototype-invalidate-symptom";
+import PrototypeRecordHandling from "./prototype-record-handling";
 import { TiDelete } from "react-icons/ti";
 import { MdBlock } from "react-icons/md";
 import type { SelectedOption } from "@/features/symptoms/types/side-info";
+import { useOptionalCallSession } from "./call-center/call-session";
+import { ShowNotification } from "@/features/notifications/notification";
+import { revalidateCase } from "@/features/symptoms/control-tower/control-tower-api";
+import { isCaseClosedError } from "./prototype-api-guard";
+import { useStartedTreatment } from "./use-started-treatment";
+
+/** The treatment type each form opens with; the call forms leave it empty. */
+const TREATMENT_TYPE_BY_OPTION: Partial<Record<string, string>> = {
+  ignore_condition: "ignorar condicion",
+  invalidate_symptom: "invalidar sintoma",
+};
 
 /** Panel header title per call-center debug-flow step — overrides the menu's
  *  static title while that flow is on screen. */
@@ -38,13 +49,13 @@ const CALL_FLOW_TITLE_KEYS: Record<CallCenterReportedStep, string> = {
 /**
  * PROTOTYPE — inline variant of `blurrable-stepped-menu/symptom-form.tsx`.
  *
- * Identical menu wiring (state, preactions, effects) but rendered *inside* the
+ * Identical menu wiring (state, effects) but rendered *inside* the
  * timeline side panel instead of a fixed full-screen blurred modal. Mirrors the
  * bento document viewer morph (`task-bento-form/bento-media-section.tsx`), where
  * the panel grows and swaps its content in place rather than opening a dialog.
  */
 export default function PrototypeInlineForm({
-  setIsMenuOpen,
+  setIsMenuOpen: setPanelOpen,
   isMenuOpen,
   dict,
   selectedOption,
@@ -68,6 +79,21 @@ export default function PrototypeInlineForm({
 }>) {
   const { data: session } = useSession();
   const userEmail = session?.user?.email ?? "";
+
+  // Closing the panel (a treatment saved, or the operator left) ends the
+  // case's call in the call session once it is over; a live call stays.
+  const callSession = useOptionalCallSession();
+  const caseId =
+    treatmentData?.symptom_info?.id == null
+      ? null
+      : String(treatmentData.symptom_info.id);
+  const setIsMenuOpen = (open: boolean) => {
+    if (!open) {
+      callSession?.clearIfOver(caseId);
+      startedTreatment.callCleared();
+    }
+    setPanelOpen(open);
+  };
 
   const [fieldEditorMode, setFieldEditorMode] = useFieldEditorMode();
 
@@ -108,6 +134,12 @@ export default function PrototypeInlineForm({
   // Lets the back button send them straight back to that completed call
   // instead of the contact list or closing the panel entirely.
   const [callSnapshot, setCallSnapshot] = useState<CallSnapshot | null>(null);
+  const skipScope = `${treatmentData?.symptom_info?.id}:${treatmentData?.symptom_info?.icu_code}:${treatmentData?.symptom_info?.sla_since}`;
+  const [callSkip, setCallSkip] = useState<{
+    scope: string;
+    step: number;
+  } | null>(null);
+  const callSkippedTo = callSkip?.scope === skipScope ? callSkip.step : null;
   // True from the moment the operator clicks "Guardar y hacer otra llamada"
   // onward — drives the "Llamar → Llamar de nuevo" header title on "who to
   // call"/dialing for this second (or later) round, instead of the plain
@@ -125,6 +157,7 @@ export default function PrototypeInlineForm({
     if (!isMenuOpen) {
       setCallSnapshot(null);
       setCallFormDraft(null);
+      setCallSkip(null);
     }
   }, [isMenuOpen]);
 
@@ -140,15 +173,18 @@ export default function PrototypeInlineForm({
   }, [selectedOption]);
 
   // The native "leave site?" prompt covers what in-app back-button locking
-  // can't: a reload (F5), closing the tab, or typing a new URL.
+  // can't: a reload (F5), closing the tab, or typing a new URL. A live call
+  // survives a reload in the call session (a browser call warns there), so
+  // only the unsaved results form warns here.
+  const warnOnLeave = isCallDriverDebugFlow && callFlowStep === "form";
   useEffect(() => {
-    if (!backLocked) return;
+    if (!warnOnLeave) return;
     const handler = (e: BeforeUnloadEvent) => {
       e.preventDefault();
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [backLocked]);
+  }, [warnOnLeave]);
 
   const handleCallFlowStepChange = (step: CallCenterReportedStep) => {
     setCallFlowStep(step);
@@ -213,14 +249,37 @@ export default function PrototypeInlineForm({
     });
   }, [messageToCommunicate]);
 
+  // The treatment opens with the panel, not on the first save: the engine can
+  // close the case while the operator works. WhatsApp records no treatment.
+  const startedTreatment = useStartedTreatment({
+    request: {
+      ...treatmentRequest,
+      treatment_type: TREATMENT_TYPE_BY_OPTION[selectedOption] ?? "",
+    },
+    active: isMenuOpen && selectedOption !== "contact_via_whatsapp",
+    callSession,
+    onFailed: () => {
+      ShowNotification({
+        type: "error",
+        message: tr("symptoms.treatment_start_error", dict),
+      });
+      setIsMenuOpen(false);
+    },
+    onRefused: (error) => {
+      if (isCaseClosedError(error)) {
+        ShowNotification({
+          type: "error",
+          message: tr("symptoms.treatment_case_closed", dict),
+        });
+      }
+      void revalidateCase(treatmentRequest.symptom_id);
+      setIsMenuOpen(false);
+    },
+  });
+
   // Lets the call flow's `CallSwitchDropdown` jump to a different treatment
-  // form without leaving the panel. Runs that other menu's own `preactions`
-  // manually — the effect below only fires when the panel itself opens, not
-  // on an in-place `selectedOption` swap like this one — so `treatmentRequest`
-  // still gets that treatment's `treatment_type`/`status` set correctly.
+  // form without leaving the panel.
   const handleSwitchFromCall = (option: SelectedOption) => {
-    const nextMenu = menus[option as keyof typeof menus];
-    void nextMenu?.preactions?.();
     setCameFromCall(true);
     setSelectedOption(option);
   };
@@ -228,14 +287,8 @@ export default function PrototypeInlineForm({
   const menus = {
     call_driver: {
       title: (dict.symptoms as I18nRecord).call_driver,
-      preactions: () =>
-        startPendingTreatment(
-          treatmentRequest,
-          setTreatmentRequest,
-          "llamar al conductor"
-        ),
       component: (
-        <div className="w-full h-full flex flex-row items-start justify-center">
+        <div className="flex h-full min-h-0 w-full flex-col">
           <PrototypeCallCenterFlow
             key={callCenterResetKey}
             dict={dict as I18nRecord}
@@ -252,6 +305,9 @@ export default function PrototypeInlineForm({
             onRepeatCallChange={setIsRepeatCall}
             formDraft={callFormDraft}
             onFormDraftChange={setCallFormDraft}
+            skippedTo={callSkippedTo}
+            onSkip={(step) => setCallSkip({ scope: skipScope, step })}
+            onCallStart={startedTreatment.ensure}
           />
         </div>
       ),
@@ -259,8 +315,6 @@ export default function PrototypeInlineForm({
     },
     contact_via_whatsapp: {
       title: (dict.symptoms as I18nRecord).contact_via_whatsapp,
-      // No preaction: sending a WhatsApp doesn't pre-create a treatment record.
-      preactions: undefined,
       component: (
         // key by trip so the form re-seeds its defaults if the selected treatment changes.
         <WhatsAppContact
@@ -274,12 +328,6 @@ export default function PrototypeInlineForm({
     },
     ignore_condition: {
       title: (dict.symptoms as I18nRecord).ignore_condition,
-      preactions: () =>
-        startPendingTreatment(
-          treatmentRequest,
-          setTreatmentRequest,
-          "ignorar condicion"
-        ),
       component: (
         <PrototypeIgnoreCondition
           dict={dict as I18nRecord}
@@ -297,12 +345,6 @@ export default function PrototypeInlineForm({
     },
     invalidate_symptom: {
       title: (dict.symptoms as I18nRecord).invalidate_symptom,
-      preactions: () =>
-        startPendingTreatment(
-          treatmentRequest,
-          setTreatmentRequest,
-          "invalidar sintoma"
-        ),
       component: (
         <PrototypeInvalidateSymptom
           dict={dict}
@@ -316,14 +358,20 @@ export default function PrototypeInlineForm({
       ),
       icon: <MdBlock className="h-7 w-7" />,
     },
+    record_handling: {
+      title: (dict.symptoms as I18nRecord).record_handling,
+      component: (
+        <PrototypeRecordHandling
+          dict={dict}
+          treatmentData={treatmentData}
+          treatmentRequest={treatmentRequest}
+          setTreatmentRequest={setTreatmentRequest}
+          setIsMenuOpen={setIsMenuOpen}
+        />
+      ),
+      icon: <HiOutlineClipboardCheck className="h-7 w-7" />,
+    },
   };
-
-  useEffect(() => {
-    if (isMenuOpen) {
-      const preaction = menus[selectedOption as keyof typeof menus]?.preactions;
-      void preaction?.();
-    }
-  }, [isMenuOpen]);
 
   useEffect(() => {
     setTreatmentRequest({
@@ -386,7 +434,8 @@ export default function PrototypeInlineForm({
           </label>
         </div>
       </div>
-      {/* Body — a fixed-height bento, no scroll (see prototype-form-kit). */}
+      {/* Body — a fixed-height bento; the bento itself scrolls on short
+          screens (see prototype-form-kit). */}
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-3 bg-gray-50 dark:bg-gray-900">
         {selectedMenu.component}
       </div>

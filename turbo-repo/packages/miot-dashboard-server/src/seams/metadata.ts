@@ -25,6 +25,8 @@ export interface DashboardMetadataRow {
   updatedBy: string;
   /** Set once, on creation, and preserved by every later write. */
   createdBy?: string;
+  /** ISO-8601. Set once, like `createdBy`; absent on rows from before it was. */
+  createdAt?: string;
 }
 
 /** The fields a write supplies. */
@@ -38,6 +40,12 @@ export interface DashboardMetadataWrite {
 }
 
 export interface DashboardMetadataStore {
+  scopeTransaction?<T>(
+    scope: Pick<ServerDashboardRef, "tenantId" | "scopeId">,
+    body: () => Promise<T>,
+  ): Promise<T>;
+  /** Defer cleanup until commit. Without it, obsolete blobs remain for orphan collection. */
+  afterCommit?(body: () => Promise<void>): Promise<void>;
   read(ref: ServerDashboardRef): Promise<DashboardMetadataRow | null>;
 
   list(tenantId: string, scopeId: string): Promise<DashboardMetadataRow[]>;

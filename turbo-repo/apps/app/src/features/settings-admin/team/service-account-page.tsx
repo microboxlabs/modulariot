@@ -15,6 +15,7 @@ import {
   DetailShell,
   EffectivePermissions,
   Meta,
+  CustomRolesCard,
   ModuleCard,
   SaveBar,
   SectionTitle,
@@ -31,6 +32,7 @@ import {
 import {
   activeKeyCount,
   catalogModules,
+  customRolesOf,
   defaultTokenNeedsGpsRole,
   effectivePermissions,
   lastKeyUse,
@@ -40,6 +42,7 @@ import {
 } from "./team-model";
 import { formatDate } from "./team-members-tab";
 import type { AccessCatalog, ServiceAccount } from "./team.types";
+import HeaderIconTile from "@/features/common/components/header-icon-tile";
 
 const OAUTH_TYPES = new Set(["AUTH0_M2M", "OAUTH2_CLIENT_CREDENTIALS"]);
 
@@ -59,7 +62,7 @@ export default function ServiceAccountPage({
   const router = useRouter();
   const accounts = useServiceAccounts(true);
   const team = useTeam();
-  const { data: catalog } = useAccessCatalog();
+  const { data: catalog, error: catalogError } = useAccessCatalog();
   const keysPath = `/${lang}/users/settings/team?tab=keys`;
   const account = accounts.data?.find((a) => a.id === accountId);
 
@@ -70,10 +73,12 @@ export default function ServiceAccountPage({
       backHref={keysPath}
       backLabel={tr("backToKeys", d)}
     >
-      {(accounts.isLoading || !catalog) && !accounts.error && (
+      {(accounts.isLoading || !catalog) && !accounts.error && !catalogError && (
         <Spinner className="mx-auto" />
       )}
-      {accounts.error && <Alert color="gray">{tr("loadFailed", d)}</Alert>}
+      {(accounts.error || catalogError) && (
+        <Alert color="gray">{tr("loadFailed", d)}</Alert>
+      )}
       {accounts.data && catalog && !account && (
         <div className={`${CARD} p-10 text-center`}>
           <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -196,6 +201,15 @@ function AccountEditor({
                 onChange={(key) => setByModule({ ...byModule, [mod.key]: key })}
               />
             ))}
+            <CustomRolesCard
+              roles={customRolesOf(catalog)}
+              catalog={catalog}
+              selection={byModule}
+              disabled={busy}
+              lang={lang}
+              d={d}
+              onChange={setByModule}
+            />
           </section>
           <ServiceAccountKeys
             account={account}
@@ -206,6 +220,7 @@ function AccountEditor({
           />
           <TokenCredentialSection
             account={account}
+            catalog={catalog}
             organization={organization}
             d={d}
             onChanged={onChanged}
@@ -250,9 +265,7 @@ function AccountHeader({ account, lang, d, onDelete }: AccountHeaderProps) {
     <div className={`${CARD} p-5`}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-200">
-            <HiOutlineChip className="h-6 w-6" />
-          </div>
+          <HeaderIconTile icon={HiOutlineChip} />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-xl font-semibold text-gray-900 dark:text-white">
@@ -293,6 +306,7 @@ function AccountHeader({ account, lang, d, onDelete }: AccountHeaderProps) {
 
 interface TokenCredentialSectionProps {
   readonly account: ServiceAccount;
+  readonly catalog: AccessCatalog;
   readonly organization: string | undefined;
   readonly d: I18nRecord;
   readonly onChanged: () => void;
@@ -301,6 +315,7 @@ interface TokenCredentialSectionProps {
 
 function TokenCredentialSection({
   account,
+  catalog,
   organization,
   d,
   onChanged,
@@ -317,7 +332,7 @@ function TokenCredentialSection({
     : null;
   const current = account.tokenCredentialRef;
   const linked = options?.find((c) => c.id === current);
-  const needsGpsRole = defaultTokenNeedsGpsRole(account);
+  const needsGpsRole = defaultTokenNeedsGpsRole(account, catalog);
   const [saving, setSaving] = useState(false);
 
   const change = async (ref: string | null) => {

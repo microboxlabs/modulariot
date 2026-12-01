@@ -21,21 +21,21 @@ import {
 import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import { useMyTasksInfinite } from "../../hooks/useMyTasksInfinite";
 import ModalTooltip from "../../../shipping/components/modal-tooltip";
+import { useRememberKanbanView } from "@/features/shipping/hooks/use-remember-kanban-view";
 //import { useSearchParams } from "next/navigation";
 
 export default function MyTasks({
   dict,
   status,
-  userGroups,
   lang,
 }: {
   dict: I18nRecord;
   status: string;
-  userGroups: string[];
   lang: string;
 }) {
   const searchParams = useSearchParams();
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
+  useRememberKanbanView();
 
   const filters = useMemo(() => {
     return searchParams
@@ -161,7 +161,6 @@ export default function MyTasks({
       {/* Modal Tooltip Component */}
       <ModalTooltip
         lang={lang}
-        userGroups={userGroups}
         selectedTask={selectedTask}
         setSelectedTask={setSelectedTask}
         dict={dict as I18nRecord}

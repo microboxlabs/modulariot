@@ -14,7 +14,7 @@ class TeamRulesTest {
 
     private static Access as(BaseRole base, String... roles) {
         return AccessRules.resolve(1L, "acme", Caller.user("actor@example.com"),
-                new AccessRules.Facts(true, base, false, false, false, Set.of(roles), null), REGISTRY);
+                new AccessRules.Facts(base, false, Set.of(roles)), REGISTRY);
     }
 
     @Test
@@ -27,6 +27,23 @@ class TeamRulesTest {
                 () -> TeamRules.checkBaseRoleChange(admin, BaseRole.OWNER, BaseRole.MEMBER, 2));
         assertDoesNotThrow(() -> TeamRules.checkBaseRoleChange(admin, BaseRole.MEMBER, BaseRole.ADMIN, 1));
         assertDoesNotThrow(() -> TeamRules.checkBaseRoleChange(owner, BaseRole.MEMBER, BaseRole.OWNER, 1));
+    }
+
+    @Test
+    void onlyOwnersAndAdminsMakeUnmakeOrRemoveAdmins() {
+        Access member = as(BaseRole.MEMBER);
+        Access admin = as(BaseRole.ADMIN);
+        Set<String> none = Set.of();
+        assertThrows(SecurityException.class,
+                () -> TeamRules.checkBaseRoleChange(member, BaseRole.MEMBER, BaseRole.ADMIN, 1));
+        assertThrows(SecurityException.class,
+                () -> TeamRules.checkBaseRoleChange(member, BaseRole.ADMIN, BaseRole.MEMBER, 1));
+        assertThrows(SecurityException.class, () -> TeamRules.checkRemoval(member, BaseRole.ADMIN, 1));
+        assertThrows(SecurityException.class, () -> TeamRules.checkInvite(member, BaseRole.ADMIN, none, REGISTRY));
+        assertDoesNotThrow(() -> TeamRules.checkRemoval(member, BaseRole.MEMBER, 1));
+        assertDoesNotThrow(() -> TeamRules.checkInvite(member, BaseRole.MEMBER, none, REGISTRY));
+        assertDoesNotThrow(() -> TeamRules.checkBaseRoleChange(admin, BaseRole.ADMIN, BaseRole.MEMBER, 1));
+        assertDoesNotThrow(() -> TeamRules.checkRemoval(admin, BaseRole.ADMIN, 1));
     }
 
     @Test

@@ -23,14 +23,16 @@ on:
     branches:
       - trunk
       - main
+      - 'task/sonar-*'
   pull_request:
     paths:
       - 'turbo-repo/**'
       - '.github/workflows/sonarcloud.yml'
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
     branches:
       - trunk
       - main
+      - 'task/sonar-*'
   workflow_dispatch:
 
 jobs:
@@ -75,7 +77,7 @@ jobs:
         if: steps.sonar-auth.outputs.scan-enabled == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: "24"
+          node-version: "24.22.1"
           cache: "npm"
           cache-dependency-path: turbo-repo/package-lock.json
 

@@ -3,10 +3,15 @@
 import { ApiError } from "@/features/settings-admin/data/json-client";
 import {
   AUTH0_M2M_PROVIDER,
+  GOOGLE_MAPS_PROVIDER,
+  MAPBOX_PROVIDER,
+  TELNYX_PROVIDER,
   RESEND_PROVIDER,
+  WHATSAPP_PROVIDER,
   buildAuth0TokenUrl,
   type Auth0M2MFormData,
   type AzureEntraFormData,
+  type BasicAuthFormData,
   type BearerTokenFormData,
   type CredentialFormData,
   type CredentialListItem,
@@ -98,9 +103,18 @@ async function sendJson<T>(
  */
 function toApiCredentialType(typeId: CredentialTypeId): CredentialTypeId {
   if (typeId === "AUTH0_M2M") return "OAUTH2_CLIENT_CREDENTIALS";
-  if (typeId === "RESEND") return "BEARER_TOKEN";
+  if (TAGGED_BEARER_TYPES.has(typeId)) return "BEARER_TOKEN";
   return typeId;
 }
+
+/** Bearer tokens told apart only by `publicConfig.provider`. */
+const TAGGED_BEARER_TYPES = new Map<CredentialTypeId, string>([
+  ["RESEND", RESEND_PROVIDER],
+  ["WHATSAPP", WHATSAPP_PROVIDER],
+  ["MAPBOX", MAPBOX_PROVIDER],
+  ["GOOGLE_MAPS", GOOGLE_MAPS_PROVIDER],
+  ["TELNYX", TELNYX_PROVIDER],
+]);
 
 function fromApiCredentialType(
   response: CredentialProfileResponse
@@ -111,11 +125,10 @@ function fromApiCredentialType(
   ) {
     return "AUTH0_M2M";
   }
-  if (
-    response.credentialType === "BEARER_TOKEN" &&
-    response.publicConfig?.provider === RESEND_PROVIDER
-  ) {
-    return "RESEND";
+  if (response.credentialType === "BEARER_TOKEN") {
+    for (const [typeId, provider] of TAGGED_BEARER_TYPES) {
+      if (response.publicConfig?.provider === provider) return typeId;
+    }
   }
   return response.credentialType;
 }
@@ -126,7 +139,7 @@ function toListItem(response: CredentialProfileResponse): CredentialListItem {
     name: response.displayName,
     typeId: fromApiCredentialType(response),
     environment: response.environment,
-    summary: response.summary ?? response.secretPreview ?? "",
+    summary: summaryOf(response),
     ...(response.lastTestedAt ? { lastTestedAt: response.lastTestedAt } : {}),
     ...(response.lastTestResult === null
       ? {}
@@ -137,6 +150,22 @@ function toListItem(response: CredentialProfileResponse): CredentialListItem {
     updatedBy: response.updatedBy ?? response.createdBy ?? "",
     config: toStringConfig(response.publicConfig),
   };
+}
+
+/**
+ * The upstream summary is the client id of an OAuth2 credential and the secret
+ * preview otherwise; a basic credential is told apart by its username instead,
+ * as the provider intends.
+ */
+function summaryOf(response: CredentialProfileResponse): string {
+  const username = response.publicConfig?.username;
+  if (
+    response.credentialType === "BASIC_AUTH" &&
+    typeof username === "string"
+  ) {
+    return username;
+  }
+  return response.summary ?? response.secretPreview ?? "";
 }
 
 /** publicConfig is free-form JSON upstream; the forms only ever put strings in it. */
@@ -170,20 +199,43 @@ function isGoogleForm(
   return "clientEmail" in form;
 }
 
+function isBasicForm(form: CredentialFormData): form is BasicAuthFormData {
+  return "username" in form;
+}
+
 function isBearerForm(form: CredentialFormData): form is BearerTokenFormData {
   return "token" in form;
 }
 
-/**
- * The secret half. A service account's secret is its private key, a bearer
- * credential's is the token; every OAuth2 flavour carries a client secret.
- */
+/** The token and, on a WhatsApp credential, the webhook keys that were filled in. */
+function bearerSecret(
+  form: BearerTokenFormData
+): Record<string, string> | undefined {
+  const entries: [string, string | undefined][] = [["token", form.token]];
+  if (form.provider === WHATSAPP_PROVIDER) {
+    entries.push(
+      ["app_secret", form.appSecret],
+      ["verify_token", form.verifyToken]
+    );
+  }
+  const secret: Record<string, string> = {};
+  for (const [key, value] of entries) {
+    const trimmed = value?.trim();
+    if (trimmed) secret[key] = trimmed;
+  }
+  return Object.keys(secret).length > 0 ? secret : undefined;
+}
+
+/** The secret half. A service account uses its private key; OAuth2 uses a client secret. */
 function toSecretConfig(
   form: CredentialFormData
 ): Record<string, string> | undefined {
   if (isBearerForm(form)) {
-    const token = form.token?.trim();
-    return token ? { token } : undefined;
+    return bearerSecret(form);
+  }
+  if (isBasicForm(form)) {
+    // Sent as typed: spaces can be part of a password.
+    return form.password ? { password: form.password } : undefined;
   }
   const secret = (
     isGoogleForm(form) ? form.privateKey : form.clientSecret
@@ -213,20 +265,29 @@ function auth0PublicConfig(form: Auth0M2MFormData): Record<string, string> {
   };
 }
 
+function googlePublicConfig(
+  form: GoogleServiceAccountFormData
+): Record<string, string> {
+  return {
+    clientEmail: form.clientEmail.trim(),
+    ...(form.projectId?.trim() ? { projectId: form.projectId.trim() } : {}),
+    ...(form.scope?.trim() ? { scope: form.scope.trim() } : {}),
+  };
+}
+
 function toPublicConfig(form: CredentialFormData): Record<string, string> {
   // A bearer credential is all secret; a Resend key keeps only its tag.
   if (isBearerForm(form)) {
     return form.provider ? { provider: form.provider } : {};
   }
+  if (isBasicForm(form)) {
+    return { username: form.username.trim() };
+  }
   if (isAuth0Form(form)) {
     return auth0PublicConfig(form);
   }
   if (isGoogleForm(form)) {
-    return {
-      clientEmail: form.clientEmail.trim(),
-      ...(form.projectId?.trim() ? { projectId: form.projectId.trim() } : {}),
-      ...(form.scope?.trim() ? { scope: form.scope.trim() } : {}),
-    };
+    return googlePublicConfig(form);
   }
   if (!isEntraForm(form)) {
     return {
@@ -278,6 +339,7 @@ export function createCredential(
   return sendJson<CredentialProfileResponse>("POST", base(orgSlug), {
     displayName: form.name,
     credentialType: toApiCredentialType(typeId),
+    ...(typeId === "BASIC_AUTH" ? { authType: "BASIC" } : {}),
     environment: form.environment,
     publicConfig: toPublicConfig(form),
     secretConfig: toSecretConfig(form) ?? {},

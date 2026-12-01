@@ -25,8 +25,8 @@ Authorization: Bearer <access_token>
 | `Authorization` | Sí | `Bearer <access_token>` |
 | `Content-Type` | Sí | `application/json` |
 | `Accept` | Recomendado | `application/json` para respuestas JSON |
-| `X-Request-Id` | Sí | Identificador único para trazabilidad de la solicitud |
-| `X-Request-Timestamp` | Sí | Timestamp de la solicitud (segundos Unix epoch) |
+
+El gateway asigna `X-Request-Id` y `X-Request-Timestamp` a cada solicitud; si la solicitud los trae, los reemplaza. La respuesta incluye `X-Request-Id`: guárdelo como comprobante de la solicitud.
 
 ### Body (AssetTrackingData)
 
@@ -83,7 +83,8 @@ Authorization: Bearer <access_token>
   "altitude": 520,
   "speed": 65.5,
   "heading": 180,
-  "accuracy": 5
+  "accuracy": { "horizontal": 5.0, "vertical": 8.0 },
+  "satellites": 12
 }
 ```
 
@@ -94,7 +95,18 @@ Authorization: Bearer <access_token>
 | `altitude` | number | metros | Altitud sobre el nivel del mar |
 | `speed` | number | km/h | Velocidad sobre el suelo |
 | `heading` | number | grados | Dirección (0-360) |
-| `accuracy` | number | metros | Precisión del GPS |
+| `accuracy` | object | — | Precisión del GPS (ver abajo) |
+| `satellites` | integer | — | Satélites usados en el fix |
+
+#### Precisión (`accuracy`)
+
+| Campo | Tipo | Unidad | Descripción |
+|-------|------|--------|-------------|
+| `horizontal` | number | metros | Error horizontal estimado. Envíe el valor real del equipo |
+| `vertical` | number | metros | Error vertical estimado |
+| `hdop` | number | — | Dilución horizontal de precisión (HDOP) que informa el receptor. Menor a 2 es excelente; mayor a 10 es mala. |
+
+Envíe solo los valores que informa el equipo. Un campo ausente queda vacío; no se completa con 0. No convierta HDOP a metros.
 
 ### Objeto Metrics (miot.metrics@1.0)
 
@@ -157,8 +169,9 @@ Para dispositivos GPS que envían datos de sensores directamente (sin conexión 
     "rotation_rate_y": -3.2,
     "rotation_rate_z": 1.8
   },
-  "odometer": 125432.5,
-  "engine_status": 1
+  "odometer": { "total_distance": 125432.5 },
+  "engine_status": true,
+  "panic_button": false
 }
 ```
 
@@ -166,8 +179,11 @@ Para dispositivos GPS que envían datos de sensores directamente (sin conexión 
 |-------|------|-------------|
 | `acceleration` | object | Aceleración lineal del acelerómetro del dispositivo (ver abajo) |
 | `gyroscope` | object | Velocidades de rotación angular del giroscopio del dispositivo (ver abajo) |
-| `odometer` | number | Distancia total recorrida en kilómetros |
-| `engine_status` | integer | Estado del motor: `1` = encendido, `0` = apagado |
+| `odometer` | object | Odómetro: `total_distance` (km acumulados del vehículo) y `trip_distance` (km del viaje, opcional) |
+| `engine_status` | boolean | Estado del motor: `true` = encendido, `false` = apagado |
+| `panic_button` | boolean | Botón de pánico: `true` = presionado. Omítalo si el dispositivo no tiene botón de pánico |
+| `battery_level` | object | Batería del equipo GPS: `{ "percentage": 87 }` |
+| `asset_load` | object | Carga: `cargo_weight` y `asset_weight`, en kg |
 
 > Use este objeto cuando el dispositivo GPS entrega lecturas inerciales, de odómetro o de estado del motor directamente, sin depender del bus de diagnóstico del vehículo. Todos los subcampos son opcionales — envíe sólo los que el dispositivo reporte.
 
@@ -195,6 +211,65 @@ Velocidad de rotación angular alrededor de cada eje del giroscopio del disposit
 | `rotation_rate_z` | number | rad/s | -10.0 a 10.0 | Velocidad de rotación alrededor del eje Z (yaw) |
 
 > Los valores se reportan en **radianes por segundo**. Multiplique por `180/π` (≈ 57,2958) para convertir a grados por segundo si su pipeline espera °/s.
+
+### Objeto Driver Info
+
+Identifica al conductor. `co_driver_info` usa la misma estructura para el copiloto.
+
+```json
+{
+  "id_button": "0000015DB23D",
+  "driver_id": "16541455-1",
+  "name": "Juan Pérez",
+  "license_number": "A5-123456",
+  "contact": { "phone": "+56912345678", "email": "juan@empresa.cl" }
+}
+```
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `id_button` | string | Código del iButton (llave Dallas) leído por el equipo |
+| `driver_id` | string | Identificador del conductor (RUT en Chile) |
+| `name` | string | Nombre completo |
+| `license_number` | string | Número de licencia de conducir |
+| `contact` | object | `phone` y `email` |
+
+> Todos los subcampos son opcionales. Envíe `id_button` en cada posición mientras la llave esté puesta; es el dato que permite atribuir la conducción a una persona.
+
+### Objeto Telecom
+
+Identifica el equipo GPS y su conectividad.
+
+```json
+{
+  "imei": "863719062160560",
+  "iccid": "8956012345678901234",
+  "imsi": "730012345678901",
+  "operator": "Entel",
+  "signal_strength": -85,
+  "gps_provider": "Teltonika"
+}
+```
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `imei` | string | IMEI del equipo GPS (15 dígitos) |
+| `iccid` | string | ICCID de la SIM |
+| `imsi` | string | IMSI |
+| `operator` | string | Operador móvil |
+| `mcc` / `mnc` | string | Código de país y de red |
+| `cell_id` / `lac` | string | Celda y área de localización |
+| `signal_strength` | integer | Intensidad de señal |
+| `gps_provider` | string | Nombre del proveedor del equipo GPS |
+
+> Todos los subcampos son opcionales. Envíe `imei` en cada posición: identifica el equipo aunque se cambie la SIM. `iccid` e `imsi` identifican la SIM, no el equipo.
+
+### Objeto Peripherals
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `dashcam` | object | `status` (boolean) y `recording_url` |
+| `rfid_reader` | object | `status` (boolean) y `last_read` (`rfid_tag`, `timestamp`) |
 
 ### Objeto Events
 
@@ -224,7 +299,9 @@ Para dispositivos GPS o proveedores que pre-calculan eventos discretos del activ
 | `timestamp` | string | **Sí** | Timestamp ISO 8601 del evento (puede diferir del timestamp del envoltorio). |
 | `severity` | string | No | Severidad reportada por el proveedor: `low`, `medium`, `high`. |
 | `threshold_exceeded` | boolean | No | `true` si el evento superó el umbral configurado por el proveedor. |
+| `description` | string | No | Texto libre del proveedor sobre el evento. |
 | `additional_info` | object | No | Metadatos del evento (ver abajo). |
+| `data` | object | No | Campos del evento según su `event_type`. Los drivers lo usan con los tipos del [catálogo de eventos](/es/integration/drivers/event-catalog). |
 
 #### Catálogo de `event_type`
 
@@ -235,6 +312,8 @@ Para dispositivos GPS o proveedores que pre-calculan eventos discretos del activ
 | `hard_turn` | Giro cerrado / maniobra lateral agresiva detectada por el proveedor a partir del giroscopio o de la aceleración lateral. |
 | `speeding` | Exceso de velocidad sobre el límite configurado. |
 | `impact` | Impacto / colisión detectada por el proveedor a partir de un pico de fuerza g. |
+
+> Los drivers emiten además los tipos del [catálogo de eventos](/es/integration/drivers/event-catalog), como `context.speed_limit` o `trip.info`, con su objeto `data`.
 
 > El campo `event_type` es un string libre: los valores anteriores son la convención soportada por el pipeline de síntomas. Otros valores se aceptan y se persisten, pero no activan reglas aguas abajo.
 
@@ -334,8 +413,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-001' \
-  --header 'X-Request-Timestamp: 1705315800' \
   --data '{
     "asset_id": "A123456789",
     "timestamp": "2024-01-15T10:30:00Z"
@@ -350,8 +427,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-002' \
-  --header 'X-Request-Timestamp: 1705315800' \
   --data '{
     "asset_id": "A123456789",
     "timestamp": "2024-01-15T10:30:00Z",
@@ -373,8 +448,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-003' \
-  --header 'X-Request-Timestamp: 1705315800' \
   --data '{
     "asset_id": "A123456789",
     "timestamp": "2024-01-15T10:30:00Z",
@@ -406,8 +479,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-004' \
-  --header 'X-Request-Timestamp: 1705315800' \
   --data '{
     "asset_id": "A123456789",
     "timestamp": "2024-01-15T10:30:30Z",
@@ -440,8 +511,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-005' \
-  --header 'X-Request-Timestamp: 1705315800' \
   --data '{
     "asset_id": "A123456789",
     "timestamp": "2024-01-15T10:30:00Z",
@@ -485,8 +554,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-004' \
-  --header 'X-Request-Timestamp: 1705315800' \
   --data '{
     "asset_id": "A123456789",
     "timestamp": "2024-01-15T10:30:00Z",
@@ -497,8 +564,8 @@ curl --request POST \
       "heading": 180
     },
     "sensors": {
-      "odometer": 125432.5,
-      "engine_status": 1
+      "odometer": { "total_distance": 125432.5 },
+      "engine_status": true
     }
   }'
 ```
@@ -513,8 +580,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-006' \
-  --header 'X-Request-Timestamp: 1705315800' \
   --data '{
     "asset_id": "A123456789",
     "timestamp": "2024-01-15T10:30:00Z",
@@ -536,8 +601,8 @@ curl --request POST \
         "rotation_rate_y": -3.2,
         "rotation_rate_z": 1.8
       },
-      "odometer": 125432.5,
-      "engine_status": 1
+      "odometer": { "total_distance": 125432.5 },
+      "engine_status": true
     }
   }'
 ```
@@ -552,8 +617,6 @@ curl --request POST \
   --header "Authorization: Bearer $TOKEN" \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --header 'X-Request-Id: req-007' \
-  --header 'X-Request-Timestamp: 1740492537' \
   --data '{
     "asset_id": "TTBJ72",
     "timestamp": "2026-02-13T13:48:57Z",
@@ -598,8 +661,6 @@ const res = await fetch("https://iot.streamhub.cl/v1/asset/track", {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
     Accept: "application/json",
-    "X-Request-Id": crypto.randomUUID(),
-    "X-Request-Timestamp": String(Math.floor(Date.now() / 1000)),
   },
   body: JSON.stringify({
     asset_id: "TTBJ72",
@@ -637,7 +698,7 @@ if (!res.ok) throw new Error(`asset/track ${res.status}: ${await res.text()}`);
 #### Python (requests)
 
 ```python
-import time, uuid, requests
+import requests
 
 res = requests.post(
     "https://iot.streamhub.cl/v1/asset/track",
@@ -645,8 +706,6 @@ res = requests.post(
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "X-Request-Id": str(uuid.uuid4()),
-        "X-Request-Timestamp": str(int(time.time())),
     },
     json={
         "asset_id": "TTBJ72",
@@ -688,8 +747,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Instant;
-import java.util.UUID;
 
 String body = """
     {
@@ -714,8 +771,6 @@ HttpRequest req = HttpRequest.newBuilder(URI.create("https://iot.streamhub.cl/v1
     .header("Authorization", "Bearer " + token)
     .header("Content-Type", "application/json")
     .header("Accept", "application/json")
-    .header("X-Request-Id", UUID.randomUUID().toString())
-    .header("X-Request-Timestamp", String.valueOf(Instant.now().getEpochSecond()))
     .POST(HttpRequest.BodyPublishers.ofString(body))
     .build();
 
@@ -727,7 +782,6 @@ if (res.statusCode() >= 300) throw new RuntimeException("asset/track " + res.sta
 
 ```python
 import requests
-import time
 from microboxlabs_auth_manager import AuthToken
 
 # Inicializar autenticación
@@ -745,8 +799,6 @@ response = requests.post(
         "Authorization": f"Bearer {auth.get_token()}",
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "X-Request-Id": f"req-{int(time.time())}",
-        "X-Request-Timestamp": str(int(time.time()))
     },
     json={
         "asset_id": "A123456789",

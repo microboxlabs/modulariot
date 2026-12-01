@@ -13,6 +13,10 @@
  * persists anything, so it is not safe to deploy.
  */
 
+import {
+  createMemoryTransaction,
+  snapshotMap,
+} from "./store/memory-transaction";
 import { DashboardServerError } from "./access/errors";
 import { dashboardDisplayName } from "./store/composite";
 import { dashboardSortOrder } from "./store/display-name";
@@ -33,6 +37,16 @@ import type {
   DataSourceInput,
   DataSourceStore,
 } from "./seams/datasources";
+import type { DashboardFolder, DashboardFolderStore } from "./seams/folders";
+import type { DashboardStarStore } from "./seams/stars";
+import type { DashboardRecentStore, RecentOpen } from "./seams/recents";
+import {
+  applyFolderPatch,
+  folderSubtree,
+  requireFreeName,
+  requireCompleteFolderRemoval,
+  requireParent,
+} from "./store/folder-tree";
 import type {
   DashboardPrincipal,
   IdentityResolver,
@@ -91,6 +105,15 @@ interface Entry {
   record: DashboardRecord;
 }
 
+export interface MemoryStore extends ServerDashboardStore {
+  transaction<T>(body: () => Promise<T>): Promise<T>;
+  /** Listener and optional rollback snapshot join the dashboard transaction. */
+  onRemove(
+    listener: (ref: ServerDashboardRef) => void,
+    snapshot?: () => () => void,
+  ): () => void;
+}
+
 export interface MemoryStoreOptions {
   seed?: SeedDashboard[];
   /** Clock, so tests can pin `updatedAt`. */
@@ -106,7 +129,7 @@ export interface MemoryStoreOptions {
  */
 export function createMemoryStore(
   options: MemoryStoreOptions = {},
-): ServerDashboardStore {
+): MemoryStore {
   const { seed = [], now = () => new Date() } = options;
   const entries = new Map<string, Entry>();
   const revisions = new Map<string, number>();
@@ -130,7 +153,25 @@ export function createMemoryStore(
     permissions.set(key(item.ref), item.assignments ?? []);
   }
 
-  return {
+  const removed = new Map<
+    (ref: ServerDashboardRef) => void,
+    (() => () => void) | undefined
+  >();
+  const tx = createMemoryTransaction(() => {
+    const restore = [
+      snapshotMap(entries),
+      snapshotMap(revisions),
+      snapshotMap(permissions),
+      ...[...removed.values()].flatMap((snapshot) =>
+        snapshot ? [snapshot()] : [],
+      ),
+    ];
+    return () => restore.forEach((undo) => undo());
+  });
+  const notifyRemoval = (ref: ServerDashboardRef) => {
+    for (const listener of removed.keys()) listener(ref);
+  };
+  const store: ServerDashboardStore = {
     load(ref) {
       const stored = entries.get(key(ref))?.record;
       return Promise.resolve(stored ? copyRecord(stored) : null);
@@ -149,9 +190,11 @@ export function createMemoryStore(
           ),
         );
       }
+      const at = now().toISOString();
+      const createdAt = existing === undefined ? at : existing.record.createdAt;
       const record: DashboardRecord = {
         config,
-        updatedAt: now().toISOString(),
+        updatedAt: at,
         updatedBy: saveOptions.updatedBy,
         revision: (revisions.get(key(ref)) ?? current) + 1,
         // Set once, on creation, and preserved from then on: the default
@@ -159,6 +202,9 @@ export function createMemoryStore(
         ...(existing?.record.createdBy !== undefined
           ? { createdBy: existing.record.createdBy }
           : { createdBy: saveOptions.updatedBy }),
+        // Set once as well, as the SQL store does. An entry seeded without
+        // one stays without one, like a row saved before it was recorded.
+        ...(createdAt === undefined ? {} : { createdAt }),
       };
       revisions.set(key(ref), record.revision);
       entries.set(key(ref), {
@@ -204,7 +250,8 @@ export function createMemoryStore(
     },
 
     removeIfRevision(ref, revision) {
-      if (!Number.isSafeInteger(revision) || revision < 1) return Promise.resolve(false);
+      if (!Number.isSafeInteger(revision) || revision < 1)
+        return Promise.resolve(false);
       if (entries.get(key(ref))?.record.revision !== revision)
         return Promise.resolve(false);
       entries.delete(key(ref));
@@ -220,6 +267,31 @@ export function createMemoryStore(
       permissions.set(key(ref), [...assignments]);
       return Promise.resolve();
     },
+  };
+  return {
+    ...store,
+    transaction: tx.run,
+    scopeTransaction: (_scope, body) => tx.run(body),
+    onRemove(listener, snapshot) {
+      tx.participate(snapshot);
+      removed.set(listener, snapshot);
+      return () => removed.delete(listener);
+    },
+    save: (ref, config, settings) =>
+      tx.run(() => store.save(ref, config, settings)),
+    setPermissions: (ref, assignments) =>
+      tx.run(() => store.setPermissions(ref, assignments)),
+    remove: (ref) =>
+      tx.run(async () => {
+        await store.remove(ref);
+        notifyRemoval(ref);
+      }),
+    removeIfRevision: (ref, revision) =>
+      tx.run(async () => {
+        const deleted = await store.removeIfRevision!(ref, revision);
+        if (deleted) notifyRemoval(ref);
+        return deleted;
+      }),
   };
 }
 
@@ -487,6 +559,280 @@ export function createMemoryDataSourceStore(
     },
     remove(tenantId, id) {
       byTenant.get(tenantId)?.delete(id);
+      return Promise.resolve();
+    },
+  };
+}
+
+// ------------------------------------------------------------- folders ----
+
+/**
+ * Folders and placements in memory, with the same rules as the SQL store.
+ * Bound to the dashboard store so transactions, existence checks and deletion
+ * notifications cover both adapters, including deletion and reuse of a slug.
+ */
+export function createMemoryFolderStore(
+  store: MemoryStore,
+): DashboardFolderStore {
+  const folders = new Map<string, DashboardFolder[]>();
+  const placements = new Map<string, Map<string, string>>();
+  /** Scope key → folder id → its permissions. */
+  const grants = new Map<string, Map<string, PermissionAssignment[]>>();
+  const grantsOf = (scope: { tenantId: string; scopeId: string }) => {
+    const key = keyOf(scope);
+    let rows = grants.get(key);
+    if (rows === undefined) {
+      rows = new Map();
+      grants.set(key, rows);
+    }
+    return rows;
+  };
+  let counter = 0;
+  const keyOf = (s: { tenantId: string; scopeId: string }) =>
+    JSON.stringify([s.tenantId, s.scopeId]);
+  const foldersOf = (scope: { tenantId: string; scopeId: string }) => {
+    const key = keyOf(scope);
+    let rows = folders.get(key);
+    if (rows === undefined) {
+      rows = [];
+      folders.set(key, rows);
+    }
+    return rows;
+  };
+  const placementsOf = (scope: { tenantId: string; scopeId: string }) => {
+    const key = keyOf(scope);
+    let rows = placements.get(key);
+    if (rows === undefined) {
+      rows = new Map();
+      placements.set(key, rows);
+    }
+    return rows;
+  };
+
+  store.onRemove(
+    (ref) => placementsOf(ref).delete(ref.slug),
+    () => {
+      const restore = [
+        snapshotMap(folders, (rows) => rows.map((folder) => ({ ...folder }))),
+        snapshotMap(placements, (rows) => new Map(rows)),
+        snapshotMap(grants, (rows) => new Map(rows)),
+      ];
+      return () => restore.forEach((undo) => undo());
+    },
+  );
+  function transaction<T>(
+    _scope: { tenantId: string; scopeId: string },
+    body: () => Promise<T>,
+  ): Promise<T> {
+    return store.transaction(body);
+  }
+
+  const adapter: DashboardFolderStore = {
+    transaction,
+    list: (scope) => Promise.resolve(foldersOf(scope).map((f) => ({ ...f }))),
+    placements: (scope) => Promise.resolve(new Map(placementsOf(scope))),
+    // async, so a rule that throws rejects the promise as the SQL store does.
+    async create(scope, input, createdBy) {
+      const rows = foldersOf(scope);
+      requireParent(rows, input.parentId);
+      requireFreeName(rows, input.parentId, input.name);
+      const folder = {
+        id: `folder-${++counter}`,
+        name: input.name.trim(),
+        parentId: input.parentId,
+        createdBy,
+        ...(input.visibility === "restricted"
+          ? { visibility: input.visibility }
+          : {}),
+      };
+      rows.push(folder);
+      return { ...folder };
+    },
+    async update(scope, id, patch) {
+      const rows = foldersOf(scope);
+      const next = applyFolderPatch(rows, id, patch);
+      rows.splice(
+        rows.findIndex((f) => f.id === id),
+        1,
+        next,
+      );
+      return { ...next };
+    },
+    subtree: (scope, id) =>
+      Promise.resolve(folderSubtree(foldersOf(scope), placementsOf(scope), id)),
+    removeFolders(scope, ids) {
+      const gone = new Set(ids);
+      requireCompleteFolderRemoval(foldersOf(scope), ids);
+      const key = keyOf(scope);
+      folders.set(
+        key,
+        foldersOf(scope).filter((f) => !gone.has(f.id)),
+      );
+      const placed = placementsOf(scope);
+      for (const [slug, folderId] of placed) {
+        if (gone.has(folderId)) placed.delete(slug);
+      }
+      const granted = grantsOf(scope);
+      for (const id of gone) granted.delete(id);
+      return Promise.resolve();
+    },
+    permissions: (scope) =>
+      Promise.resolve(
+        new Map(
+          [...grantsOf(scope)].map(([id, list]) => [
+            id,
+            list.map((a) => ({ ...a })),
+          ]),
+        ),
+      ),
+    async setPermissions(scope, folderId, assignments, visibility) {
+      requireParent(foldersOf(scope), folderId);
+      const granted = grantsOf(scope);
+      if (assignments.length === 0) granted.delete(folderId);
+      else
+        granted.set(
+          folderId,
+          assignments.map((a) => ({ ...a })),
+        );
+      if (visibility !== undefined) {
+        const rows = foldersOf(scope);
+        const index = rows.findIndex((f) => f.id === folderId);
+        rows[index] = { ...rows[index]!, visibility };
+      }
+    },
+    async setVisibility(scope, folderId, visibility) {
+      const rows = foldersOf(scope);
+      requireParent(rows, folderId);
+      const index = rows.findIndex((f) => f.id === folderId);
+      const { visibility: _previous, ...folder } = rows[index]!;
+      rows.splice(
+        index,
+        1,
+        visibility === "restricted" ? { ...folder, visibility } : folder,
+      );
+    },
+    async placeDashboard(scope, slug, folderId) {
+      requireParent(foldersOf(scope), folderId);
+      if ((await store.load({ ...scope, slug })) === null) return false;
+      const placed = placementsOf(scope);
+      if (folderId === null) placed.delete(slug);
+      else placed.set(slug, folderId);
+      return true;
+    },
+  };
+  return {
+    ...adapter,
+    create: (scope, input, creator) =>
+      transaction(scope, () => adapter.create(scope, input, creator)),
+    update: (scope, id, patch) =>
+      transaction(scope, () => adapter.update(scope, id, patch)),
+    removeFolders: (scope, ids) =>
+      transaction(scope, () => adapter.removeFolders(scope, ids)),
+    setPermissions: (scope, id, assignments, visibility) =>
+      transaction(scope, () =>
+        adapter.setPermissions(scope, id, assignments, visibility),
+      ),
+    setVisibility: (scope, id, visibility) =>
+      transaction(scope, () => adapter.setVisibility(scope, id, visibility)),
+    placeDashboard: (scope, slug, id) =>
+      transaction(scope, () => adapter.placeDashboard(scope, slug, id)),
+  };
+}
+
+// ------------------------------------------------------------- recents ----
+
+/** Opens in memory, keyed by tenant, scope and member. */
+export function createMemoryRecentStore(
+  options: { now?: () => Date; store?: MemoryStore } = {},
+): DashboardRecentStore {
+  const now = options.now ?? (() => new Date());
+  const opens = new Map<string, Map<string, string>>();
+  const keyOf = (
+    scope: { tenantId: string; scopeId: string },
+    userId: string,
+  ) => JSON.stringify([scope.tenantId, scope.scopeId, userId]);
+  const scopePrefix = (scope: { tenantId: string; scopeId: string }) =>
+    JSON.stringify([scope.tenantId, scope.scopeId]).slice(0, -1) + ",";
+  const forget = (scope: { tenantId: string; scopeId: string }, slug: string) => {
+    const prefix = scopePrefix(scope);
+    for (const [key, mine] of opens) {
+      if (key.startsWith(prefix)) mine.delete(slug);
+    }
+  };
+  // A bound adapter joins dashboard deletion and its rollback boundary.
+  options.store?.onRemove(
+    (ref) => forget(ref, ref.slug),
+    () => snapshotMap(opens, (mine) => new Map(mine)),
+  );
+  return {
+    list(scope, userId, limit) {
+      const mine = opens.get(keyOf(scope, userId)) ?? new Map();
+      const listed: RecentOpen[] = [...mine]
+        .map(([slug, openedAt]) => ({ slug, openedAt }))
+        .sort(
+          (a, b) =>
+            b.openedAt.localeCompare(a.openedAt) ||
+            a.slug.localeCompare(b.slug),
+        );
+      return Promise.resolve(listed.slice(0, limit));
+    },
+    record(scope, userId, slug) {
+      const key = keyOf(scope, userId);
+      const mine = opens.get(key) ?? new Map<string, string>();
+      const openedAt = now().toISOString();
+      const previous = mine.get(slug);
+      if (previous === undefined || openedAt > previous) mine.set(slug, openedAt);
+      opens.set(key, mine);
+      return Promise.resolve();
+    },
+    forget(scope, slug) {
+      forget(scope, slug);
+      return Promise.resolve();
+    },
+  };
+}
+
+// --------------------------------------------------------------- stars ----
+
+/** Stars in memory, keyed by tenant, scope and member. */
+export function createMemoryStarStore(
+  options: { store?: MemoryStore } = {},
+): DashboardStarStore {
+  const stars = new Map<string, Set<string>>();
+  const keyOf = (
+    scope: { tenantId: string; scopeId: string },
+    userId: string,
+  ) => JSON.stringify([scope.tenantId, scope.scopeId, userId]);
+  const scopePrefix = (scope: { tenantId: string; scopeId: string }) =>
+    JSON.stringify([scope.tenantId, scope.scopeId]).slice(0, -1) + ",";
+  const forget = (scope: { tenantId: string; scopeId: string }, slug: string) => {
+    const prefix = scopePrefix(scope);
+    for (const [key, slugs] of stars) {
+      if (key.startsWith(prefix)) slugs.delete(slug);
+    }
+  };
+  options.store?.onRemove(
+    (ref) => forget(ref, ref.slug),
+    () => snapshotMap(stars, (slugs) => new Set(slugs)),
+  );
+  return {
+    list: (scope, userId) =>
+      Promise.resolve(
+        [...(stars.get(keyOf(scope, userId)) ?? [])].sort((a, b) =>
+          a.localeCompare(b),
+        ),
+      ),
+    star(scope, userId, slug) {
+      const key = keyOf(scope, userId);
+      stars.set(key, new Set([...(stars.get(key) ?? []), slug]));
+      return Promise.resolve();
+    },
+    unstar(scope, userId, slug) {
+      stars.get(keyOf(scope, userId))?.delete(slug);
+      return Promise.resolve();
+    },
+    forget(scope, slug) {
+      forget(scope, slug);
       return Promise.resolve();
     },
   };

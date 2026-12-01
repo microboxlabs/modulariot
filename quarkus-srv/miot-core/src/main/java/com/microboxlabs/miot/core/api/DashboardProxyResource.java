@@ -54,10 +54,6 @@ public class DashboardProxyResource {
         return DashboardProxySupport.scopeIdFrom(alfrescoGroupId, defaultScopeId);
     }
 
-    static String dashboardRoleFrom(String alfrescoRole) {
-        return DashboardProxySupport.dashboardRoleFrom(alfrescoRole);
-    }
-
     @GET
     public Uni<Response> list(@PathParam("slug") String slug,
                               @HeaderParam("Authorization") String authorization) {
@@ -126,6 +122,47 @@ public class DashboardProxyResource {
                                       @PathParam("dashboard") String dashboard,
                                       @HeaderParam("Authorization") String authorization) {
         return DashboardProxySupport.passThrough(dashboards.queryCatalog(
+                support.tenantIdFor(slug), support.scopeIdFor(), dashboard, authorization,
+                support.assertionFor(slug, authorization)));
+    }
+
+    @PUT
+    @Path("/{dashboard}/folder")
+    public Uni<Response> fileInFolder(@PathParam("slug") String slug,
+                                      @PathParam("dashboard") String dashboard,
+                                      @HeaderParam("Authorization") String authorization,
+                                      Map<String, Object> body) {
+        return DashboardProxySupport.passThrough(dashboards.fileInFolder(
+                support.tenantIdFor(slug), support.scopeIdFor(), dashboard, authorization,
+                support.assertionFor(slug, authorization), body));
+    }
+
+    @PUT
+    @Path("/{dashboard}/star")
+    public Uni<Response> star(@PathParam("slug") String slug,
+                              @PathParam("dashboard") String dashboard,
+                              @HeaderParam("Authorization") String authorization) {
+        return DashboardProxySupport.passThrough(dashboards.star(
+                support.tenantIdFor(slug), support.scopeIdFor(), dashboard, authorization,
+                support.assertionFor(slug, authorization)));
+    }
+
+    @DELETE
+    @Path("/{dashboard}/star")
+    public Uni<Response> unstar(@PathParam("slug") String slug,
+                                @PathParam("dashboard") String dashboard,
+                                @HeaderParam("Authorization") String authorization) {
+        return DashboardProxySupport.passThrough(dashboards.unstar(
+                support.tenantIdFor(slug), support.scopeIdFor(), dashboard, authorization,
+                support.assertionFor(slug, authorization)));
+    }
+
+    @PUT
+    @Path("/{dashboard}/open")
+    public Uni<Response> recordOpen(@PathParam("slug") String slug,
+                                    @PathParam("dashboard") String dashboard,
+                                    @HeaderParam("Authorization") String authorization) {
+        return DashboardProxySupport.passThrough(dashboards.recordOpen(
                 support.tenantIdFor(slug), support.scopeIdFor(), dashboard, authorization,
                 support.assertionFor(slug, authorization)));
     }

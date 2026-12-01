@@ -1,4 +1,11 @@
 import { CompositeLayer, Layer, ScatterplotLayer } from "deck.gl";
+import {
+  getAppSignalRingColor,
+  hasAppSignalDetail,
+  isVisiblePulse,
+} from "../../utils/pulse-source";
+import { OFFLINE_GRAY } from "../../utils/signal-state";
+import { LATE_FRAME_S } from "../../utils/frame-delays";
 
 export function getColor(icu_code: number): [number, number, number, number] {
   switch (icu_code) {
@@ -17,6 +24,71 @@ export function getColor(icu_code: number): [number, number, number, number] {
   }
 }
 
+const WHITE: [number, number, number, number] = [255, 255, 255, 255];
+/** A late frame's dot (Tailwind gray-400): lateness is context, not an alarm. */
+export const LATE_GRAY: [number, number, number, number] = [156, 163, 175, 255];
+
+/** Radius of a pulse's dot, and of the white center of a stopped one. */
+const DOT_RADIUS = 5;
+const STOPPED_CENTER_RADIUS = 3;
+
+/**
+ * A stopped vehicle is a hollow dot: a dot in its level color (gray when the
+ * frame came late), drawn with the other dots' colors, and a white center
+ * drawn over every dot afterwards, so a neighbor's color never covers it. Red
+ * fill is kept for symptoms. An offline vehicle's center is gray.
+ */
+export function stoppedDotProps<T>(
+  levelOf: (d: T) => number,
+  lateOf: (d: T) => boolean = () => false
+) {
+  return {
+    getFillColor: (d: T) => (lateOf(d) ? LATE_GRAY : getColor(levelOf(d))),
+    getRadius: DOT_RADIUS,
+  };
+}
+
+/** The center of a stopped vehicle's dot: white, or gray while offline. */
+export function stoppedCenterProps<T>(
+  offlineOf: (d: T) => boolean = () => false
+) {
+  return {
+    getFillColor: (d: T) => (offlineOf(d) ? OFFLINE_GRAY : WHITE),
+    getRadius: STOPPED_CENTER_RADIUS,
+    pickable: false,
+  };
+}
+
+type PulseFeature = {
+  properties?: {
+    icu_code?: number;
+    offline?: boolean;
+    delay_s?: number | null;
+  };
+};
+
+function levelOfFeature(d: PulseFeature): number {
+  return d.properties?.icu_code ?? 0;
+}
+
+/** The vehicle's newest frame while its signal is not arriving. */
+export function isOfflineFeature(d: PulseFeature): boolean {
+  return d.properties?.offline === true;
+}
+
+/** A frame that reached the platform late: drawn gray instead of its color. */
+export function isLateFeature(d: PulseFeature): boolean {
+  const delay = d.properties?.delay_s;
+  return typeof delay === "number" && delay >= LATE_FRAME_S;
+}
+
+/** The level color; gray for an offline vehicle, light gray for a late frame. */
+export function pulseColor(d: PulseFeature): [number, number, number, number] {
+  if (isOfflineFeature(d)) return OFFLINE_GRAY;
+  if (isLateFeature(d)) return LATE_GRAY;
+  return getColor(levelOfFeature(d));
+}
+
 export function isValidCoordinate(coords: any): boolean {
   return (
     coords &&
@@ -33,6 +105,8 @@ export interface PulseLayerProps {
   zoom: number;
   selectedPulse?: any[];
   showStops?: boolean;
+  showAppSignalDetail?: boolean;
+  isDarkMap?: boolean;
   data?: { features: any[] };
   displayPosition?: number;
   displayRange?: { startDate: Date; endDate: Date };
@@ -50,7 +124,7 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
     };
 
     return {
-      getRadius: 5,
+      getRadius: DOT_RADIUS,
       getPosition:
         this.props.getPosition || ((d: any) => d.geometry.coordinates),
       parameters: { depthTest: false },
@@ -76,10 +150,15 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
     };
   }
 
+  protected isRenderableFeature(d: any): boolean {
+    if (!isValidCoordinate(d.geometry?.coordinates)) return false;
+    return isVisiblePulse(d.properties, this.props.showAppSignalDetail ?? true);
+  }
+
   protected filterValidFeatures() {
     if (!this.props.data?.features) return [];
     return this.props.data.features.filter((d: any) =>
-      isValidCoordinate(d.geometry?.coordinates)
+      this.isRenderableFeature(d)
     );
   }
 
@@ -88,7 +167,7 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
     // The speed filtering is only relevant for the stopped vehicles layer
     return (
       this.props.data?.features?.filter((d: any) =>
-        isValidCoordinate(d.geometry?.coordinates)
+        this.isRenderableFeature(d)
       ) || []
     );
   }
@@ -98,34 +177,31 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
     return (
       this.props.data?.features?.filter(
         (d: any) =>
-          d.properties?.speed <= 0 &&
-          showStops &&
-          isValidCoordinate(d.geometry?.coordinates)
+          d.properties?.speed <= 0 && showStops && this.isRenderableFeature(d)
       ) || []
     );
   }
 
   protected filterSelectedVehicles() {
-    const selectedPulse = this.props.selectedPulse || [];
+    const selectedPulse = new Set(this.props.selectedPulse);
     return (
       this.props.data?.features?.filter(
         (d: any) =>
-          selectedPulse.includes(d.properties?.id) &&
-          isValidCoordinate(d.geometry?.coordinates)
+          selectedPulse.has(d.properties?.id) && this.isRenderableFeature(d)
       ) || []
     );
   }
 
   protected filterSelectedStoppedVehicles() {
-    const selectedPulse = this.props.selectedPulse || [];
+    const selectedPulse = new Set(this.props.selectedPulse);
     const showStops = this.props.showStops || false;
     return (
       this.props.data?.features?.filter(
         (d: any) =>
-          selectedPulse.includes(d.properties?.id) &&
+          selectedPulse.has(d.properties?.id) &&
           d.properties?.speed <= 0 &&
           showStops &&
-          isValidCoordinate(d.geometry?.coordinates)
+          this.isRenderableFeature(d)
       ) || []
     );
   }
@@ -137,14 +213,21 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
   renderLayers(): Layer[] {
     const selectedPulse = this.props.selectedPulse || [];
     const showStops = this.props.showStops || false;
+    const ringColor = getAppSignalRingColor(this.props.isDarkMap ?? true);
 
     if (!this.props.data?.features) return [];
 
     const validFeatures = this.filterValidFeatures();
+    const appFeatures = validFeatures.filter((d: any) =>
+      hasAppSignalDetail(d.properties)
+    );
     const movingVehicles = this.filterMovingVehicles();
     const stoppedVehicles = this.filterStoppedVehicles();
     const selectedVehicles = this.filterSelectedVehicles();
     const selectedStoppedVehicles = this.filterSelectedStoppedVehicles();
+    const selectedAppFeatures = selectedVehicles.filter((d: any) =>
+      hasAppSignalDetail(d.properties)
+    );
 
     return [
       new ScatterplotLayer({
@@ -157,9 +240,27 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
           selectedPulse.length === 0 ? 255 : 0,
         ],
         ...this.getBackgroundLayerProps(),
+        getRadius: (d: any) => (hasAppSignalDetail(d.properties) ? 9 : 7),
         updateTriggers: { getFillColor: [selectedPulse] },
         pickable: true,
         radiusUnits: "pixels",
+      }) as Layer,
+
+      new ScatterplotLayer({
+        id: "pulse-app-signal-ring-layer",
+        data: appFeatures,
+        getFillColor: (d: any) =>
+          this.props.displayPosition !== undefined &&
+          d.properties.id > this.props.displayPosition
+            ? [0, 0, 0, 0]
+            : ringColor,
+        ...this.getBackgroundLayerProps(),
+        getRadius: 7,
+        pickable: false,
+        radiusUnits: "pixels",
+        updateTriggers: {
+          getFillColor: [this.props.displayPosition, this.props.isDarkMap],
+        },
       }) as Layer,
 
       new ScatterplotLayer({
@@ -182,14 +283,28 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
       new ScatterplotLayer({
         id: "pulse-stopped-vehicles-layer",
         data: stoppedVehicles,
-        getFillColor: () => [240, 50, 50, 255],
         ...this.getCommonLayerProps(),
+        ...stoppedDotProps(levelOfFeature, isLateFeature),
         updateTriggers: {
           getFillColor: [
             selectedPulse,
             this.props.displayPosition,
             this.props.displayRange,
+            this.props.data,
           ],
+          getPosition: [showStops],
+        },
+        radiusUnits: "pixels",
+      }) as Layer,
+
+      // After every dot's color: no neighbor's color is drawn over a center.
+      new ScatterplotLayer({
+        id: "pulse-stopped-vehicles-center-layer",
+        data: stoppedVehicles,
+        ...this.getCommonLayerProps(),
+        ...stoppedCenterProps(isOfflineFeature),
+        updateTriggers: {
+          getFillColor: [this.props.data],
           getPosition: [showStops],
         },
         radiusUnits: "pixels",
@@ -200,6 +315,7 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
         data: selectedVehicles,
         getFillColor: () => [255, 255, 255, 255],
         ...this.getBackgroundLayerProps(),
+        getRadius: (d: any) => (hasAppSignalDetail(d.properties) ? 9 : 7),
         updateTriggers: {
           getFillColor: [selectedPulse],
           getPosition: [showStops],
@@ -208,23 +324,50 @@ export abstract class BasePulsePinLayer extends CompositeLayer<any> {
       }) as Layer,
 
       new ScatterplotLayer({
+        id: "pulse-selected-app-signal-ring-layer",
+        data: selectedAppFeatures,
+        getFillColor: ringColor,
+        ...this.getBackgroundLayerProps(),
+        getRadius: 7,
+        pickable: false,
+        radiusUnits: "pixels",
+        updateTriggers: {
+          getFillColor: [this.props.isDarkMap],
+        },
+      }) as Layer,
+
+      new ScatterplotLayer({
         id: "pulse-selected-vehicles-layer",
-        data: selectedVehicles,
-        getFillColor: (d: any) =>
-          d.properties.speed > 0 || !showStops
-            ? getColor(d.properties.icu_code)
-            : [240, 50, 50, 255],
+        data: selectedVehicles.filter(
+          (d: any) => d.properties.speed > 0 || !showStops
+        ),
+        getFillColor: pulseColor,
         ...this.getCommonLayerProps(),
-        updateTriggers: { getFillColor: [selectedPulse, showStops] },
+        updateTriggers: {
+          getFillColor: [selectedPulse, showStops, this.props.data],
+        },
         radiusUnits: "pixels",
       }) as Layer,
 
       new ScatterplotLayer({
         id: "pulse-selected-stopped-vehicles-layer",
         data: selectedStoppedVehicles,
-        getFillColor: () => [240, 50, 50, 255],
         ...this.getCommonLayerProps(),
-        updateTriggers: { getFillColor: [selectedPulse, showStops] },
+        ...stoppedDotProps(levelOfFeature, isLateFeature),
+        updateTriggers: {
+          getFillColor: [selectedPulse, showStops, this.props.data],
+        },
+        radiusUnits: "pixels",
+      }) as Layer,
+
+      new ScatterplotLayer({
+        id: "pulse-selected-stopped-vehicles-center-layer",
+        data: selectedStoppedVehicles,
+        ...this.getCommonLayerProps(),
+        ...stoppedCenterProps(isOfflineFeature),
+        updateTriggers: {
+          getFillColor: [this.props.data],
+        },
         radiusUnits: "pixels",
       }) as Layer,
     ];

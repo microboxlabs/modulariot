@@ -39,7 +39,7 @@ const d = {
 const moment = (patch: Partial<CasePreview>): CasePreview => ({
   scenario: "held",
   open: false,
-  sample: { caso: { condicion_s: 75 } },
+  sample: { case: { condition_s: 75 } },
   outcome: "opens",
   error: null,
   ...patch,
@@ -55,8 +55,8 @@ const PREVIEW: Preview = {
 };
 
 const LIFECYCLE = {
-  open: "caso.condicion_s >= 60",
-  close: "caso.normal_s >= 120",
+  open: "case.condition_s >= 60",
+  close: "case.normal_s >= 120",
   levelDown: false,
 };
 
@@ -75,7 +75,13 @@ describe("LifecycleExpression", () => {
       <LifecycleExpression
         lifecycle={LIFECYCLE}
         preview={PREVIEW}
-        fields={[]}
+        fields={[
+          {
+            path: "case.condition_s",
+            description: "Segundos con la condición presente",
+            unit: "s",
+          },
+        ]}
         openProblems={[]}
         closeProblems={[]}
         readOnly={false}
@@ -84,6 +90,9 @@ describe("LifecycleExpression", () => {
       />
     );
     expect(screen.getByText("Sin abrir · 75 s")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Insertar case.condition_s")
+    ).toHaveTextContent("Segundos con la condición presente · s");
     expect(screen.getByText("Se abre un caso.")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Siguiente"));
     expect(screen.getByText("En curso · 75 s")).toBeTruthy();
@@ -107,11 +116,11 @@ describe("LifecycleExpression", () => {
       />
     );
     fireEvent.change(screen.getByLabelText("Se cierra cuando · CEL"), {
-      target: { value: "caso.cerrado_por_operador" },
+      target: { value: "case.closed_by_operator" },
     });
     expect(onChange).toHaveBeenCalledWith({
       ...LIFECYCLE,
-      close: "caso.cerrado_por_operador",
+      close: "case.closed_by_operator",
     });
     expect(screen.queryByText(/Se abre un caso/)).toBeNull();
   });

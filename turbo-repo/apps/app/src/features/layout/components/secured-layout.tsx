@@ -17,6 +17,9 @@ import { KioskShell } from "./kiosk-shell";
 import { NoOrganizationGate } from "@/features/settings-admin/team/no-organization-gate";
 import { isEcmConfigured } from "@/features/common/providers/alfresco-api/ecm-config";
 import { SectionFilterBar } from "./secured-navbar/section-filter-bar-controller";
+import { ScopedCallSessionProvider } from "@/features/symptoms/components/map-view/prototype/call-center/call-session";
+import IncomingWhatsAppCalls from "@/features/symptoms/components/map-view/prototype/call-center/incoming-whatsapp-calls";
+import CallBar from "@/features/symptoms/components/map-view/prototype/call-center/call-bar";
 
 const isHarnessSettingsEnabled = process.env.ENABLE_HARNESS_SETTINGS === "true";
 const isDashboardServerEnabled = process.env.ENABLE_DASHBOARD_SERVER === "true";
@@ -42,58 +45,63 @@ export default async function SecuredLayout({
   return (
     <RuntimeConfigProvider>
       <SidebarProvider>
-        <KioskShell>
-          <HeaderPageActionsProvider>
-            <SseListener
-              dictionary={dictionary}
-              tenantId={session.user.email}
-            />
-            <SecuredHeader
-              messages={navBarMessages}
-              dict={dictionary as I18nRecord}
-              isSeachEnabled={isSeachEnabled}
-              isHarnessSettingsEnabled={isHarnessSettingsEnabled}
-              isDashboardServerEnabled={isDashboardServerEnabled}
-            />
-            <div
-              data-testid="content-with-sidebar"
-              className="mt-(--secured-header-height,3.5rem) mb-12 flex items-start flex-1 overflow-hidden overscroll-none"
-            >
-              <SecuredSidebar
-                dict={
-                  ((dictionary.layout as I18nRecord)?.secured as I18nRecord)
-                    ?.sidebar as I18nRecord
-                }
+        {/* Keep the call above wrappers that can change with navigation. */}
+        <ScopedCallSessionProvider userId={session.user.id}>
+          <KioskShell>
+            <HeaderPageActionsProvider>
+              <CallBar dict={dictionary as I18nRecord} />
+              <IncomingWhatsAppCalls dict={dictionary as I18nRecord} />
+              <SseListener
+                dictionary={dictionary}
+                tenantId={session.user.email}
+              />
+              <SecuredHeader
+                messages={navBarMessages}
+                dict={dictionary as I18nRecord}
+                isSeachEnabled={isSeachEnabled}
                 isHarnessSettingsEnabled={isHarnessSettingsEnabled}
                 isDashboardServerEnabled={isDashboardServerEnabled}
               />
-              <div className="flex flex-col w-full h-full min-h-0">
-                <div className="bg-white dark:bg-gray-800/50">
-                  <SectionFilterBar dict={dictionary} />
-                </div>
-                <LayoutContent dict={dictionary as I18nRecord}>
-                  {/* With Alfresco, users outside every organization still use
+              <div
+                data-testid="content-with-sidebar"
+                className="mt-(--secured-header-height,3.5rem) mb-12 flex items-start flex-1 overflow-hidden overscroll-none"
+              >
+                <SecuredSidebar
+                  dict={
+                    ((dictionary.layout as I18nRecord)?.secured as I18nRecord)
+                      ?.sidebar as I18nRecord
+                  }
+                  isHarnessSettingsEnabled={isHarnessSettingsEnabled}
+                  isDashboardServerEnabled={isDashboardServerEnabled}
+                />
+                <div className="flex flex-col w-full h-full min-h-0">
+                  <div className="bg-white dark:bg-gray-800/50">
+                    <SectionFilterBar dict={dictionary} />
+                  </div>
+                  <LayoutContent dict={dictionary as I18nRecord}>
+                    {/* With Alfresco, users outside every organization still use
                       the Alfresco pages, so the gate applies only without it. */}
-                  {isEcmConfigured() ? (
-                    children
-                  ) : (
-                    <NoOrganizationGate
-                      d={
-                        (
-                          (dictionary.pages as I18nRecord)
-                            ?.userSettings as I18nRecord
-                        )?.team as I18nRecord
-                      }
-                    >
-                      {children}
-                    </NoOrganizationGate>
-                  )}
-                </LayoutContent>
+                    {isEcmConfigured() ? (
+                      children
+                    ) : (
+                      <NoOrganizationGate
+                        d={
+                          (
+                            (dictionary.pages as I18nRecord)
+                              ?.userSettings as I18nRecord
+                          )?.team as I18nRecord
+                        }
+                      >
+                        {children}
+                      </NoOrganizationGate>
+                    )}
+                  </LayoutContent>
+                </div>
               </div>
-            </div>
-            <FooterSecuredLayout messages={dict} />
-          </HeaderPageActionsProvider>
-        </KioskShell>
+              <FooterSecuredLayout messages={dict} />
+            </HeaderPageActionsProvider>
+          </KioskShell>
+        </ScopedCallSessionProvider>
       </SidebarProvider>
     </RuntimeConfigProvider>
   );

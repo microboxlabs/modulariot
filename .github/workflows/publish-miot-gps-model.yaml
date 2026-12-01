@@ -1,0 +1,98 @@
+name: Publish miot-gps-model
+
+# Publishes quarkus-srv/miot-gps-model to Maven Central as
+# com.microboxlabs.miot:miot-gps-model. Org secrets: SONATYPE_USERNAME,
+# SONATYPE_PASSWORD (Central Portal user token), GPG_PRIVATE_KEY, GPG_PASSPHRASE.
+
+on:
+  push:
+    tags:
+      - "miot-gps-model@v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Git tag to publish (e.g. miot-gps-model@v2.0.0)"
+        required: true
+
+env:
+  JAVA_VERSION: "21"
+  JAVA_DISTRIBUTION: "temurin"
+  MODULE: "miot-gps-model"
+  TAG_PREFIX: "miot-gps-model@v"
+
+concurrency:
+  group: publish-miot-gps-model
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to Maven Central
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ startsWith(inputs.tag, 'miot-gps-model@v') && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: quarkus-srv/pom.xml
+          server-id: central
+          server-username: SONATYPE_USERNAME
+          server-password: SONATYPE_PASSWORD
+
+      - name: Check the tag names the pom version
+        id: version
+        working-directory: quarkus-srv
+        env:
+          # Through the environment: the dispatch input is untrusted text.
+          RELEASE_REF: ${{ startsWith(inputs.tag, 'miot-gps-model@v') && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref="$RELEASE_REF"
+          case "$ref" in
+            "$TAG_PREFIX"*) ;;
+            *)
+              echo "This workflow publishes ${TAG_PREFIX}<version> tags; got '$ref'." >&2
+              exit 1
+              ;;
+          esac
+          tagged="${ref#"$TAG_PREFIX"}"
+          declared="$(./mvnw -B -q -pl "$MODULE" help:evaluate -Dexpression=project.version -DforceStdout)"
+          if [[ "$tagged" != "$declared" ]]; then
+            echo "The tag says $tagged but $MODULE/pom.xml says $declared." >&2
+            echo "Bump the pom (and miot-gps-model.version in quarkus-srv/pom.xml) and re-tag." >&2
+            exit 1
+          fi
+          echo "version=$declared" >> "$GITHUB_OUTPUT"
+
+      - name: Import GPG key
+        uses: crazy-max/ghaction-import-gpg@v6
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Build, test, sign and publish
+        working-directory: quarkus-srv
+        run: ./mvnw -B -pl "$MODULE" deploy -Prelease
+        env:
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "Published com.microboxlabs.miot:miot-gps-model:${VERSION}"
+            echo ""
+            echo "https://central.sonatype.com/artifact/com.microboxlabs.miot/miot-gps-model/${VERSION}"
+          } >> "$GITHUB_STEP_SUMMARY"

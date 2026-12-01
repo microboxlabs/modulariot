@@ -3,12 +3,26 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Dropdown, DropdownItem } from "flowbite-react";
+import {
+  autoUpdate,
+  flip,
+  FloatingFocusManager,
+  FloatingPortal,
+  offset,
+  size,
+  useClick,
+  useDismiss,
+  useFloating,
+  useInteractions,
+  useListNavigation,
+  useRole,
+} from "@floating-ui/react";
 import {
   HiOutlineCog,
   HiOutlineSearch,
   HiOutlinePlus,
   HiChevronDown,
+  HiX,
 } from "react-icons/hi";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { TreatmentsGeneralResponseItem } from "@/app/api/treatments/general/route.type";
@@ -24,9 +38,9 @@ import { useFieldEditorMode } from "./call-center/field-editor-mode";
 /**
  * PROTOTYPE — shared building blocks for the inline treatment forms
  * (call driver / ignore condition / invalidate symptom). One layout only: a
- * "bento" of bordered cells that fills the panel height with no scroll —
- * the "tarjetas" (cards-with-hints, scrolling body) variant was tried and
- * dropped in favor of this.
+ * "bento" of bordered cells that fills the panel height. When the panel is
+ * shorter than the cells' minimum heights, the bento scrolls and the action
+ * bar stays at its bottom.
  */
 
 /** An option as the treatment forms use it: `id` is the stored value. */
@@ -72,9 +86,11 @@ function useBinding(fieldKey: string) {
 export const fieldLabel =
   "block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1";
 
-/** Textarea class for a cell that must fill (not push) its bento cell height. */
+/** Textarea class for a cell that fills its bento cell height. Never shorter
+ *  than three lines; the operator can drag it taller. Its wrapper must not
+ *  set `min-h-0`, or the cell shrinks below that minimum. */
 export const fillTextarea =
-  "w-full min-h-0 flex-1 resize-none text-sm text-gray-900 dark:text-white";
+  "w-full min-h-[5.25rem] flex-auto resize-y text-sm text-gray-900 dark:text-white";
 
 /** Every bento cell's header: full-bleed separator, title + optional action
  *  vertically centered. `-mx-*` cancels the cell's own side padding so the
@@ -91,7 +107,9 @@ const cellTitleClass =
   "truncate text-sm font-semibold leading-none text-gray-900 dark:text-white";
 
 /**
- * Compact "bento" column: fills the form body height, no outer scroll.
+ * Compact "bento" column: fills the form body height. It scrolls when its
+ * cells' minimum heights do not fit (short screens); `StickyActions` then
+ * stays at the bottom of the visible area.
  * Deliberately flexbox, not CSS Grid — grid `fr` tracks only expand to fill
  * free space when the grid container's own height is definite, which is easy
  * to lose across a few nested wrappers; `flex-1`/`min-h-0` resolve through
@@ -103,7 +121,7 @@ export function BentoGrid({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col gap-3">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col gap-3 overflow-y-auto">
       {children}
     </div>
   );
@@ -112,8 +130,9 @@ export function BentoGrid({
 /**
  * A bento row: one or two cards side by side, always equal width
  * (`grid-cols-2`) and always full height (an *explicit* single
- * `minmax(0,1fr)` row track, not the implicit `auto` row CSS Grid falls back
- * to — explicit tracks are what actually stretch to the grid's own size).
+ * `minmax(min-content,1fr)` row track, not the implicit `auto` row CSS Grid
+ * falls back to — explicit tracks are what actually stretch to the grid's
+ * own size). The `min-content` floor keeps the cards from collapsing.
  * Pass `grow` for the row that should absorb the remaining height in a
  * `BentoGrid`; its cards (`FieldCard ... grow`) then fill that height too,
  * via the default grid `align-items: stretch` — no percentage math needed on
@@ -128,8 +147,8 @@ export function BentoRow({
 }>) {
   return (
     <div
-      className={`grid grid-cols-1 grid-rows-[minmax(0,1fr)] gap-3 sm:grid-cols-2 ${
-        grow ? "min-h-0 flex-1" : "shrink-0"
+      className={`grid grid-cols-1 grid-rows-[minmax(min-content,1fr)] gap-3 sm:grid-cols-2 ${
+        grow ? "flex-1" : "shrink-0"
       }`}
     >
       {children}
@@ -153,13 +172,29 @@ export function SelectableFieldControl({
   fieldKey: string;
   dict: I18nRecord;
 }>) {
+  const [editorMode] = useFieldEditorMode();
+  if (!editorMode) return null;
+  return <SelectableBindingControl fieldKey={fieldKey} dict={dict} />;
+}
+
+/**
+ * The control itself, always shown: the treatment forms gate it behind the
+ * field editor mode (`SelectableFieldControl`); other screens (places'
+ * categories) show it to whoever may configure the field.
+ */
+export function SelectableBindingControl({
+  fieldKey,
+  dict,
+}: Readonly<{
+  fieldKey: string;
+  dict: I18nRecord;
+}>) {
   const { lang } = useParams<{ lang: string }>();
   const selectables = useFormSelectables();
   const [boundId, setBoundId] = useBinding(fieldKey);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
-  const [editorMode] = useFieldEditorMode();
 
   useEffect(() => {
     if (!open) return;
@@ -169,8 +204,6 @@ export function SelectableFieldControl({
     document.addEventListener("mousedown", onOutside);
     return () => document.removeEventListener("mousedown", onOutside);
   }, [open]);
-
-  if (!editorMode) return null;
 
   const bound = selectables.find((s) => s.id === boundId) ?? null;
   const normalizedQuery = query.trim().toLowerCase();
@@ -270,19 +303,32 @@ export function useSelectableOptions(fieldKey: string) {
   return { selectable, options: selectable?.options ?? [] };
 }
 
-const dropdownTriggerBaseClass =
+export const dropdownTriggerBaseClass =
   "flex w-full items-center justify-between gap-2 rounded-lg border bg-white px-2.5 py-1.5 text-left text-xs text-gray-900 hover:border-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-gray-700 dark:text-white dark:hover:border-gray-500";
 /** Default resting border — kept separate so a caller can override just the
  *  color (e.g. to flag the field as filled by an automated pass) without
  *  restating the rest of the trigger's styling. */
-const dropdownDefaultBorderClass = "border-gray-300 dark:border-gray-600";
+export const dropdownDefaultBorderClass =
+  "border-gray-300 dark:border-gray-600";
+
+const MENU_MAX_HEIGHT = 240;
+const MENU_VIEWPORT_PADDING = 8;
+
+const menuItemClass =
+  "flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:bg-gray-600 dark:focus:text-white";
 
 /**
- * A Flowbite dropdown (not a native `<select>`) over an explicit list of
- * options. `SelectableDropdown` below is the common case — options sourced
- * from a bound selectable — but a field that needs a filtered/derived list
- * (e.g. "escalate to", which excludes whoever was already called) renders
- * this directly.
+ * A dropdown (not a native `<select>`) over an explicit list of options.
+ * `SelectableDropdown` below is the common case — options sourced from a
+ * bound selectable — but a field that needs a filtered/derived list (e.g.
+ * "escalate to", which excludes whoever was already called) renders this
+ * directly.
+ *
+ * The menu is portaled to `<body>` and positioned with `@floating-ui/react`.
+ * The cards it sits in scroll (`overflow-y-auto`), and an inline menu is
+ * clipped by them. `flip` opens it upward when there is no room below,
+ * `size` keeps it inside the viewport and as wide as the trigger, and
+ * `autoUpdate` keeps it on the trigger when the panel scrolls.
  */
 export function OptionsDropdown({
   options,
@@ -292,6 +338,9 @@ export function OptionsDropdown({
   emptyLabel,
   className,
   triggerBorderClassName = dropdownDefaultBorderClass,
+  clearLabel,
+  onClear,
+  ariaLabel,
 }: Readonly<{
   options: FormOption[];
   value: string;
@@ -299,55 +348,148 @@ export function OptionsDropdown({
   placeholder: string;
   emptyLabel: string;
   className?: string;
+  /** Accessible name of the trigger. A `combobox` does not take its name
+   *  from its text, and the field labels next to it are plain text. */
+  ariaLabel: string;
+  /** With `onClear`, the menu opens with this item to empty the field (only
+   *  while something is picked). Off by default. */
+  clearLabel?: string;
+  onClear?: () => void;
   /** Overrides the trigger's resting border color — replaces, rather than
    *  layers onto, the default so there's never two conflicting `border-*`
    *  utilities at once. */
   triggerBorderClassName?: string;
 }>) {
-  const selected = options.find((o) => o.id === value) ?? null;
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const listRef = useRef<Array<HTMLElement | null>>([]);
+  const disabled = options.length === 0;
+  const showClear = Boolean(clearLabel && onClear && value);
+  const selectedIndex = options.findIndex((o) => o.id === value);
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
+  // The clear item, when shown, is index 0 of the navigable list.
+  const offsetIndex = showClear ? 1 : 0;
+
+  const { refs, floatingStyles, context } = useFloating({
+    open,
+    onOpenChange: setOpen,
+    placement: "bottom-start",
+    whileElementsMounted: autoUpdate,
+    middleware: [
+      offset(4),
+      flip({ padding: MENU_VIEWPORT_PADDING }),
+      size({
+        padding: MENU_VIEWPORT_PADDING,
+        apply({ rects, availableHeight, elements }) {
+          Object.assign(elements.floating.style, {
+            width: `${rects.reference.width}px`,
+            maxHeight: `${Math.max(
+              0,
+              Math.min(MENU_MAX_HEIGHT, availableHeight)
+            )}px`,
+          });
+        },
+      }),
+    ],
+  });
+
+  const click = useClick(context, { enabled: !disabled });
+  const dismiss = useDismiss(context);
+  const role = useRole(context, { role: "listbox" });
+  const listNavigation = useListNavigation(context, {
+    listRef,
+    activeIndex,
+    selectedIndex: selectedIndex >= 0 ? selectedIndex + offsetIndex : null,
+    onNavigate: setActiveIndex,
+    loop: true,
+  });
+  const { getReferenceProps, getFloatingProps, getItemProps } = useInteractions(
+    [click, dismiss, role, listNavigation]
+  );
+
+  const choose = (action: () => void) => {
+    action();
+    setOpen(false);
+  };
+
   return (
-    // `relative` makes this the containing block for the floating panel below,
-    // so its `w-full` (in the theme override) matches this wrapper's width —
-    // i.e. the trigger's width — instead of whatever positioned ancestor it'd
-    // otherwise inherit from (which is what made the menu render wider).
-    <div className={`relative w-full ${className ?? ""}`}>
-      <Dropdown
-        label={false}
-        placement="bottom-start"
-        disabled={options.length === 0}
-        theme={{
-          floating: {
-            base: "z-30 max-h-60 w-full overflow-y-auto rounded-lg",
-            content: "py-1 text-xs",
-          },
-        }}
-        renderTrigger={() => (
-          <button
-            type="button"
-            disabled={options.length === 0}
-            className={`${dropdownTriggerBaseClass} ${triggerBorderClassName}`}
-          >
-            <span className="truncate">
-              {selected ? selected.name : placeholder}
-            </span>
-            <HiChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-          </button>
-        )}
+    <div className={`w-full ${className ?? ""}`}>
+      <button
+        ref={refs.setReference}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        className={`${dropdownTriggerBaseClass} ${triggerBorderClassName}`}
+        {...getReferenceProps()}
       >
-        {options.length === 0 ? (
-          <DropdownItem disabled>{emptyLabel}</DropdownItem>
-        ) : (
-          options.map((o) => (
-            <DropdownItem
-              key={o.id}
-              onClick={() => onSelect(o)}
-              className={o.id === value ? "bg-gray-100 dark:bg-gray-600" : ""}
+        <span className="truncate">
+          {selected ? selected.name : placeholder}
+        </span>
+        <HiChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+      </button>
+      {open && (
+        <FloatingPortal>
+          <FloatingFocusManager context={context} modal={false}>
+            <div
+              ref={refs.setFloating}
+              style={floatingStyles}
+              className="z-[9999] overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg focus:outline-none dark:border-gray-600 dark:bg-gray-700"
+              {...getFloatingProps()}
             >
-              {o.name}
-            </DropdownItem>
-          ))
-        )}
-      </Dropdown>
+              {showClear && (
+                // A native <option> only works inside a <select>; this is
+                // the ARIA listbox pattern, so S6819 does not apply.
+                <button // NOSONAR (typescript:S6819)
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  tabIndex={activeIndex === 0 ? 0 : -1}
+                  ref={(node) => {
+                    listRef.current[0] = node;
+                  }}
+                  className={`${menuItemClass} border-b border-rose-100 bg-rose-50 font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-900/20 dark:text-rose-300 dark:hover:bg-rose-900/40`}
+                  {...getItemProps({
+                    onClick: () => choose(() => onClear?.()),
+                  })}
+                >
+                  <HiX className="h-4 w-4 shrink-0" />
+                  {clearLabel}
+                </button>
+              )}
+              {options.length === 0 ? (
+                <p className="px-4 py-2 text-xs text-gray-400 dark:text-gray-500">
+                  {emptyLabel}
+                </p>
+              ) : (
+                options.map((o, i) => {
+                  const index = i + offsetIndex;
+                  const isSelected = o.id === value;
+                  return (
+                    <button // NOSONAR (typescript:S6819)
+                      key={o.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={activeIndex === index ? 0 : -1}
+                      ref={(node) => {
+                        listRef.current[index] = node;
+                      }}
+                      className={`${menuItemClass} ${
+                        isSelected ? "bg-gray-100 dark:bg-gray-600" : ""
+                      }`}
+                      {...getItemProps({
+                        onClick: () => choose(() => onSelect(o)),
+                      })}
+                    >
+                      {o.name}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </FloatingFocusManager>
+        </FloatingPortal>
+      )}
     </div>
   );
 }
@@ -371,12 +513,21 @@ export function SelectableDropdown({
   onSelect,
   placeholder,
   triggerBorderClassName,
+  clearLabel,
+  onClear,
+  ariaLabel,
 }: Readonly<{
   fieldKey: string;
   dict: I18nRecord;
   value: string;
   onSelect: (option: FormOption) => void;
   placeholder?: string;
+  /** Accessible name of the single-pick trigger (see `OptionsDropdown`). */
+  ariaLabel: string;
+  /** Adds a "clear" entry inside the dropdown (single or multiple), which
+   *  calls `onClear`. Off by default. */
+  clearLabel?: string;
+  onClear?: () => void;
   /** Overrides the trigger's resting border color (both the single-pick
    *  dropdown and the multi-select land on the same visual). */
   triggerBorderClassName?: string;
@@ -396,6 +547,10 @@ export function SelectableDropdown({
         }))}
         selectedValues={selectedIds}
         onSelectionChange={(ids) => {
+          if (ids.length === 0 && onClear) {
+            onClear();
+            return;
+          }
           const primary = options.find((o) => o.id === ids[0]);
           onSelect({
             id: ids.join(","),
@@ -411,6 +566,7 @@ export function SelectableDropdown({
         {...(triggerBorderClassName
           ? { borderClassName: triggerBorderClassName }
           : {})}
+        {...(clearLabel && onClear ? { clearLabel } : {})}
       />
     );
   }
@@ -422,7 +578,9 @@ export function SelectableDropdown({
       onSelect={onSelect}
       placeholder={placeholder ?? unassignedLabel}
       emptyLabel={unassignedLabel}
+      ariaLabel={ariaLabel}
       {...(triggerBorderClassName ? { triggerBorderClassName } : {})}
+      {...(clearLabel && onClear ? { clearLabel, onClear } : {})}
     />
   );
 }
@@ -449,7 +607,6 @@ export function FieldCard({
   grow = false,
   aiFilled = false,
   borderClassName,
-  scrollBody = true,
   children,
 }: Readonly<{
   title: string;
@@ -461,19 +618,13 @@ export function FieldCard({
    *  match source order, so an appended override can silently lose) — e.g. a
    *  colored-border variant for a card that needs to stand out a little. */
   borderClassName?: string;
-  /** A `grow` card's body scrolls (`overflow-y-auto`) by default so its
-   *  content never pushes the bento layout taller than the panel. Pass
-   *  `false` for a card containing a Flowbite `Dropdown` (or anything else
-   *  floating-ui-positioned but not portaled) — `overflow-y-auto` clips that
-   *  floating panel to this card's bounds instead of letting it show past
-   *  the edge, since it isn't rendered outside this DOM subtree. */
-  scrollBody?: boolean;
   children: React.ReactNode;
 }>) {
-  const scrollClass = scrollBody ? "overflow-y-auto" : "";
+  // No `min-h-0` and no inner scroll: a card is never shorter than its
+  // content. `BentoGrid` scrolls instead.
   return (
     <section
-      className={`flex min-h-0 flex-col gap-3 rounded-lg border px-3 pb-3 transition-colors ${
+      className={`flex flex-col gap-3 rounded-lg border px-3 pb-3 transition-colors ${
         aiFilled
           ? aiFilledSectionClass
           : (borderClassName ??
@@ -491,11 +642,7 @@ export function FieldCard({
         </span>
         {action}
       </div>
-      <div
-        className={`flex flex-col gap-2 ${
-          grow ? `min-h-0 flex-1 ${scrollClass}` : ""
-        }`}
-      >
+      <div className={`flex flex-col gap-2 ${grow ? "flex-1" : ""}`}>
         {children}
       </div>
     </section>
@@ -503,11 +650,17 @@ export function FieldCard({
 }
 
 /** The form's action bar — the last (shrink-0) row in the bento column, held
- *  at the floor by the flexible row above it absorbing the rest of the height. */
+ *  at the floor by the flexible row above it absorbing the rest of the height.
+ *  When the bento scrolls, it sticks to the bottom of the visible area. Its
+ *  background matches the form body so scrolled cards pass under it. */
 export function StickyActions({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  return <div className="shrink-0">{children}</div>;
+  return (
+    <div className="sticky bottom-0 z-10 shrink-0 bg-gray-50 dark:bg-gray-900">
+      {children}
+    </div>
+  );
 }
 
 /** Titled bento cell for the general-information grid. */

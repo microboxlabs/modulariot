@@ -1,13 +1,12 @@
 package com.microboxlabs.miot.core.api;
 
-import com.microboxlabs.miot.core.iam.AccessEvaluator;
 import com.microboxlabs.miot.core.iam.CoreAccessCatalog;
-import com.microboxlabs.miot.core.alfresco.IAlfrescoGroupAdminClient;
 import com.microboxlabs.miot.core.api.dto.CreateOrganizationRequest;
 import com.microboxlabs.miot.core.api.dto.OrganizationDto;
 import com.microboxlabs.miot.core.api.dto.PatchOrganizationRequest;
 import com.microboxlabs.miot.core.auth.WriteAuthorizer;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.model.OrganizationSlugs;
 import com.microboxlabs.miot.core.tax.ActiveTaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator.InvalidTaxIdException;
@@ -29,7 +28,6 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
-import org.jboss.logging.Logger;
 
 /**
  * Admin write operations on organizations:
@@ -56,22 +54,14 @@ import org.jboss.logging.Logger;
 @SecurityRequirement(name = "oidc")
 public class OrgAdminResource {
 
-    private static final Logger LOG = Logger.getLogger(OrgAdminResource.class);
-
-    private final IAlfrescoGroupAdminClient groupAdmin;
     private final TaxIdValidator taxIdValidator;
     private final WriteAuthorizer writeAuthorizer;
-    private final AccessEvaluator evaluator;
 
     @Inject
-    public OrgAdminResource(IAlfrescoGroupAdminClient groupAdmin,
-                            @ActiveTaxIdValidator TaxIdValidator taxIdValidator,
-                            WriteAuthorizer writeAuthorizer,
-                            AccessEvaluator evaluator) {
-        this.groupAdmin = groupAdmin;
+    public OrgAdminResource(@ActiveTaxIdValidator TaxIdValidator taxIdValidator,
+                            WriteAuthorizer writeAuthorizer) {
         this.taxIdValidator = taxIdValidator;
         this.writeAuthorizer = writeAuthorizer;
-        this.evaluator = evaluator;
     }
 
     @POST
@@ -85,7 +75,6 @@ public class OrgAdminResource {
         String newName = body.name().trim();
         String newDisplayName = (body.displayName() == null || body.displayName().isBlank())
                 ? newName : body.displayName().trim();
-        String derivedGroupId = groupIdFor(body.alfrescoGroupId(), newSlug);
 
         return Panache.withTransaction(() ->
                 Organization.findBySlug(parentSlug)
@@ -94,23 +83,14 @@ public class OrgAdminResource {
                             if (refusal != null) {
                                 return Uni.createFrom().failure(refusal);
                             }
-                            // A native organization's sub-accounts get no Alfresco group.
-                            String groupId = evaluator.isNative(parent) ? null : derivedGroupId;
                             return writeAuthorizer.require(parent, CoreAccessCatalog.ORG_UPDATE)
+                                    .flatMap(ignored -> assertSlugAllowed(parent, newSlug))
                                     .flatMap(ignored -> assertSlugAvailable(newSlug))
+                                    .flatMap(ignored -> writeAuthorizer.requireTaxIdWrite(parent))
                                     .flatMap(ignored -> assertTaxIdAvailable(normalizedTaxId))
                                     .flatMap(ignored -> persistNewChild(
                                             parent, newSlug, newName, newDisplayName,
-                                            normalizedTaxId, groupId))
-                                    .flatMap(child -> groupId == null
-                                            ? Uni.createFrom().item(child)
-                                            : groupAdmin
-                                            .createGroup(derivedGroupId, newDisplayName)
-                                            .onFailure().invoke(err ->
-                                                    LOG.errorf(err,
-                                                            "Alfresco group create failed for %s after persisting child %s",
-                                                            derivedGroupId, newSlug))
-                                            .replaceWith(child));
+                                            normalizedTaxId));
                         }))
                 .map(org -> Response.status(Response.Status.CREATED)
                         .entity(OrganizationDto.from(org))
@@ -123,13 +103,6 @@ public class OrgAdminResource {
         } catch (InvalidTaxIdException e) {
             throw new BadRequestException("Invalid tax id: " + e.getMessage());
         }
-    }
-
-    /** The requested Alfresco group, else one named after the slug. */
-    private static String groupIdFor(String requested, String slug) {
-        return requested != null && !requested.isBlank()
-                ? requested.trim()
-                : "GROUP_" + slug.toUpperCase().replace('-', '_');
     }
 
     /** Why a sub-account cannot be created under {@code parent}, or null when it can. */
@@ -159,6 +132,9 @@ public class OrgAdminResource {
                                         "Organization not found: " + slug));
                             }
                             return writeAuthorizer.require(org, CoreAccessCatalog.ORG_UPDATE)
+                                    .flatMap(ignored -> taxIdChanges(org, normalizedTaxId)
+                                            ? writeAuthorizer.requireTaxIdWrite(org)
+                                            : Uni.createFrom().voidItem())
                                     .flatMap(ignored -> assertUpdatedTaxIdAvailable(org, normalizedTaxId))
                                     .map(ignored -> applyPatch(org, body, normalizedTaxId))
                                     .flatMap(updated -> updated.<Organization>persist());
@@ -190,14 +166,12 @@ public class OrgAdminResource {
                                               String slug,
                                               String name,
                                               String displayName,
-                                              String taxId,
-                                              String alfrescoGroupId) {
+                                              String taxId) {
         Organization child = new Organization();
         child.slug = slug;
         child.name = name;
         child.displayName = displayName;
         child.taxId = taxId;
-        child.alfrescoGroupId = alfrescoGroupId;
         // New sub-accounts inherit the parent's Auth0 M2M client id. Pgrest
         // tenant filtering uses tax_id, not tenant_client_id, so this is fine.
         child.tenantClientId = parent.tenantClientId;
@@ -206,12 +180,18 @@ public class OrgAdminResource {
         return child.<Organization>persistAndFlush();
     }
 
+    private static Uni<Void> assertSlugAllowed(Organization parent, String slug) {
+        return Organization.SELF_SERVICE.equals(parent.origin) && OrganizationSlugs.RESERVED.contains(slug)
+                ? Uni.createFrom().failure(new BadRequestException("slug is reserved: " + slug))
+                : Uni.createFrom().voidItem();
+    }
+
     private Uni<Void> assertSlugAvailable(String slug) {
-        return Organization.findBySlug(slug)
-                .flatMap(existing -> existing == null
-                        ? Uni.createFrom().voidItem()
-                        : Uni.createFrom().failure(new WebApplicationException(
-                                "Slug already in use: " + slug, Response.Status.CONFLICT)));
+        return Organization.slugTaken(slug)
+                .flatMap(taken -> Boolean.TRUE.equals(taken)
+                        ? Uni.createFrom().failure(new WebApplicationException(
+                                "Slug already in use: " + slug, Response.Status.CONFLICT))
+                        : Uni.createFrom().voidItem());
     }
 
     @SuppressWarnings("java:S3252") // PanacheEntityBase.find(Class, ...) is not available in Reactive Panache here.
@@ -230,7 +210,7 @@ public class OrgAdminResource {
         if (body.slug() == null || body.slug().isBlank()) {
             throw new BadRequestException("slug is required");
         }
-        if (!body.slug().matches("[a-z0-9][a-z0-9-]{1,98}[a-z0-9]")) {
+        if (!body.slug().trim().matches(OrganizationSlugs.PATTERN)) {
             throw new BadRequestException(
                     "slug must be 3-100 chars: lowercase letters, digits and hyphens");
         }
@@ -262,11 +242,12 @@ public class OrgAdminResource {
         }
     }
 
+    private static boolean taxIdChanges(Organization org, String normalizedTaxId) {
+        return normalizedTaxId != null && !normalizedTaxId.equals(org.taxId);
+    }
+
     private Uni<Void> assertUpdatedTaxIdAvailable(Organization org, String normalizedTaxId) {
-        if (normalizedTaxId == null || normalizedTaxId.equals(org.taxId)) {
-            return Uni.createFrom().voidItem();
-        }
-        return assertTaxIdAvailable(normalizedTaxId);
+        return taxIdChanges(org, normalizedTaxId) ? assertTaxIdAvailable(normalizedTaxId) : Uni.createFrom().voidItem();
     }
 
     private static Organization applyPatch(Organization org,

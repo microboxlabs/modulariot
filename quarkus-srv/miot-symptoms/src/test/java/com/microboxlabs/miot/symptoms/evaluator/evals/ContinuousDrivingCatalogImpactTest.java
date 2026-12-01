@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microboxlabs.miot.symptoms.catalog.domain.DataSource;
 import com.microboxlabs.miot.symptoms.catalog.domain.SymptomSpec;
-import com.microboxlabs.miot.symptoms.catalog.service.TemplateService;
+import com.microboxlabs.miot.symptoms.catalog.service.SeedTemplates;
 import com.microboxlabs.miot.symptoms.evaluator.evals.EvalTraces.Fixture;
 import com.microboxlabs.miot.symptoms.evaluator.evals.EvalTraces.Trace;
 import java.util.List;
@@ -22,7 +22,7 @@ class ContinuousDrivingCatalogImpactTest {
         Fixture fixture = EvalTraces.fixture("continuous-driving", "production-traces.json");
         DataSource source = EvalTraces.source(fixture);
         List<Trace> traces = fixture.traces();
-        SymptomSpec template = new TemplateService().get("continuous-driving").spec();
+        SymptomSpec template = SeedTemplates.get("continuous-driving").spec();
 
         CaseImpact production = CaseImpact.of(traces.stream().map(Trace::expected).toList());
         CaseImpact catalog = CaseImpact.of(traces.stream()
@@ -32,5 +32,9 @@ class ContinuousDrivingCatalogImpactTest {
 
         assertEquals(new CaseImpact(4, Map.of(2, 1, 3, 2, 4, 1), 4), production);
         assertEquals(production, catalog, "the template gives production's cases on these trips");
+        for (Trace t : traces) {
+            assertEquals(t.expected(), EvalTraces.replay(template, source, t.signals()),
+                    t.id() + ": 2.0.0 gives production's transitions, levels going down included");
+        }
     }
 }

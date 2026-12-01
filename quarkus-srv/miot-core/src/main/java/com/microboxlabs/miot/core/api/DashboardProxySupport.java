@@ -20,18 +20,27 @@ public class DashboardProxySupport {
     /** Alfresco's site groups are named for the site they belong to. */
     private static final String SITE_GROUP_PREFIX = "GROUP_site_";
 
+    /** How a team is named in a dashboard permission; the app saves the same. */
+    static final String TEAM_AUTHORITY_PREFIX = "team:";
+
+    /** Matches the dashboard server's limit for asserted groups. */
+    private static final int MAX_ASSERTED_GROUPS = 200;
+
     private final OrganizationContext organizationContext;
+    private final DashboardTeamsContext teamsContext;
     private final String defaultScopeId;
     private final String proxyKey;
 
     @Inject
     public DashboardProxySupport(OrganizationContext organizationContext,
+                                 DashboardTeamsContext teamsContext,
                                  @ConfigProperty(name = "miot.dashboards.default-scope",
                                          defaultValue = "default")
                                  String defaultScopeId,
                                  @ConfigProperty(name = "miot.dashboards.proxy-key")
                                  Optional<String> proxyKey) {
         this.organizationContext = organizationContext;
+        this.teamsContext = teamsContext;
         this.defaultScopeId = defaultScopeId;
         this.proxyKey = proxyKey.filter(key -> !key.isBlank()).orElse(null);
     }
@@ -63,19 +72,15 @@ public class DashboardProxySupport {
     }
 
     /**
-     * Alfresco's site roles as the dashboard server names them. Anything
-     * else, a null included, is {@code Consumer}, the lowest of the four.
+     * The base role as the dashboard server names roles: Owner is
+     * {@code Coordinator}, Admin {@code Editor}, anything else
+     * {@code Consumer}, the lowest.
      */
-    static String dashboardRoleFrom(String alfrescoRole) {
-        if (alfrescoRole == null) {
-            return "Consumer";
+    static String dashboardRoleFrom(String baseRole) {
+        if ("OWNER".equals(baseRole)) {
+            return "Coordinator";
         }
-        return switch (alfrescoRole) {
-            case "SITE_MANAGER" -> "Coordinator";
-            case "SITE_COLLABORATOR" -> "Editor";
-            case "SITE_CONTRIBUTOR" -> "Contributor";
-            default -> "Consumer";
-        };
+        return "ADMIN".equals(baseRole) ? "Editor" : "Consumer";
     }
 
     /**
@@ -90,7 +95,25 @@ public class DashboardProxySupport {
             return DashboardAssertion.none();
         }
         return new DashboardAssertion(proxyKey, email, tenantIdFor(slug),
-                scopeIdFor(), dashboardRoleFrom(organizationContext.getAlfrescoRole()));
+                scopeIdFor(), dashboardRoleFrom(organizationContext.getBaseRole()),
+                groupsHeader(teamsContext.teamIds()));
+    }
+
+    /** Whether this deployment has a key with which to authenticate assertions. */
+    boolean assertionsEnabled() {
+        return proxyKey != null;
+    }
+
+    /**
+     * The teams as {@code team:<id>}, comma-separated; null for none or overflow.
+     * Omitting teams on overflow preserves direct and role-based access instead
+     * of making the dashboard server reject the entire assertion.
+     */
+    static String groupsHeader(java.util.List<String> teamIds) {
+        if (teamIds == null || teamIds.isEmpty() || teamIds.size() > MAX_ASSERTED_GROUPS) {
+            return null;
+        }
+        return String.join(",", teamIds.stream().map(id -> TEAM_AUTHORITY_PREFIX + id).toList());
     }
 
     /**

@@ -1,4 +1,10 @@
-import { z } from "zod";
+import type { ComponentType, SVGProps } from "react";
+import type {
+  BrandLogoSources,
+  LogoKeyline,
+} from "@/features/common/components/brand-logo";
+import { Whatsapp } from "flowbite-react-icons/solid";
+import { z } from "zod/v3";
 
 /**
  * Credentials — reusable identities/secrets that are configured once in Settings
@@ -18,6 +24,10 @@ export type CredentialTypeId =
   | "API_KEY"
   | "BEARER_TOKEN"
   | "RESEND"
+  | "WHATSAPP"
+  | "MAPBOX"
+  | "GOOGLE_MAPS"
+  | "TELNYX"
   | "BASIC_AUTH";
 
 /** Where a credential is referenced from — the "configure once, reuse" payoff. */
@@ -31,6 +41,27 @@ export interface CredentialUsage {
   readonly id: string;
   readonly label: string;
   readonly kind: CredentialUsageKind;
+  /** The connection's provider, e.g. WHATSAPP or CUSTOM_HTTP. */
+  readonly providerType?: string;
+  /** What identifies the connection: the WhatsApp number id, the sender, or the URL. */
+  readonly detail?: string | null;
+}
+
+/** The settings page where a credential's consumer is managed. */
+export function usagePath(usage: CredentialUsage): string {
+  switch (usage.kind) {
+    case "CHANNEL":
+      // WhatsApp and email accounts are set up in Comunicaciones, one section per channel.
+      return usage.providerType === "RESEND"
+        ? "/users/settings/communications?section=channel:email"
+        : "/users/settings/communications?section=channel:whatsapp";
+    case "DATA_SOURCE":
+      return "/users/settings/data-sources";
+    case "JOB":
+      return "/integrations";
+    default:
+      return "/users/settings/connections";
+  }
 }
 
 export interface CredentialListItem {
@@ -61,6 +92,7 @@ export interface CredentialListItem {
     | OAuth2Config
     | Auth0M2MConfig
     | GoogleServiceAccountConfig
+    | BasicAuthConfig
     | Record<string, string>;
 }
 
@@ -75,6 +107,11 @@ export interface GoogleServiceAccountConfig {
   readonly projectId?: string;
   /** Defaults upstream to BigQuery read-only. */
   readonly scope?: string;
+}
+
+/** Non-secret half of an HTTP basic credential; the password is the secret. */
+export interface BasicAuthConfig {
+  readonly username: string;
 }
 
 /** Non-secret half of an Azure Entra client-credentials credential. */
@@ -132,29 +169,14 @@ export interface Auth0M2MConfig {
 
 export type TokenRequestFormat = "FORM" | "JSON";
 
-/**
- * Logo sources for a credential type. Any image URL works — SVG, PNG, local
- * asset or remote — because logos render through a plain <img>.
- *
- * Provide `light`/`dark` when the mark needs different ink per theme, or just
- * `default` when one asset reads correctly on both (most brand marks do).
- * Missing entries fall back: theme-specific → default → the built-in key mark.
- */
-export interface CredentialLogo {
-  /** Used when the app is in light theme. */
-  readonly light?: string;
-  /** Used when the app is in dark theme. */
-  readonly dark?: string;
-  /** Theme-agnostic asset, and the fallback for whichever theme is missing. */
-  readonly default?: string;
-}
-
 export interface CredentialTypeDescriptor {
   readonly id: CredentialTypeId;
   readonly nameKey: string;
   readonly descriptionKey: string;
   /** False until the backend supports the type — shown but not selectable. */
   readonly available: boolean;
+  /** Only the Plataforma scope may create it; organizations never see it in the picker. */
+  readonly platformOnly?: boolean;
   /**
    * Whether the credential can be verified without a business call. A token
    * grant can be exercised on its own; a bare API key or bearer token has
@@ -162,32 +184,12 @@ export interface CredentialTypeDescriptor {
    * test at all rather than a button that can't mean anything.
    */
   readonly supportsTest: boolean;
-  /** Omit to fall back to {@link DEFAULT_CREDENTIAL_LOGO}. */
-  readonly logo?: CredentialLogo;
-}
-
-/** Neutral key mark (PNG) used when a type ships no logo of its own. */
-export const DEFAULT_CREDENTIAL_LOGO: CredentialLogo = {
-  default: "/credential-logos/credential-default.png",
-};
-
-/**
- * Collapses a logo to the two sources the renderer needs. When both come out
- * equal the caller can render a single <img> instead of a light/dark pair.
- */
-export function resolveCredentialLogo(logo?: CredentialLogo): {
-  lightSrc: string;
-  darkSrc: string;
-} {
-  const fallback =
-    logo?.default ??
-    DEFAULT_CREDENTIAL_LOGO.default ??
-    DEFAULT_CREDENTIAL_LOGO.light ??
-    "";
-  return {
-    lightSrc: logo?.light ?? fallback,
-    darkSrc: logo?.dark ?? fallback,
-  };
+  /** Omit to fall back to the built-in key mark. */
+  readonly logo?: BrandLogoSources;
+  /** An icon from the app's icon library, drawn in the text colour; takes the place of `logo`. */
+  readonly icon?: ComponentType<SVGProps<SVGSVGElement>>;
+  /** The mark's overall shape, which sets how much of the tile it fills. Square by default. */
+  readonly keyline?: LogoKeyline;
 }
 
 /**
@@ -257,20 +259,92 @@ export const CREDENTIAL_TYPES: readonly CredentialTypeDescriptor[] = [
     descriptionKey: "types.resend.description",
     available: true,
     supportsTest: false,
-    // Monochrome mark, so it needs per-theme ink.
+    // Monochrome mark in the gray of the library icons, with per-theme ink.
     logo: {
       light: "/credential-logos/resend-light.svg",
       dark: "/credential-logos/resend-dark.svg",
     },
   },
   {
+    // A bearer token tagged with WHATSAPP_PROVIDER: a Meta app's access token for a WhatsApp channel.
+    id: "WHATSAPP",
+    nameKey: "types.whatsapp.name",
+    descriptionKey: "types.whatsapp.description",
+    available: true,
+    supportsTest: false,
+    icon: Whatsapp,
+    keyline: "circle",
+  },
+  {
+    // A bearer token tagged with MAPBOX_PROVIDER: a Mapbox access token for the
+    // platform's geocoding connection, tested against Mapbox's token endpoint.
+    id: "MAPBOX",
+    nameKey: "types.mapbox.name",
+    descriptionKey: "types.mapbox.description",
+    available: true,
+    platformOnly: true,
+    supportsTest: true,
+    logo: {
+      light: "/credential-logos/mapbox-light.svg",
+      dark: "/credential-logos/mapbox-dark.svg",
+    },
+    keyline: "circle",
+  },
+  {
+    // A bearer token tagged with GOOGLE_MAPS_PROVIDER: a Google Maps Platform API key
+    // for the platform's geocoding connection.
+    id: "GOOGLE_MAPS",
+    nameKey: "types.googleMaps.name",
+    descriptionKey: "types.googleMaps.description",
+    available: true,
+    platformOnly: true,
+    supportsTest: false,
+    logo: {
+      light: "/credential-logos/google-maps-light.svg",
+      dark: "/credential-logos/google-maps-dark.svg",
+    },
+    keyline: "circle",
+  },
+  {
+    // A bearer token tagged with TELNYX_PROVIDER: a Telnyx API key for the
+    // Control Tower's calls. Tested on GET /v2/balance; the SIP connection is
+    // tested through its TELNYX connection.
+    id: "TELNYX",
+    nameKey: "types.telnyx.name",
+    descriptionKey: "types.telnyx.description",
+    available: true,
+    supportsTest: true,
+    // Telnyx's media-kit mark: black on light backgrounds, Telnyx green on dark.
+    logo: {
+      light: "/credential-logos/telnyx-light.png",
+      dark: "/credential-logos/telnyx-dark.png",
+    },
+    keyline: "circle",
+  },
+  {
     id: "BASIC_AUTH",
     nameKey: "types.basic.name",
     descriptionKey: "types.basic.description",
-    available: false,
+    available: true,
     supportsTest: false,
   },
 ];
+
+/**
+ * The types the picker offers in a scope: platform-only types only in Plataforma,
+ * and the unavailable ones after the rest, each group in catalog order.
+ */
+export function pickerCredentialTypes(
+  platformScope: boolean
+): CredentialTypeDescriptor[] {
+  const offered = CREDENTIAL_TYPES.filter(
+    (type) => platformScope || !type.platformOnly
+  );
+  return [
+    ...offered.filter((type) => type.available),
+    ...offered.filter((type) => !type.available),
+  ];
+}
 
 /** Types whose credentials can be verified on their own. */
 export function credentialTypeSupportsTest(typeId: CredentialTypeId): boolean {
@@ -503,6 +577,9 @@ export const BearerTokenCredentialSchema = z.object({
     .min(1, "validation.environmentRequired")
     .max(40, "validation.environmentTooLong"),
   token: z.string().trim().min(1, "validation.tokenRequired"),
+  /** WhatsApp only: the Meta App secret and the webhook verify token. Blank keeps the stored one. */
+  appSecret: z.string().optional(),
+  verifyToken: z.string().optional(),
 });
 
 /** On edit the token may be left blank to keep the stored one. */
@@ -514,7 +591,7 @@ export const BearerTokenCredentialEditSchema =
 export type BearerTokenFormData = z.infer<
   typeof BearerTokenCredentialSchema
 > & {
-  /** {@link RESEND_PROVIDER} on a Resend API key; absent on a plain bearer token. */
+  /** The provider tag of a tagged bearer token; absent on a plain one. */
   provider?: string;
 };
 
@@ -532,6 +609,63 @@ export const ResendCredentialSchema =
 export const ResendCredentialEditSchema =
   BearerTokenCredentialEditSchema.extend(providerField);
 
+/** Marks a bearer credential as a WhatsApp (Meta) access token, like {@link RESEND_PROVIDER}. */
+export const WHATSAPP_PROVIDER = "whatsapp";
+
+const whatsAppProviderField = { provider: z.literal(WHATSAPP_PROVIDER) };
+
+export const WhatsAppCredentialSchema = BearerTokenCredentialSchema.extend(
+  whatsAppProviderField
+);
+
+export const WhatsAppCredentialEditSchema =
+  BearerTokenCredentialEditSchema.extend(whatsAppProviderField);
+
+/** Marks a bearer credential as a Mapbox access token, like {@link RESEND_PROVIDER}. */
+export const MAPBOX_PROVIDER = "mapbox";
+
+const mapboxProviderField = { provider: z.literal(MAPBOX_PROVIDER) };
+
+export const MapboxCredentialSchema =
+  BearerTokenCredentialSchema.extend(mapboxProviderField);
+
+export const MapboxCredentialEditSchema =
+  BearerTokenCredentialEditSchema.extend(mapboxProviderField);
+
+/** Marks a bearer credential as a Google Maps Platform API key, like {@link RESEND_PROVIDER}. */
+export const GOOGLE_MAPS_PROVIDER = "google_maps";
+
+const googleMapsProviderField = { provider: z.literal(GOOGLE_MAPS_PROVIDER) };
+
+export const GoogleMapsCredentialSchema = BearerTokenCredentialSchema.extend(
+  googleMapsProviderField
+);
+
+export const GoogleMapsCredentialEditSchema =
+  BearerTokenCredentialEditSchema.extend(googleMapsProviderField);
+
+/** A username and password sent as `Authorization: Basic`. */
+export const BasicAuthCredentialSchema = z.object({
+  name: z.string().min(1, "validation.nameRequired").max(100),
+  environment: z
+    .string()
+    .min(1, "validation.environmentRequired")
+    .max(40, "validation.environmentTooLong"),
+  username: z.string().trim().min(1, "validation.usernameRequired"),
+  password: z
+    .string()
+    .refine((value) => value.trim().length > 0, "validation.passwordRequired"),
+});
+
+/** On edit the password may be left blank to keep the stored one. */
+export const BasicAuthCredentialEditSchema = BasicAuthCredentialSchema.extend({
+  password: BasicAuthCredentialSchema.shape.password
+    .or(z.literal(""))
+    .optional(),
+});
+
+export type BasicAuthFormData = z.infer<typeof BasicAuthCredentialSchema>;
+
 /**
  * Any credential form's data. The list/create/update paths are type-agnostic —
  * they carry the payload to the API and let the per-type `toPublicConfig`
@@ -542,7 +676,8 @@ export type CredentialFormData =
   | OAuth2FormData
   | Auth0M2MFormData
   | GoogleServiceAccountFormData
-  | BearerTokenFormData;
+  | BearerTokenFormData
+  | BasicAuthFormData;
 
 export interface CredentialTestResult {
   readonly success: boolean;
@@ -550,3 +685,14 @@ export interface CredentialTestResult {
   /** Token lifetime reported by the provider, when the test obtained one. */
   readonly expiresInSeconds?: number;
 }
+
+/** Marks a bearer credential as a Telnyx API key, like {@link RESEND_PROVIDER}. */
+export const TELNYX_PROVIDER = "telnyx";
+
+const telnyxProviderField = { provider: z.literal(TELNYX_PROVIDER) };
+
+export const TelnyxCredentialSchema =
+  BearerTokenCredentialSchema.extend(telnyxProviderField);
+
+export const TelnyxCredentialEditSchema =
+  BearerTokenCredentialEditSchema.extend(telnyxProviderField);

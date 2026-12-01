@@ -43,7 +43,7 @@ import type { FetcherError } from "../fetcher.types";
 import { GetEntityInfoResponse } from "../microboxlabs-api/microboxlabs-api.types";
 import type { Session } from "next-auth";
 import { createManagedLogger, logError } from "@/lib/logger";
-import { z } from "zod";
+import { z } from "zod/v3";
 import {
   alfrescoNodeIdSchema,
   normalizeAlfrescoTaskId,
@@ -156,7 +156,7 @@ export async function getUnbookedTasks(
     from?: number;
     size?: number;
     filter?: Record<string, unknown>;
-  } = {},
+  },
   calendarId: string
 ): Promise<FastTasksResponse> {
   const { from = 0, size = 100, filter: baseFilter = undefined } = options;

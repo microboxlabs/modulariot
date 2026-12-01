@@ -58,6 +58,8 @@ class TeamApiTest {
     @AfterEach
     void clean() throws SQLException {
         exec("DELETE FROM miot_core.organizations WHERE slug = '" + ORG + "'");
+        // iam_user.subject is UNIQUE; the shared email-less test token must not stay bound to NEWCOMER.
+        exec("UPDATE miot_iam.iam_user SET subject = NULL WHERE subject = 'auth0|no-email'");
     }
 
     @Test
@@ -95,7 +97,6 @@ class TeamApiTest {
                 .then().statusCode(200).body("$", empty());
         given().header("Authorization", bearer(OWNER)).when().get(BASE + "/members")
                 .then().statusCode(200)
-                .body("membershipSource", is("NATIVE"))
                 .body("members.email", containsInAnyOrder(OWNER, ADMIN, NEWCOMER));
     }
 
@@ -133,6 +134,17 @@ class TeamApiTest {
                 .then().statusCode(204);
         given().header("Authorization", bearer(ADMIN)).when().get(BASE + "/members")
                 .then().statusCode(403);
+    }
+
+    @Test
+    void theRosterListsIamMembers() {
+        String roster = "/api/v1/orgs/" + ORG + "/members";
+        given().header("Authorization", bearer(ADMIN)).when().get(roster)
+                .then().statusCode(200)
+                .body("id", containsInAnyOrder(OWNER, ADMIN))
+                .body("email", containsInAnyOrder(OWNER, ADMIN));
+        given().header("Authorization", bearer(ADMIN)).when().get(roster + "?maxItems=1")
+                .then().statusCode(200).body("$", hasSize(1));
     }
 
     @Test
@@ -233,6 +245,30 @@ class TeamApiTest {
                 .body("[0].delivery.status", is("NOT_CONFIGURED"))
                 .body("[0].token", notNullValue());
         assertTrue(mailer.sent().isEmpty());
+    }
+
+    @Test
+    void theDevHeaderStandsInOnlyForAMissingEmailClaim() {
+        String invitationId = given().header("Authorization", bearer(ADMIN)).contentType("application/json")
+                .body("{\"emails\":[\"" + NEWCOMER + "\"]}")
+                .when().post(BASE + "/invitations")
+                .then().statusCode(201).extract().path("[0].invitation.id");
+        String intruder = "Bearer " + TestTokenFactory.signWebToken("intruder@team.test");
+        String emailless = "Bearer " + TestTokenFactory.signWebTokenWithoutEmail();
+
+        given().header("Authorization", intruder).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().get("/api/v1/me/invitations")
+                .then().statusCode(200).body("$", empty());
+        given().header("Authorization", intruder).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().post("/api/v1/me/invitations/" + invitationId + "/accept")
+                .then().statusCode(403);
+
+        given().header("Authorization", emailless).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().get("/api/v1/me/invitations")
+                .then().statusCode(200).body("organization", contains(ORG));
+        given().header("Authorization", emailless).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, NEWCOMER)
+                .when().post("/api/v1/me/invitations/" + invitationId + "/accept")
+                .then().statusCode(200).body("organization", is(ORG));
     }
 
     private static String bearer(String email) {

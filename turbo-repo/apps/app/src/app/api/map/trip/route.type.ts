@@ -1,9 +1,0 @@
-export type MapPosition = {
-  longitude: number;
-  latitude: number;
-  location: string;
-  speed: string;
-  heading: string;
-  timestamp: string;
-  assetid: string;
-};

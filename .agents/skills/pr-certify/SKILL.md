@@ -1,11 +1,11 @@
 ---
 name: pr-certify
 description: >
-  Drive a pull request to merge-ready by looping over its AI reviewers. Requests Copilot code
-  review (and CodeRabbit where enabled), reads SonarCloud quality-gate issues and hotspots,
-  triages every finding, applies fixes, replies to and resolves each review thread, pushes,
-  re-requests review on the new head, and repeats until all reviewers are clean on the current
-  head SHA — then stamps the PR so `gh pr merge` is unblocked. Use when the user asks to certify
+  Drive a pull request to merge-ready by looping over its AI reviewers. Requests Copilot and
+  CodeRabbit reviews once per PR where the org allows them, reads SonarCloud quality-gate issues
+  and hotspots, triages every finding, applies fixes, replies to and resolves each review thread,
+  pushes once, confirms CI and threads on the fix push, then stamps the PR so `gh pr merge` is
+  unblocked or lists what is still open. Use when the user asks to certify
   a PR, get a PR reviewed and merge-ready, fix Copilot/CodeRabbit/SonarCloud findings, check
   whether a PR is ready to merge, or when a PR was just created or pushed to.
 ---
@@ -14,6 +14,21 @@ description: >
 
 Drive a pull request until every reviewer is clean on the current head SHA, answering each
 finding on the way.
+
+## Time budget
+
+Certification means: it compiles, the tests pass, and the required reviewers are clean. Keep
+anything else off the critical path.
+
+- One CI run per round. Collect every finding of the round, fix them all, push once. Each extra
+  push costs a full CI run (8–10 min on the modulith).
+- Do not wait for a reviewer the org does not require. In `microboxlabs`, CodeRabbit is not
+  required (`requireCodeRabbit: false`): `--settled` does not wait for it, and its threads are
+  answered only if they arrive before you stamp.
+- Do not run the full test suite locally. CI runs it. Locally, compile and run only the tests of
+  the modules you changed (step 5).
+- Certify every PR of a stack at the same time: request reviews, triage and fix all of them in
+  parallel. Only the merges are in order.
 
 ## Prerequisites
 
@@ -41,10 +56,21 @@ reaction to what this prints.
 
 Stop here and report if:
 - the org is not in the allowlist (the warning names the command to fix it),
-- the PR is a draft — ask whether to mark it ready or certify the draft anyway,
-- the PR conflicts with its base — rebase first; a review of a conflicted diff is not useful.
+- the PR is a draft — ask whether to mark it ready or certify the draft anyway.
 
-Drafts and conflicts are blockers, not advice: neither can certify.
+Drafts and conflicts are blockers, not advice: neither can certify. A draft needs the user; a
+conflict with the base you resolve yourself before step 1, because a review of a conflicted diff
+is not useful. Merge the base into the branch; never rebase and never force-push:
+
+```bash
+git fetch origin && git merge origin/<base>
+```
+
+- CHANGELOG entries and indices: keep both sides.
+- Code: keep both intents, then run the tests of the files you touched.
+- Commit the merge, push, wait for CI on the new head, and continue from step 0.
+
+Stop and report only a conflict you cannot resolve safely, with the files listed.
 
 ### 1. Classify the depth
 
@@ -69,22 +95,44 @@ Copilot does state the level it used, in its review body, and `prcert` reads it 
 `status` warns about the mismatch — tell the user, and that Copilot's own Balanced pass has to be
 picked in the PR's Reviewers menu.
 
-### 2. Request reviews on the current head
+### 2. Request reviews, once per PR
 
 ```bash
 prcert request --all
 ```
 
-Re-requests `Copilot` through the GraphQL `requestReviews` mutation, and posts
-`@coderabbitai review` when CodeRabbit is active on the PR. SonarCloud needs no request — it
+Run this once per PR, in the first round only. It requests Copilot through the GraphQL
+`requestReviews` mutation and posts `@coderabbitai review`. SonarCloud needs no request. It
 analyses on push.
+
+`request` skips a reviewer and reports `skipped: true` with the reason when:
+
+| Reviewer | Skipped when |
+| --- | --- |
+| Copilot | `maxCopilotRounds` is `0`, or its rounds are spent |
+| Codex | Copilot is on, `maxIndependentRounds` is `0`, it already reviewed the head, or its rounds are spent |
+| CodeRabbit | `requestCodeRabbit` is `false` for the org |
+| CodeRabbit | it says it is rate limited, or reviews are disabled for the base branch |
+| CodeRabbit | it says it already reviewed ("Already reviewed the last commit") |
+| CodeRabbit | it already reviewed the head, or someone already pinged it on the head |
+
+Si un revisor está limitado por cuota o dice que ya revisó, sigue sin él; no lo vuelvas a
+mencionar. A rate-limited CodeRabbit review can still run through usage-based billing, so every
+extra ping can cost money. Do not post `@coderabbitai` comments by hand.
+
+Where the org has Copilot off (`maxCopilotRounds: 0`), the independent review is
+`codex-review-pr owner/name#N`. `prcert request --all` (or `--codex`) runs it. Run it once per
+PR, in the first round, like Copilot (`maxIndependentRounds`, default 1). Do not run it again on
+the fix commits. `prcert` counts every `codex-review-pr` comment on the PR, also the ones you run
+by hand, and `status` shows the count as `rounds: n/cap`. Answer each of its findings in the PR
+like a review thread.
 
 Do not reach for `gh pr edit --add-reviewer @copilot` or the REST `requested_reviewers` endpoint
 instead — both exit 0 without reliably queuing anything. And do not check the result over REST:
 `GET /pulls/{n}` reports `requested_reviewers: []` even while Copilot is queued.
 
-Use `--full` for a CodeRabbit full re-review instead of an incremental one, after a rebase or a
-large rewrite.
+`--full` posts `@coderabbitai full review`. `request` never sends it on its own. Use it only when
+a person asks for it.
 
 ### 3. Wait for the reviewers to land
 
@@ -96,6 +144,8 @@ n=0; until prcert status --settled; do n=$((n+1)); [ $n -gt 30 ] && exit 1; slee
 
 Run that with `run_in_background: true`. It exits once every active reviewer has a verdict against
 the current head and no check is still running, and you get a single notification.
+
+It does not wait for a reviewer the org does not require (`requireCodeRabbit: false`).
 
 Keep the cap. If `prcert request` reported `ok: false` for Copilot **without** a `skipped` flag,
 Copilot code review is not available on that repo and no verdict is ever coming — set
@@ -138,8 +188,14 @@ Then judge each one against the actual code. Never apply a suggestion unread.
 Group fixes by file, apply top-to-bottom so line numbers stay valid, one logical edit per finding.
 Match the surrounding code and change nothing the finding does not require.
 
-Verify before pushing: type-check and run the tests for the modules you touched. A fix that breaks
-a check costs a full review round.
+Verify before pushing: compile and run the tests of the modules you touched, nothing more. For
+the modulith that is `./mvnw -q -pl <module> -am test` (add `-Dtest=<Class>` for a one-class fix),
+not `clean verify` of every module. For TypeScript, type-check and test the touched package with
+`npx turbo run check-types test --filter=<package>` (from `turbo-repo/`). CI runs the complete suite on the push. A fix that
+breaks a check costs a full review round, so test what you changed; do not re-test what you did
+not change.
+
+Push once per round, with every fix of the round in it.
 
 Commit with a message that names what the reviewers found, and push.
 
@@ -159,14 +215,22 @@ thread with no reply leaves no record of the decision.
 Do not resolve a thread you did not act on. If a finding needs a product decision, leave it open,
 say so in the reply, and carry it into the final report as a blocker for the human.
 
-### 7. Loop — once for Copilot
+### 7. Confirm the fix push, then stop
 
-Go back to step 2 with the new head. Stop when `prcert status` reports certified, or after
-`maxRounds` (default 5) — whichever comes first. Do not start a round that changes nothing.
+After you push, go back to step 3 once with the new head, to confirm CI and the threads. Do not
+run `prcert request` or `codex-review-pr` again: the independent review gets one round per PR
+(step 2). Stop when `prcert status` reports certified, or after `maxRounds` (default 2: one
+review round and one round to confirm the fix push), whichever comes first. Do not start a round
+that changes nothing.
 
-**Copilot gets one round** (`maxCopilotRounds`, default 1). Triage what it said, fix what holds,
-reply, resolve, push — then report and hand over. `prcert request` skips it after that and says
-so; raise the setting for a PR that earns another pass, and ask the user first.
+**The independent review gets one round** (Copilot: `maxCopilotRounds`; `codex-review-pr`:
+`maxIndependentRounds`; both default 1). Triage what it said, fix what holds, reply, resolve,
+push once. Then report and hand over. `prcert request` skips it after that and says so. Raise
+the setting for a PR that needs another pass only when the user asks for it.
+
+**When the cap is spent and real findings are still open, stop.** Do not fix them in another
+round. Stamp the PR as blocked (step 8) and pass `--notes` with one line per open finding:
+`path:line - what is wrong`. A follow-up dev round fixes them from that list.
 
 The cap exists because the loop does not converge. Your fix is new code, which is new material for
 the next review, so there is always something to find. One PR ran eight rounds: every finding was
@@ -175,9 +239,10 @@ trigger. It also bounds how much unverified reviewer reasoning you act on — in
 claimed a token counter ignored tool calls, the fix for it introduced a double-counting bug, and
 the next round refuted the original claim with a measurement.
 
-Once the cap is spent, `status` turns Copilot's stale verdict into a warning instead of a blocker,
-naming what went unreviewed. Its open threads still block, so the PR only clears when every
-finding it did make has been answered.
+Once the cap is spent, `status` turns the stale independent verdict into a warning instead of a
+blocker, naming the commits that went unreviewed. Copilot's open threads still block, so the PR
+only clears when every finding it made has been answered. `codex-review-pr` posts one comment,
+not threads: its findings that are still open go in the stamp notes.
 
 ### 8. Stamp
 
@@ -197,13 +262,14 @@ from an `OWNER`, `MEMBER` or `COLLABORATOR` — someone who could merge the PR a
 outside that set is reported and refused.
 
 Stamp even when the PR is **not** certified. `verdict=blocked` plus the blocker list records where
-the loop stopped, for the next session and for the user.
+the loop stopped, for the next session and for the user. With open findings, add them with
+`--notes -`, one line each: `path:line - what is wrong`.
 
 ### 9. Report
 
 Tell the user: the depth verdict, how many rounds it took, what was fixed, what was rejected and
-why, and anything still blocking. Say plainly when the Copilot cap is spent and its fixes went
-unreviewed — that is the user's call to make, not a detail to bury. Link the PR.
+why, and anything still blocking. List each open finding with `path:line` and one line on what is
+wrong. Say when the independent review's cap is spent and the fixes went unreviewed. Link the PR.
 
 ## The merge gate
 
@@ -230,6 +296,9 @@ Check the gate by hand with `prcert gate` (exit 0 certified, 3 blocked).
 | CodeRabbit | `**Actionable comments posted: 0**` | any count above zero |
 | SonarCloud | quality gate `OK`, zero open PR issues, zero hotspots to review | anything else |
 
+`prcert` does not read a verdict from `codex-review-pr`. It counts its rounds, and a missing or
+stale Codex review is a warning. You judge its findings in step 4.
+
 One rule decides every reviewer: only a **fresh, clean** verdict is not a blocker. Stale, pending,
 unreadable, errored — all block. A reviewer degrades to a warning only when it said it is switched
 off (rate-limited, disabled for the base branch, not configured) or when the org turned it off with
@@ -245,8 +314,10 @@ reviewed. Treat stale as unreviewed.
   `reviews are disabled for this base branch` and no review arrives. `prcert` marks it `n/a` and
   downgrades it to a warning rather than waiting. Say so in the report.
 - **CodeRabbit refuses a repeat incremental review.** It answers a ping with "Already reviewed the
-  last commit", and no review follows. `prcert` treats that reply as terminal and `request` escalates
-  to `@coderabbitai full review` by itself.
+  last commit", and no review follows. `prcert` treats that reply as terminal: `status` marks
+  CodeRabbit `n/a` (a warning), and `request` does not ping it again.
+- **CodeRabbit says it is rate limited in a comment.** It often edits its summary comment in place.
+  `status` reads its comments as well as its check, marks it `n/a` and warns. `request` skips it.
 - **An org can opt out per reviewer.** `requireCopilot`, `requireCodeRabbit` and `requireSonar`
   turn a missing verdict from a blocker into a warning. Absent that, a reviewer that produced no
   analysis at all blocks — silence is not a pass.
@@ -257,8 +328,13 @@ reviewed. Treat stale as unreviewed.
 - **SonarCloud drops old PR analyses.** A 404 on the quality gate means there is no analysis for
   this PR, not a bad token.
 - **A repo can have several Sonar projects.** `prcert` discovers the keys from the PR's Sonar
-  check URLs, falling back to `sonar-project.properties`, and requires all of them to be clean. A
-  project whose API call errors counts as unknown, never as clean.
+  check URLs and requires all of them to be clean. With no Sonar check (a stacked PR), it falls
+  back to the projects the repo declares: each `sonar-project.properties` (scoped to its
+  `sonar.sources` and `sonar.tests`) and each workflow step that passes `-Dsonar.projectKey`
+  (scoped to the step's `working-directory`; the Maven scanner has no properties file). Only the projects whose sources
+  the PR touches count; a complete file list that touches none needs no Sonar analysis. If the
+  PR's file list is truncated, all projects count. A project whose API
+  call errors counts as unknown, never as clean.
 - **More than 100 checks truncates the rollup.** `prcert` blocks rather than reporting green on a
   connection it could not read in full.
 - **A dismissed review is not a verdict.** Only `COMMENTED`, `APPROVED` and `CHANGES_REQUESTED`
@@ -288,7 +364,15 @@ prcert config --disable-org acme
 prcert config --gate off                   # stop blocking gh pr merge everywhere
 ```
 
-Per-org overrides go under `orgs.<name>`: `maxRounds`, `maxCopilotRounds`, `sonarHost`,
+Per-org overrides go under `orgs.<name>`:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `maxRounds` | `2` | rounds per PR: one review round, one to confirm the fix push |
+| `maxCopilotRounds` | `1` | Copilot review rounds; `0` = Copilot off, `codex-review-pr` is the independent review |
+| `maxIndependentRounds` | `1` | `codex-review-pr` rounds where Copilot is off; `0` = never run it |
+
+Also `requestCodeRabbit` (default `true`; `false` = never ping CodeRabbit), `sonarHost`,
 `sonarOrg`, `sonarTokenEnv`, and a `balanced` block (`loc`, `files`, `pathHints`, `labels`) to
 retune the depth heuristic.
 

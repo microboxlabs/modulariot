@@ -7,12 +7,13 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import { useRouter } from "next/navigation";
 import { useVisiblePages } from "../hooks/use-visible-pages";
 import { useIsPlatformOwner } from "@/features/settings-admin/platform/use-platform-membership";
 import { useKnowledgeTrainer } from "@/features/knowledge/hooks/use-knowledge-trainer";
 import { useMyAccess } from "@/features/settings-admin/team/team-api";
 import { filterSettings } from "../models/pages";
+import { isPlatformScope } from "@/features/common/platform-scope";
+import { useOrgScopes } from "../components/secured-navbar/org-switcher/use-org-scopes";
 import { SidebarItem } from "../types/common.types";
 import {
   getMyTasks,
@@ -25,7 +26,11 @@ import {
 } from "@/features/common/providers/client-api.provider";
 import type { CalendarGroupResponse } from "@microboxlabs/miot-calendar-client";
 import { useDashboardDynamicItems } from "@/features/dashboard/hooks/use-dashboard-dynamic-items";
-import { useServerDashboardDynamicItems } from "@/features/dashboard/hooks/use-server-dashboard-dynamic-items";
+import {
+  BOARD_VIEWS,
+  useTripsBoardCounts,
+  type BoardViewKey,
+} from "@/features/trips/board/board-api";
 import { DEFAULT_SERVICE_TYPE } from "@/features/calendar/services/service-types";
 import {
   DELIVERY_COORDINATOR_PROCESS_TASKS,
@@ -163,7 +168,6 @@ export function SidebarNavigationProvider({
   isHarnessSettingsEnabled,
   isDashboardServerEnabled,
 }: Readonly<SidebarNavigationProviderProps>) {
-  const router = useRouter();
   const { data, error } = useMyTasksCount();
   const { data: historicInstances } = useHistoricInstancesCount();
   const { count: mapCount } = useMapPositions();
@@ -171,21 +175,16 @@ export function SidebarNavigationProvider({
   const taskDynamicItems = useTaskDynamicItems();
   const calendarDynamicItems = useCalendarDynamicItems();
   const dashboardDynamicItems = useDashboardDynamicItems();
-  const serverDashboardDynamicItems = useServerDashboardDynamicItems(
-    isDashboardServerEnabled
-  );
   const pages = useVisiblePages(isDashboardServerEnabled);
   const { isPlatformOwner } = useIsPlatformOwner();
+  const platformScope = isPlatformScope(useOrgScopes().activeOrg?.slug);
   const { isTrainer } = useKnowledgeTrainer();
   const { can } = useMyAccess();
   const canViewGps = can("gps:view");
   const canViewFleet = can("fleet:assets.view");
-
-  useEffect(() => {
-    if (error && (error.status === 401 || error.status === 403)) {
-      router.push("/sign-in");
-    }
-  }, [error, router]);
+  const { data: tripCounts } = useTripsBoardCounts(
+    can("trips:view") && pages.some((p) => p.label === "trips")
+  );
 
   const contextValue = useMemo(() => {
     const totals: Record<string, number | string> = {};
@@ -241,7 +240,6 @@ export function SidebarNavigationProvider({
       tasks: taskDynamicItems,
       calendars: calendarDynamicItems,
       dashboards: dashboardDynamicItems,
-      serverDashboards: serverDashboardDynamicItems,
     };
 
     const resolvedItems = filterSettings(pages, {
@@ -250,11 +248,14 @@ export function SidebarNavigationProvider({
       trainer: isTrainer,
       gps: canViewGps,
       fleet: canViewFleet,
+      platformScope,
     }).map((page) => {
       const dynamic = page.dynamicItemsSource
         ? (dynamicMap[page.dynamicItemsSource] ?? [])
         : [];
-      const items = [...(page.items ?? []), ...dynamic];
+      const items = [...(page.items ?? []), ...dynamic].map((item) =>
+        withTripCount(item, tripCounts)
+      );
       return { ...page, items };
     });
 
@@ -264,7 +265,6 @@ export function SidebarNavigationProvider({
     taskDynamicItems,
     calendarDynamicItems,
     dashboardDynamicItems,
-    serverDashboardDynamicItems,
     data,
     historicInstances,
     mapCount,
@@ -275,6 +275,8 @@ export function SidebarNavigationProvider({
     isTrainer,
     canViewGps,
     canViewFleet,
+    platformScope,
+    tripCounts,
   ]);
 
   return (
@@ -282,6 +284,16 @@ export function SidebarNavigationProvider({
       {children}
     </SidebarNavigationContext.Provider>
   );
+}
+
+/** A trips board link counts its own view, apart from the task kanban's labels. */
+function withTripCount(
+  item: SidebarItem,
+  counts: Record<BoardViewKey, number> | undefined
+): SidebarItem {
+  const view = BOARD_VIEWS.find((v) => item.href === `/trips/${v}`);
+  if (!view) return item;
+  return { ...item, totals: { [item.label]: counts?.[view] ?? "-" } };
 }
 
 export function useSidebarNavigation(): SidebarNavigationContextValue {

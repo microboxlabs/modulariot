@@ -13,11 +13,12 @@ import com.microboxlabs.miot.symptoms.catalog.service.InMemoryCatalog;
 import com.microboxlabs.miot.symptoms.catalog.service.Specs;
 import com.microboxlabs.miot.symptoms.catalog.service.SymptomCatalogService;
 import com.microboxlabs.miot.symptoms.catalog.service.SymptomCatalogService.CreateRequest;
-import com.microboxlabs.miot.symptoms.engine.UnavailableSymptomEngine;
 import com.microboxlabs.miot.symptoms.evaluator.EvaluatorCatalog.Versions;
 import com.microboxlabs.miot.symptoms.service.AuditService;
+import com.microboxlabs.miot.symptoms.signal.SignalSamples;
 import com.microboxlabs.miot.symptoms.store.InMemoryAuditStore;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class EvaluatorCatalogTest {
     void setUp() {
         store = new InMemoryCatalog();
         store.upsert(Specs.gpsSignal());
-        DataSourceService sources = new DataSourceService(store, new UnavailableSymptomEngine());
+        DataSourceService sources = new DataSourceService(store, SignalSamples.inMemory());
         catalog = new SymptomCatalogService(store, sources, new AuditService(new InMemoryAuditStore()));
         evaluatorCatalog = new EvaluatorCatalog(catalog, sources);
     }
@@ -90,12 +91,31 @@ class EvaluatorCatalogTest {
     }
 
     @Test
+    void theSameKeyAndVersionInDifferentTenantsKeepTheirOwnRules() {
+        for (String tenant : List.of(TENANT, "tenant-b")) {
+            UUID id = catalog.create(tenant, OWNER, new CreateRequest("speeding", "speeding", null, null, null,
+                    "gps_signal", null, Specs.with(Specs.speeding(), tenant.equals(TENANT) ? "true" : "false")))
+                    .definition().id();
+            catalog.publish(tenant, OWNER, id, "First version", null, SymptomState.ACTIVE);
+        }
+
+        CompiledSymptom first = evaluatorCatalog.forSource(TENANT, "gps_signal").symptoms().get(0);
+        CompiledSymptom other = evaluatorCatalog.forSource("tenant-b", "gps_signal").symptoms().get(0);
+
+        assertEquals(first.version(), other.version());
+        assertNotSame(first.activation(), other.activation());
+        assertEquals(true, first.activation().run(Map.of()).value());
+        assertEquals(false, other.activation().run(Map.of()).value());
+        assertEquals(2, evaluatorCatalog.cached());
+    }
+
+    @Test
     void aVersionReadingAFieldTheEngineLacksRunsInTestButNotActive() {
         UUID id = published("speeding", SymptomState.ACTIVE);
         DataSource gps = Specs.gpsSignal();
         store.upsert(new DataSource(gps.id(), gps.tenantCode(), gps.key(), gps.name(), gps.kind(), gps.root(),
                 gps.cadence(), gps.fields().stream()
-                        .map(f -> f.path().equals("signal.gps.speed_kmh") ? new SourceField(f.path(), f.label(),
+                        .map(f -> f.path().equals("signal.frame.gps.speed") ? new SourceField(f.path(), f.label(),
                                 f.type(), f.unit(), f.origin(), false) : f)
                         .toList(), gps.samples()));
 

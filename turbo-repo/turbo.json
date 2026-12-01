@@ -10,6 +10,8 @@
     "BUILD_CREDITS_JSON",
     "RELEASE_VERSION",
     "RELEASE_NOTES_VERSION",
+    "RELEASE_NOTES_AUDIENCE",
+    "PLATFORM_RELEASE_NOTES_VERSION",
     "STACK_TAG",
     "GIT_SHA",
     "SHORT_SHA",
@@ -47,9 +49,8 @@
     "STREAMHUB_CLIENT_SECRET",
     "STREAMHUB_AUDIENCE",
     "STREAMHUB_URL",
-    "STREAMHUB_IOT_URL",
+    "ATC_PGREST_URL",
     "MIOT_STREAMHUB_API_URL",
-    "MIOT_STREAMHUB_AUTH",
     "MIOT_CALENDAR_URL",
     "MIOT_ORGANIZATION_ID",
     "MIOT_OAUTH_AUDIENCE",
@@ -71,6 +72,8 @@
     "MIOT_MODULITH_URL",
     "ENABLE_DEV_TOOLS",
     "ENABLE_STORYTELLING",
+    "BOARD_MODULE",
+    "DASHBOARD_MODULE",
     "ENABLE_SEARCHBAR",
     "ENABLE_REGISTER_LINK",
     "GA_MEASUREMENT_ID",
@@ -93,6 +96,7 @@
       "dependsOn": ["^build"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },

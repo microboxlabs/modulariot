@@ -120,6 +120,123 @@ export const MIGRATIONS: readonly Migration[] = [
     // their next save.
     statements: [`ALTER TABLE dashboards ADD COLUMN sort_order INTEGER`],
   },
+  {
+    version: 7,
+    name: "saved queries of a query source",
+    statements: [
+      // `parameters` and `columns` are JSON. `name_key` is the lower-cased
+      // name, unique per source.
+      `CREATE TABLE query_plans (
+         tenant_id            TEXT NOT NULL,
+         source_id            TEXT NOT NULL,
+         id                   TEXT NOT NULL,
+         name                 TEXT NOT NULL,
+         name_key             TEXT NOT NULL,
+         description          TEXT,
+         project_id           TEXT NOT NULL,
+         location             TEXT NOT NULL,
+         sql_text             TEXT NOT NULL,
+         maximum_bytes_billed BIGINT NOT NULL,
+         parameters           TEXT NOT NULL,
+         columns              TEXT,
+         revision             TEXT NOT NULL,
+         updated_at           TEXT NOT NULL,
+         updated_by           TEXT,
+         PRIMARY KEY (tenant_id, source_id, id),
+         UNIQUE (tenant_id, source_id, name_key)
+       )`,
+    ],
+  },
+  {
+    version: 8,
+    name: "dashboard folders",
+    statements: [
+      // `parent_id` is '' at the top level rather than NULL, so the unique
+      // constraint also covers top-level names: NULLs never compare equal.
+      // `name_key` is the trimmed, lower-cased name.
+      `CREATE TABLE dashboard_folders (
+         tenant_id  TEXT NOT NULL,
+         scope_id   TEXT NOT NULL,
+         id         TEXT NOT NULL,
+         name       TEXT NOT NULL,
+         name_key   TEXT NOT NULL,
+         parent_id  TEXT NOT NULL,
+         created_at TEXT NOT NULL,
+         created_by TEXT NOT NULL,
+         PRIMARY KEY (tenant_id, scope_id, id),
+         UNIQUE (tenant_id, scope_id, parent_id, name_key)
+       )`,
+      // Null at the top level. Not a foreign key: a folder is removed in the
+      // same transaction that moves its stragglers back to the top level.
+      `ALTER TABLE dashboards ADD COLUMN folder_id TEXT`,
+    ],
+  },
+  {
+    version: 9,
+    name: "folder permissions",
+    statements: [
+      // A folder's own permissions, apart from its dashboards'. Removed with
+      // the folder, in the same transaction.
+      `CREATE TABLE folder_permissions (
+         tenant_id    TEXT NOT NULL,
+         scope_id     TEXT NOT NULL,
+         folder_id    TEXT NOT NULL,
+         authority_id TEXT NOT NULL,
+         role         TEXT NOT NULL,
+         PRIMARY KEY (tenant_id, scope_id, folder_id, authority_id)
+       )`,
+    ],
+  },
+  {
+    version: 10,
+    name: "folder visibility",
+    statements: [
+      // Who sees a folder: null (every folder before this) is the whole
+      // scope; "restricted" is its creator, whoever it names, and the scope's
+      // Coordinators. A dashboard keeps its own in its config.
+      `ALTER TABLE dashboard_folders ADD COLUMN visibility TEXT`,
+    ],
+  },
+  {
+    version: 11,
+    name: "dashboard stars",
+    statements: [
+      // One row per member and starred dashboard. Not a foreign key, like
+      // `folder_id`: deleting a dashboard forgets its stars explicitly.
+      `CREATE TABLE dashboard_stars (
+         tenant_id  TEXT NOT NULL,
+         scope_id   TEXT NOT NULL,
+         user_id    TEXT NOT NULL,
+         slug       TEXT NOT NULL,
+         created_at TEXT NOT NULL,
+         PRIMARY KEY (tenant_id, scope_id, user_id, slug)
+       )`,
+    ],
+  },
+  {
+    version: 12,
+    name: "dashboard creation time",
+    // Nullable: when a dashboard saved before this version was created is not
+    // known, and `updated_at` would date every edited one as new.
+    statements: [`ALTER TABLE dashboards ADD COLUMN created_at TEXT`],
+  },
+  {
+    version: 13,
+    name: "recently opened dashboards",
+    statements: [
+      // One row per member and opened dashboard, holding the latest open.
+      // Not a foreign key, like the stars: deleting a dashboard forgets its
+      // opens explicitly.
+      `CREATE TABLE dashboard_opens (
+         tenant_id TEXT NOT NULL,
+         scope_id  TEXT NOT NULL,
+         user_id   TEXT NOT NULL,
+         slug      TEXT NOT NULL,
+         opened_at TEXT NOT NULL,
+         PRIMARY KEY (tenant_id, scope_id, user_id, slug)
+       )`,
+    ],
+  },
 ];
 
 export const DEFAULT_HISTORY_TABLE = "schema_migrations";

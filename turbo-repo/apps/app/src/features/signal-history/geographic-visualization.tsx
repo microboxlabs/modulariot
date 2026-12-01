@@ -14,19 +14,26 @@ import SummaryTooltip from "./summary-tooltip";
 import { Button } from "flowbite-react";
 import { useSearchParams } from "next/navigation";
 import { tr } from "../i18n/tr.service";
-import { convertJSONToCSV } from "./utils/json-to-csv";
 import { handleDownloadCsv } from "./utils/download-csv";
 import CustomCard from "../symptoms/components/card/custom-card";
 import { flyTo } from "../map-visualization/map-view-utils";
+import { PulseSourceLegend } from "../geographic-view/components/pulse-source-indicator";
+import {
+  hasAppSignalDetail,
+  isDarkMapStyle,
+} from "../geographic-view/utils/pulse-source";
+import { tripIdOfSignal } from "./utils/signal-legs";
 
 export default function GeographicVisualization({
   data,
   isLoading,
   dict,
+  emptyMessage,
 }: {
   data: HistoricSignal[] | undefined;
   isLoading: boolean;
   dict: I18nRecord;
+  emptyMessage?: string;
 }) {
   const searchParams = useSearchParams();
   const p_from = searchParams.get("start_date") || "";
@@ -41,10 +48,12 @@ export default function GeographicVisualization({
   >([]);
   const [layers, setLayers] = useState<any[]>([]);
   const [mapStyle, setMapStyle] = useState<string>("satellite");
+  const isDarkMap = isDarkMapStyle(mapStyle);
 
   const [selectedPulse, setSelectedPulse] = useState<HistoricSignal | null>(
     null
   );
+  const [showAppSignalDetail, setShowAppSignalDetail] = useState(true);
 
   const [dateRangeDisplayed, setDateRangeDisplayed] = useState<{
     startDate: string;
@@ -83,8 +92,10 @@ export default function GeographicVisualization({
           icu_code: 0,
           asset_id: signal.assetid || 0,
           rotation: 0,
-          speed: 10,
+          speed: signal.speed,
           timestamp: signal.timestamp,
+          signal_description: signal.signal_description,
+          signal_detail: signal.signal_detail,
         },
       })),
     };
@@ -96,12 +107,8 @@ export default function GeographicVisualization({
       const tripGroups = new Map<string, HistoricSignal[]>();
 
       signalsData.forEach((signal: HistoricSignal) => {
-        if (
-          signal.tripid != null &&
-          signal.tripid !== "" &&
-          signal.tripid !== "null"
-        ) {
-          const tripId = signal.tripid.toString();
+        const tripId = tripIdOfSignal(signal.tripid);
+        if (tripId) {
           if (!tripGroups.has(tripId)) {
             tripGroups.set(tripId, []);
           }
@@ -196,6 +203,16 @@ export default function GeographicVisualization({
     setSelectedPulse(null);
   }, []);
 
+  const handleShowAppSignalDetail = useCallback(
+    (show: boolean) => {
+      setShowAppSignalDetail(show);
+      if (!show && selectedPulse && hasAppSignalDetail(selectedPulse)) {
+        setSelectedPulse(null);
+      }
+    },
+    [selectedPulse]
+  );
+
   useEffect(() => {
     const newLayers: any[] = [
       new PulsePinLayer({
@@ -211,12 +228,16 @@ export default function GeographicVisualization({
         },
         pickable: true,
         onClick: handlePulseClick,
+        isDarkMap,
+        showAppSignalDetail,
         updateTriggers: {
           displayRange: {
             startDate: new Date(dateRangeDisplayed.startDate),
             endDate: new Date(dateRangeDisplayed.endDate),
           },
           selectedPulseKey: selectedPulse ? buildPulseKey(selectedPulse) : null,
+          isDarkMap,
+          showAppSignalDetail,
         },
       }),
     ];
@@ -229,6 +250,8 @@ export default function GeographicVisualization({
     dateRangeDisplayed,
     handlePulseClick,
     selectedPulse,
+    isDarkMap,
+    showAppSignalDetail,
   ]);
 
   useEffect(() => {
@@ -305,6 +328,10 @@ export default function GeographicVisualization({
           selectedStyle: mapStyle,
           setSelectedStyle: setMapStyle,
         }}
+        show_app_signal_detail={{
+          showAppSignalDetail,
+          setShowAppSignalDetail: handleShowAppSignalDetail,
+        }}
         allow_screenshot={false}
       />
     ),
@@ -315,6 +342,8 @@ export default function GeographicVisualization({
       mapStyle,
       dateRanges,
       onTimelineChange,
+      showAppSignalDetail,
+      handleShowAppSignalDetail,
     ]
   );
 
@@ -351,6 +380,13 @@ export default function GeographicVisualization({
           />
         </div>
 
+        {emptyMessage && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+            <output className="rounded-lg bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow dark:bg-gray-800/90 dark:text-gray-200">
+              {emptyMessage}
+            </output>
+          </div>
+        )}
         <div className="absolute bottom-0 left-0 w-full z-10 pointer-events-none">
           {memoizedToolBar}
         </div>
@@ -368,6 +404,11 @@ export default function GeographicVisualization({
           isLoading={isLoading}
           mapRef={mapRef}
         />
+        {data && data.length > 0 && (
+          <div className="absolute right-2 top-2 z-20">
+            <PulseSourceLegend dict={dict} isDarkMap={isDarkMap} />
+          </div>
+        )}
       </div>
       <CustomCard className="p-4">
         <TimeRangeSelector

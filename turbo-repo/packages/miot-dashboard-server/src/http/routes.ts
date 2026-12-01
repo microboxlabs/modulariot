@@ -14,12 +14,26 @@ export type RouteName =
   | "queryCatalog"
   | "capabilities"
   | "permissions"
+  | "dashboardFolder"
+  | "folders"
+  | "folder"
+  | "folderPermissions"
+  | "stars"
+  | "dashboardStar"
+  | "recents"
+  | "dashboardOpen"
   | "datasources"
   | "datasourcesTest"
   | "datasource"
   | "datasourceTest"
   | "credentials"
-  | "credential";
+  | "credential"
+  | "querySources"
+  | "querySourceSchema"
+  | "queryPlans"
+  | "queryPlan"
+  | "queryEstimate"
+  | "queryPreview";
 
 export interface RouteMatch {
   route: RouteName;
@@ -37,8 +51,10 @@ export interface RouteMatch {
   scopeId: string;
   /** Absent only for the collection route. */
   slug?: string;
-  /** Query id, datasource id or credential ref, on the routes that address one. */
+  /** Query id, datasource id, credential ref, query source id or folder id, on the routes that address one. */
   id?: string;
+  /** Saved query id under a query source. */
+  planId?: string;
 }
 
 /**
@@ -70,9 +86,30 @@ export function matchRoute(pathname: string): RouteMatch | null {
   if (collection === "credentials") {
     return matchCredentials(segments, tenantId, scopeId);
   }
+  if (collection === "query-sources") {
+    return matchQuerySources(segments, tenantId, scopeId);
+  }
+  if (collection === "folders") {
+    return matchFolders(segments, tenantId, scopeId);
+  }
+  if (collection === "stars" && segments.length === 5) {
+    return { route: "stars", tenantId, scopeId };
+  }
+  if (collection === "recents" && segments.length === 5) {
+    return { route: "recents", tenantId, scopeId };
+  }
   if (collection !== "dashboards") return null;
   return matchDashboards(segments, tenantId, scopeId);
 }
+
+const DASHBOARD_ACTIONS = {
+  "query-catalog": "queryCatalog",
+  capabilities: "capabilities",
+  permissions: "permissions",
+  folder: "dashboardFolder",
+  star: "dashboardStar",
+  open: "dashboardOpen",
+} as const;
 
 function matchDashboards(
   segments: readonly string[],
@@ -95,14 +132,27 @@ function matchDashboards(
 
   if (segments.length === 7) {
     const tail = segments[6];
-    if (tail === "query-catalog")
-      return { route: "queryCatalog", tenantId, scopeId, slug };
-    if (tail === "capabilities")
-      return { route: "capabilities", tenantId, scopeId, slug };
-    if (tail === "permissions")
-      return { route: "permissions", tenantId, scopeId, slug };
+    if (tail !== undefined && Object.hasOwn(DASHBOARD_ACTIONS, tail)) {
+      const route = DASHBOARD_ACTIONS[tail as keyof typeof DASHBOARD_ACTIONS];
+      return { route, tenantId, scopeId, slug };
+    }
   }
 
+  return null;
+}
+
+function matchFolders(
+  segments: readonly string[],
+  tenantId: string,
+  scopeId: string,
+): RouteMatch | null {
+  if (segments.length === 5) return { route: "folders", tenantId, scopeId };
+  const id = decodeSegment(segments[5]);
+  if (id === null) return null;
+  if (segments.length === 6) return { route: "folder", tenantId, scopeId, id };
+  if (segments.length === 7 && segments[6] === "permissions") {
+    return { route: "folderPermissions", tenantId, scopeId, id };
+  }
   return null;
 }
 
@@ -151,6 +201,36 @@ function matchCredentials(
   if (id === null) return null;
   if (segments.length === 6) {
     return { route: "credential", tenantId, scopeId, id };
+  }
+  return null;
+}
+
+const QUERY_SOURCE_ACTIONS = {
+  schema: "querySourceSchema",
+  plans: "queryPlans",
+  estimate: "queryEstimate",
+  preview: "queryPreview",
+} as const;
+
+/** /query-sources, /query-sources/{id}/{schema|plans|estimate|preview}, /query-sources/{id}/plans/{planId} */
+function matchQuerySources(
+  segments: readonly string[],
+  tenantId: string,
+  scopeId: string,
+): RouteMatch | null {
+  if (segments.length === 5) return { route: "querySources", tenantId, scopeId };
+  const id = decodeSegment(segments[5]);
+  if (id === null || segments.length < 7) return null;
+  const action = segments[6];
+  if (segments.length === 7 && action !== undefined && Object.hasOwn(QUERY_SOURCE_ACTIONS, action)) {
+    const route = QUERY_SOURCE_ACTIONS[action as keyof typeof QUERY_SOURCE_ACTIONS];
+    return { route, tenantId, scopeId, id };
+  }
+  if (segments.length === 8 && action === "plans") {
+    const planId = decodeSegment(segments[7]);
+    return planId === null
+      ? null
+      : { route: "queryPlan", tenantId, scopeId, id, planId };
   }
   return null;
 }

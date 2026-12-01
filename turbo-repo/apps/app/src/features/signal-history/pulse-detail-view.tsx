@@ -3,6 +3,12 @@ import { I18nRecord } from "../i18n/i18n.service.types";
 import { tr } from "../i18n/tr.service";
 import FormattedDate from "../common/components/formatted-date";
 import { memo } from "react";
+import PulseSourceIndicator from "../geographic-view/components/pulse-source-indicator";
+import {
+  getSignalDescription,
+  hasAppSignalDetail,
+} from "../geographic-view/utils/pulse-source";
+import { tripIdOfSignal } from "./utils/signal-legs";
 
 type PulseDetailViewProps = {
   pulse: HistoricSignal;
@@ -31,9 +37,7 @@ const PulseDetailView = memo(function PulseDetailView({
       <div className="text-sm text-gray-600 dark:text-gray-300">
         {tr("signal_historic.tripid", dict)}:{" "}
         <span className="font-light">
-          {pulse.tripid !== "null" && pulse.tripid
-            ? pulse.tripid
-            : tr("signal_historic.no_trip", dict)}
+          {tripIdOfSignal(pulse.tripid) ?? tr("signal_historic.no_trip", dict)}
         </span>
       </div>
       <hr className="my-2 border-gray-200 dark:border-gray-700" />
@@ -60,6 +64,15 @@ const PulseDetailView = memo(function PulseDetailView({
         {tr("signal_historic.longitude", dict)}:{" "}
         <span className="font-light">{pulse.longitude.toFixed(6)}</span>
       </div>
+      <div className="text-sm text-gray-600 dark:text-gray-300">
+        {tr("geographic_view.signal_description", dict)}:{" "}
+        <span className="font-light">{getSignalDescription(pulse) || "—"}</span>
+      </div>
+      <PulseSourceIndicator
+        appCount={hasAppSignalDetail(pulse) ? 1 : 0}
+        gpsCount={0}
+        dict={dict}
+      />
       <hr className="my-2 border-gray-200 dark:border-gray-700" />
       <a
         href={googleMapsUrl}

@@ -27,12 +27,16 @@ CODERABBIT_BOT = "coderabbitai"
 STAMP_MARK = "<!-- pr-certify:v1"
 
 DEFAULTS = {
-    "maxRounds": 5,
+    # One review round, plus one to confirm CI and threads after the fix push.
+    "maxRounds": 2,
     # Copilot reviews the diff, you fix what it found, and the fix is new code
     # for it to review. That has no natural end: on one PR it ran eight rounds,
     # each finding something real and narrower than the last. One round, then
     # hand over.
     "maxCopilotRounds": 1,
+    # The same cap for codex-review-pr, the independent review where Copilot is
+    # off (maxCopilotRounds 0). One PR ran it five times and still ended blocked.
+    "maxIndependentRounds": 1,
     "sonarHost": "https://sonarcloud.io",
     "sonarTokenEnv": "SONAR_TOKEN",
     "balanced": {
@@ -136,7 +140,7 @@ query($owner:String!, $name:String!, $number:Int!) {
       author { login }
       labels(first:50) { nodes { name } }
       files(first:100) { pageInfo { hasNextPage } nodes { path additions deletions } }
-      commits(last:1) { nodes { commit { oid pushedDate
+      commits(last:1) { nodes { commit { oid pushedDate committedDate
         statusCheckRollup { state contexts(first:100) { totalCount pageInfo { hasNextPage } nodes {
           __typename
           ... on CheckRun { name conclusion status detailsUrl }
@@ -154,7 +158,7 @@ query($owner:String!, $name:String!, $number:Int!) {
         ... on Bot { login id }
         ... on Team { slug }
       } } }
-      comments(last:100) { nodes { databaseId author { login } authorAssociation body createdAt } }
+      comments(last:100) { nodes { databaseId author { login } authorAssociation body url createdAt updatedAt } }
     }
   }
 }
@@ -388,8 +392,62 @@ def copilot_state(pr):
             "reviewedAt": rev.get("submittedAt"), "rounds": copilot_rounds(pr)}
 
 
+# codex-review-pr (vialabs-net/cot runners/codex-review-pr) posts one PR comment per head.
+CODEX_TITLE = "## Revisi\u00f3n independiente (codex review)"
+CODEX_HEAD = re.compile(r"<!-- codex-review head=([0-9a-f]{7,40}) -->")
+# A comment that only reports a broken environment is not a review.
+CODEX_BROKEN = re.compile(r"socket directory|Read-only file system|failed to initialize")
+
+
+def codex_reviews(pr):
+    """codex-review-pr comments, oldest first: from someone with write access or cot's app."""
+    app = bot_login(os.environ.get("COT_GITHUB_APP_LOGIN", "cot-bot[bot]"))
+    out = []
+    for c in ((pr.get("comments") or {}).get("nodes") or []):
+        body = c.get("body") or ""
+        if not body.startswith(CODEX_TITLE):
+            continue
+        author = bot_login((c.get("author") or {}).get("login"))
+        if c.get("authorAssociation") not in TRUSTED and author != app:
+            continue
+        m = CODEX_HEAD.search(body)
+        if not m or CODEX_BROKEN.search(body):
+            continue
+        out.append({"sha": m.group(1), "body": body, "url": c.get("url"),
+                    "createdAt": c.get("createdAt"), "commentId": c.get("databaseId")})
+    out.sort(key=lambda r: r.get("createdAt") or "")
+    return out
+
+
+def codex_rounds(pr):
+    """Heads codex-review-pr has reviewed. One head is one round."""
+    return len({r["sha"] for r in codex_reviews(pr)})
+
+
+def codex_state(pr, settings):
+    head = pr.get("headRefOid") or ""
+    cap = settings.get("maxIndependentRounds", 1)
+    revs = codex_reviews(pr)
+    st = {"provider": "codex", "cap": cap, "rounds": codex_rounds(pr), "pending": False}
+    if settings.get("maxCopilotRounds", 1) > 0:
+        st.update(available=False, off=True, reason="Copilot is the independent review here")
+        return st
+    if cap <= 0:
+        st.update(available=False, off=True, reason="maxIndependentRounds is 0")
+        return st
+    last = revs[-1] if revs else None
+    fresh = any(head.startswith(r["sha"]) for r in revs) if head else False
+    st.update(available=True, fresh=fresh,
+              verdict="reviewed" if last else None,
+              reviewedSha=last["sha"] if last else None,
+              reviewedAt=last["createdAt"] if last else None,
+              url=last["url"] if last else None)
+    return st
+
+
 CR_ACTIONABLE = re.compile(r"Actionable comments posted:\s*(\d+)")
-CR_OFF = re.compile(r"rate limited|reviews are disabled|review skipped", re.I)
+CR_OFF = re.compile(r"rate limited|reviews are disabled|review skipped|"
+                    r"disabled on base", re.I)
 CR_RESETS = re.compile(r"Next included review available in ([^\n<*]+?)\.")
 
 
@@ -405,28 +463,90 @@ def coderabbit_reset(pr):
 
 
 CR_PING = re.compile(r"@coderabbitai\s+(?:full\s+)?review", re.I)
+
+
+def pings(pr):
+    """`@coderabbitai review` comments from people; CodeRabbit's own tips quote the command."""
+    return [c for c in ((pr.get("comments") or {}).get("nodes") or [])
+            if bot_login((c.get("author") or {}).get("login")) != CODERABBIT_BOT
+            and CR_PING.search(c.get("body") or "")]
+
+
 CR_DECLINED = re.compile(r"Action not completed|Already reviewed the last commit", re.I)
+
+
+def cr_comments(pr):
+    return [c for c in ((pr.get("comments") or {}).get("nodes") or [])
+            if bot_login((c.get("author") or {}).get("login")) == CODERABBIT_BOT]
 
 
 def coderabbit_declined(pr):
     """CodeRabbit answers a ping it will not act on; that reply is a terminal state."""
-    for c in reversed(((pr.get("comments") or {}).get("nodes") or [])):
+    for c in reversed(cr_comments(pr)):
         body = c.get("body") or ""
-        if bot_login((c.get("author") or {}).get("login")) != CODERABBIT_BOT:
-            continue
         if CR_DECLINED.search(body):
-            return ("CodeRabbit declined the incremental review - "
-                    "it already reviewed that commit; ask for `@coderabbitai full review`")
+            return ("CodeRabbit declined: it says it already reviewed this PR - "
+                    "continue without it")
         if CR_ACTIONABLE.search(body) or CR_OFF.search(body):
             return None
     return None
 
 
+def coderabbit_off(pr):
+    """The reason CodeRabbit is off on this PR right now, from its own comments.
+
+    CodeRabbit edits its summary comment in place to say it is rate limited, so a
+    comment counts when it was written or edited after CodeRabbit's last review.
+    """
+    rev = latest_review(pr, CODERABBIT_BOT)
+    since = (rev or {}).get("submittedAt") or ""
+    for c in reversed(cr_comments(pr)):
+        when = max(c.get("createdAt") or "", c.get("updatedAt") or "")
+        if when <= since:
+            continue
+        m = CR_OFF.search(c.get("body") or "")
+        if m:
+            return "CodeRabbit says: %s" % m.group(0).lower()
+    return None
+
+
+def head_time(pr):
+    nodes = ((pr.get("commits") or {}).get("nodes") or [])
+    commit = (nodes[-1].get("commit") or {}) if nodes else {}
+    return commit.get("pushedDate") or commit.get("committedDate") or ""
+
+
+def coderabbit_pinged_head(pr):
+    """True when someone already asked CodeRabbit to review the current head."""
+    since = head_time(pr)
+    return any((c.get("createdAt") or "") >= since for c in pings(pr))
+
+
+def coderabbit_skip(pr, full=False):
+    """Why `request` must not ping CodeRabbit, or None when a ping is allowed.
+
+    A ping on a rate-limited PR can be billed, and an automatic `full review`
+    after "already reviewed" is how one PR got three pings in 20 minutes. Only a
+    person passing --full can ask again after a decline or on the same head.
+    """
+    crb = coderabbit_state(pr)
+    off = coderabbit_off(pr) or crb.get("note")
+    if off:
+        return off
+    if not full:
+        declined = coderabbit_declined(pr)
+        if declined:
+            return declined
+        if crb.get("fresh"):
+            return "CodeRabbit already reviewed head %s" % pr["headRefOid"][:8]
+        if coderabbit_pinged_head(pr):
+            return "CodeRabbit was already asked to review head %s" % pr["headRefOid"][:8]
+    return None
+
+
 def coderabbit_pending(pr, reviewed_at):
     """True when a `@coderabbitai review` ping is newer than CodeRabbit's last review."""
-    for c in reversed(((pr.get("comments") or {}).get("nodes") or [])):
-        if not CR_PING.search(c.get("body") or ""):
-            continue
+    for c in reversed(pings(pr)):
         return not reviewed_at or (c.get("createdAt") or "") > reviewed_at
     return False
 
@@ -436,7 +556,11 @@ def coderabbit_state(pr):
     ctx = [c for c in check_contexts(pr) if (c["name"] or "").lower().startswith("coderabbit")]
     has_history = bool(latest_review(pr, CODERABBIT_BOT)) or bool(ctx)
     if not has_history:
-        if coderabbit_pending(pr, None) and not coderabbit_declined(pr):
+        said_off = coderabbit_declined(pr) or coderabbit_off(pr)
+        if said_off:
+            return {"provider": "coderabbit", "available": False, "fresh": False,
+                    "verdict": None, "off": True, "reason": said_off}
+        if coderabbit_pending(pr, None):
             return {"provider": "coderabbit", "available": True, "fresh": False, "verdict": None,
                     "pending": True, "reason": None}
         return {"provider": "coderabbit", "available": False, "fresh": False,
@@ -452,13 +576,14 @@ def coderabbit_state(pr):
         if m:
             actionable = int(m.group(1))
     declined = coderabbit_declined(pr)
-    if (off or declined) and not fresh:
-        reason = declined or off["description"]
+    said_off = coderabbit_off(pr)
+    if (off or declined or said_off) and not fresh:
+        reason = declined or said_off or off["description"]
         resets = coderabbit_reset(pr)
         if resets and not declined:
             reason = "%s (next review in %s)" % (reason, resets)
         return {"provider": "coderabbit", "available": False, "fresh": False, "verdict": None,
-                "reason": reason, "resetsIn": resets, "reviewedSha": sha}
+                "off": True, "reason": reason, "resetsIn": resets, "reviewedSha": sha}
     verdict = None
     if fresh and actionable is not None:
         verdict = "clean" if actionable == 0 else "changes"
@@ -485,16 +610,95 @@ def sonar_keys(pr, repo_root=None):
             if k not in keys:
                 keys.append(k)
     if not keys and repo_root:
-        for dirpath, dirnames, filenames in os.walk(repo_root):
-            dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "target", "dist", ".venv")]
-            if "sonar-project.properties" in filenames:
-                with open(os.path.join(dirpath, "sonar-project.properties")) as fh:
-                    for line in fh:
-                        if line.strip().startswith("sonar.projectKey="):
-                            k = line.split("=", 1)[1].strip()
-                            if k and k not in keys:
-                                keys.append(k)
+        # No Sonar check on the PR (a stacked PR gets no CI): fall back to the projects the
+        # repo declares, keeping only those whose sources the PR touches.
+        projects = declared_sonar_projects(repo_root)
+        paths = changed_paths(pr)
+        for key, roots in projects:
+            if (paths is None or any(covers(r, p) for r in roots for p in paths)) and key not in keys:
+                keys.append(key)
     return keys
+
+
+SONAR_WORKFLOW_KEY = re.compile(r"-Dsonar\.projectKey=([^\s\"']+)")
+WORKING_DIRECTORY = re.compile(r"^\s*working-directory:\s*([^\s#]+)")
+STEP_START = re.compile(r"^\s*-\s")
+
+
+def declared_sonar_projects(repo_root):
+    """(key, source roots) from every sonar-project.properties and every workflow that
+    passes -Dsonar.projectKey (the Maven scanner has no properties file). Roots are
+    repo-relative; '' means the whole repo."""
+    found = []
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "target", "dist", ".venv")]
+        if "sonar-project.properties" not in filenames:
+            continue
+        base = os.path.relpath(dirpath, repo_root)
+        base = "" if base == "." else base
+        key, project_base, sources, tests = None, ".", [], []
+        with open(os.path.join(dirpath, "sonar-project.properties")) as fh:
+            for line in fh:
+                line = line.strip()
+                if line.startswith("sonar.projectKey="):
+                    key = line.split("=", 1)[1].strip()
+                elif line.startswith("sonar.projectBaseDir="):
+                    project_base = line.split("=", 1)[1].strip()
+                elif line.startswith("sonar.sources="):
+                    sources = [s.strip() for s in line.split("=", 1)[1].split(",") if s.strip()]
+                elif line.startswith("sonar.tests="):
+                    tests = [s.strip() for s in line.split("=", 1)[1].split(",") if s.strip()]
+        if key:
+            base = os.path.join(base, project_base)
+            roots = [os.path.normpath(os.path.join(base, s)) for s in (sources or ["."]) + tests]
+            found.append((key, ["" if r == "." else r.replace(os.sep, "/") for r in roots]))
+    workflows = os.path.join(repo_root, ".github", "workflows")
+    if os.path.isdir(workflows):
+        for name in sorted(os.listdir(workflows)):
+            if not name.endswith((".yml", ".yaml")):
+                continue
+            with open(os.path.join(workflows, name)) as fh:
+                lines = fh.read().splitlines()
+            for i, line in enumerate(lines):
+                if line.lstrip().startswith("#"):
+                    continue
+                m = SONAR_WORKFLOW_KEY.search(line)
+                if m:
+                    found.append((m.group(1), [step_working_directory(lines, i)]))
+    return found
+
+
+def step_working_directory(lines, i):
+    """The working-directory of the workflow step that holds line i, or '' if it has none."""
+    start = i
+    while start > 0 and not STEP_START.match(lines[start]):
+        start -= 1
+    step_indent = len(lines[start]) - len(lines[start].lstrip())
+    end = i + 1
+    while end < len(lines):
+        content = lines[end].lstrip()
+        if content and not content.startswith("#") and len(lines[end]) - len(content) <= step_indent:
+            break
+        end += 1
+    for line in lines[start:end]:
+        m = WORKING_DIRECTORY.match(line)
+        if m:
+            root = os.path.normpath(m.group(1).strip("'\""))
+            return "" if root == "." else root.replace(os.sep, "/")
+    return ""
+
+
+def changed_paths(pr):
+    """The PR's changed files, or None when the list is incomplete (then every project counts)."""
+    conn = pr.get("files") or {}
+    if (conn.get("pageInfo") or {}).get("hasNextPage"):
+        return None
+    paths = [n.get("path") for n in conn.get("nodes") or [] if n.get("path")]
+    return paths or None
+
+
+def covers(root, path):
+    return root == "" or path == root or path.startswith(root + "/")
 
 
 def sonar_get(host, token, path, params):
@@ -524,6 +728,9 @@ def sonar_state(pr, settings, repo_root, skip=False):
                 "reason": "not queried on this path"}
     keys = sonar_keys(pr, repo_root)
     if not keys:
+        if repo_root and declared_sonar_projects(repo_root) and changed_paths(pr) is not None:
+            return {"provider": "sonar", "available": True, "fresh": True, "verdict": "clean",
+                    "projects": [], "reason": "PR touches no declared SonarCloud project"}
         return {"provider": "sonar", "available": False, "verdict": None,
                 "reason": "no SonarCloud check or sonar-project.properties found"}
     token = os.environ.get(settings["sonarTokenEnv"], "")
@@ -632,6 +839,8 @@ def read_stamp(pr, viewer=None):
 def assess(pr, settings, repo_root, cfg=None, skip_sonar=False, enabled=True, deep_review=False):
     head = pr["headRefOid"]
     cop = copilot_state(pr)
+    cop["cap"] = settings.get("maxCopilotRounds", 1)
+    cdx = codex_state(pr, settings)
     crb = coderabbit_state(pr)
     son = sonar_state(pr, settings, repo_root, skip=skip_sonar)
     chk = checks_summary(pr)
@@ -644,7 +853,8 @@ def assess(pr, settings, repo_root, cfg=None, skip_sonar=False, enabled=True, de
     if pr.get("isDraft"):
         blockers.append("PR is a draft")
     if pr.get("mergeable") == "CONFLICTING":
-        blockers.append("PR conflicts with %s - rebase before reviewing again" % pr.get("baseRefName"))
+        blockers.append("PR conflicts with %s - merge the base into the branch (never rebase) and review the new head"
+                        % pr.get("baseRefName"))
     elif pr.get("mergeable") == "UNKNOWN":
         warnings.append("GitHub has not finished computing mergeability")
     require_copilot = settings.get("requireCopilot", True)
@@ -684,7 +894,7 @@ def assess(pr, settings, repo_root, cfg=None, skip_sonar=False, enabled=True, de
         """
         if not st.get("available"):
             reason = st.get("reason") or "unavailable"
-            if required and not CR_OFF.search(reason):
+            if required and not st.get("off") and not CR_OFF.search(reason):
                 blockers.append("%s is unavailable and required: %s" % (key, reason))
             else:
                 warnings.append("%s unavailable: %s" % (key, reason))
@@ -719,7 +929,26 @@ def assess(pr, settings, repo_root, cfg=None, skip_sonar=False, enabled=True, de
 
     copilot_cap = settings.get("maxCopilotRounds", 1)
     judge("copilot", cop, required=require_copilot,
-          capped=bool(copilot_cap) and cop.get("rounds", 0) >= copilot_cap)
+          capped=cop.get("rounds", 0) >= copilot_cap)
+    # codex-review-pr findings sit in one comment, not in threads: the agent answers
+    # them in the loop, so the review itself only warns. The cap is what it enforces.
+    if cdx.get("available"):
+        ref = "%s#%d" % (pr["url"].split("/pull/")[0].replace("https://github.com/", ""),
+                         pr["number"])
+        if not cdx["rounds"]:
+            warnings.append("codex: no independent review yet - run codex-review-pr %s once "
+                            "(round 1 of %d)" % (ref, cdx["cap"]))
+        elif not cdx["fresh"] and cdx["rounds"] >= cdx["cap"]:
+            warnings.append(
+                "codex reviewed head %s and its round cap is spent (%d of %d) - commits %s..%s "
+                "were not re-reviewed" % (cdx["reviewedSha"][:8], cdx["rounds"], cdx["cap"],
+                                          cdx["reviewedSha"][:8], head[:8]))
+        elif not cdx["fresh"]:
+            warnings.append("codex has not reviewed head %s (last: %s) - round %d of %d is left"
+                            % (head[:8], cdx["reviewedSha"][:8], cdx["rounds"] + 1, cdx["cap"]))
+        if cdx["rounds"] > cdx["cap"]:
+            warnings.append("codex ran %d rounds, over the cap of %d (maxIndependentRounds)"
+                            % (cdx["rounds"], cdx["cap"]))
     judge("coderabbit", crb, required=settings.get("requireCodeRabbit", True))
     judge("sonar", son, required=settings.get("requireSonar", True) and not skip_sonar)
 
@@ -744,8 +973,11 @@ def assess(pr, settings, repo_root, cfg=None, skip_sonar=False, enabled=True, de
         warnings.append("base is %s, not the default branch %s - CI and CodeRabbit may be disabled"
                         % (pr.get("baseRefName"), pr.get("_defaultBranch")))
 
+    # A reviewer the org does not require is never waited for: CodeRabbit can take 30+ minutes.
+    require_coderabbit = settings.get("requireCodeRabbit", True)
     settled = ((cop["fresh"] or not require_copilot) and chk["settled"]
-               and (crb["fresh"] or not (crb["available"] or crb.get("pending"))))
+               and (crb["fresh"] or not require_coderabbit
+                    or not (crb["available"] or crb.get("pending"))))
 
     return {
         "repo": pr["url"].split("/pull/")[0].replace("https://github.com/", ""),
@@ -753,7 +985,7 @@ def assess(pr, settings, repo_root, cfg=None, skip_sonar=False, enabled=True, de
         "head": head, "base": pr.get("baseRefName"), "defaultBranch": pr.get("_defaultBranch"),
         "isDraft": pr.get("isDraft"), "mergeable": pr.get("mergeable"),
         "classification": depth,
-        "providers": {"copilot": cop, "coderabbit": crb, "sonar": son},
+        "providers": {"copilot": cop, "codex": cdx, "coderabbit": crb, "sonar": son},
         "checks": {k: chk[k] for k in ("total", "ran", "skipped", "failing", "pending",
                                        "settled", "truncated", "green")},
         "unresolvedThreads": live_threads,
@@ -891,6 +1123,13 @@ def collect_findings(pr, settings, repo_root, args):
         p["source"] = "copilot" if t["source"] == COPILOT_BOT else "coderabbit"
         p["kind"] = "review-thread"
         items.append(p)
+    cdx = codex_state(pr, settings)
+    if cdx.get("available") and cdx.get("fresh"):
+        last = codex_reviews(pr)[-1]
+        items.append({"source": "codex", "kind": "review-comment", "severity": None,
+                      "path": None, "line": None,
+                      "title": "codex-review-pr findings on head %s" % last["sha"][:8],
+                      "body": last["body"], "url": last["url"]})
     items += sonar_findings(pr, settings, repo_root, args.limit)
     chk = checks_summary(pr)
     for c in chk["failing"]:
@@ -915,20 +1154,56 @@ def copilot_bot_id(pr):
     return COPILOT_BOT_ID
 
 
+def codex_skip(pr, settings):
+    cap = settings.get("maxIndependentRounds", 1)
+    rounds = codex_rounds(pr)
+    if settings.get("maxCopilotRounds", 1) > 0:
+        return "Copilot is the independent review for this org"
+    if cap <= 0:
+        return "maxIndependentRounds is 0 for this org"
+    if any((pr.get("headRefOid") or "").startswith(r["sha"]) for r in codex_reviews(pr)):
+        return "already reviewed this head"
+    if rounds >= cap:
+        return ("round cap spent (%d of %d) - triage what it already said, then hand over; "
+                "raise maxIndependentRounds to ask again" % (rounds, cap))
+    return None
+
+
+def request_codex(pr, owner, name, settings):
+    """Run codex-review-pr within maxIndependentRounds; it posts its own comment."""
+    reason = codex_skip(pr, settings)
+    if reason:
+        return {"provider": "codex", "ok": False, "skipped": True, "reason": reason}
+    ref = "%s/%s#%d" % (owner, name, pr["number"])
+    try:
+        p = subprocess.run(["codex-review-pr", ref], capture_output=True, text=True)
+    except FileNotFoundError:
+        return {"provider": "codex", "ok": False,
+                "error": "codex-review-pr is not on PATH; run it where cot is installed: "
+                         "codex-review-pr %s" % ref}
+    return {"provider": "codex", "ok": p.returncode == 0, "ref": ref,
+            "output": (p.stdout or "")[-20000:],
+            "error": None if p.returncode == 0 else (p.stderr or p.stdout).strip()[-300:]}
+
+
 def cmd_request(args, ctx):
-    pr, owner, name = ctx["pr"], ctx["owner"], ctx["name"]
+    pr, owner, name, settings = ctx["pr"], ctx["owner"], ctx["name"], ctx["settings"]
     done = []
     if args.copilot:
-        cap = ctx["settings"].get("maxCopilotRounds", 1)
+        cap = settings.get("maxCopilotRounds", 1)
         rounds = copilot_rounds(pr)
-        if cap and rounds >= cap:
-            done.append({
-                "provider": "copilot", "ok": False, "skipped": True,
-                "reason": "round cap spent (%d of %d) - triage what it already said, "
-                          "then hand over; raise maxCopilotRounds to ask again"
-                          % (rounds, cap),
-            })
+        if cap <= 0:
+            reason = "maxCopilotRounds is 0 for this org - Copilot is off; use codex-review-pr"
+        elif rounds >= cap:
+            reason = ("round cap spent (%d of %d) - triage what it already said, "
+                      "then hand over; raise maxCopilotRounds to ask again" % (rounds, cap))
+        else:
+            reason = None
+        if reason:
+            done.append({"provider": "copilot", "ok": False, "skipped": True, "reason": reason})
             args.copilot = False
+    if getattr(args, "codex", False):
+        done.append(request_codex(pr, owner, name, settings))
     if args.copilot:
         bot = copilot_bot_id(pr)
         q = ("mutation($pr:ID!,$bot:ID!){requestReviews(input:{pullRequestId:$pr,botIds:[$bot],"
@@ -940,12 +1215,20 @@ def cmd_request(args, ctx):
         done.append({"provider": "copilot", "ok": ok, "botId": bot,
                      "error": None if ok else (err or out).strip()[:300]})
     if args.coderabbit:
-        declined = coderabbit_declined(pr) if not args.full else None
-        body = "@coderabbitai full review" if (args.full or declined) else "@coderabbitai review"
-        out, rc, err = gh(["api", "-X", "POST",
-                           "repos/%s/%s/issues/%d/comments" % (owner, name, pr["number"]),
-                           "-f", "body=%s" % body], check=False)
-        done.append({"provider": "coderabbit", "ok": rc == 0, "error": None if rc == 0 else err.strip()[:300]})
+        if not settings.get("requestCodeRabbit", True):
+            reason = "requestCodeRabbit is false for this org"
+        else:
+            reason = coderabbit_skip(pr, full=args.full)
+        if reason:
+            done.append({"provider": "coderabbit", "ok": False, "skipped": True, "reason": reason})
+        else:
+            # Never escalate on our own: `full review` only when a person passed --full.
+            body = "@coderabbitai full review" if args.full else "@coderabbitai review"
+            out, rc, err = gh(["api", "-X", "POST",
+                               "repos/%s/%s/issues/%d/comments" % (owner, name, pr["number"]),
+                               "-f", "body=%s" % body], check=False)
+            done.append({"provider": "coderabbit", "ok": rc == 0, "body": body,
+                         "error": None if rc == 0 else err.strip()[:300]})
     print(json.dumps({"head": pr["headRefOid"], "requested": done}, indent=2))
 
 
@@ -994,6 +1277,8 @@ def render_stamp(state, rounds, notes):
             extra = st.get("headline") or ""
             if st.get("effort"):
                 extra += " (effort: %s)" % st["effort"]
+        elif key == "codex":
+            extra = "rounds %d of %d" % (st.get("rounds", 0), st.get("cap", 1))
         elif key == "coderabbit":
             extra = "actionable: %s" % st.get("actionable")
         elif key == "sonar":
@@ -1017,6 +1302,7 @@ def render_stamp(state, rounds, notes):
         "| reviewer | verdict | detail |",
         "| --- | --- | --- |",
         line("copilot", p["copilot"]),
+        line("codex", p["codex"]),
         line("coderabbit", p["coderabbit"]),
         line("sonar", p["sonar"]),
         "| checks | %s | %d ran, %d skipped, %d failing, %d pending |" % (
@@ -1153,8 +1439,10 @@ def human_status(s):
         s["head"][:8], s["base"], s["classification"]["level"],
         (" <- " + "; ".join(s["classification"]["reasons"])) if s["classification"]["reasons"] else ""))
     lines.append("")
-    for key in ("copilot", "coderabbit", "sonar"):
-        p = s["providers"][key]
+    for key in ("copilot", "codex", "coderabbit", "sonar"):
+        p = s["providers"].get(key)
+        if p is None:
+            continue
         if not p.get("available"):
             lines.append("  %-11s n/a       %s" % (key, p.get("reason") or "not enabled"))
             continue
@@ -1168,6 +1456,8 @@ def human_status(s):
         extra = "  effort: %s" % p["effort"] if p.get("effort") else ""
         if p.get("rounds"):
             extra += "  rounds: %d" % p["rounds"]
+            if p.get("cap") is not None:
+                extra += "/%d" % p["cap"]
         lines.append("  %-11s %-9s %s%s" % (key, verdict, fresh, extra))
     c = s["checks"]
     lines.append("  %-11s %-9s %d ran / %d skipped / %d failing / %d pending" % (
@@ -1242,7 +1532,10 @@ def main():
     p = sub.add_parser("request", help="request or re-request reviews on the current head")
     p.add_argument("--copilot", action="store_true")
     p.add_argument("--coderabbit", action="store_true")
-    p.add_argument("--full", action="store_true", help="CodeRabbit: full review instead of incremental")
+    p.add_argument("--codex", action="store_true",
+                   help="run codex-review-pr where Copilot is off, within maxIndependentRounds")
+    p.add_argument("--full", action="store_true",
+                   help="CodeRabbit: full review; only when a person asks for it")
     p.add_argument("--all", action="store_true")
 
     p = sub.add_parser("reply", help="reply inside a review thread")
@@ -1279,12 +1572,10 @@ def main():
 
     if args.cmd == "request":
         ctx = build_ctx(args, need_state=False)
-        if args.all or not (args.copilot or args.coderabbit):
-            args.copilot = True
-            # Requesting is cheap; skip only when CodeRabbit itself said it is off.
-            # "No history" is the first request, not a reason to never send one.
-            crb = coderabbit_state(ctx["pr"])
-            args.coderabbit = not (crb.get("note") or CR_OFF.search(crb.get("reason") or ""))
+        if args.all or not (args.copilot or args.coderabbit or args.codex):
+            # cmd_request decides what to skip: org settings, rate limits, declines,
+            # round caps and a ping already sent for this head.
+            args.copilot = args.coderabbit = args.codex = True
         cmd_request(args, ctx)
         return 0
 

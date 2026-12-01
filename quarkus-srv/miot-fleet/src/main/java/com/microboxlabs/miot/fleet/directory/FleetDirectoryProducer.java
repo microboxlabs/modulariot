@@ -1,14 +1,11 @@
 package com.microboxlabs.miot.fleet.directory;
 
+import com.microboxlabs.miot.core.gps.GpsDatabase;
+import com.microboxlabs.miot.core.gps.SignalStates;
 import com.microboxlabs.miot.core.vehicle.VehicleImages;
 import io.quarkus.arc.properties.IfBuildProperty;
 import io.quarkus.scheduler.Scheduled;
-import io.vertx.mutiny.core.Vertx;
-import io.vertx.mutiny.pgclient.PgBuilder;
 import io.vertx.mutiny.sqlclient.Pool;
-import io.vertx.pgclient.PgConnectOptions;
-import io.vertx.sqlclient.PoolOptions;
-import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
@@ -18,14 +15,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
- * Wires the fleet directory from {@code miot.fleet.source}: {@code gps} reads the GPS database through
- * {@code miot.fleet.gps.*} with read-only sessions and keeps edits in the modulith database; {@code demo} serves
+ * Wires the fleet directory from {@code miot.fleet.source}: {@code gps} reads the GPS database
+ * ({@link GpsDatabase}) and keeps edits in the modulith database; {@code demo} serves
  * fixed data and keeps edits in memory; anything else answers 503.
  */
 @ApplicationScoped
@@ -34,30 +30,28 @@ public class FleetDirectoryProducer {
 
     private static final Logger LOG = Logger.getLogger(FleetDirectoryProducer.class);
 
-    private final Vertx vertx;
     private final Instance<Pool> modulithPool;
+    private final GpsDatabase gps;
     private final VehicleImages images;
+    private final Instance<SignalStates> signals;
     private final String source;
-    private final Optional<String> url;
-    private final Optional<String> username;
-    private final Optional<String> password;
     private final ZoneId zone;
     private final Duration cacheTtl;
     private final Duration history;
     private final int backfillPerRun;
     private final Clock clock = Clock.systemUTC();
-    private Pool gpsPool;
     private Wiring wiring;
 
-    FleetDirectoryProducer(Vertx vertx, Instance<Pool> modulithPool, VehicleImages images,
-            FleetConfig config) {
-        this.vertx = vertx;
+    @ConfigProperty(name = "miot.component.fleet.enabled", defaultValue = "false")
+    boolean componentEnabled;
+
+    FleetDirectoryProducer(Instance<Pool> modulithPool, GpsDatabase gps, VehicleImages images, FleetConfig config,
+            Instance<SignalStates> signals) {
         this.modulithPool = modulithPool;
+        this.signals = signals;
+        this.gps = gps;
         this.images = images;
         this.source = config.source();
-        this.url = config.gps().reactiveUrl().filter(s -> !s.isBlank());
-        this.username = config.gps().username().filter(s -> !s.isBlank());
-        this.password = config.gps().password();
         this.zone = ZoneId.of(config.zone());
         this.cacheTtl = config.cacheTtl();
         this.history = config.activity().history();
@@ -74,6 +68,9 @@ public class FleetDirectoryProducer {
     @Scheduled(every = "${miot.fleet.activity.every:15m}", delayed = "${miot.fleet.activity.delay:30s}",
             concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void rollUpActivity() {
+        if (!componentEnabled) {
+            return;
+        }
         ActivityRollup rollup = wiring().rollup();
         if (rollup == null) {
             return;
@@ -98,16 +95,16 @@ public class FleetDirectoryProducer {
             FleetData data = new DemoFleetData(clock::instant);
             ActivityStore activity = new InMemoryActivityStore();
             wiring = new Wiring(
-                    new FleetDirectoryService(data, new InMemoryProfileStore(), activity, new AssetImages(images), clock, zone,
-                            cacheTtl),
+                    new FleetDirectoryService(data, new InMemoryProfileStore(), activity, new AssetImages(images),
+                            signals(), new FleetDirectoryService.Settings(clock, zone, cacheTtl)),
                     new ActivityRollup(data, activity, clock, zone, history, (int) history.toHours()));
-        } else if ("gps".equals(source) && url.isPresent() && username.isPresent()) {
+        } else if ("gps".equals(source) && gps.configured()) {
             LOG.info("Fleet directory: GPS database, read only; edits in the modulith database");
-            FleetData data = new GpsFleetData(this::gpsPool);
+            FleetData data = new GpsFleetData(gps::readPool);
             ActivityStore activity = new PgActivityStore(modulithPool::get);
             wiring = new Wiring(
-                    new FleetDirectoryService(data, new PgProfileStore(modulithPool::get), activity, new AssetImages(images), clock,
-                            zone, cacheTtl),
+                    new FleetDirectoryService(data, new PgProfileStore(modulithPool::get), activity,
+                            new AssetImages(images), signals(), new FleetDirectoryService.Settings(clock, zone, cacheTtl)),
                     new ActivityRollup(data, activity, clock, zone, history, backfillPerRun));
         } else {
             LOG.infof("Fleet directory: none (miot.fleet.source=%s)", source);
@@ -117,55 +114,9 @@ public class FleetDirectoryProducer {
         return wiring;
     }
 
-    private synchronized Pool gpsPool() {
-        if (gpsPool == null) {
-            Address address = Address.parse(url.orElseThrow());
-            PgConnectOptions connect = new PgConnectOptions()
-                    .setHost(address.host())
-                    .setPort(address.port())
-                    .setDatabase(address.database())
-                    .setUser(username.orElseThrow())
-                    .setPassword(password.orElse(""))
-                    .setProperties(Map.of(
-                            "application_name", "miot-fleet",
-                            "default_transaction_read_only", "on",
-                            "TimeZone", "UTC"));
-            gpsPool = PgBuilder.pool().with(new PoolOptions().setMaxSize(3)).connectingTo(connect).using(vertx)
-                    .build();
-        }
-        return gpsPool;
-    }
-
-    @PreDestroy
-    synchronized void close() {
-        if (gpsPool != null) {
-            gpsPool.closeAndAwait();
-        }
-    }
-
-    /** Host, port and database of a {@code postgresql://[user@]host[:port]/db} URL; the scheme is optional. */
-    record Address(String host, int port, String database) {
-
-        static Address parse(String url) {
-            String rest = url.replaceFirst("^postgres(ql)?://", "");
-            int query = rest.indexOf('?');
-            if (query >= 0) {
-                rest = rest.substring(0, query);
-            }
-            int at = rest.lastIndexOf('@');
-            if (at >= 0) {
-                rest = rest.substring(at + 1);
-            }
-            int slash = rest.indexOf('/');
-            String hostPort = slash >= 0 ? rest.substring(0, slash) : rest;
-            String database = slash >= 0 && slash + 1 < rest.length() ? rest.substring(slash + 1) : "prod_iot_gps";
-            int colon = hostPort.lastIndexOf(':');
-            if (colon > 0) {
-                return new Address(hostPort.substring(0, colon), Integer.parseInt(hostPort.substring(colon + 1)),
-                        database);
-            }
-            return new Address(hostPort.isEmpty() ? "localhost" : hostPort, 5432, database);
-        }
+    /** The symptoms module's lost-signal states, when it is deployed here. */
+    private SignalStates signals() {
+        return signals.isResolvable() ? signals.get() : null;
     }
 
     /** No source configured: every read answers 503. */

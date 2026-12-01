@@ -9,6 +9,14 @@ import {
   serviceTypeLabel,
 } from "@/features/calendar/services/service-types";
 import type { DashboardFilterOption } from "@/features/dashboard/types/dashboard.types";
+import {
+  DEFAULT_OPERATOR_FILTER,
+  OPERATOR_PARAM,
+} from "@/features/symptoms/model/operator-filter";
+import {
+  TREATMENT_PARAM,
+  TREATMENT_STATES,
+} from "@/features/symptoms/model/treatment-state";
 
 export type NavParam = {
   label: string;
@@ -121,18 +129,50 @@ function storytelling_params(storyDict: I18nRecord): ParamType[] {
   ];
 }
 
-const symptoms_params: ParamType[] = [
-  setParam("asset_id", "text"),
-  setParam("trip_id", "text"),
-  setParam("driver_id", "text"),
-  setParam("carrier_id", "text"),
-  setParam("origin", "text"),
-  setParam("destination", "text"),
-  setParam("date", "date_range"),
-  // Options are not static: they come from the symptom names the symptoms
-  // table aggregates into localStorage. See `useSymptomNames`.
-  setParam("symptom_name", "selector"),
-];
+/** The symptom cards' levels: code black, critical, compromised, observation, ignored. */
+const ICU_CODE_FILTERS = ["4", "3", "2", "1", "9"];
+
+function symptoms_params(searchbarDict: I18nRecord): ParamType[] {
+  return [
+    // "Todos" is the badge's own first entry, which writes `FILTER_ANY`.
+    setParam(
+      OPERATOR_PARAM,
+      "selector",
+      [
+        { value: "required", label: tr("operator_required", searchbarDict) },
+        { value: "none", label: tr("operator_none", searchbarDict) },
+      ],
+      DEFAULT_OPERATOR_FILTER
+    ),
+    setParam(
+      TREATMENT_PARAM,
+      "selector",
+      TREATMENT_STATES.map((state) => ({
+        value: state,
+        label: trDynamic(`treatment_${state}`, searchbarDict),
+      }))
+    ),
+    // The level the symptom cards select, so the bar can show and clear it.
+    setParam(
+      "icu_code",
+      "selector",
+      ICU_CODE_FILTERS.map((code) => ({
+        value: code,
+        label: tr(`icu_code_${code}`, searchbarDict),
+      }))
+    ),
+    setParam("asset_id", "text"),
+    setParam("trip_id", "text"),
+    setParam("driver_id", "text"),
+    setParam("carrier_id", "text"),
+    setParam("origin", "text"),
+    setParam("destination", "text"),
+    setParam("date", "date_range"),
+    // Options are not static: they come from the symptom names the symptoms
+    // table aggregates into localStorage. See `useSymptomNames`.
+    setParam("symptom_name", "selector"),
+  ];
+}
 
 function setParam(
   param: ParamType,
@@ -158,13 +198,18 @@ export function getNavegationParams(dict: I18nRecord, size: number) {
     // Synthetic key — see `resolveSection` in section-filter-bar-controller.
     // Not a path segment, so `/calendar` (the landing page) stays bar-less.
     "calendar-planning": getParamsFixed(calendar, dict),
+    "trips-board": getParamsFixed([setParam("q", "text")], dict),
+    "trips-finished": getParamsFixed(
+      [setParam("q", "text"), setParam("date_range", "date_range")],
+      dict
+    ),
     "where-is-my-load": getParamsFixed(
       where_is_my_load_params,
       dict,
       size > 0,
       true
     ),
-    symptoms: getParamsFixed(symptoms_params, dict),
+    symptoms: getParamsFixed(symptoms_params(searchbarDict), dict),
     "geographic-view": getParamsFixed([setParam("licensePlate", "text")], dict),
     "collaborators-management": getParamsFixed(
       collaborators_management_params,
@@ -197,8 +242,7 @@ function getParamsFixed(
       },
       unique,
       options: typeof param === "string" ? undefined : param.options,
-      defaultValue:
-        typeof param === "string" ? undefined : param.defaultValue,
+      defaultValue: typeof param === "string" ? undefined : param.defaultValue,
     };
   });
 }

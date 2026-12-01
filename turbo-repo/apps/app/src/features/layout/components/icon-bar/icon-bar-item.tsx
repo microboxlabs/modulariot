@@ -4,40 +4,34 @@ import { useState, type ComponentProps, type FC } from "react";
 import Link from "next/link";
 import { twMerge } from "tailwind-merge";
 import { usePermissions } from "@/features/auth/hooks/use-permissions";
+import { useLocalizedHref } from "../../hooks/use-localized-href";
 
 interface IconBarItemProps {
   icon?: FC<ComponentProps<"svg">>;
-  label: string;
   translatedLabel: string;
   href?: string;
   hasChildren: boolean;
   isActive: boolean;
   isPanelOpen: boolean;
-  requiredGroups?: string[];
-  blockedGroups?: string[];
+  requiredPermissions?: string[];
   onClick: () => void;
 }
 
 export default function IconBarItem({
   icon: Icon,
-  label,
   translatedLabel,
   href,
   hasChildren,
   isActive,
   isPanelOpen,
-  requiredGroups = [],
-  blockedGroups = [],
+  requiredPermissions,
   onClick,
 }: Readonly<IconBarItemProps>) {
-  const { hasPermission, userGroups } = usePermissions();
+  const { canAccess } = usePermissions();
+  const localize = useLocalizedHref();
   const [isHovered, setIsHovered] = useState(false);
 
-  const hasBlockedGroup = blockedGroups.some((group) =>
-    userGroups.includes(group)
-  );
-  if (hasBlockedGroup) return null;
-  if (!hasPermission(requiredGroups)) return null;
+  if (!canAccess({ requiredPermissions })) return null;
 
   const showLabel = isHovered && !isPanelOpen;
 
@@ -104,7 +98,7 @@ export default function IconBarItem({
   return (
     <li>
       <Link
-        href={href ?? "#"}
+        href={localize(href ?? "#")}
         aria-label={translatedLabel}
         onClick={onClick}
         className="flex w-full items-center justify-center"

@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.microboxlabs.miot</groupId>
         <artifactId>miot-parent</artifactId>
-        <version>0.5.38</version>
+        <version>0.5.59</version>
     </parent>
 
     <artifactId>miot-symptoms</artifactId>
@@ -24,6 +24,26 @@
             <artifactId>miot-core</artifactId>
         </dependency>
         <dependency>
+            <!-- The GPS frame the signal builder reads and the gps_signal source's frame fields. -->
+            <groupId>com.microboxlabs.miot</groupId>
+            <artifactId>miot-gps-model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-validator</artifactId>
+        </dependency>
+        <dependency>
+            <!-- The S2 cell of a position, the key of the GPS database's route history (signal.trip.eta_deviation_min). -->
+            <groupId>com.google.geometry</groupId>
+            <artifactId>s2-geometry</artifactId>
+            <version>2.0.0</version>
+        </dependency>
+        <dependency>
+            <!-- The evaluator's episodes. The plain Vert.x client, so a modulith without Redis needs no Redis config. -->
+            <groupId>io.smallrye.reactive</groupId>
+            <artifactId>smallrye-mutiny-vertx-redis-client</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest-jackson</artifactId>
         </dependency>
@@ -31,11 +51,16 @@
             <!-- CEL, the language symptom rules are written in: type-checks them against a source schema. -->
             <groupId>dev.cel</groupId>
             <artifactId>cel</artifactId>
-            <version>0.11.1</version>
+            <version>0.13.1</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-reactive-pg-client</artifactId>
+        </dependency>
+        <dependency>
+            <!-- The SLA timer (cases.SlaTimer). -->
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-scheduler</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -44,6 +69,11 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-micrometer</artifactId>
+        </dependency>
+        <!-- The Control Tower's tenant-wide case reads are kept a few seconds per tenant (store.CaseReadCache). -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-caffeine</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -65,6 +95,17 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Match the Prometheus registry used by the gateway in the deployed modulith. -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus-simpleclient</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

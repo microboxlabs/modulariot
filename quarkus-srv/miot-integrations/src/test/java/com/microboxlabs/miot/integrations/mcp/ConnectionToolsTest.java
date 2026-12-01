@@ -66,6 +66,7 @@ class ConnectionToolsTest {
         JwtClaims claims = new JwtClaims();
         claims.setSubject("auth0|" + email);
         claims.setClaim("email", email);
+        claims.setClaim("email_verified", true);
         QuarkusSecurityIdentity identity = QuarkusSecurityIdentity.builder()
                 .setPrincipal(new DefaultJWTCallerPrincipal(claims))
                 .build();
@@ -75,7 +76,7 @@ class ConnectionToolsTest {
                 tenant, List.of("azp", "aud"));
         ConnectionTesterRegistry testers = new ConnectionTesterRegistry(null, null) {
             @Override
-            public ConnectionTester testerFor(ProviderType providerType) {
+            public ConnectionTester testerFor(IntegrationConnection connection) {
                 return new ConnectionTester() {
                     @Override
                     public boolean supports(ProviderType type) {

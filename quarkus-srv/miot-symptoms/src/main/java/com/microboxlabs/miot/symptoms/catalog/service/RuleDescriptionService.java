@@ -2,6 +2,7 @@ package com.microboxlabs.miot.symptoms.catalog.service;
 
 import com.microboxlabs.miot.core.api.HarnessClient;
 import com.microboxlabs.miot.symptoms.catalog.cel.RuleText;
+import com.microboxlabs.miot.symptoms.catalog.cel.RuleVariables;
 import com.microboxlabs.miot.symptoms.catalog.domain.DataSource;
 import com.microboxlabs.miot.symptoms.catalog.domain.RuleDescription;
 import com.microboxlabs.miot.symptoms.catalog.domain.SourceField;
@@ -53,16 +54,9 @@ public class RuleDescriptionService {
             "levels.3", "levels.4", "lifecycle.open", "lifecycle.close", LEVELS, LIFECYCLE, OVERVIEW);
     private static final Pattern LOCALE = Pattern.compile("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?");
 
-    private static final Map<String, String> LEVEL_LABELS = Map.of(
-            "medida", "valor medido",
-            "sostenido_s", "segundos que lleva la condición");
+    private static final Map<String, String> LEVEL_LABELS = RuleVariables.labels(RuleVariables.LEVEL, DEFAULT_LOCALE);
 
-    private static final Map<String, String> CASE_LABELS = Map.of(
-            "caso.condicion_s", "segundos con la condición presente",
-            "caso.normal_s", "segundos desde que volvió a la normalidad",
-            "caso.edad_h", "horas desde que se abrió el caso",
-            "caso.nivel", "nivel del caso",
-            "caso.cerrado_por_operador", "el operador cerró el caso");
+    private static final Map<String, String> CASE_LABELS = RuleVariables.labels(RuleVariables.CASE, DEFAULT_LOCALE);
 
     /** Who is asking, forwarded to the Harness as on the chat proxy. */
     public record Caller(String authorization, String tenantClientId, String userEmail) {

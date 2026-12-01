@@ -1,8 +1,7 @@
 "use client";
-import { z } from "zod";
+import { z } from "zod/v3";
 import useSWR, { SWRConfiguration } from "swr";
-import { useEffect, useMemo, useRef, useCallback } from "react";
-import { usePathname } from "next/navigation";
+import { useMemo, useRef, useCallback } from "react";
 import fetcher, { createFetcherError } from "./fetcher";
 import { safeJsonParse } from "./safe-json";
 import { KanbanBoardTaskResponse } from "@/features/shipping/types/common.types";
@@ -19,16 +18,26 @@ import {
 import { GetEntityInfoResponse } from "./microboxlabs-api/microboxlabs-api.types";
 import { FetcherError, FetcherErrorCode } from "./fetcher.types";
 import {
+  SymptomConstellationCounts,
   SymptomDashboard,
   SymptomTableResponse,
 } from "../../symptoms/types/symptoms";
 import { SymptomsICUItemResponse } from "@/app/api/symptoms/icu/route.type";
 import {
+  OPERATOR_PARAM,
+  type OperatorFilter,
+} from "@/features/symptoms/model/operator-filter";
+import {
+  TREATMENT_PARAM,
+  type TreatmentState,
+} from "@/features/symptoms/model/treatment-state";
+import {
   MapPosition,
   MapPositionResume,
 } from "@/features/geographic-view/types/map";
 import { MapService } from "@/features/geographic-view/services/map.service";
-import { TreatmentsRequest } from "@/app/api/treatments/route.type";
+import { isOfflineFrame } from "@/features/geographic-view/utils/signal-state";
+import { isEngineOffFrame } from "@/features/geographic-view/utils/engine-state";
 import { TreatmentsLocationResponseItem } from "@/app/api/treatments/location/route.type";
 import {
   SignIdCardRequest,
@@ -64,6 +73,10 @@ import type {
   TimeWindowUsageResponse,
 } from "@microboxlabs/miot-calendar-client";
 import type { ServiceType } from "./alfresco-api/service-types.types";
+import {
+  isEngineCaseId,
+  tripIdOf,
+} from "@/features/symptoms/model/treatment-link";
 import type { ObservationTypeItem } from "./alfresco-api/observation-types.types";
 
 export function useMyTasks(
@@ -260,12 +273,19 @@ export function useVerifyDocument(documentId: string) {
   };
 }
 
-export function useSymptoms(date_range?: { from: string; to: string }) {
+export function useSymptoms(
+  date_range?: { from: string; to: string },
+  operator?: OperatorFilter
+) {
+  const params = [
+    date_range?.from && date_range?.to
+      ? `from=${date_range.from}&to=${date_range.to}`
+      : "",
+    operator ? `${OPERATOR_PARAM}=${operator}` : "",
+  ].filter(Boolean);
   const { data, error, isLoading } = useSWR<SymptomDashboard, FetcherError>(
     "/app/api/symptoms/dashboard" +
-      (date_range?.from && date_range?.to
-        ? `?from=${date_range.from}&to=${date_range.to}`
-        : ""),
+      (params.length ? `?${params.join("&")}` : ""),
     fetcher,
     {
       refreshInterval: 30000,
@@ -274,9 +294,11 @@ export function useSymptoms(date_range?: { from: string; to: string }) {
     }
   );
 
+  // Ignored cases are on hold: out of the total.
   const count = data
-    ? Object.values(data).reduce<number>(
-        (sum, value) => (typeof value === "number" ? sum + value : sum),
+    ? Object.entries(data).reduce<number>(
+        (sum, [key, value]) =>
+          typeof value === "number" && key !== "ignored" ? sum + value : sum,
         0
       )
     : 0;
@@ -317,6 +339,8 @@ export function useSymptomsTable({
   destination = "",
   symptom_name = "",
   date_range,
+  operator,
+  treatment,
 }: {
   page?: number;
   pageSize?: number;
@@ -330,8 +354,12 @@ export function useSymptomsTable({
   symptom_name?: string;
   date_range?: {
     from: string;
-    to: string;
+    to?: string;
   };
+  /** Without it the API answers its default. */
+  operator?: OperatorFilter;
+  /** Without it every treatment state is listed. */
+  treatment?: TreatmentState;
 }) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<
     SymptomTableResponse,
@@ -348,7 +376,9 @@ export function useSymptomsTable({
     ${param_set(destination, "destination")}
     ${param_set(symptom_name, "symptom_name")}
     ${param_set(date_range?.from ?? null, "from")}
-    ${param_set(date_range?.to ?? null, "to")}`,
+    ${param_set(date_range?.to ?? null, "to")}
+    ${param_set(operator ?? null, OPERATOR_PARAM)}
+    ${param_set(treatment ?? null, TREATMENT_PARAM)}`,
     fetcher,
     {
       refreshInterval: 30000,
@@ -366,55 +396,75 @@ export function useSymptomsTable({
   };
 }
 
-export function useHistoricSignals({
-  assetId,
-  p_from,
-  p_to,
-}: {
-  assetId: string;
-  p_from: string;
-  p_to: string;
-}) {
-  const { data, error, isLoading } = useSWR<SymptomTableResponse, FetcherError>(
-    // Pass null to prevent the request from executing
-    assetId && p_from && p_to
-      ? `/app/api/signals/historic-signals?asset_id=${assetId}&p_from=${p_from}&p_to=${p_to}`
-      : null,
-    fetcher
-  );
+/**
+ * Open cases by condition and vehicles on a trip for the symptoms table's
+ * filters, refreshed with the table. The condition and the page are not sent:
+ * every condition is counted. Nothing is read while `enabled` is false.
+ */
+export function useSymptomCounts(
+  {
+    trip_id = "",
+    asset_id = "",
+    driver_id = "",
+    carrier_id = "",
+    origin = "",
+    destination = "",
+    symptom_name = "",
+    date_range,
+    operator,
+    treatment,
+  }: {
+    trip_id?: string;
+    asset_id?: string;
+    driver_id?: string;
+    carrier_id?: string;
+    origin?: string;
+    destination?: string;
+    symptom_name?: string;
+    operator?: OperatorFilter;
+    treatment?: TreatmentState;
+    date_range?: { from: string; to?: string };
+  },
+  enabled = true
+) {
+  const params = new URLSearchParams();
+  const filters: [string, string | undefined][] = [
+    [OPERATOR_PARAM, operator],
+    [TREATMENT_PARAM, treatment],
+    ["trip_id", trip_id],
+    ["asset_id", asset_id],
+    ["driver_id", driver_id],
+    ["carrier_id", carrier_id],
+    ["origin", origin],
+    ["destination", destination],
+    ["symptom_name", symptom_name],
+    ["from", date_range?.from],
+    ["to", date_range?.to],
+  ];
+  for (const [name, value] of filters) {
+    if (value) params.set(name, value);
+  }
+  const search = params.size ? `?${params}` : "";
 
-  return {
-    data,
-    isLoading,
-    error,
-  };
+  const { data, error, isLoading } = useSWR<
+    SymptomConstellationCounts,
+    FetcherError
+  >(enabled ? `/app/api/symptoms/counts${search}` : null, fetcher, {
+    refreshInterval: 30000,
+    revalidateOnFocus: true,
+    revalidateOnReconnect: true,
+  });
+
+  return { counts: data, loading: isLoading, error };
 }
 
-export function useHistoricTimeline({
-  assetId,
-  p_from,
-  p_to,
-}: {
-  assetId: string;
-  p_from: string;
-  p_to: string;
-}) {
-  const { data, error, isLoading } = useSWR<any, FetcherError>(
-    `/app/api/signals/timeline?asset_id=${assetId}&p_from=${p_from}&p_to=${p_to}`,
-    fetcher
-  );
-
-  return {
-    data,
-    isLoading,
-    error,
-  };
-}
-
-export function useSymptomsIcu(condition?: string) {
-  const url = condition
-    ? `/app/api/symptoms/icu?p_icu_code=${condition}`
-    : "/app/api/symptoms/icu";
+export function useSymptomsIcu(condition?: string, operator?: OperatorFilter) {
+  const params = [
+    condition ? `p_icu_code=${condition}` : "",
+    operator ? `${OPERATOR_PARAM}=${operator}` : "",
+  ].filter(Boolean);
+  const url =
+    "/app/api/symptoms/icu" + (params.length ? `?${params.join("&")}` : "");
 
   const { data, error, isLoading, isValidating, mutate } = useSWR<
     SymptomsICUItemResponse[],
@@ -441,23 +491,31 @@ export function useSymptomsIcu(condition?: string) {
   };
 }
 
-export function useMapPositions() {
+export function useMapPositions(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const { data, error, isLoading, mutate } = useSWR<
     MapPosition[],
     FetcherError
   >(
-    "/app/api/map",
+    enabled ? "/app/api/map" : null,
     async (url: string) => {
       const response = await fetch(url);
       const data = await safeJsonParse<MapPosition[]>(response);
       return data?.map((position: MapPosition) => {
+        const assetId = position.asset_id?.trim()
+          ? position.asset_id
+          : position.assetid;
         const [longitude, latitude] = MapService.parseWKBPoint(
           position.location
         );
         return {
           ...position,
+          asset_id: assetId,
+          assetid: assetId,
           longitude,
           latitude,
+          lost_signal: isOfflineFrame(position.timestamp, position.signal),
+          engine_off: isEngineOffFrame(position),
         };
       });
     },
@@ -481,12 +539,13 @@ export function useMapPositions() {
   };
 }
 
-export function useMapPositionsResume() {
+export function useMapPositionsResume(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const { data, error, isLoading, mutate } = useSWR<
     MapPositionResume,
     FetcherError
   >(
-    "/app/api/map/resume",
+    enabled ? "/app/api/map/resume" : null,
     async (url: string) => {
       const response = await fetch(url);
       return safeJsonParse<MapPositionResume>(response);
@@ -507,8 +566,9 @@ export function useMapPositionsResume() {
 }
 
 export function useGeofences(tripId: string) {
+  const trip = tripIdOf(tripId);
   const { data, error, isLoading } = useSWR<any, FetcherError>(
-    `/app/api/map/geofences?tripId=${tripId}`,
+    trip ? `/app/api/map/geofences?tripId=${trip}` : null,
     fetcher
   );
 
@@ -537,19 +597,6 @@ export function useTreatmentsTemplates(
     treatments_templates_error: error,
     treatments_templates_isLoading: isLoading,
   };
-}
-
-export function requestTreatment(
-  treatmentRequest: TreatmentsRequest
-): Promise<TreatmentsRequest> {
-  const url = `/app/api/treatments`;
-  return fetcher(url, {
-    headers: {
-      "Content-Type": "application/json",
-    },
-    method: "POST",
-    body: JSON.stringify(treatmentRequest),
-  });
 }
 
 interface Release {
@@ -637,16 +684,20 @@ export function useTreatmentsLocation(
   last_date: string, */
   symptom_id: string
 ) {
-  const shouldFetch = tripId && symptom_name; //&& first_date && last_date
-  //&first_date=${first_date}&last_date=${last_date}
+  const trip = tripIdOf(tripId);
+  // The evaluator's cases may have no trip; their signals are read by symptom.
+  const shouldFetch =
+    !!symptom_name && (!!trip || (!!symptom_id && isEngineCaseId(symptom_id)));
+  const tripParam = trip ? `trip_id=${encodeURIComponent(trip)}&` : "";
   const { data, error, isLoading } = useSWR<
     TreatmentsLocationResponseItem,
     FetcherError
   >(
     shouldFetch
-      ? `/app/api/treatments/location?trip_id=${tripId}&symptom_name=${symptom_name}&symptom_id=${symptom_id}`
+      ? `/app/api/treatments/location?${tripParam}symptom_name=${encodeURIComponent(symptom_name)}&symptom_id=${encodeURIComponent(symptom_id)}`
       : null,
-    fetcher
+    fetcher,
+    { refreshInterval: (current) => (current?.closed === false ? 60_000 : 0) }
   );
 
   return {
@@ -710,26 +761,6 @@ export function useGetUserStates() {
     `/app/api/user/states`,
     fetcher
   );
-  const pathname = usePathname();
-
-  // Handle 401 errors (session expired) by redirecting to sign-in
-  useEffect(() => {
-    if (error?.status === 401) {
-      // Extract language from pathname (format: /app/[lang]/... or /[lang]/...)
-      const pathSegments = pathname.split("/").filter(Boolean);
-      // Remove 'app' prefix if present
-      const segmentsWithoutApp =
-        pathSegments[0] === "app" ? pathSegments.slice(1) : pathSegments;
-      // Find the language segment (usually 'es' or 'en')
-      const lang =
-        segmentsWithoutApp.find(
-          (segment) => segment === "es" || segment === "en"
-        ) || "es"; // Default to 'es' if not found
-
-      // Redirect to sign-in page with language
-      globalThis.location.href = `/${lang}/sign-in`;
-    }
-  }, [error, pathname]);
 
   return {
     user_states: data,

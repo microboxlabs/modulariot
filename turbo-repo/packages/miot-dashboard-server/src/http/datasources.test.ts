@@ -310,6 +310,14 @@ describe("the serialization gate", () => {
       queryCatalog: "answers projected public metadata, never credential fields",
       capabilities: CONFIG_NOT_CREDENTIALS,
       permissions: CONFIG_NOT_CREDENTIALS,
+      dashboardFolder: "answers nothing but a status, never credentials",
+      folders: "answers folder names and ids, never credentials",
+      folder: "answers folder names and ids, never credentials",
+      folderPermissions: "answers authority ids and roles, never credentials",
+      stars: "answers dashboard slugs, never credentials",
+      dashboardStar: "answers nothing but a status, never credentials",
+      recents: "answers dashboard slugs and times, never credentials",
+      dashboardOpen: "answers nothing but a status, never credentials",
       datasources: [
         { method: "GET", path: DS, user: "alice" },
         { method: "POST", path: DS, user: "alice", body: pgrest },
@@ -366,6 +374,12 @@ describe("the serialization gate", () => {
         { method: "POST", path: `${DS}/missing/test`, user: "alice" },
       ],
       credentials: [{ method: "GET", path: CRED, user: "alice" }],
+      querySources: "answers source labels and projects, never credentials",
+      querySourceSchema: "answers BigQuery metadata, never the token",
+      queryPlans: "answers saved SQL, never credentials",
+      queryPlan: "answers saved SQL, never credentials",
+      queryEstimate: "answers BigQuery's estimate, never the token",
+      queryPreview: "answers query rows, never the token",
       credential: [
         ...Object.entries(WRITES).map(([kind, body]) => ({
           method: "PUT",

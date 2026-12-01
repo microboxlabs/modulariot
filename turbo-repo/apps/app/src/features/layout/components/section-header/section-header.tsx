@@ -14,6 +14,10 @@ interface SectionHeaderProps {
   breadcrumbDict?: I18nRecord;
   lang?: string;
   rootIcon?: React.ReactNode;
+  /** Makes the first crumb a link back to the page this one is inside. */
+  rootHref?: string;
+  /** Links for the crumbs after the first, by index in `path`. */
+  crumbHrefs?: readonly (string | undefined)[];
   rightContent?: React.ReactNode;
   /**
    * Small page-wide controls (view switchers, count badges, live status).
@@ -33,6 +37,8 @@ export function SectionHeader({
   breadcrumbDict,
   lang,
   rootIcon,
+  rootHref,
+  crumbHrefs,
   rightContent,
   headerActions,
   editableLastCrumb,
@@ -54,6 +60,8 @@ export function SectionHeader({
               path={path}
               lang={lang}
               rootIcon={rootIcon}
+              rootHref={rootHref}
+              crumbHrefs={crumbHrefs}
               dict={breadcrumbDict}
               disableLinks
               editableLast={editableLastCrumb}

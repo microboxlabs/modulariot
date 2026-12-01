@@ -21,6 +21,23 @@ import {
   GET as permissions,
   PUT as setPermissions,
 } from "./[dashboard]/permissions/route";
+import { PUT as fileInFolder } from "./[dashboard]/folder/route";
+import { PUT as star, DELETE as unstar } from "./[dashboard]/star/route";
+import { GET as listStars } from "../dashboard-stars/route";
+import { PUT as recordOpen } from "./[dashboard]/open/route";
+import { GET as listRecents } from "../dashboard-recents/route";
+import {
+  GET as listFolders,
+  POST as createFolder,
+} from "../dashboard-folders/route";
+import {
+  PATCH as updateFolder,
+  DELETE as deleteFolder,
+} from "../dashboard-folders/[folder]/route";
+import {
+  GET as folderPermissions,
+  PUT as setFolderPermissions,
+} from "../dashboard-folders/[folder]/permissions/route";
 
 const context = { params: Promise.resolve({ dashboard: "fleet report" }) };
 beforeEach(() => {
@@ -41,6 +58,10 @@ describe("new dashboard product routes", () => {
     ["GET", queryCatalog, "/fleet%20report/query-catalog"],
     ["GET", permissions, "/fleet%20report/permissions"],
     ["PUT", setPermissions, "/fleet%20report/permissions"],
+    ["PUT", fileInFolder, "/fleet%20report/folder"],
+    ["PUT", star, "/fleet%20report/star"],
+    ["DELETE", unstar, "/fleet%20report/star"],
+    ["PUT", recordOpen, "/fleet%20report/open"],
   ] as const)(
     "forwards %s through the authenticated org",
     async (method, route, suffix) => {
@@ -124,6 +145,98 @@ describe("new dashboard product routes", () => {
   );
 });
 
+describe("dashboard folder routes", () => {
+  const folder = { params: Promise.resolve({ folder: "f 1" }) };
+  it.each([
+    [
+      "GET",
+      () => listFolders(new Request("https://app.test/x")),
+      "",
+      undefined,
+    ],
+    [
+      "POST",
+      () =>
+        createFolder(
+          new Request("https://app.test/x", {
+            method: "POST",
+            body: JSON.stringify({ name: "Ops" }),
+          })
+        ),
+      "",
+      { name: "Ops" },
+    ],
+    [
+      "PATCH",
+      () =>
+        updateFolder(
+          new Request("https://app.test/x", {
+            method: "PATCH",
+            body: JSON.stringify({ name: "Daily" }),
+          }),
+          folder
+        ),
+      "/f%201",
+      { name: "Daily" },
+    ],
+    [
+      "DELETE",
+      () =>
+        deleteFolder(
+          new Request("https://app.test/x", { method: "DELETE" }),
+          folder
+        ),
+      "/f%201",
+      undefined,
+    ],
+  ] as const)(
+    "forwards %s to the org's folders",
+    async (method, call, suffix, body) => {
+      await call();
+      expect(forwardMock).toHaveBeenCalledWith(
+        `/api/v1/orgs/acme%20org/dashboard-folders${suffix}`,
+        { method, body }
+      );
+    }
+  );
+
+  it("rejects a traversal folder id and a stale organization", async () => {
+    const traversal = await deleteFolder(
+      new Request("https://app.test/x", { method: "DELETE" }),
+      { params: Promise.resolve({ folder: ".." }) }
+    );
+    expect(traversal.status).toBe(400);
+    const stale = await listFolders(
+      new Request("https://app.test/x?org=other")
+    );
+    expect(stale.status).toBe(409);
+    expect(forwardMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("folder permissions and the access mode", () => {
+  const folder = { params: Promise.resolve({ folder: "f 1" }) };
+  it("forwards a folder's own permissions", async () => {
+    await folderPermissions(new Request("https://app.test/x"), folder);
+    expect(forwardMock).toHaveBeenLastCalledWith(
+      "/api/v1/orgs/acme%20org/dashboard-folders/f%201/permissions",
+      { method: "GET", body: undefined }
+    );
+    const assignments = [{ authorityId: "team:7", role: "Editor" }];
+    await setFolderPermissions(
+      new Request("https://app.test/x", {
+        method: "PUT",
+        body: JSON.stringify({ assignments }),
+      }),
+      folder
+    );
+    expect(forwardMock).toHaveBeenLastCalledWith(
+      "/api/v1/orgs/acme%20org/dashboard-folders/f%201/permissions",
+      { method: "PUT", body: { assignments } }
+    );
+  });
+});
+
 describe("saved dashboard query route", () => {
   it("forwards only the selected organization and propagates cancellation", async () => {
     const request = new Request(
@@ -163,24 +276,134 @@ describe("saved dashboard query route", () => {
   );
 });
 
+describe("dashboard stars", () => {
+  it("lists the signed-in user's stars in the active organization", async () => {
+    await listStars(
+      new Request("https://app.test/api/dashboard-stars?org=acme%20org")
+    );
+    expect(forwardMock).toHaveBeenCalledWith(
+      "/api/v1/orgs/acme%20org/dashboard-stars",
+      { method: "GET" }
+    );
+  });
+
+  it("stars with an empty body, as Next hands a bodiless PUT", async () => {
+    await star(
+      new Request("https://app.test/api/dashboards/fleet/star", {
+        method: "PUT",
+        body: "",
+      }),
+      context
+    );
+    expect(forwardMock).toHaveBeenCalledWith(
+      "/api/v1/orgs/acme%20org/dashboards/fleet%20report/star",
+      { method: "PUT", body: undefined, ifMatch: undefined }
+    );
+  });
+
+  it("stars without a body", async () => {
+    await star(
+      new Request("https://app.test/api/dashboards/fleet/star", {
+        method: "PUT",
+      }),
+      context
+    );
+    expect(forwardMock).toHaveBeenCalledWith(
+      "/api/v1/orgs/acme%20org/dashboards/fleet%20report/star",
+      { method: "PUT", body: undefined, ifMatch: undefined }
+    );
+  });
+});
+
+describe("dashboard recents", () => {
+  it.each(["500", "999", "1000", "9007199254740993", "9".repeat(1000)])(
+    "caps a positive limit at the upstream maximum: %s",
+    async (limit) => {
+      await listRecents(
+        new Request(`https://app.test/api/dashboard-recents?limit=${limit}`)
+      );
+      expect(forwardMock).toHaveBeenCalledWith(
+        "/api/v1/orgs/acme%20org/dashboard-recents?limit=500",
+        { method: "GET" }
+      );
+    }
+  );
+
+  it("lists the signed-in user's recent opens, passing a plain limit on", async () => {
+    await listRecents(
+      new Request(
+        "https://app.test/api/dashboard-recents?org=acme%20org&limit=8"
+      )
+    );
+    expect(forwardMock).toHaveBeenCalledWith(
+      "/api/v1/orgs/acme%20org/dashboard-recents?limit=8",
+      { method: "GET" }
+    );
+  });
+
+  it("drops a limit that is not a plain number", async () => {
+    await listRecents(
+      new Request("https://app.test/api/dashboard-recents?limit=8%26x%3D1")
+    );
+    expect(forwardMock).toHaveBeenCalledWith(
+      "/api/v1/orgs/acme%20org/dashboard-recents",
+      { method: "GET" }
+    );
+  });
+
+  it("records an open without a body", async () => {
+    await recordOpen(
+      new Request("https://app.test/api/dashboards/fleet/open", {
+        method: "PUT",
+      }),
+      context
+    );
+    expect(forwardMock).toHaveBeenCalledWith(
+      "/api/v1/orgs/acme%20org/dashboards/fleet%20report/open",
+      { method: "PUT", body: undefined, ifMatch: undefined }
+    );
+  });
+});
 
 describe("scope capabilities proxy", () => {
   it("uses authenticated organization context instead of browser identity or tenant headers", async () => {
-    await scopeCapabilities(new Request("https://app.test/api/dashboard-capabilities?tenantId=foreign", {
-      headers: { Authorization: "Bearer attacker", "x-tenant-id": "foreign" },
-    }));
-    expect(forwardMock).toHaveBeenCalledWith("/api/v1/orgs/acme%20org/dashboard-capabilities", {
-      method: "GET",
-    });
+    await scopeCapabilities(
+      new Request(
+        "https://app.test/api/dashboard-capabilities?tenantId=foreign",
+        {
+          headers: {
+            Authorization: "Bearer attacker",
+            "x-tenant-id": "foreign",
+          },
+        }
+      )
+    );
+    expect(forwardMock).toHaveBeenCalledWith(
+      "/api/v1/orgs/acme%20org/dashboard-capabilities",
+      {
+        method: "GET",
+      }
+    );
   });
   it("rejects a stale organization before forwarding", async () => {
-    const response = await scopeCapabilities(new Request("https://app.test/api/dashboard-capabilities?org=old"));
+    const response = await scopeCapabilities(
+      new Request("https://app.test/api/dashboard-capabilities?org=old")
+    );
     expect(response.status).toBe(409);
     expect(forwardMock).not.toHaveBeenCalled();
   });
   it("keeps scope denial without contacting the host", async () => {
-    scopeMock.mockResolvedValue({ resolved: false, response: new Response(null, { status: 403 }) });
-    expect((await scopeCapabilities(new Request("https://app.test/api/dashboard-capabilities"))).status).toBe(403);
+    scopeMock.mockResolvedValue({
+      resolved: false,
+      response: new Response(null, { status: 403 }),
+    });
+    expect(
+      (
+        await scopeCapabilities(
+          new Request("https://app.test/api/dashboard-capabilities")
+        )
+      ).status
+    ).toBe(403);
     expect(forwardMock).not.toHaveBeenCalled();
   });
 });

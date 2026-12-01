@@ -1,17 +1,15 @@
 "use client";
 
-import { useMemo, useState, type SubmitEvent } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useUnsavedNavigation } from "@/features/common/hooks/use-unsaved-navigation";
 import { useRouter } from "next/navigation";
-import useSWR, { SWRConfig } from "swr";
+import { SWRConfig, useSWRConfig } from "swr";
 import { useDashboardAutosave } from "@microboxlabs/miot-dashboard-ui/react";
 import { useSession } from "next-auth/react";
-import { Button, TextInput } from "flowbite-react";
+import { Button } from "flowbite-react";
 import { useOrgScopes } from "@/features/layout/components/secured-navbar/org-switcher/use-org-scopes";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
-import { createDashboardServerClient } from "../services/dashboard-server-client";
 import { DEFAULT_STORAGE } from "../types/dashboard.types";
 import { useDashboardDocument } from "../hooks/use-dashboard-document";
 import { DashboardProvider } from "../context/dashboard-context";
@@ -23,18 +21,130 @@ import { ServerDashboardQueries } from "./server-dashboard-queries";
 import { DashboardView } from "./dashboard-view";
 import type { DashboardSettingsHost } from "./dashboard-settings-dropdown/dashboard-settings-dropdown";
 import { ServerDashboardPermissions } from "./server-dashboard-permissions";
+import ExplorerPanel, {
+  type ExplorerPageFolder,
+} from "./dashboard-explorer/explorer-panel";
+import SettingsPageShell from "@/features/common/components/settings-page-shell";
+import {
+  HiOutlineDocumentMagnifyingGlass,
+  HiOutlineFolder,
+  HiOutlineSquares2X2,
+} from "react-icons/hi2";
+import {
+  ExplorerNewMenuSkeleton,
+  ExplorerPageSkeleton,
+} from "./dashboard-explorer/explorer-skeleton";
+import { LIST_FRAME_CLASS } from "./dashboard-explorer/explorer-columns";
+import { DashboardSkeleton } from "./dashboard-skeleton";
+import { createDashboardFolderClient } from "../services/dashboard-folder-client";
+import { recentsKey } from "./dashboard-explorer/use-explorer-server";
+import { useDashboardFolderPath } from "../hooks/use-dashboard-folder-path";
+import { LoadErrorState } from "./load-error-state";
 
 type Props = { lang: string; slug?: string; dictionary: I18nRecord };
 const EMPTY_QUERIES: NonNullable<typeof DEFAULT_STORAGE.queries> = [];
+/**
+ * The list page's frame, as on the settings pages (Conexiones): the
+ * breadcrumb bar, then the icon, title and description with the "New" menu
+ * beside them, then the list. Inside a folder the header is the folder's,
+ * with a back arrow, and the breadcrumb leads back up through its parents.
+ */
+function ListPage({
+  lang,
+  dictionary,
+  action,
+  folder,
+  children,
+}: Readonly<{
+  lang: string;
+  dictionary: I18nRecord;
+  action: ReactNode;
+  folder?: ExplorerPageFolder | null;
+  children: ReactNode;
+}>) {
+  const layout = dictionary.layout as I18nRecord | undefined;
+  const secured = layout?.secured as I18nRecord | undefined;
+  return (
+    <SettingsPageShell
+      breadcrumbDict={(secured?.sidebar as I18nRecord | undefined) ?? {}}
+      lang={lang}
+      path={["dashboardServer"]}
+      icon={folder ? HiOutlineFolder : HiOutlineSquares2X2}
+      rootIcon={<HiOutlineSquares2X2 className="mr-2 h-4 w-4" />}
+      title={folder?.name ?? tr("dashboard.explorer.title", dictionary)}
+      description={
+        folder?.summary ?? tr("dashboard.explorer.description", dictionary)
+      }
+      breadcrumb={folder?.breadcrumb}
+      actions={action}
+    >
+      {children}
+    </SettingsPageShell>
+  );
+}
+
+/** The shape of the page about to load, rather than a "Loading…" line. */
+function PageSkeleton({
+  slug,
+  lang,
+  dictionary,
+}: Readonly<{ slug?: string; lang: string; dictionary: I18nRecord }>) {
+  const label = tr("dashboard.server.loading", dictionary);
+  if (slug) return <DashboardSkeleton label={label} />;
+  const t = (key: string) => tr(`dashboard.explorer.${key}`, dictionary);
+  return (
+    <ListPage
+      lang={lang}
+      dictionary={dictionary}
+      action={<ExplorerNewMenuSkeleton t={t} />}
+    >
+      <ExplorerPageSkeleton t={t} label={label} />
+    </ListPage>
+  );
+}
+
+/**
+ * The organization could not be read, so neither the list nor a dashboard
+ * can be: the list page keeps its frame, with the error where the list goes.
+ */
+function ScopesError({
+  slug,
+  lang,
+  dictionary,
+  onRetry,
+}: Readonly<{
+  slug?: string;
+  lang: string;
+  dictionary: I18nRecord;
+  onRetry: () => Promise<unknown>;
+}>) {
+  const t = (key: string) => tr(`dashboard.server.${key}`, dictionary);
+  const state = (
+    <LoadErrorState
+      title={t("loadError")}
+      description={t("loadErrorBody")}
+      retry={{ label: t("retry"), onRetry }}
+      className={slug ? "h-full" : undefined}
+    />
+  );
+  if (slug) return state;
+  return (
+    <ListPage lang={lang} dictionary={dictionary} action={null}>
+      <div className={LIST_FRAME_CLASS}>{state}</div>
+    </ListPage>
+  );
+}
 
 /** Parallel entry point: organization membership replaces legacy site discovery. */
 export function ServerDashboardsPage(props: Readonly<Props>) {
   const { data: session, status } = useSession();
   if (status !== "authenticated" || !session?.user?.id || session.error)
     return (
-      <output className="block p-6">
-        {tr("dashboard.server.loading", props.dictionary)}
-      </output>
+      <PageSkeleton
+        slug={props.slug}
+        lang={props.lang}
+        dictionary={props.dictionary}
+      />
     );
   return <AuthenticatedWorkspace key={session.user.id} {...props} />;
 }
@@ -53,16 +163,24 @@ function AuthenticatedWorkspace(props: Readonly<Props>) {
 function OrganizationDashboards(
   props: Readonly<Props & { sessionKey: string }>
 ) {
-  const { activeOrg, error, isLoading } = useOrgScopes();
-  const t = (key: string) => tr(`dashboard.server.${key}`, props.dictionary);
+  const { activeOrg, error, isLoading, refresh } = useOrgScopes();
   if (error)
     return (
-      <p role="alert" className="p-6">
-        {t("loadError")}
-      </p>
+      <ScopesError
+        slug={props.slug}
+        lang={props.lang}
+        dictionary={props.dictionary}
+        onRetry={refresh}
+      />
     );
   if (isLoading || !activeOrg)
-    return <output className="block p-6">{t("loading")}</output>;
+    return (
+      <PageSkeleton
+        slug={props.slug}
+        lang={props.lang}
+        dictionary={props.dictionary}
+      />
+    );
   return props.slug ? (
     <ServerDashboardEditor
       key={`${activeOrg.slug}/${props.slug}`}
@@ -71,92 +189,42 @@ function OrganizationDashboards(
       org={activeOrg.slug}
     />
   ) : (
-    <ServerDashboardList key={activeOrg.slug} {...props} org={activeOrg.slug} />
+    <ServerDashboardList key={activeOrg.slug} {...props} />
   );
 }
 
-function ServerDashboardList({
-  org,
-  lang,
-  dictionary,
-}: Readonly<Props & { org: string }>) {
-  const client = useMemo(() => createDashboardServerClient(org), [org]);
-  const { data, error, isLoading } = useSWR(client.key(), () => client.list(), {
-    shouldRetryOnError: false,
-  });
-  const {
-    data: scope,
-    error: scopeError,
-    isValidating: checkingScope,
-  } = useSWR(client.scopeKey, () => client.scopeCapabilities(), {
-    shouldRetryOnError: false,
-    revalidateOnMount: true,
-  });
-  const canCreate = !scopeError && !checkingScope && scope?.canCreate === true;
-  const [slug, setSlug] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState(false);
-  const router = useRouter();
-  const t = (key: string) => tr(`dashboard.server.${key}`, dictionary);
-  async function create(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canCreate || creating || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug))
-      return;
-    setCreating(true);
-    setCreateError(false);
-    try {
-      await client.save(
-        slug,
-        { ...DEFAULT_STORAGE, name: t("newName") },
-        '"0"'
-      );
-      router.push(`/${lang}/dashboards/${encodeURIComponent(slug)}`);
-    } catch {
-      setCreateError(true);
-    } finally {
-      setCreating(false);
-    }
-  }
+/** The organization's dashboards and folders, and the menu that creates them. */
+function ServerDashboardList({ lang, dictionary }: Readonly<Props>) {
   return (
-    <section className="space-y-6 p-6">
-      <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      <p className="text-sm text-gray-500">{t("parallel")}</p>
-      {canCreate && (
-        <form onSubmit={create} className="flex max-w-lg gap-3">
-          <TextInput
-            aria-label={t("slug")}
-            placeholder={t("slug")}
-            value={slug}
-            onChange={(event) => setSlug(event.target.value)}
-            pattern="[a-z0-9][a-z0-9-]{0,79}"
-            required
-            maxLength={80}
-            disabled={creating}
-          />
-          <Button type="submit" disabled={creating}>
-            {t("create")}
-          </Button>
-        </form>
+    <ExplorerPanel
+      dict={dictionary.dashboard as I18nRecord}
+      renderPage={({ newMenu, list, folder }) => (
+        <ListPage
+          lang={lang}
+          dictionary={dictionary}
+          action={newMenu}
+          folder={folder}
+        >
+          {list}
+        </ListPage>
       )}
-      {(error || scopeError || createError) && (
-        <p role="alert">{t(createError ? "createError" : "loadError")}</p>
-      )}
-      {isLoading && <output>{t("loading")}</output>}
-      {data?.length === 0 && <p>{t("empty")}</p>}
-      <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {data?.map((dashboard) => (
-          <li key={dashboard.slug}>
-            <Link
-              className="block rounded-lg border p-5 hover:bg-gray-50 dark:hover:bg-gray-800"
-              href={`/${lang}/dashboards/${encodeURIComponent(dashboard.slug)}`}
-            >
-              {dashboard.name}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    />
   );
+}
+
+/**
+ * Notes that the caller opened the dashboard, once it has loaded, for their
+ * "Recently opened" cards. Best effort: a failure changes nothing on the page.
+ */
+function useRecordOpen(org: string, slug: string, opened: boolean) {
+  const { mutate } = useSWRConfig();
+  useEffect(() => {
+    if (!opened) return;
+    createDashboardFolderClient(org)
+      .recordOpen(slug)
+      .then(() => mutate(recentsKey(org)))
+      .catch(() => undefined);
+  }, [org, slug, opened, mutate]);
 }
 
 function ServerDashboardEditor({
@@ -167,6 +235,15 @@ function ServerDashboardEditor({
   sessionKey,
 }: Readonly<Props & { org: string; slug: string; sessionKey: string }>) {
   const t = (key: string) => tr(`dashboard.server.${key}`, dictionary);
+  const folderPath = useDashboardFolderPath(org, slug);
+  const folderCrumbs = useMemo(
+    () =>
+      folderPath.map((folder) => ({
+        name: folder.name,
+        href: `/${lang}/dashboards?folder=${encodeURIComponent(folder.id)}`,
+      })),
+    [folderPath, lang]
+  );
   const empty = useMemo(
     () => ({
       ...DEFAULT_STORAGE,
@@ -175,15 +252,20 @@ function ServerDashboardEditor({
     [dictionary]
   );
   const document = useDashboardDocument(org, slug, empty, sessionKey);
+  const documentRef = useRef(document);
+  documentRef.current = document;
   const router = useRouter();
   const [removing, setRemoving] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [removeError, setRemoveError] = useState(false);
   useUnsavedNavigation(document.dirty, t("leave"));
+  useRecordOpen(org, slug, document.isLoaded && document.exists);
   useDashboardAutosave({
     ...document,
     enabled:
-      document.capabilities?.canEdit === true && !document.readOnly && !removing,
+      document.capabilities?.canEdit === true &&
+      !document.readOnly &&
+      !removing,
   });
   async function reload() {
     if (!document.dirty || globalThis.confirm(t("discard")))
@@ -202,17 +284,29 @@ function ServerDashboardEditor({
       setRemoving(false);
     }
   }
+  if (!document.isLoaded && !document.error)
+    return <DashboardSkeleton label={t("loading")} />;
+  const backToList = { label: t("backToList"), href: `/${lang}/dashboards` };
   if (!document.isLoaded)
     return (
-      <p className="p-6" role={document.error ? "alert" : "status"}>
-        {t(document.error ? "loadError" : "loading")}
-      </p>
+      <LoadErrorState
+        className="h-full"
+        title={t("openError")}
+        description={t("openErrorBody")}
+        retry={{ label: t("retry"), onRetry: document.discardAndReload }}
+        back={backToList}
+      />
     );
   if (!document.exists)
     return (
-      <p role="alert" className="p-6">
-        {t("loadError")}
-      </p>
+      <LoadErrorState
+        className="h-full"
+        tone="neutral"
+        icon={HiOutlineDocumentMagnifyingGlass}
+        title={t("missing")}
+        description={t("missingBody")}
+        back={backToList}
+      />
     );
   const editable = !document.readOnly && !removing;
   const settingsHost: DashboardSettingsHost = {
@@ -227,6 +321,37 @@ function ServerDashboardEditor({
     ),
     canManagePermissions: document.capabilities?.canManagePermissions === true,
     onManagePermissions: () => setPermissionsOpen(true),
+    permissions: { client: document.client, slug, sessionKey },
+    saveDetails: async (details) => {
+      const current = documentRef.current;
+      if (
+        removing ||
+        current.readOnly ||
+        current.busy ||
+        current.editorKey !== document.editorKey
+      )
+        return false;
+      const attempted = { ...current.config, ...details };
+      if (!current.onChange(attempted)) return false;
+      documentRef.current = { ...current, config: attempted };
+      const saved = await current.save();
+      const latest = documentRef.current;
+      if (!saved && latest.editorKey === current.editorKey) {
+        // Restore only the attempted details, keeping unrelated edits made
+        // while the request was pending. Setup decisions use confirmed values.
+        const restored = { ...latest.config };
+        for (const field of ["tags", "started", "visibility"] as const) {
+          if (!(field in details) || latest.config[field] !== details[field])
+            continue;
+          Object.assign(restored, { [field]: current.config[field] });
+          if (current.config[field] === undefined) delete restored[field];
+        }
+        if (latest.onChange(restored)) {
+          documentRef.current = { ...latest, config: restored };
+        }
+      }
+      return saved;
+    },
     onDelete: document.capabilities?.canDelete ? remove : undefined,
   };
   // Changes save on their own; a failed save keeps the draft and offers a reload.
@@ -289,6 +414,9 @@ function ServerDashboardEditor({
           <DashboardView
             headerActions={headerActions}
             settingsHost={settingsHost}
+            breadcrumbRoot="dashboardServer"
+            breadcrumbRootHref={`/${lang}/dashboards`}
+            breadcrumbFolders={folderCrumbs}
           />
         </DashboardProvider>
       </DashboardQuerySession>

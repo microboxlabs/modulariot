@@ -3,10 +3,12 @@ package com.microboxlabs.miot.symptoms.store;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microboxlabs.miot.symptoms.catalog.store.PgJson;
 import com.microboxlabs.miot.symptoms.domain.ActionKind;
 import com.microboxlabs.miot.symptoms.domain.AuditEvent;
 import com.microboxlabs.miot.symptoms.domain.CallMethod;
@@ -43,6 +45,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -80,7 +83,10 @@ class PgTreatmentStoresTest {
         pool.query("DROP SCHEMA IF EXISTS miot_symptoms CASCADE").execute().await().atMost(WAIT);
         for (String file : List.of("V0.8.0__create_symptoms_catalog.sql",
                 "V0.8.1__create_control_tower_treatments.sql", "V0.8.2__extend_contacts.sql",
-                "V0.8.3__create_tower_settings.sql")) {
+                "V0.8.4__create_signal_transitions.sql",
+                "V0.8.3__create_tower_settings.sql", "V0.12.1__contact_company_rut.sql",
+                "V0.12.2__contact_company_tax_id_type.sql", "V0.12.3__contact_member_unique.sql",
+                "V0.12.16__tower_settings_telephony.sql", "V0.12.28__teams_reconcile_cursor.sql")) {
             try (InputStream in = PgTreatmentStoresTest.class.getResourceAsStream("/db/migration/symptoms/" + file)) {
                 pool.query(new String(in.readAllBytes(), StandardCharsets.UTF_8)).execute().await().atMost(WAIT);
             }
@@ -91,6 +97,80 @@ class PgTreatmentStoresTest {
     static void close() {
         pool.close().await().atMost(WAIT);
         vertx.close().await().atMost(WAIT);
+    }
+
+    @Test
+    void listsTheTreatmentsOfSeveralSymptomsOfTheTenant() {
+        String tenant = tenant();
+        Treatment a = treatments.insert(openTreatment(tenant, 31L, ACTOR)).treatment();
+        Treatment b = treatments.insert(openTreatment(tenant, 32L, ACTOR)).treatment();
+        treatments.insert(openTreatment(tenant, 33L, ACTOR));
+        treatments.insert(openTreatment("other-tenant", 31L, ACTOR));
+
+        assertEquals(Set.of(a.id(), b.id()), treatments.listBySymptoms(tenant, List.of(31L, 32L)).stream()
+                .map(Treatment::id).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(treatments.listBySymptoms(tenant, List.of()).isEmpty());
+    }
+
+    @Test
+    void abandonCancelsOnlyTheOwnersEmptyEpisode() {
+        String tenant = tenant();
+        var t = treatments.insert(openTreatment(tenant, 712L, ACTOR)).treatment();
+        assertTrue(treatments.cancelEmpty("other-tenant", t.id(), ACTOR).isEmpty());
+        assertTrue(treatments.cancelEmpty(tenant, t.id(), "other-operator").isEmpty());
+        treatments.addAction(note(tenant, t.id(), null));
+        assertTrue(treatments.cancelEmpty(tenant, t.id(), ACTOR).isEmpty());
+        assertEquals(TreatmentStatus.OPEN, treatments.find(tenant, t.id()).orElseThrow().status());
+        var empty = treatments.insert(openTreatment(tenant, 713L, ACTOR)).treatment();
+        assertEquals(TreatmentStatus.CANCELLED, treatments.cancelEmpty(tenant, empty.id(), ACTOR).orElseThrow().status());
+        assertTrue(treatments.cancelEmpty(tenant, empty.id(), ACTOR).isEmpty());
+    }
+
+    @Test
+    void anActionRacingAbandonIsNeverCancelledAfterItCommits() throws Exception {
+        String tenant = tenant();
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 10; i++) {
+                var t = treatments.insert(openTreatment(tenant, 900L + i, ACTOR)).treatment();
+                var start = new java.util.concurrent.CountDownLatch(1);
+                var action = workers.submit(() -> {
+                    start.await();
+                    try { treatments.addAction(note(tenant, t.id(), null)); return true; }
+                    catch (IllegalStateException closed) { return false; }
+                });
+                var abandon = workers.submit(() -> { start.await(); return treatments.cancelEmpty(tenant, t.id(), ACTOR); });
+                start.countDown();
+                boolean saved = action.get();
+                abandon.get();
+                assertEquals(saved ? TreatmentStatus.OPEN : TreatmentStatus.CANCELLED,
+                        treatments.find(tenant, t.id()).orElseThrow().status());
+            }
+        }
+    }
+
+    @Test
+    void aSyncUpdateCannotOverwriteAnEditCommittedAfterItsRead() {
+        String tenant = tenant();
+        Contact read = contacts.insert(new Contact(null, tenant, "Juan", null, null, List.of(), true, null,
+                "fleet-sync", null, null));
+        Contact staleFill = new Contact(read.id(), tenant, read.name(), "Conductor", "+56912345678",
+                List.of(CallMethod.PHONE), false, read.notes(), read.createdBy(), read.createdAt(), read.updatedAt());
+        pool.preparedQuery("""
+                UPDATE miot_symptoms.contact SET name = 'Alice edit', role = 'Dispatcher', phone = '+56999999999',
+                    notes = 'Keep me', company = 'Other carrier', tags = '["vip"]'::jsonb,
+                    channels = '{"email":"alice@example.com"}'::jsonb, updated_at = updated_at + interval '1 second'
+                WHERE tenant_code = $1 AND id = $2
+                """).execute(Tuple.of(tenant, UUID.fromString(read.id())))
+                .await().atMost(WAIT);
+        Contact edited = contacts.find(tenant, read.id()).orElseThrow();
+
+        assertTrue(contacts.updateIfUnchanged(staleFill, read.updatedAt()).isEmpty());
+        assertEquals(edited, contacts.find(tenant, read.id()).orElseThrow(), "all of the person's fields survive");
+        assertTrue(contacts.updateIfUnchanged(staleFill, null).isEmpty());
+        assertTrue(contacts.updateIfUnchanged(new Contact(read.id(), tenant(), "Other tenant", null, null,
+                List.of(), false, null, "fleet-sync", null, null), edited.updatedAt()).isEmpty());
+        assertTrue(contacts.updateIfUnchanged(edited, edited.updatedAt()).isPresent(),
+                "a fresh version can still be updated");
     }
 
     @Test
@@ -157,6 +237,16 @@ class PgTreatmentStoresTest {
         assertTrue(settings.find("other-tenant-" + tenant).isEmpty());
         TowerSettings badShift = new TowerSettings(tenant, 1, 0, 1, ACTOR, now);
         assertThrows(RuntimeException.class, () -> settings.save(badShift), "the table checks the shift length");
+
+        settings.saveTelephonyProvider(tenant, "TEAMS_PHONE", ACTOR);
+        assertEquals(Optional.of("TEAMS_PHONE"), settings.telephonyProvider(tenant));
+        assertEquals(12, settings.find(tenant).orElseThrow().shiftHours(), "the operator team is kept");
+        settings.saveTelephonyProvider(tenant, null, ACTOR);
+        assertTrue(settings.telephonyProvider(tenant).isEmpty());
+        String fresh = tenant();
+        settings.saveTelephonyProvider(fresh, "TELNYX", ACTOR);
+        assertEquals(8, settings.find(fresh).orElseThrow().shiftHours(), "a new row gets the default shift");
+        assertThrows(RuntimeException.class, () -> settings.saveTelephonyProvider(fresh, "SKYPE", ACTOR));
     }
 
     @Test
@@ -256,6 +346,95 @@ class PgTreatmentStoresTest {
     }
 
     @Test
+    void teamsReconcileCheckpointSurvivesANewStoreInstance() {
+        var first = new PgTreatmentStore(() -> pool);
+        var second = new PgTreatmentStore(() -> pool);
+        var cursor = new TreatmentStore.Caller("example-org", "operator1@example.test");
+        first.saveTeamsReconcileCursor(cursor);
+        assertEquals(Optional.of(cursor), second.teamsReconcileCursor());
+        var next = new TreatmentStore.Caller("example-org-2", "operator2@example.test");
+        second.saveTeamsReconcileCursor(next);
+        assertEquals(Optional.of(next), first.teamsReconcileCursor());
+    }
+
+    @Test
+    void pendingTeamsCallersRotateAndWrapAfterTheCursor() {
+        String tenant = tenant();
+        Treatment treatment = treatments.insert(openTreatment(tenant, 10L, ACTOR)).treatment();
+        List<String> operators = List.of("alpha@example.test", "beta@example.test", "gamma@example.test");
+        for (String operator : operators) {
+            TreatmentAction action = treatments.addAction(pendingTelephonyCall(tenant, treatment.id()));
+            pool.preparedQuery("UPDATE miot_symptoms.treatment_action SET performed_by = $2 WHERE id = $1")
+                    .execute(Tuple.of(UUID.fromString(action.id()), operator)).await().atMost(WAIT);
+        }
+        var cursor = new TreatmentStore.Caller(tenant, "beta@example.test");
+
+        List<String> rotated = treatments.pendingTeamsCallers(OffsetDateTime.now().minusMinutes(1), 1000, cursor)
+                .stream().filter(c -> c.tenantCode().equals(tenant)).map(TreatmentStore.Caller::performedBy).toList();
+
+        assertEquals(List.of("gamma@example.test", "alpha@example.test", "beta@example.test"), rotated);
+    }
+
+    @Test
+    void concurrentReconcilesClaimARecordOnceAndCannotOverwriteTheWinner() throws Exception {
+        String tenant = tenant();
+        Treatment treatment = treatments.insert(openTreatment(tenant, 10L, ACTOR)).treatment();
+        TreatmentAction first = treatments.addAction(pendingTelephonyCall(tenant, treatment.id()));
+        TreatmentAction second = treatments.addAction(pendingTelephonyCall(tenant, treatment.id()));
+        assertEquals("object", pool.preparedQuery("SELECT jsonb_typeof(details) AS shape"
+                        + " FROM miot_symptoms.treatment_action WHERE id = $1")
+                .execute(Tuple.of(UUID.fromString(first.id()))).await().atMost(WAIT).iterator().next().getString("shape"));
+        // Existing installations also have JSON strings containing the details object.
+        pool.preparedQuery("UPDATE miot_symptoms.treatment_action SET details = to_jsonb($2::text) WHERE id = $1")
+                .execute(Tuple.of(UUID.fromString(first.id()), PgJson.write(first.details())))
+                .await().atMost(WAIT);
+        assertEquals(2, treatments.pendingTelephonyCalls(tenant, ACTOR, OffsetDateTime.now().minusMinutes(1)).size());
+        assertTrue(treatments.pendingTeamsCallers(OffsetDateTime.now().minusMinutes(1), 1000)
+                .contains(new TreatmentStore.Caller(tenant, ACTOR)));
+        Map<String, Object> recorded = Map.of("telephony", Map.of("provider", "TEAMS_PHONE", "status", "RECORDED",
+                "connectionId", "m1", "recordId", "r1"));
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        List<TreatmentAction> winners = new ArrayList<>();
+        try {
+            var attempts = List.of(
+                    threads.submit(() -> {
+                        barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        return treatments.updateCallResult(tenant, first.id(), true, 61, recorded);
+                    }),
+                    threads.submit(() -> {
+                        barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        return treatments.updateCallResult(tenant, second.id(), true, 61, recorded);
+                    }));
+            for (var attempt : attempts) {
+                attempt.get().ifPresent(winners::add);
+            }
+        } finally {
+            threads.shutdown();
+        }
+        assertEquals(1, winners.size());
+        TreatmentAction winner = winners.get(0);
+        assertEquals(Set.of("r1"), treatments.recordedTelephonyRecordIds(tenant, "m1"));
+        assertTrue(treatments.recordedTelephonyRecordIds("foreign-tenant", "m1").isEmpty());
+        assertTrue(treatments.updateCallResult(tenant, winner.id(), null, null, first.details()).isEmpty());
+        TreatmentAction saved = treatments.listActions(tenant, List.of(treatment.id())).stream()
+                .filter(action -> action.id().equals(winner.id())).findFirst().orElseThrow();
+        assertEquals(true, saved.answered());
+        assertEquals(61, saved.durationSeconds());
+        assertEquals(recorded, saved.details());
+
+        String pendingId = winner.id().equals(first.id()) ? second.id() : first.id();
+        pool.preparedQuery("UPDATE miot_symptoms.treatment_action SET details = to_jsonb($2::text) WHERE id = $1")
+                .execute(Tuple.of(UUID.fromString(winner.id()), PgJson.write(recorded))).await().atMost(WAIT);
+        assertEquals(Set.of("r1"), treatments.recordedTelephonyRecordIds(tenant, "m1"));
+        assertTrue(treatments.updateCallResult(tenant, pendingId, true, 61, recorded).isEmpty());
+        Map<String, Object> anotherConnection = Map.of("telephony", Map.of("provider", "TEAMS_PHONE", "status",
+                "RECORDED", "connectionId", "m2", "recordId", "r1"));
+        assertTrue(treatments.updateCallResult(tenant, pendingId, false, 0, anotherConnection).isPresent());
+        assertEquals(Set.of("r1"), treatments.recordedTelephonyRecordIds(tenant, "m2"));
+    }
+
+    @Test
     void contactStatsCountSavedContactCallsOnly() {
         String tenant = tenant();
         Contact camila = contacts.insert(contact(tenant, "Camila"));
@@ -275,6 +454,8 @@ class PgTreatmentStoresTest {
         assertEquals(2, stats.size());
         assertEquals(new ContactCallStats(camila.id(), base.plusMinutes(2), 1, 1), stats.get(camila.id()));
         assertEquals(new ContactCallStats(ignacio.id(), base, 0, 1), stats.get(ignacio.id()));
+        assertEquals(List.of(stats.get(camila.id())), treatments.contactStats(tenant, List.of(camila.id())));
+        assertTrue(treatments.contactStats(tenant, List.of()).isEmpty());
         assertTrue(treatments.contactStats("other-tenant").isEmpty());
         TreatmentAction badContact = call(tenant, t.id(), "not-a-uuid", true, base);
         assertThrows(IllegalArgumentException.class, () -> treatments.addAction(badContact));
@@ -316,12 +497,14 @@ class PgTreatmentStoresTest {
     @Test
     void contactBookFieldsRoundTripAndNationalIdIsUniquePerTenant() {
         String tenant = tenant();
-        ContactChannels channels = new ContactChannels("+56900000111", "+56900000112", "persona@example.com", null);
+        ContactChannels channels = new ContactChannels("+56900000111", "+56900000112", "persona@example.com", null,
+                "messages@example.invalid");
         Contact saved = contacts.insert(bookContact(tenant, "Persona Uno", "111111111", channels));
 
         assertEquals("111111111", saved.nationalId());
         assertEquals("RUT", saved.nationalIdType());
         assertEquals("Empresa Ejemplo", saved.company());
+        assertEquals("761112228", saved.companyRut());
         assertEquals("Supervisor", saved.position());
         assertEquals(channels, saved.channels());
         assertEquals(List.of("transporte", "turno noche"), saved.tags());
@@ -333,7 +516,8 @@ class PgTreatmentStoresTest {
 
         Contact sameId = bookContact(tenant, "Persona Dos", "111111111", ContactChannels.NONE);
         assertThrows(DuplicateNationalIdException.class, () -> contacts.insert(sameId));
-        Contact other = contacts.insert(bookContact(tenant, "Persona Dos", "222222222", ContactChannels.NONE));
+        Contact other = contacts.insert(bookContact(tenant, "Persona Dos", "222222222", ContactChannels.NONE,
+                "member-2"));
         Contact otherTenant = contacts.insert(bookContact("tenant-" + UUID.randomUUID(), "Persona Uno", "111111111",
                 ContactChannels.NONE));
         assertEquals("111111111", otherTenant.nationalId(), "the same id is fine in another tenant");
@@ -446,6 +630,118 @@ class PgTreatmentStoresTest {
                 audit.list(tenant, "treatment", id, null, null, 10).stream().map(AuditEvent::action).toList());
     }
 
+    @Test
+    void aStepSkipIsReadBackWithWhoAndWhenAfterARestart() {
+        String tenant = tenant();
+        long symptomId = -pool.preparedQuery("""
+                INSERT INTO miot_symptoms.signal_transitions
+                    (tenant_code, definition_id, version, state, kind, asset_id, at, level, previous_level, measure)
+                VALUES ($1, $2, '1', 'ACTIVE', 'OPENED', 'vehicle-test', now(), 1, 0, 1) RETURNING id
+                """).execute(Tuple.of(tenant, UUID.randomUUID())).await().atMost(WAIT).iterator().next().getLong("id");
+        TreatmentService service = new TreatmentService(treatments, contacts, new DemoSeeder(false, contacts,
+                treatments), new AuditService(audit));
+        String id = service.open(tenant, ACTOR, symptomId, new OpenTreatmentRequest(TreatmentType.CALL, null, null, null))
+                .treatment().id();
+        Map<String, Object> details = Map.of(TreatmentService.SKIP_TO_STEP, 2, "level", 3, "version", "4",
+                "skipId", UUID.randomUUID().toString());
+        var request = new AddActionRequest(ActionKind.NOTE, null, null, null, null, null,
+                null, null, null, null, null, "No contesta", List.of(),
+                details);
+        service.addAction(tenant, ACTOR, id, request);
+
+        TreatmentService restarted = new TreatmentService(treatments, contacts, new DemoSeeder(false, contacts,
+                treatments), new AuditService(audit));
+        TreatmentAction skip = restarted.listForSymptom(tenant, symptomId).get(0).actions().get(0);
+        assertEquals(skip, restarted.addAction(tenant, ACTOR, id, request), "a lost response can be retried");
+        assertEquals(1, restarted.get(tenant, id).actions().size());
+        assertEquals(2, audit.list(tenant, "treatment", id, null, null, 10).size());
+
+        assertEquals(ActionKind.NOTE, skip.kind());
+        assertEquals(details, skip.details());
+        assertEquals("No contesta", skip.note());
+        assertEquals(ACTOR, skip.performedBy());
+        assertNotNull(skip.performedAt());
+        assertEquals(2, audit.list(tenant, "treatment", id, null, null, 1).get(0).details()
+                .get(TreatmentService.SKIP_TO_STEP));
+    }
+
+    @Test
+    void concurrentEngineOpensResumeOnlyTheirOperatorTenantAndCase() throws Exception {
+        String tenant = tenant();
+        long symptomId = -pool.preparedQuery("""
+                INSERT INTO miot_symptoms.signal_transitions
+                    (tenant_code, definition_id, version, state, kind, asset_id, at, level, previous_level, measure)
+                VALUES ($1, $2, '1', 'ACTIVE', 'OPENED', 'vehicle-test', now(), 1, 0, 1) RETURNING id
+                """).execute(Tuple.of(tenant, UUID.randomUUID())).await().atMost(WAIT)
+                .iterator().next().getLong("id");
+        var barrier = new java.util.concurrent.CyclicBarrier(4);
+        List<TreatmentStore.Inserted> results = new ArrayList<>();
+        try (ExecutorService workers = Executors.newFixedThreadPool(4)) {
+            List<Future<TreatmentStore.Inserted>> requests = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                requests.add(workers.submit(() -> {
+                    barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    return treatments.insert(openTreatment(tenant, symptomId, ACTOR));
+                }));
+            }
+            for (Future<TreatmentStore.Inserted> request : requests) {
+                results.add(request.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            }
+        }
+        assertEquals(1, results.stream().filter(TreatmentStore.Inserted::created).count());
+        assertEquals(1, results.stream().map(r -> r.treatment().id()).distinct().count());
+        assertEquals(1, treatments.listBySymptom(tenant, symptomId).size());
+        Treatment mine = results.getFirst().treatment();
+        Treatment otherOperator = openTreatment(tenant, symptomId, "other@example.com");
+        Treatment other = treatments.insert(otherOperator).treatment();
+        assertNotEquals(mine.id(), other.id(), "each operator can treat the open case");
+        assertEquals(other.id(), treatments.insert(otherOperator).treatment().id(), "each actor resumes its episode");
+        assertTrue(treatments.cancelEmpty(tenant, mine.id(), otherOperator.openedBy()).isEmpty());
+        treatments.cancelEmpty(tenant, mine.id(), ACTOR).orElseThrow();
+        assertEquals(TreatmentStatus.OPEN, treatments.find(tenant, other.id()).orElseThrow().status(),
+                "abandoning one episode leaves the other operator's episode alone");
+        Treatment reopened = treatments.insert(openTreatment(tenant, symptomId, ACTOR)).treatment();
+        assertNotEquals(mine.id(), reopened.id(), "the same actor can treat again after cancellation");
+        assertTrue(treatments.findOpen(tenant(), symptomId, ACTOR).isEmpty());
+        assertTrue(treatments.findOpen(tenant, symptomId - 1, ACTOR).isEmpty());
+        Treatment wrongTenant = openTreatment(tenant(), symptomId, ACTOR);
+        assertThrows(java.util.NoSuchElementException.class,
+                () -> treatments.insert(wrongTenant));
+    }
+
+    @Test
+    void anOpenEpisodeResumesAfterTheEngineClosedItsCase() {
+        String tenant = tenant();
+        UUID definition = UUID.randomUUID();
+        long symptomId = -pool.preparedQuery("""
+                INSERT INTO miot_symptoms.signal_transitions
+                    (tenant_code, definition_id, version, state, kind, asset_id, at, level, previous_level, measure)
+                VALUES ($1, $2, '1', 'ACTIVE', 'OPENED', 'vehicle-test', now(), 1, 0, 1) RETURNING id
+                """).execute(Tuple.of(tenant, definition)).await().atMost(WAIT).iterator().next().getLong("id");
+        Treatment mine = treatments.insert(openTreatment(tenant, symptomId, ACTOR)).treatment();
+        pool.preparedQuery("""
+                INSERT INTO miot_symptoms.signal_transitions
+                    (tenant_code, definition_id, version, state, kind, asset_id, at, level, previous_level, measure)
+                VALUES ($1, $2, '1', 'ACTIVE', 'CLOSED', 'vehicle-test', now(), 1, 1, 0)
+                """).execute(Tuple.of(tenant, definition)).await().atMost(WAIT);
+
+        TreatmentStore.Inserted resumed = treatments.insert(openTreatment(tenant, symptomId, ACTOR));
+        assertFalse(resumed.created());
+        assertEquals(mine.id(), resumed.treatment().id());
+
+        Treatment otherOperator = openTreatment(tenant, symptomId, "other@example.com");
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> treatments.insert(otherOperator));
+        assertEquals("the case is closed", refused.getMessage());
+        treatments.addAction(note(tenant, mine.id(), null));
+        assertTrue(treatments.transition(tenant, mine.id(), TreatmentStatus.CLOSED, ACTOR, "resolved", null)
+                .isPresent());
+        Treatment newEpisode = openTreatment(tenant, symptomId, ACTOR);
+        assertThrows(IllegalStateException.class,
+                () -> treatments.insert(newEpisode),
+                "a finished episode does not make room for a new one on the closed case");
+    }
+
     private static String tenant() {
         return "tenant-" + UUID.randomUUID();
     }
@@ -471,15 +767,26 @@ class PgTreatmentStoresTest {
                 null, ACTOR, at);
     }
 
+    private static TreatmentAction pendingTelephonyCall(String tenant, String treatmentId) {
+        return new TreatmentAction(null, treatmentId, tenant, 0, ActionKind.CALL, null, "Contact", null,
+                "+56911111111", CallMethod.PHONE, null, null, null, 30, null, null, List.of(),
+                Map.of("telephony", Map.of("provider", "TEAMS_PHONE", "status", "PENDING")), ACTOR, null);
+    }
+
     private static Contact contact(String tenant, String name) {
         return new Contact(null, tenant, name, "Jefe de operaciones", "+56900000101",
                 List.of(CallMethod.PHONE, CallMethod.WHATSAPP), true, "nota", ACTOR, null, null);
     }
 
     private static Contact bookContact(String tenant, String name, String nationalId, ContactChannels channels) {
+        return bookContact(tenant, name, nationalId, channels, "member-1");
+    }
+
+    private static Contact bookContact(String tenant, String name, String nationalId, ContactChannels channels,
+            String memberUserId) {
         return new Contact(null, tenant, name, null, channels.phone(), List.of(CallMethod.PHONE), true, null, ACTOR,
                 null, null, nationalId, "RUT", "Empresa Ejemplo", "Supervisor", channels,
-                List.of("transporte", "turno noche"), "member-1", true);
+                List.of("transporte", "turno noche"), memberUserId, true, "761112228");
     }
 
     private static AuditEvent event(String tenant, String action, String entityType, String entityId, Long symptom) {
@@ -489,6 +796,11 @@ class PgTreatmentStoresTest {
 
     /** Delegates to a store but never finds an open episode, to reach the insert conflict path. */
     private record MissingOpenLookup(TreatmentStore store) implements TreatmentStore {
+        @Override
+        public Optional<Treatment> cancelEmpty(String tenantCode, String id, String actor) {
+            return store.cancelEmpty(tenantCode, id, actor);
+        }
+
 
         @Override
         public Inserted insert(Treatment treatment) {

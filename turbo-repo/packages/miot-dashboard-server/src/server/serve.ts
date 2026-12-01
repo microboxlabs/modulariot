@@ -22,6 +22,9 @@ import type {
   TenantAuthority,
 } from "../seams/identity";
 import type { ServerDashboardStore } from "../seams/store";
+import type { DashboardFolderStore } from "../seams/folders";
+import type { DashboardStarStore } from "../seams/stars";
+import type { DashboardRecentStore } from "../seams/recents";
 import { createDocsHandler, DOCS_PATH, SPEC_PATH } from "./docs";
 import { toNodeListener } from "./node-adapter";
 import type { CorsOptions } from "../http/cors";
@@ -33,11 +36,20 @@ export interface ServeOptions {
   store: ServerDashboardStore;
   /** Omit and the datasource routes answer 404. */
   dataSources?: DataSourceStore;
+  /** Omit and the folder routes answer 404. */
+  folders?: DashboardFolderStore;
+  /** Omit and the star routes answer 404. */
+  stars?: DashboardStarStore;
+  /** Omit and the recents routes answer 404. */
+  recents?: DashboardRecentStore;
   /** Omit, or pass a read-only vault, and the credential routes answer 404. */
   credentials?: CredentialsVault;
   audit?: AuditSink;
   queries?: NonNullable<DashboardHandlerOptions["queries"]>;
   queryCatalog?: NonNullable<DashboardHandlerOptions["queryCatalog"]>;
+  /** Omit and the query-source routes answer 404. */
+  authoring?: NonNullable<DashboardHandlerOptions["authoring"]>;
+  authoringOptions?: NonNullable<DashboardHandlerOptions["authoringOptions"]>;
   policy?: NonNullable<DashboardHandlerOptions["policy"]>;
   basePath?: string;
   cors?: CorsOptions;
@@ -115,6 +127,10 @@ export function createRequestHandler(options: ServeOptions) {
     store: options.store,
     ...(options.queries ? { queries: options.queries } : {}),
     ...(options.queryCatalog ? { queryCatalog: options.queryCatalog } : {}),
+    ...(options.authoring ? { authoring: options.authoring } : {}),
+    ...(options.authoringOptions
+      ? { authoringOptions: options.authoringOptions }
+      : {}),
     ...(options.policy ? { policy: options.policy } : {}),
     ...(options.maxBodyBytes === undefined
       ? {}
@@ -134,6 +150,9 @@ export function createRequestHandler(options: ServeOptions) {
     ...(options.basePath ? { basePath: options.basePath } : {}),
     ...(options.dataSources ? { dataSources: options.dataSources } : {}),
     ...(options.credentials ? { credentials: options.credentials } : {}),
+    ...(options.folders ? { folders: options.folders } : {}),
+    stars: options.stars,
+    recents: options.recents,
   });
 
   const docs =

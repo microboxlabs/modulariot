@@ -22,6 +22,7 @@ import {
   CARD,
   DetailShell,
   EffectivePermissions,
+  CustomRolesCard,
   ModuleCard,
   SectionTitle,
 } from "./module-access";
@@ -30,23 +31,23 @@ import {
   invite,
   pendingInvitationEmails,
   useAccessCatalog,
-  useMyAccess,
-  useTeam,
+  useTeamAccess,
 } from "./team-api";
 import {
   BASE_ROLES,
   catalogModules,
+  customRolesOf,
   effectivePermissions,
   invalidEmails,
   inviteAll,
   inviteLinkOf,
-  invitesAllowed,
   type InviteOutcome,
   NON_OWNER_ROLES,
   parseEmails,
   selectedRoles,
 } from "./team-model";
 import type { AccessCatalog, BaseRole } from "./team.types";
+import HeaderIconTile from "@/features/common/components/header-icon-tile";
 
 const EXPIRY_DAYS = [7, 30, 90];
 
@@ -72,18 +73,15 @@ export default function InviteMembersPage({
   lang,
 }: InviteMembersPageProps) {
   const d = dict?.team as I18nRecord;
-  const { access, accessError, can } = useMyAccess();
-  const team = useTeam();
+  const { access, accessError, can } = useTeamAccess();
   const { data: catalog, error } = useAccessCatalog();
   const teamPath = `/${lang}/users/settings/team`;
   const [links, setLinks] = useState<InviteLink[] | null>(null);
   const [savedWithoutLink, setSavedWithoutLink] = useState<string[]>([]);
   const [formKey, setFormKey] = useState(0);
 
-  const fromAlfresco = team.data?.membershipSource === "ALFRESCO";
-  const allowed = invitesAllowed(can, team.data?.membershipSource);
-  const loading =
-    (!catalog && !error) || team.isLoading || (!access && !accessError);
+  const allowed = can("members:invite");
+  const loading = (!catalog && !error) || (!access && !accessError);
 
   return (
     <DetailShell
@@ -93,13 +91,11 @@ export default function InviteMembersPage({
       backLabel={tr("backToTeam", d)}
     >
       {loading && <Spinner className="mx-auto" />}
-      {(error || team.error || accessError) && (
+      {(error || accessError) && (
         <Alert color="gray">{tr("loadFailed", d)}</Alert>
       )}
-      {!loading && team.data && access && !allowed && (
-        <Alert color="gray">
-          {fromAlfresco ? tr("alfrescoNote", d) : tr("inviteNotAllowed", d)}
-        </Alert>
+      {!loading && access && !allowed && (
+        <Alert color="gray">{tr("inviteNotAllowed", d)}</Alert>
       )}
       {catalog && allowed && !links && (
         <InviteForm
@@ -264,9 +260,7 @@ function InviteForm({
       <div className={`${CARD} p-5`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-200">
-              <HiUserAdd className="h-6 w-6" />
-            </div>
+            <HeaderIconTile icon={HiUserAdd} />
             <div>
               <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
                 {tr("inviteTitle", d)}
@@ -390,6 +384,15 @@ function InviteForm({
                 onChange={(key) => setByModule({ ...byModule, [mod.key]: key })}
               />
             ))}
+            <CustomRolesCard
+              roles={customRolesOf(catalog)}
+              catalog={catalog}
+              selection={byModule}
+              disabled={busy}
+              lang={lang}
+              d={d}
+              onChange={setByModule}
+            />
           </section>
         </div>
         <aside className="lg:col-span-1">

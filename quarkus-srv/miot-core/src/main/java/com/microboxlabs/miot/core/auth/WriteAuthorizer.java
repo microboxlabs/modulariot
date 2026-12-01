@@ -57,11 +57,15 @@ public class WriteAuthorizer {
      * or change one. Answers 403 with {@value #TAX_ID_REQUIRES_PLATFORM_REVIEW}. Needs an open session.
      */
     public Uni<Void> requireTaxIdWrite(Organization target) {
-        return evaluator.root(target).flatMap(root -> !Organization.SELF_SERVICE.equals(root.origin)
+        return evaluator.root(target).flatMap(root -> Organization.SELF_SERVICE.equals(root.origin)
+                ? requirePlatformOwnerForTaxId()
+                : Uni.createFrom().voidItem());
+    }
+
+    private Uni<Void> requirePlatformOwnerForTaxId() {
+        return platform.isPlatformOwner(platform.callerEmail()).flatMap(owner -> Boolean.TRUE.equals(owner)
                 ? Uni.createFrom().voidItem()
-                : platform.isPlatformOwner(platform.callerEmail()).flatMap(owner -> Boolean.TRUE.equals(owner)
-                        ? Uni.createFrom().voidItem()
-                        : Uni.createFrom().failure(taxIdRefused())));
+                : Uni.createFrom().failure(taxIdRefused()));
     }
 
     private static WebApplicationException taxIdRefused() {

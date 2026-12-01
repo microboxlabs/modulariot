@@ -37,7 +37,7 @@ Sign-in proves who the user is. Accounts are created in Auth0 Universal Login, n
 
 ## Self-service organizations
 
-`POST /api/v1/me/organizations` with `{"slug": "...", "name": "..."}` creates a top-level organization for the caller. In one transaction it creates the organization, the caller's user if missing, an `OWNER` membership and the audit event `organization.created`. It returns `201` with the same fields as an item of `GET /api/v1/me/scopes`.
+`POST /api/v1/me/organizations` with `{"slug": "...", "name": "..."}` creates a top-level organization for the caller. It creates the caller's user if missing, then, in one transaction, the organization, an `OWNER` membership and the audit event `organization.created`. It returns `201` with the same fields as an item of `GET /api/v1/me/scopes`.
 
 | Rule | Value |
 |---|---|
@@ -49,6 +49,8 @@ Sign-in proves who the user is. Accounts are created in Auth0 Universal Login, n
 | Rate limit | 5 calls per person per 10 minutes, counted by each instance on its own (`miot.iam.self-service-orgs.rate-limit`, `miot.iam.self-service-orgs.rate-window`) |
 
 The organization records `origin = SELF_SERVICE` and `created_by_user_id`. Other organizations have `origin = PLATFORM`.
+
+In a self-service organization and its sub-accounts, only a platform owner can set or change a tax id, on creation or by `PATCH`. Anyone else gets `403` with code `tax_id_requires_platform_review`. Sub-account slugs follow the same reserved list.
 
 Errors carry `{"error": "...", "code": "..."}`:
 

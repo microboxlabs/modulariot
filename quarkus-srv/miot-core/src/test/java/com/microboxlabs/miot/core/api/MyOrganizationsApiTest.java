@@ -24,7 +24,14 @@ import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -210,6 +217,51 @@ class MyOrganizationsApiTest {
         given().header("Authorization", verified(email))
                 .when().get("/api/v1/orgs/" + PREFIX + "mo/gps/integration")
                 .then().log().ifValidationFails().statusCode(lessThan(500));
+    }
+
+    @Test
+    void simultaneousRequestsOfOnePersonCreateOneOrganization() throws Exception {
+        List<Response> answers = parallel(IntStream.range(0, 4)
+                .mapToObj(i -> (Callable<Response>) () -> create("pia" + DOMAIN, PREFIX + "pia-" + i)).toList());
+
+        assertEquals(1, answers.stream().filter(r -> r.statusCode() == 201).count(), statuses(answers));
+        answers.stream().filter(r -> r.statusCode() != 201).forEach(r -> {
+            assertEquals(409, r.statusCode(), r.asString());
+            assertEquals(SelfServiceOrganizations.ALREADY_CREATED, r.path("code"));
+        });
+        assertEquals("1", query("SELECT count(*) FROM miot_core.organizations WHERE slug LIKE '" + PREFIX + "pia-%'"));
+    }
+
+    @Test
+    void simultaneousRequestsForOneSlugCreateOneOrganization() throws Exception {
+        List<Response> answers = parallel(IntStream.range(0, 4)
+                .mapToObj(i -> (Callable<Response>) () -> create("quin" + i + DOMAIN, PREFIX + "quin")).toList());
+
+        assertEquals(1, answers.stream().filter(r -> r.statusCode() == 201).count(), statuses(answers));
+        answers.stream().filter(r -> r.statusCode() != 201).forEach(r -> {
+            assertEquals(409, r.statusCode(), r.asString());
+            assertEquals(OrganizationSlugs.TAKEN, r.path("code"));
+        });
+    }
+
+    private static List<Response> parallel(List<Callable<Response>> calls) throws Exception {
+        // Loads the test JWKS first: concurrent first fetches against this same server block its event loop.
+        given().header("Authorization", verified("warm" + DOMAIN)).when().get("/api/v1/me/scopes")
+                .then().statusCode(200);
+        ExecutorService pool = Executors.newFixedThreadPool(calls.size());
+        try {
+            List<Response> answers = new ArrayList<>();
+            for (Future<Response> f : pool.invokeAll(calls)) {
+                answers.add(f.get());
+            }
+            return answers;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static String statuses(List<Response> answers) {
+        return answers.stream().map(r -> r.statusCode() + " " + r.asString()).toList().toString();
     }
 
     private Response create(String email, String slug) {

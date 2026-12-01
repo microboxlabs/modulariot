@@ -51,7 +51,7 @@
         <google-cloud-services.version>2.22.0</google-cloud-services.version>
         <pulsar.version>3.3.9</pulsar.version>
         <!-- miot-gps-model is released on its own (publish-miot-gps-model.yaml); keep equal to its pom version. -->
-        <miot-gps-model.version>2.0.0</miot-gps-model.version>
+        <miot-gps-model.version>2.0.1</miot-gps-model.version>
         <skipITs>true</skipITs>
         <surefire-plugin.version>3.5.4</surefire-plugin.version>
     </properties>

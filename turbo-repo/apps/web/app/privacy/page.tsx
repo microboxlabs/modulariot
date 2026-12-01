@@ -158,12 +158,12 @@ export default function PrivacyPolicy() {
 
       <section className="mb-10" aria-labelledby="trama">
         <h2 id="trama" className="text-accent mb-4 text-2xl font-semibold">
-          ModularIoT Trama Desktop Application
+          Trama Desktop Application
         </h2>
         <p className="text-ink-2 leading-relaxed">
-          ModularIoT Trama is a desktop application for boards with notes and
-          live data. This section describes what Trama keeps on your computer
-          and what it sends to us.
+          Trama is an application for boards with notes and live data. This
+          section describes its desktop application: what it keeps on your
+          computer and what it sends to us.
         </p>
 
         <h3 className="text-ink-1 mt-6 mb-3 text-xl font-medium">

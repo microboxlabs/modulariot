@@ -177,10 +177,10 @@ public class OrgAdminResource {
 
     private Uni<Void> assertSlugAvailable(String slug) {
         return Organization.slugTaken(slug)
-                .flatMap(taken -> !Boolean.TRUE.equals(taken)
-                        ? Uni.createFrom().voidItem()
-                        : Uni.createFrom().failure(new WebApplicationException(
-                                "Slug already in use: " + slug, Response.Status.CONFLICT)));
+                .flatMap(taken -> Boolean.TRUE.equals(taken)
+                        ? Uni.createFrom().failure(new WebApplicationException(
+                                "Slug already in use: " + slug, Response.Status.CONFLICT))
+                        : Uni.createFrom().voidItem());
     }
 
     @SuppressWarnings("java:S3252") // PanacheEntityBase.find(Class, ...) is not available in Reactive Panache here.

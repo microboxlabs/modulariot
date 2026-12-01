@@ -160,8 +160,8 @@ class OrgControlTowerMapResourceTest {
         org.setUserEmail("member@example.com");
         TenantContext tenant = new TenantContext();
         tenant.setClientId(clientId);
-        ControlTowerMapService map = new ControlTowerMapService(clientId -> {
-            tokensAskedFor.add(clientId);
+        ControlTowerMapService map = new ControlTowerMapService(tenantCode -> {
+            tokensAskedFor.add(tenantCode);
             return Uni.createFrom().item(new IssuedToken("t", Instant.now().plusSeconds(3600)));
         }, url, () -> rpc);
         tenant.setEffectiveClientIds(List.of(clientId, "client-child"));

@@ -37,7 +37,7 @@ Sign-in proves who the user is. Accounts are created in Auth0 Universal Login, n
 
 ## Self-service organizations
 
-`POST /api/v1/me/organizations` with `{"slug": "...", "name": "..."}` creates a top-level organization for the caller. In one transaction it creates the organization, the caller's user if missing, an `OWNER` membership and the audit event `organization.created`. It returns `201` with the same fields as an item of `GET /api/v1/me/scopes`.
+`POST /api/v1/me/organizations` with `{"slug": "...", "name": "..."}` creates a top-level organization for the caller. It creates the caller's user if missing, then, in one transaction, the organization, an `OWNER` membership and the audit event `organization.created`. It returns `201` with the same fields as an item of `GET /api/v1/me/scopes`.
 
 | Rule | Value |
 |---|---|

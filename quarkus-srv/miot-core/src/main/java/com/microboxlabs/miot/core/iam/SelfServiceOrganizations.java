@@ -40,6 +40,7 @@ public class SelfServiceOrganizations {
     private static final String UNIQUE_VIOLATION = "23505";
     private static final String CREATOR_INDEX = "ux_organizations_self_service_creator";
     private static final String SLUG_INDEX = "organizations_slug_key";
+    private static final String USER_EMAIL_INDEX = "ux_iam_user_email";
 
     /** Why the request was refused: an HTTP status and a stable code. */
     public static final class Refused extends RuntimeException {
@@ -112,9 +113,16 @@ public class SelfServiceOrganizations {
         } catch (RuntimeException e) {
             return Uni.createFrom().failure(e);
         }
-        return Panache.withTransaction(() -> IamUser.findOrCreate(person.email())
-                        .flatMap(user -> create(user, validSlug, validName)))
+        return user(person.email())
+                .flatMap(user -> Panache.withTransaction(() -> create(user, validSlug, validName)))
                 .onFailure(SelfServiceOrganizations::uniqueViolation).transform(SelfServiceOrganizations::conflict);
+    }
+
+    /** The person's user, created in its own transaction; a concurrent first request may have created it. */
+    private static Uni<IamUser> user(String email) {
+        return Panache.withTransaction(() -> IamUser.findOrCreate(email))
+                .onFailure(e -> String.valueOf(constraint(e)).contains(USER_EMAIL_INDEX))
+                .recoverWithUni(() -> Panache.withSession(() -> IamUser.findByEmail(email)));
     }
 
     @SuppressWarnings("java:S1612") // PanacheEntityBase::persist is ambiguous with Reactive Panache overloads.

@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Spinner } from "flowbite-react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
+import { EmailNotVerified } from "@/features/auth/components/email-not-verified/email-not-verified";
+import { EMAIL_NOT_VERIFIED } from "@/features/auth/access/email-not-verified";
 import { ApiError } from "../data/json-client";
 import { acceptInvitation, switchOrganization } from "./team-api";
 
 type State =
   | { kind: "accepting" }
   | { kind: "accepted"; organization: string | null }
+  | { kind: "unverified" }
   | { kind: "failed"; message: string };
 
 /** The text for a failed acceptance: wrong email, gone, or anything else. */
@@ -21,6 +24,14 @@ export function failureMessage(error: unknown, d: I18nRecord): string {
     return tr("acceptNotFound", d);
   }
   return tr("acceptFailed", d);
+}
+
+/** The state after a failed acceptance. */
+function failedState(error: unknown, d: I18nRecord): State {
+  if (error instanceof ApiError && error.code === EMAIL_NOT_VERIFIED) {
+    return { kind: "unverified" };
+  }
+  return { kind: "failed", message: failureMessage(error, d) };
 }
 
 interface AcceptInvitationProps {
@@ -55,11 +66,19 @@ export function AcceptInvitation({ token, lang, d }: AcceptInvitationProps) {
     started.current = true;
     void accept(token).then(
       (organization) => setState({ kind: "accepted", organization }),
-      (e: unknown) =>
-        setState({ kind: "failed", message: failureMessage(e, d) })
+      (e: unknown) => setState(failedState(e, d))
     );
   }, [token, d]);
 
+  if (state.kind === "unverified") {
+    return (
+      <EmailNotVerified
+        title={tr("emailNotVerifiedTitle", d)}
+        body={tr("emailNotVerifiedBody", d)}
+        signInAgain={tr("signInAgain", d)}
+      />
+    );
+  }
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
       <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">

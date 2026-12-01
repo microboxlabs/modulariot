@@ -10,17 +10,21 @@ interface ApiErrorOptions {
   readonly status: number;
   readonly url: string;
   readonly message?: string;
+  readonly code?: string;
 }
 
 export class ApiError extends Error {
   readonly status: number;
   readonly url: string;
+  /** The upstream's error code, such as `email_not_verified`. */
+  readonly code?: string;
 
-  constructor({ status, url, message }: ApiErrorOptions) {
+  constructor({ status, url, message, code }: ApiErrorOptions) {
     super(message ?? `Request failed with status ${status}`);
     this.name = "ApiError";
     this.status = status;
     this.url = url;
+    this.code = code;
   }
 }
 
@@ -43,7 +47,7 @@ export async function sendJson<T>(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    throw new ApiError({ status: res.status, url, message: await reason(res) });
+    throw new ApiError({ status: res.status, url, ...(await reason(res)) });
   }
   return (await res.json()) as T;
 }
@@ -52,7 +56,7 @@ export async function sendJson<T>(
 export async function sendEmpty(method: string, url: string): Promise<void> {
   const res = await fetch(url, { method });
   if (!res.ok) {
-    throw new ApiError({ status: res.status, url, message: await reason(res) });
+    throw new ApiError({ status: res.status, url, ...(await reason(res)) });
   }
 }
 
@@ -60,7 +64,7 @@ export async function sendEmpty(method: string, url: string): Promise<void> {
 export async function deleteForJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { method: "DELETE" });
   if (!res.ok) {
-    throw new ApiError({ status: res.status, url, message: await reason(res) });
+    throw new ApiError({ status: res.status, url, ...(await reason(res)) });
   }
   return (await res.json()) as T;
 }
@@ -70,16 +74,21 @@ export async function deleteForJson<T>(url: string): Promise<T> {
  * rejected write with a message worth showing ("Unsupported logo type:
  * application/pdf"); anything unparseable leaves ApiError's default text.
  */
-async function reason(res: Response): Promise<string | undefined> {
+async function reason(
+  res: Response
+): Promise<{ message?: string; code?: string }> {
   try {
     const parsed = (await res.json()) as {
       message?: string;
+      code?: string;
       error?: string | { message?: string };
     };
-    if (parsed.message) return parsed.message;
-    if (typeof parsed.error === "string") return parsed.error;
-    return parsed.error?.message;
+    const code = typeof parsed.code === "string" ? parsed.code : undefined;
+    if (parsed.message) return { message: parsed.message, code };
+    if (typeof parsed.error === "string")
+      return { message: parsed.error, code };
+    return { message: parsed.error?.message, code };
   } catch {
-    return undefined;
+    return {};
   }
 }

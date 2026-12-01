@@ -8,7 +8,6 @@ import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -62,31 +61,37 @@ public class ProductPlans {
         Source source = parse(Source.class, body.source(), "source", Source.MANUAL);
         Instant validUntil = validUntil(body.validUntil());
         return Panache.withTransaction(() -> organization(slug)
-                .flatMap(org -> {
-                    if (org.parent != null) {
-                        throw new IllegalStateException("Set the plan on the parent organization");
-                    }
-                    return Organization.<Organization>findById(org.id, LockModeType.PESSIMISTIC_WRITE);
-                })
-                .flatMap(org -> ProductPlan.find(org.id, code).flatMap(existing -> {
-                    ProductPlan row = existing != null ? existing : new ProductPlan();
-                    Map<String, Object> detail = new LinkedHashMap<>();
-                    detail.put("product", code);
-                    detail.put("previousTier", existing == null ? null : existing.tier.name());
-                    detail.put("tier", tier.name());
-                    detail.put("source", source.name());
-                    detail.put("validUntil", validUntil == null ? null : validUntil.toString());
-                    row.id = new ProductPlan.Key(org.id, code);
-                    row.tier = tier;
-                    row.source = source;
-                    row.validUntil = validUntil;
-                    row.updatedBy = actor;
-                    row.updatedAt = clock.instant();
-                    return row.<ProductPlan>persist()
-                            .call(saved -> IamAuditEvent.of(org.id, actor, AUDIT_ACTION, org.slug, detail).persist())
-                            .call(saved -> Panache.flush());
-                }))
+                .flatMap(ProductPlans::lockedTopLevel)
+                .flatMap(org -> ProductPlan.find(org.id, code)
+                        .flatMap(existing -> save(org, code, existing, tier, source, validUntil, actor)))
                 .map(row -> view(code, row)));
+    }
+
+    private static Uni<Organization> lockedTopLevel(Organization org) {
+        if (org.parent != null) {
+            throw new IllegalStateException("Set the plan on the parent organization");
+        }
+        return Organization.lockById(org.id);
+    }
+
+    private Uni<ProductPlan> save(Organization org, String code, ProductPlan existing, Tier tier, Source source,
+            Instant validUntil, String actor) {
+        ProductPlan row = existing != null ? existing : new ProductPlan();
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("product", code);
+        detail.put("previousTier", existing == null ? null : existing.tier.name());
+        detail.put("tier", tier.name());
+        detail.put("source", source.name());
+        detail.put("validUntil", validUntil == null ? null : validUntil.toString());
+        row.id = new ProductPlan.Key(org.id, code);
+        row.tier = tier;
+        row.source = source;
+        row.validUntil = validUntil;
+        row.updatedBy = actor;
+        row.updatedAt = clock.instant();
+        return row.<ProductPlan>persist()
+                .call(saved -> IamAuditEvent.of(org.id, actor, AUDIT_ACTION, org.slug, detail).persist())
+                .call(saved -> Panache.flush());
     }
 
     private PlanView view(String product, ProductPlan row) {

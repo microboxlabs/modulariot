@@ -1,6 +1,6 @@
 {
   "name": "@modulariot/web",
-  "version": "0.6.20",
+  "version": "0.6.22",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack --port 3041",

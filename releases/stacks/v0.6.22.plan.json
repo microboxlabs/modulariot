@@ -1,0 +1,625 @@
+{
+  "stack_version": "0.6.22",
+  "stack_tag": "miot-stack@v0.6.22",
+  "milestone": "MIOT-0.6.22",
+  "pull_requests": [
+    {
+      "number": 2716,
+      "title": "test(trips, symptoms): baseline tests before the milestone refactor",
+      "source_issues": [
+        {
+          "number": 2717,
+          "title": "test(trips, symptoms): baseline tests before the milestone refactor"
+        }
+      ]
+    },
+    {
+      "number": 2718,
+      "title": "Síntomas lee el avance del viaje de una vista, no de trip_milestone",
+      "source_issues": [
+        {
+          "number": 2719,
+          "title": "Síntomas lee el avance del viaje de una vista, no de trip_milestone"
+        }
+      ]
+    },
+    {
+      "number": 2720,
+      "title": "feat(trips): planned time per milestone, monitoring start and feed corrections",
+      "source_issues": [
+        {
+          "number": 2721,
+          "title": "feat(trips): planned time per milestone, monitoring start and feed corrections"
+        }
+      ]
+    },
+    {
+      "number": 2723,
+      "title": "[app] Shared header tile, page shell crumbs and option controls",
+      "source_issues": [
+        {
+          "number": 2732,
+          "title": "[app] Shared header tile, page shell crumbs and option controls"
+        }
+      ]
+    },
+    {
+      "number": 2724,
+      "title": "[calendar-ui][app] List mode in the search autocomplete, and TagPicker",
+      "source_issues": [
+        {
+          "number": 2733,
+          "title": "[calendar-ui][app] List mode in the search autocomplete, and TagPicker"
+        }
+      ]
+    },
+    {
+      "number": 2725,
+      "title": "[dashboard-server][core] Share dashboards with teams",
+      "source_issues": [
+        {
+          "number": 2734,
+          "title": "[dashboard-server][core] Share dashboards with teams"
+        }
+      ]
+    },
+    {
+      "number": 2726,
+      "title": "[dashboard-server] A dashboard's creator controls it",
+      "source_issues": [
+        {
+          "number": 2735,
+          "title": "[dashboard-server] A dashboard's creator controls it"
+        }
+      ]
+    },
+    {
+      "number": 2727,
+      "title": "[dashboard-server][core][app] Folders, folder permissions and who sees what",
+      "source_issues": [
+        {
+          "number": 2736,
+          "title": "[dashboard-server][core][app] Folders, folder permissions and who sees what"
+        }
+      ]
+    },
+    {
+      "number": 2728,
+      "title": "[dashboard-server][core][app] Stars, recent opens, and dates and tags in the list",
+      "source_issues": [
+        {
+          "number": 2737,
+          "title": "[dashboard-server][core][app] Stars, recent opens, and dates and tags in the list"
+        }
+      ]
+    },
+    {
+      "number": 2729,
+      "title": "[app][dashboard-ui][contract] New dashboard setup, and tags and access in its settings",
+      "source_issues": [
+        {
+          "number": 2740,
+          "title": "[app][dashboard-ui][contract] New dashboard setup, and tags and access in its settings"
+        }
+      ]
+    },
+    {
+      "number": 2730,
+      "title": "[app] Dashboard explorer with folders, stars, recents and permissions",
+      "source_issues": [
+        {
+          "number": 2741,
+          "title": "[app] Dashboard explorer with folders, stars, recents and permissions"
+        }
+      ]
+    },
+    {
+      "number": 2738,
+      "title": "fix(pr-certify): one independent review round per PR, maxRounds 2",
+      "source_issues": [
+        {
+          "number": 2739,
+          "title": "fix(pr-certify): one independent review round per PR, maxRounds 2"
+        }
+      ]
+    },
+    {
+      "number": 2742,
+      "title": "fix(pr-certify): merge the base on conflicts, never rebase",
+      "source_issues": [
+        {
+          "number": 2743,
+          "title": "fix(pr-certify): merge the base on conflicts, never rebase"
+        }
+      ]
+    },
+    {
+      "number": 2751,
+      "title": "feat(edge): ingest edge component with the Zonar driver",
+      "source_issues": [
+        {
+          "number": 2750,
+          "title": "feat: ingest edge with a Zonar/GPSTrackIt driver"
+        }
+      ]
+    },
+    {
+      "number": 2753,
+      "title": "feat(gps-model): publish miot-gps-model 2.0.0 to Maven Central",
+      "source_issues": [
+        {
+          "number": 2752,
+          "title": "feat: publish miot-gps-model to Maven Central as the canonical GPS frame model"
+        }
+      ]
+    },
+    {
+      "number": 2756,
+      "title": "feat(edge): Swagger UI for the Zonar driver and contract on the docs site",
+      "source_issues": [
+        {
+          "number": 2755,
+          "title": "feat(edge): public Swagger UI and docs-site contract for the Zonar driver"
+        }
+      ]
+    },
+    {
+      "number": 2758,
+      "title": "fix(edge): continue an API-key request on its Vert.x context",
+      "source_issues": [
+        {
+          "number": 2757,
+          "title": "bug(edge): first API-key request on a pod answers 500"
+        }
+      ]
+    },
+    {
+      "number": 2760,
+      "title": "feat(edge): Zonar event catalog, telemetry and driver marker",
+      "source_issues": [
+        {
+          "number": 2759,
+          "title": "feat(edge): Zonar event catalog, telemetry and origin marker"
+        }
+      ]
+    },
+    {
+      "number": 2762,
+      "title": "fix(gps-model): 2.0.1 with Jandex index v11; central-publishing plugin 0.12.0",
+      "source_issues": [
+        {
+          "number": 2761,
+          "title": "chore(gps-model): publish job fails after upload with central-publishing plugin 0.6.0"
+        }
+      ]
+    },
+    {
+      "number": 2764,
+      "title": "fix(gps-model): 2.0.2 keeps heading and accuracy as primitive doubles",
+      "source_issues": [
+        {
+          "number": 2763,
+          "title": "bug(gps-model): Double fields break the asset-positions topic schema (FULL compatibility)"
+        }
+      ]
+    },
+    {
+      "number": 2768,
+      "title": "feat(core): Trama usage counters per organization",
+      "source_issues": [
+        {
+          "number": 2772,
+          "title": "feat(core): Trama usage counters per organization"
+        }
+      ]
+    },
+    {
+      "number": 2769,
+      "title": "feat(core): per-organization product plan with Trama tiers",
+      "source_issues": [
+        {
+          "number": 2771,
+          "title": "feat(core): per-organization product plan with Trama tiers"
+        }
+      ]
+    },
+    {
+      "number": 2770,
+      "title": "[web] Add Trama to the privacy policy",
+      "source_issues": [
+        {
+          "number": 2773,
+          "title": "[web] Add Trama to the privacy policy"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    ".agents/skills/pr-certify/SKILL.md",
+    ".agents/skills/pr-certify/bin/prcert",
+    ".agents/skills/pr-certify/reference.md",
+    ".agents/skills/pr-certify/test_prcert_request.py",
+    ".github/workflows/app-release-train.yml",
+    ".github/workflows/publish-miot-gps-model.yaml",
+    ".github/workflows/quarkus.yml",
+    "quarkus-srv/README.md",
+    "quarkus-srv/miot-cli/pom.xml",
+    "quarkus-srv/miot-cli/src/main/resources/application.properties",
+    "quarkus-srv/miot-cli/src/test/java/com/microboxlabs/miot/cli/DeviceEventsAvailabilityTest.java",
+    "quarkus-srv/miot-cli/src/test/java/com/microboxlabs/miot/cli/EdgeOnlyPodTest.java",
+    "quarkus-srv/miot-cli/src/test/java/com/microboxlabs/miot/cli/EngineOnlyPodTest.java",
+    "quarkus-srv/miot-core/docs/organization-access.md",
+    "quarkus-srv/miot-core/docs/product-plans.md",
+    "quarkus-srv/miot-core/docs/product-usage.md",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardAssertion.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardClient.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardFolderClient.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardFolderProxyResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardProxyResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardProxySupport.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardRecentClient.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardRecentProxyResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardStarClient.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardStarProxyResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardTeamsContext.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/DashboardTeamsFilter.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/OrgProductPlanResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/OrgProductUsageResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/PlatformOrganizationsResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/PlatformProductUsageResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/auth/DualJwtAuthMechanism.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/config/ApiSurface.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/config/StandaloneRoutes.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/model/Organization.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductPlan.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductPlans.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/TramaTiers.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/usage/ProductUsage.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/usage/ProductUsageReport.java",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.23__create_organization_product_plan.sql",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.24__create_product_usage_report.sql",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/api/DashboardFolderProxyResourceTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/api/DashboardTeamsAssertionTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/api/DashboardTeamsFilterTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/api/ProductUsageApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/config/ApiSurfaceTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/product/ProductPlanApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/product/TramaTiersTest.java",
+    "quarkus-srv/miot-edge/pom.xml",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/DriversResource.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/EdgeBeans.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/EdgeComponent.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/EdgeRoutes.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/auth/ApiKeyExchange.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/auth/EdgeAuthException.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/auth/EdgeAuthenticator.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/auth/EdgeCaller.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/DocsPage.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/DriverDescriptor.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/EdgeIngest.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/EdgeResponses.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/EventCatalog.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/FrameChecks.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/IngestDriver.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/Rejection.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/driver/SourcePaths.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/publish/FrameChannel.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/zonar/ZonarDriver.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/zonar/ZonarExtras.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/zonar/ZonarOpenApiFilter.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/zonar/ZonarPayload.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/zonar/ZonarReader.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/zonar/ZonarReading.java",
+    "quarkus-srv/miot-edge/src/main/java/com/microboxlabs/miot/edge/zonar/ZonarResource.java",
+    "quarkus-srv/miot-edge/src/main/resources/edge/docs.html",
+    "quarkus-srv/miot-edge/src/test/java/com/microboxlabs/miot/edge/auth/EdgeAuthenticatorTest.java",
+    "quarkus-srv/miot-edge/src/test/java/com/microboxlabs/miot/edge/driver/EdgeResponsesTest.java",
+    "quarkus-srv/miot-edge/src/test/java/com/microboxlabs/miot/edge/publish/FrameChannelTest.java",
+    "quarkus-srv/miot-edge/src/test/java/com/microboxlabs/miot/edge/zonar/ZonarDriverTest.java",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/1-idle.expected.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/1-idle.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/2-drive.expected.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/2-drive.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/3-travel-stop.expected.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/3-travel-stop.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/4-trip-info.expected.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/4-trip-info.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/5-ignition-off.expected.json",
+    "quarkus-srv/miot-edge/src/test/resources/zonar/5-ignition-off.json",
+    "quarkus-srv/miot-gps-model/README.md",
+    "quarkus-srv/miot-gps-model/pom.xml",
+    "quarkus-srv/miot-gps-model/src/main/java/cl/streamhub/gps/model/Accuracy.java",
+    "quarkus-srv/miot-gps-model/src/main/java/cl/streamhub/gps/model/EnvelopedMessage.java",
+    "quarkus-srv/miot-gps-model/src/main/java/cl/streamhub/gps/model/Event.java",
+    "quarkus-srv/miot-gps-model/src/main/java/cl/streamhub/gps/model/Gps.java",
+    "quarkus-srv/miot-gps-model/src/main/java/cl/streamhub/gps/model/Sensors.java",
+    "quarkus-srv/miot-gps-model/src/main/java/cl/streamhub/gps/model/Telecom.java",
+    "quarkus-srv/miot-gps-model/src/test/java/cl/streamhub/gps/model/AssetTrackingDataValidationTest.java",
+    "quarkus-srv/miot-gps-model/src/test/java/cl/streamhub/gps/model/EnvelopedMessageJsonTest.java",
+    "quarkus-srv/miot-gps-model/src/test/java/cl/streamhub/gps/model/EventTest.java",
+    "quarkus-srv/miot-gps-model/src/test/java/cl/streamhub/gps/model/GpsTest.java",
+    "quarkus-srv/miot-gps-model/src/test/java/cl/streamhub/gps/model/SensorsTest.java",
+    "quarkus-srv/miot-gps-model/src/test/java/cl/streamhub/gps/model/TelecomTest.java",
+    "quarkus-srv/miot-gps-model/src/test/java/cl/streamhub/gps/model/TopicSchemaTest.java",
+    "quarkus-srv/miot-gps-model/src/test/resources/frames/full.expected.json",
+    "quarkus-srv/miot-gps-model/src/test/resources/frames/full.json",
+    "quarkus-srv/miot-symptoms/pom.xml",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/lostsignal/PgTripEnds.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/map/TripWindows.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/signal/SignalStream.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/store/PgEngineCases.java",
+    "quarkus-srv/miot-symptoms/src/main/resources/symptoms/gps-signal-labels.properties",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/TripProgressView.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/map/PgTripWindowsTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/signal/PgHistoricalDeviceTripsTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/signal/SignalFieldsTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/store/PgSlaStoreTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/store/PgTripEndTest.java",
+    "quarkus-srv/miot-tracking/pom.xml",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/domain/FeedProfile.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/domain/TripMilestone.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/dto/FeedProfileRequest.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/dto/FeedProfileView.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/dto/FeedServiceRequest.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/events/TripEventCatalog.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/monitor/MonitorSchema.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/FeedProfileService.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/FeedReconciler.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/MilestoneService.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/MonitorContext.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/MilestoneStore.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/PgFeedStore.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/PgMilestoneStore.java",
+    "quarkus-srv/miot-trips/src/main/resources/db/migration/trips/V0.10.31__trip_progress.sql",
+    "quarkus-srv/miot-trips/src/main/resources/db/migration/trips/V0.10.32__milestone_planned_at.sql",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/service/FeedReconcilerTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/service/MonitorContextTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/InMemoryTripsWorld.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgBoardMilestoneTimesTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgFeedReconcilerTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgPublishedMonitorScenariosTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgTripProgressTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgTripsStoresTest.java",
+    "quarkus-srv/miot-trips/src/test/resources/monitors/published.jsonl",
+    "quarkus-srv/pom.xml",
+    "quarkus-srv/start.sh",
+    "turbo-repo/apps/app/src/app/api/dashboard-folders/[folder]/permissions/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboard-folders/[folder]/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboard-folders/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboard-recents/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboard-stars/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboards/[dashboard]/folder/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboards/[dashboard]/open/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboards/[dashboard]/star/route.ts",
+    "turbo-repo/apps/app/src/app/api/dashboards/forward-dashboard.ts",
+    "turbo-repo/apps/app/src/app/api/dashboards/routes.test.ts",
+    "turbo-repo/apps/app/src/app/globals.css",
+    "turbo-repo/apps/app/src/features/common/components/Breadcrumb/Breadcrumb.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/Breadcrumb/Breadcrumb.tsx",
+    "turbo-repo/apps/app/src/features/common/components/header-icon-tile.tsx",
+    "turbo-repo/apps/app/src/features/common/components/interactive-card/interactive-card.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/interactive-card/interactive-card.tsx",
+    "turbo-repo/apps/app/src/features/common/components/layout-toggle.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/layout-toggle.tsx",
+    "turbo-repo/apps/app/src/features/common/components/segmented-control.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/segmented-control.tsx",
+    "turbo-repo/apps/app/src/features/common/components/select-box.tsx",
+    "turbo-repo/apps/app/src/features/common/components/settings-page-shell.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/settings-page-shell.tsx",
+    "turbo-repo/apps/app/src/features/common/components/tag-picker/tag-picker.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/tag-picker/tag-picker.tsx",
+    "turbo-repo/apps/app/src/features/common/components/top-stepper/step-progress.tsx",
+    "turbo-repo/apps/app/src/features/common/components/top-stepper/top-stepper.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/top-stepper/top-stepper.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/dashboard-slug.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/dashboard-slug.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-breadcrumb.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-cards.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-columns.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-confirm-dialog.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-context-menu.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-created.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-created.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-folder-roles.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-folder-roles.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-menu-items.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-navigation.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-new-menu.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-node.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-panel.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-panel.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-permissions-dialog.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-permissions-dialog.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-selection.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-selection.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-skeleton.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-snapshot.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-snapshot.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-store.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-tags-dialog.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-tree.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-tree.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-tree.types.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/use-dismiss.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/use-explorer-actions.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/use-explorer-server.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/use-explorer-server.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-filter-bar/time-range-picker.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-settings-dropdown/dashboard-settings-dropdown.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-settings-dropdown/dashboard-settings-dropdown.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-settings-dropdown/settings-permissions-form.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-settings-dropdown/settings-tags-form.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/dashboard-setup.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/dashlet-step.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/permissions-step.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/permissions-step.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/role-picker.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/setup.types.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/tags-step.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/use-principal-directory.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/use-principal-directory.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/use-setup-permissions.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/use-setup-permissions.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-setup/use-setup-step.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-skeleton.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-view/dashboard-view.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/empty-state.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/empty-state.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/load-error-state.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/server-create-dashboard-modal.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/server-dashboards-page.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/server-dashboards-page.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/context/dashboard-context.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/hooks/use-dashboard-folder-path.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/hooks/use-dashboard-folder-path.ts",
+    "turbo-repo/apps/app/src/features/dashboard/hooks/use-server-dashboard-dynamic-items.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/hooks/use-server-dashboard-dynamic-items.ts",
+    "turbo-repo/apps/app/src/features/dashboard/services/dashboard-folder-client.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/services/dashboard-folder-client.ts",
+    "turbo-repo/apps/app/src/features/dashboard/types/dashboard.types.ts",
+    "turbo-repo/apps/app/src/features/knowledge/components/learned-knowledge-panel.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/section-header/section-header.tsx",
+    "turbo-repo/apps/app/src/features/layout/context/sidebar-navigation-context.tsx",
+    "turbo-repo/apps/app/src/features/layout/models/pages-config.json",
+    "turbo-repo/apps/app/src/features/layout/models/pages.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/contact-badges-section.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/contact-tags.behavior.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/invite-members-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/service-account-create-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/service-account-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-access-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-api.ts",
+    "turbo-repo/apps/app/src/features/storytelling/components/story-card.test.tsx",
+    "turbo-repo/apps/app/src/features/storytelling/components/story-card.tsx",
+    "turbo-repo/apps/app/src/features/trips/milestones/milestones-api.ts",
+    "turbo-repo/apps/app/src/features/trips/sheet/milestone-checklist.test.tsx",
+    "turbo-repo/apps/app/src/features/trips/sheet/milestone-checklist.tsx",
+    "turbo-repo/apps/app/src/features/trips/sheet/sheet-tables.tsx",
+    "turbo-repo/apps/app/src/features/whatsapp-inbox/components/conversations-page-content.tsx",
+    "turbo-repo/apps/app/src/lang/en.json",
+    "turbo-repo/apps/app/src/lang/es.json",
+    "turbo-repo/apps/docs/content/en/integration/api-reference/asset-track.mdx",
+    "turbo-repo/apps/docs/content/en/integration/drivers/_meta.ts",
+    "turbo-repo/apps/docs/content/en/integration/drivers/event-catalog.mdx",
+    "turbo-repo/apps/docs/content/en/integration/drivers/index.mdx",
+    "turbo-repo/apps/docs/content/en/integration/drivers/writing-a-driver.mdx",
+    "turbo-repo/apps/docs/content/en/integration/drivers/zonar.mdx",
+    "turbo-repo/apps/docs/content/en/reference/metrics-registry.mdx",
+    "turbo-repo/apps/docs/content/es/integration/api-reference/asset-track.mdx",
+    "turbo-repo/apps/docs/content/es/integration/drivers/_meta.ts",
+    "turbo-repo/apps/docs/content/es/integration/drivers/event-catalog.mdx",
+    "turbo-repo/apps/docs/content/es/integration/drivers/index.mdx",
+    "turbo-repo/apps/docs/content/es/integration/drivers/writing-a-driver.mdx",
+    "turbo-repo/apps/docs/content/es/integration/drivers/zonar.mdx",
+    "turbo-repo/apps/docs/content/es/reference/metrics-registry.mdx",
+    "turbo-repo/apps/web/app/privacy/page.tsx",
+    "turbo-repo/packages/miot-calendar-ui/src/components/planning/planning-search-autocomplete.tsx",
+    "turbo-repo/packages/miot-dashboard-contract/contract/dashboard-config.schema.json",
+    "turbo-repo/packages/miot-dashboard-contract/contract/openapi.yaml",
+    "turbo-repo/packages/miot-dashboard-contract/scripts/generate-json-schema.ts",
+    "turbo-repo/packages/miot-dashboard-contract/scripts/guard-imports.mjs",
+    "turbo-repo/packages/miot-dashboard-contract/src/document.ts",
+    "turbo-repo/packages/miot-dashboard-contract/src/schema.test.ts",
+    "turbo-repo/packages/miot-dashboard-contract/src/schema.ts",
+    "turbo-repo/packages/miot-dashboard-server/README.md",
+    "turbo-repo/packages/miot-dashboard-server/src/access/access-control.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/access/access-control.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/access/capabilities.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/access/visibility-snapshot.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/access/visibility.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/bin.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/datasources.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/folder-atomic.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/folder-permissions.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/folder-routes.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/folder-snapshots.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/folder-transaction.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/folders.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/handler.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/handler.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/list-visibility.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/parse-assignments.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/parse-folder.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/queries.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/recent-routes.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/recents.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/remove-dashboard.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/routes.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/routes.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/star-routes.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/http/stars.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/identity/proxy.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/identity/proxy.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/index.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/seams/audit.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/seams/folders.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/seams/identity.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/seams/metadata.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/seams/recents.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/seams/stars.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/seams/store.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/server/docs.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/server/persistence.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/server/serve.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store-sql.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/composite.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/composite.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/display-name.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/folder-tree.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/memory-transaction.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/memory-transaction.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/postgres-driver.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/postgres-driver.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/postgres.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/driver.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/folders.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/folders.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/metadata.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/migrations.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/personal-migrations.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/recents.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/recents.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/scope.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/stars.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sql/stars.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sqlite-driver.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/sqlite.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/store/store-contract.test.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/test/fixtures.ts",
+    "turbo-repo/packages/miot-dashboard-server/src/testing.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/react.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/use-dashboard-state.test.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/use-dashboard-state.ts"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.22",
+      "tag": "app@v0.6.22"
+    },
+    "docs": {
+      "changed": true,
+      "changed_since": "docs@v0.6.21",
+      "version": "0.6.22",
+      "tag": "docs@v0.6.22"
+    },
+    "web": {
+      "changed": true,
+      "changed_since": "web@v0.6.20",
+      "version": "0.6.22",
+      "tag": "web@v0.6.22"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.58",
+      "version": "0.5.59",
+      "tag": "modulith@v0.5.59"
+    },
+    "harness": {
+      "changed": false,
+      "changed_since": "harness@v0.1.16",
+      "version": "0.1.16",
+      "tag": "harness@v0.1.16"
+    }
+  }
+}

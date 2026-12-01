@@ -97,6 +97,7 @@ public class MeResource {
      * the one owning their email domain, the ones mapping a role id of their token, and the sub-accounts of each.
      * {@link AccessEvaluator} then decides each one, so organizations unrelated to the caller cost no query.
      */
+    @SuppressWarnings("java:S3252") // Reactive Panache generates find per entity.
     private Uni<List<Organization>> candidates(String email) {
         String domain = DomainMembership.domainOf(email);
         Set<String> tokenIds = TokenRoles.fromIdentity(securityIdentity);

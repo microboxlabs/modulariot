@@ -51,4 +51,22 @@ class EventTest {
         assertEquals(Boolean.FALSE, no.getEvents().get(0).getThresholdExceeded());
         assertTrue(no.toJson().contains("\"threshold_exceeded\":false"));
     }
+
+    @Test
+    void dataKeepsItsFieldsThroughARoundTrip() {
+        String frame = FRAME.formatted(",\"data\":{\"limit_kph\":60.0,\"lookup\":{\"source\":\"cache\"}}");
+        AssetTrackingData data = EnvelopedMessage.fromJson(frame).getPayload();
+
+        Event event = data.getEvents().get(0);
+        assertEquals(60.0, event.getData().get("limit_kph"));
+        assertTrue(data.toJson().contains("\"data\":{\"limit_kph\":60.0,\"lookup\":{\"source\":\"cache\"}}"));
+    }
+
+    @Test
+    void absentDataStaysAbsent() {
+        AssetTrackingData data = EnvelopedMessage.fromJson(FRAME.formatted("")).getPayload();
+
+        assertNull(data.getEvents().get(0).getData());
+        assertFalse(data.toJson().contains("\"data\""));
+    }
 }

@@ -199,7 +199,7 @@ class MyOrganizationsApiTest {
                 .when().get("/api/v1/me/scopes")
                 .then().statusCode(401);
         given().header("Authorization", "Bearer " + TestTokenFactory.signWebToken("lu" + DOMAIN,
-                        TestTokenFactory.SECOND_WEB_AUDIENCE, Map.of()))
+                        TestTokenFactory.SECOND_WEB_AUDIENCE, Map.of("email_verified", true)))
                 .when().get("/api/v1/me/scopes")
                 .then().statusCode(200).body("slug", hasItem(PREFIX + "lu"));
     }

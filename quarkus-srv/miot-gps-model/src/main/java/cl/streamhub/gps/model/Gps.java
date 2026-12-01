@@ -56,7 +56,8 @@ public class Gps {
         required = false, //
         extensions = {@Extension(name = "x-order", value = "5", parseValue = true)} //
     )
-    private Double heading;
+    // A primitive with NaN for "not sent": the topic schema registered heading as a non-null double.
+    private double heading = Double.NaN;
 
     @Schema(
         description = "Accuracy of the GPS data",
@@ -108,14 +109,14 @@ public class Gps {
 
     @JsonIgnore
     public double getHeading() {
-        return heading == null ? 0 : heading;
+        return Double.isNaN(heading) ? 0 : heading;
     }
 
     /** The device reading, or null when omitted; zero is a valid northward heading. */
     @JsonGetter("heading")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public Double headingOrNull() {
-        return heading;
+        return Double.isNaN(heading) ? null : heading;
     }
 
     public void setHeading(double heading) {
@@ -124,7 +125,7 @@ public class Gps {
 
     @JsonSetter("heading")
     public void readHeading(Double heading) {
-        this.heading = heading;
+        this.heading = heading == null ? Double.NaN : heading;
     }
 
     public Accuracy getAccuracy() {

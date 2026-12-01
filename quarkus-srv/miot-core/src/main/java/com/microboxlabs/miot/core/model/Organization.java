@@ -110,6 +110,11 @@ public class Organization extends PanacheEntityBase {
         return find("tenantClientId = ?1 and parent is null and active = true", tenantClientId).firstResult();
     }
 
+    /** The organizations with these ids, active or not. */
+    public static Uni<List<Organization>> findByIds(List<Long> ids) {
+        return list("id in ?1", ids);
+    }
+
     public static Uni<List<Organization>> listAllActive() {
         return find("active = true").list();
     }

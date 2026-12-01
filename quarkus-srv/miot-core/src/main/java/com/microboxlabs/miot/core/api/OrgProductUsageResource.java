@@ -54,14 +54,15 @@ public class OrgProductUsageResource {
     @PermissionsAllowed(value = CoreAccessCatalog.ORG_READ, permission = OrgPermission.class, params = ORG)
     public Uni<Response> report(@PathParam(ORG) String organizationId,
             @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail, String body) {
-        return Uni.createFrom().deferred(() -> usage.record(organizationId,
+        return Uni.createFrom().deferred(() -> usage.store(organizationId,
                         IamIdentityAugmentor.callerOf(identity, devEmail, clientIdClaims), body))
                 .map(ignored -> Response.noContent().build())
                 .onFailure(ProductUsage.Refused.class)
-                .recoverWithItem(e -> refused((ProductUsage.Refused) e));
+                .recoverWithItem(OrgProductUsageResource::refused);
     }
 
-    static Response refused(ProductUsage.Refused e) {
+    static Response refused(Throwable failure) {
+        ProductUsage.Refused e = (ProductUsage.Refused) failure;
         return Response.status(e.status()).type(MediaType.APPLICATION_JSON)
                 .entity(Map.of("error", String.valueOf(e.getMessage()), "code", e.code())).build();
     }

@@ -39,6 +39,6 @@ public class PlatformProductUsageResource {
                 .flatMap(ignored -> usage.read(from, to))
                 .map(view -> Response.ok(view).build())
                 .onFailure(ProductUsage.Refused.class)
-                .recoverWithItem(e -> OrgProductUsageResource.refused((ProductUsage.Refused) e));
+                .recoverWithItem(OrgProductUsageResource::refused);
     }
 }

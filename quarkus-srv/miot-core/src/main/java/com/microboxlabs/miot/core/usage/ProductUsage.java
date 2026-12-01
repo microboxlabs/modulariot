@@ -115,7 +115,7 @@ public class ProductUsage {
     }
 
     /** Validates and stores a report from a member of the organization {@code slug}. */
-    public Uni<Void> record(String slug, Caller caller, String body) {
+    public Uni<Void> store(String slug, Caller caller, String body) {
         if (caller == null || !caller.isUser()) {
             return Uni.createFrom().failure(new Refused(403, USER_TOKEN_REQUIRED,
                     "A person's sign-in token is required"));
@@ -251,7 +251,7 @@ public class ProductUsage {
         if (ids.isEmpty()) {
             return Uni.createFrom().item(Map.of());
         }
-        return Organization.<Organization>list("id in ?1", ids)
+        return Organization.findByIds(ids)
                 .map(orgs -> orgs.stream().collect(Collectors.toMap(o -> o.id, Function.identity())));
     }
 

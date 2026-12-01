@@ -56,6 +56,9 @@ public class OrganizationRequestFilter {
         String orgSlug = extractOrgSlug(path);
         Caller serviceAccount = IamIdentityAugmentor.serviceAccountOf(securityIdentity);
 
+        if (orgSlug != null && VerifiedEmail.withheld(securityIdentity)) {
+            return Uni.createFrom().item(VerifiedEmail.refusal());
+        }
         Uni<OrganizationAccess.Refusal> entered;
         if (PlatformScope.reserved(orgSlug)) {
             entered = enterPlatform(orgSlug, path, serviceAccount);

@@ -66,6 +66,16 @@ Errors carry `{"error": "...", "code": "..."}`:
 | 409 | `self_service_organization_exists` | The caller already created an organization |
 | 429 | `rate_limited` | Too many calls |
 
+### Verified email
+
+A user is identified by the token's `email` claim. When the token's `sub` starts with one of the configured prefixes, the claim counts only if `email_verified` is `true`. Otherwise the token proves no email: no membership, no platform owner role, no invitations. Other subjects (federated and enterprise connections) keep their email whatever `email_verified` says. API keys and M2M tokens are not affected.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `miot.auth.verified-email-required-subject-prefixes` | `auth0\|` | Comma-separated subject prefixes that need a verified email. `auth0\|` is the identity provider's username-and-password database. An empty value turns the rule off. |
+
+A caller refused by this rule gets 403 with `{"error": "Email not verified", "code": "email_unverified"}` on `GET /api/v1/me/scopes`, on `/api/v1/orgs/{org}/…` and on `/api/v1/me/invitations`. The app then shows a page that asks the person to confirm the address from the email they received and to sign in again.
+
 ## Invitations
 
 An invitation names an email, a base role and optional module roles. It lasts 30 days by default, 90 at most. The link `/app/{lang}/invite/{token}` is shown once; only the token's SHA-256 is stored. The invitee must sign in with the invited email. One pending invitation per email and organization. Native organizations only.

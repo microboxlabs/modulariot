@@ -3,6 +3,7 @@ package com.microboxlabs.miot.core.iam;
 import com.microboxlabs.miot.core.auth.PlatformAuthorizer;
 import com.microboxlabs.miot.core.auth.OrganizationAccess;
 import com.microboxlabs.miot.core.auth.PlatformScope;
+import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import io.quarkus.security.identity.SecurityIdentity;
 import com.microboxlabs.miot.core.iam.model.IamCustomRole;
 import com.microboxlabs.miot.core.iam.model.IamMembership;
@@ -16,7 +17,6 @@ import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.json.JsonValue;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 
 /**
  * The only place that decides what a caller may do in an organization. The org filter, the permission checks on
@@ -250,7 +249,7 @@ public class AccessEvaluator {
     /** The memberships after a join through the caller's email domain; empty when the domain gives none. */
     private Uni<List<IamMembership>> joinByDomain(Organization root, List<Long> scope, String email,
             SecurityIdentity signer) {
-        return Panache.withTransaction(() -> domains.join(root, email, emailVerified(signer))).flatMap(joined -> {
+        return Panache.withTransaction(() -> domains.join(root, email, VerifiedEmail.verified(signer))).flatMap(joined -> {
             if (!Boolean.TRUE.equals(joined)) {
                 return Uni.createFrom().item(List.<IamMembership>of());
             }
@@ -318,21 +317,6 @@ public class AccessEvaluator {
         }
         String signed = OrganizationAccess.email(identity);
         return signed != null && IamUser.normalize(signed).equals(email) ? identity : null;
-    }
-
-    /** Whether the sign-in token says the email is verified ({@code email_verified}). */
-    static boolean emailVerified(SecurityIdentity identity) {
-        if (!(identity.getPrincipal() instanceof JsonWebToken jwt)) {
-            return false;
-        }
-        Object claim = jwt.getClaim("email_verified");
-        if (claim instanceof Boolean b) {
-            return b;
-        }
-        if (claim instanceof JsonValue v) {
-            return v.getValueType() == JsonValue.ValueType.TRUE;
-        }
-        return claim != null && "true".equalsIgnoreCase(claim.toString());
     }
 
     private static AccessContext requestContext() {

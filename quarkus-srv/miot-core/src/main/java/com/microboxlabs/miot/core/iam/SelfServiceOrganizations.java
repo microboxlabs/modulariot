@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.core.iam;
 
 import com.microboxlabs.miot.core.api.dto.OrganizationScopeDto;
+import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.iam.model.IamMembership;
 import com.microboxlabs.miot.core.iam.model.IamUser;
@@ -31,7 +32,7 @@ public class SelfServiceOrganizations {
 
     public static final String TENANT_PREFIX = "org-";
     public static final String USER_TOKEN_REQUIRED = "user_token_required";
-    public static final String EMAIL_UNVERIFIED = "email_unverified";
+    public static final String EMAIL_UNVERIFIED = VerifiedEmail.UNVERIFIED;
     public static final String USER_DISABLED = "user_disabled";
     public static final String ALREADY_CREATED = "self_service_organization_exists";
     public static final String NAME_INVALID = "name_invalid";
@@ -94,7 +95,7 @@ public class SelfServiceOrganizations {
         if (email == null || email.isBlank()) {
             throw new Refused(403, USER_TOKEN_REQUIRED, "A person's sign-in token is required");
         }
-        if (!AccessEvaluator.emailVerified(identity)) {
+        if (!VerifiedEmail.verified(identity)) {
             throw new Refused(403, EMAIL_UNVERIFIED, "The email is not verified");
         }
         return new Person(IamUser.normalize(email));

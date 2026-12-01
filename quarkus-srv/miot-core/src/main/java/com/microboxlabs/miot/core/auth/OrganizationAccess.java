@@ -104,16 +104,9 @@ public class OrganizationAccess {
                                 access))));
     }
 
-    /** The email claim of the caller's token, if it has one. */
+    /** The email the caller's token proves ({@link VerifiedEmail}), if any. */
     public static String email(SecurityIdentity identity) {
-        if (identity != null && !identity.isAnonymous()
-                && identity.getPrincipal() instanceof JsonWebToken jwt) {
-            String email = jwt.getClaim("email");
-            if (email != null && !email.isBlank()) {
-                return email;
-            }
-        }
-        return null;
+        return VerifiedEmail.of(identity);
     }
 
     /** The first of the given claims the caller's token has, as the client id. */

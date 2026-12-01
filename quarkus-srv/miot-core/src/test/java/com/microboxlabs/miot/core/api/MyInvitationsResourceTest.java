@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /** X-Dev-User-Email stands in for a missing email claim only in dev and test mode. */
@@ -38,7 +39,7 @@ class MyInvitationsResourceTest {
         assertEquals(List.of(), listed.getEntity());
         assertTrue(team.listed.isEmpty());
         assertEquals(2, team.accepted.size());
-        team.accepted.forEach(email -> assertNull(email));
+        team.accepted.forEach(Assertions::assertNull);
     }
 
     @Test

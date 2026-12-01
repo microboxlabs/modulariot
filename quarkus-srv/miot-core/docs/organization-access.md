@@ -305,5 +305,7 @@ To keep the Alfresco group in step afterwards (BPM pooled tasks, document permis
 | `GET`, `PUT /api/v1/platform/orgs/{slug}/roles/{roleCode}` | platform owner | Give a new organization its first owner |
 | `POST /api/v1/platform/orgs/native-migration` | platform owner | Move the organizations left on Alfresco membership now |
 | `GET /api/v1/platform/orgs/{slug}/alfresco-projection` | platform owner | The latest 100 projection changes |
+| `GET /api/v1/orgs/{org}/products/{product}/plan` | member | The organization's product plan. See [Product plans](product-plans.md) |
+| `PUT /api/v1/platform/orgs/{slug}/products/{product}/plan` | platform owner | Set a top-level organization's product plan |
 
 Every change writes `miot_iam.iam_audit_event`.

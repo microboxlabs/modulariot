@@ -12,6 +12,7 @@ import com.microboxlabs.miot.core.auth0.Auth0Management;
 import com.microboxlabs.miot.core.model.Organization;
 import com.microboxlabs.miot.core.model.OrganizationSlugs;
 import com.microboxlabs.miot.core.permission.OrganizationRoleService;
+import com.microboxlabs.miot.core.product.ProductPlans;
 import com.microboxlabs.miot.core.tax.ActiveTaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator.InvalidTaxIdException;
@@ -61,16 +62,18 @@ public class PlatformOrganizationsResource {
     private final TaxIdValidator taxIdValidator;
     private final Auth0Management auth0;
     private final NativeMembershipMigration migration;
+    private final ProductPlans plans;
 
     @Inject
     public PlatformOrganizationsResource(PlatformAuthorizer authorizer, OrganizationRoleService roles,
             @ActiveTaxIdValidator TaxIdValidator taxIdValidator, Auth0Management auth0,
-            NativeMembershipMigration migration) {
+            NativeMembershipMigration migration, ProductPlans plans) {
         this.authorizer = authorizer;
         this.roles = roles;
         this.taxIdValidator = taxIdValidator;
         this.auth0 = auth0;
         this.migration = migration;
+        this.plans = plans;
     }
 
     /**
@@ -158,6 +161,17 @@ public class PlatformOrganizationsResource {
             @PathParam("roleCode") String roleCode, SetOrganizationRoleRequest request) {
         return authorizer.requirePlatformOwner()
                 .flatMap(actor -> roles.replaceAsPlatform(slug, roleCode, request, actor));
+    }
+
+    @PUT
+    @Path("/{slug}/products/{product}/plan")
+    @Operation(summary = "Set a top-level organization's plan of a product",
+            description = "Body {tier, source, validUntil}. 400 bad values, 404 unknown organization or product,"
+                    + " 409 a sub-account.")
+    public Uni<Response> setProductPlan(@PathParam("slug") String slug, @PathParam("product") String product,
+            ProductPlans.SetPlanRequest body) {
+        return authorizer.requirePlatformOwner()
+                .flatMap(actor -> IamResponses.ok(() -> plans.set(slug, product, body, actor)));
     }
 
     @POST

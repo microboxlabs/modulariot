@@ -73,6 +73,7 @@ class MyInvitationsResourceTest {
         claims.put("sub", "auth0|someone");
         if (email != null) {
             claims.put("email", email);
+            claims.put("email_verified", true);
         }
         return QuarkusSecurityIdentity.builder().setPrincipal(new Jwt(claims)).build();
     }

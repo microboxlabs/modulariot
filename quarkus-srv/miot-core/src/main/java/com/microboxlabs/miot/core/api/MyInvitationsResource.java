@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.core.api;
 
 import com.microboxlabs.miot.core.auth.OrganizationAccess;
+import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
 import com.microboxlabs.miot.core.iam.TeamService;
 import io.quarkus.runtime.LaunchMode;
@@ -19,6 +20,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
@@ -57,11 +59,13 @@ public class MyInvitationsResource {
     @GET
     @Operation(operationId = "listMyInvitations", summary = "Open invitations for the signed-in email")
     public Uni<Response> list(@HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail) {
-        String email = email(devEmail);
-        if (email == null) {
-            return Uni.createFrom().item(Response.ok(List.of()).build());
-        }
-        return IamResponses.ok(() -> team.mine(email));
+        return unlessWithheld(() -> {
+            String email = email(devEmail);
+            if (email == null) {
+                return Uni.createFrom().item(Response.ok(List.of()).build());
+            }
+            return IamResponses.ok(() -> team.mine(email));
+        });
     }
 
     @POST
@@ -69,8 +73,8 @@ public class MyInvitationsResource {
     @Operation(operationId = "acceptInvitationByToken", summary = "Accept the invitation the link carries")
     public Uni<Response> acceptToken(@HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail,
             AcceptRequest body) {
-        return IamResponses.ok(() -> team.acceptToken(body == null ? null : body.token(), email(devEmail),
-                subject(), name()));
+        return unlessWithheld(() -> IamResponses.ok(() -> team.acceptToken(body == null ? null : body.token(),
+                email(devEmail), subject(), name())));
     }
 
     @POST
@@ -79,7 +83,12 @@ public class MyInvitationsResource {
     @Operation(operationId = "acceptMyInvitation", summary = "Accept one of the signed-in email's invitations")
     public Uni<Response> accept(@PathParam("invitationId") UUID invitationId,
             @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail) {
-        return IamResponses.ok(() -> team.acceptMine(invitationId, email(devEmail), subject(), name()));
+        return unlessWithheld(() -> IamResponses.ok(() -> team.acceptMine(invitationId, email(devEmail), subject(),
+                name())));
+    }
+
+    private Uni<Response> unlessWithheld(Supplier<Uni<Response>> action) {
+        return VerifiedEmail.withheld(identity) ? Uni.createFrom().item(VerifiedEmail.refusal()) : action.get();
     }
 
     private String email(String devEmail) {

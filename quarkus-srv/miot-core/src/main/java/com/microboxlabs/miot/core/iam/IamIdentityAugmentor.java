@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.core.iam;
 
 import com.microboxlabs.miot.core.auth.OrganizationAccess;
+import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import io.quarkus.security.identity.AuthenticationRequestContext;
 import io.quarkus.runtime.LaunchMode;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -95,6 +96,9 @@ public class IamIdentityAugmentor implements SecurityIdentityAugmentor {
         Caller serviceAccount = serviceAccountOf(identity);
         if (serviceAccount != null) {
             return serviceAccount;
+        }
+        if (VerifiedEmail.withheld(identity)) {
+            return new Caller(null, null);
         }
         String email = OrganizationAccess.email(identity);
         if (email == null) {

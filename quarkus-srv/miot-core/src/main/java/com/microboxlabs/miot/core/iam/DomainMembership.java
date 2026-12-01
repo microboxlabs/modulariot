@@ -41,7 +41,7 @@ public class DomainMembership {
     }
 
     /** The lower-case domain of an email; null when it has none. */
-    static String domainOf(String email) {
+    public static String domainOf(String email) {
         if (email == null) {
             return null;
         }

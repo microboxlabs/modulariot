@@ -58,6 +58,8 @@ class TeamApiTest {
     @AfterEach
     void clean() throws SQLException {
         exec("DELETE FROM miot_core.organizations WHERE slug = '" + ORG + "'");
+        // iam_user.subject is UNIQUE; the shared email-less test token must not stay bound to NEWCOMER.
+        exec("UPDATE miot_iam.iam_user SET subject = NULL WHERE subject = 'auth0|no-email'");
     }
 
     @Test

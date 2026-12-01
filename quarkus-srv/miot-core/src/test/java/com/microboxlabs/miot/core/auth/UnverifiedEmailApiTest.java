@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -61,6 +62,16 @@ class UnverifiedEmailApiTest {
                 .then().statusCode(403).body("code", is(CODE));
         as("auth0|member", MEMBER, false).when().get(SCOPES)
                 .then().statusCode(403).body("code", is(CODE));
+    }
+
+    @Test
+    void theDevHeaderDoesNotStandInForAWithheldEmail() {
+        as("auth0|member", MEMBER, false).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, MEMBER)
+                .when().get(ACCESS).then().statusCode(403).body("code", is(CODE));
+        as("auth0|member", MEMBER, false).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, MEMBER)
+                .when().get(SCOPES).then().statusCode(403).body("code", is(CODE));
+        as("auth0|member", MEMBER, false).header(IamIdentityAugmentor.DEV_EMAIL_HEADER, MEMBER)
+                .when().get("/api/v1/me/invitations").then().statusCode(403).body("code", is(CODE));
     }
 
     @Test

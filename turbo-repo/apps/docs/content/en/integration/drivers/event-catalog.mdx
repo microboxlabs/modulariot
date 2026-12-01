@@ -1,0 +1,302 @@
+# Event catalog
+
+Drivers add events to each frame for provider data that has no field of its own in the model: speed limit, address, trip state, ignition history. Each event has an `event_type` from this catalog and a `data` object with fixed fields.
+
+The names do not depend on the provider. A new driver that receives the same data emits the same event with the same `data`. To know which driver produced a frame, read the [origin marker](#origin-marker).
+
+## Event shape
+
+```json
+{
+  "event_type": "context.speed_limit",
+  "timestamp": "2026-11-30T23:30:23.38Z",
+  "threshold_exceeded": false,
+  "data": {
+    "limit_kph": 60.0,
+    "lookup": { "success": true, "source": "cache", "message": "speed limit found" }
+  }
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `event_type` | string | Event type from the catalog |
+| `timestamp` | string | Event time, ISO 8601 in UTC. It is the reading time, except in `ingest.provider_received`. |
+| `threshold_exceeded` | boolean | Only in `context.speed_limit` |
+| `data` | object | Event fields. Each type defines its own below. |
+
+Common rules:
+
+- A field with no value in the reading is left out of `data`. It is never sent as `null` or `0`.
+- An event with no fields is not emitted.
+- Dates inside `data` are ISO 8601 in UTC.
+- A value of the wrong type (for example, text where a number is expected) is left out. The reading is still published.
+
+The provider's own event, such as `Drive` or `Idle` in Zonar, comes first in `events` and has no `data`.
+
+## Event types
+
+| `event_type` | Content |
+| --- | --- |
+| [`context.speed_limit`](#contextspeed_limit) | Speed limit of the road segment and whether the reading exceeds it |
+| [`context.address`](#contextaddress) | Address resolved by the provider |
+| [`ingest.provider_received`](#ingestprovider_received) | Time the provider received the reading from the device |
+| [`trip.info`](#tripinfo) | Trip the reading belongs to |
+| [`trip.travel_state`](#triptravel_state) | Last motion state the provider computed |
+| [`ignition.history`](#ignitionhistory) | Last engine on and off |
+| [`idle.status`](#idlestatus) | Idle state reported by the provider |
+| [`unit.link`](#unitlink) | Linked unit, such as a trailer coupled to a tractor |
+
+## context.speed_limit
+
+Speed limit of the road segment where the vehicle was, according to the provider.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `limit_kph` | number | Limit in km/h |
+| `lookup.success` | boolean | Whether the provider found a limit for the segment |
+| `lookup.source` | string | Source of the limit according to the provider, such as `cache` or `none` |
+| `lookup.message` | string | Provider text about the lookup |
+
+`threshold_exceeded` is `true` when `gps.speed` is above `limit_kph`. Without `limit_kph`, the event carries only `lookup` and has no `threshold_exceeded`.
+
+```json
+{
+  "event_type": "context.speed_limit",
+  "timestamp": "2026-11-30T23:30:23.38Z",
+  "threshold_exceeded": false,
+  "data": {
+    "limit_kph": 60.0,
+    "lookup": { "success": true, "source": "cache", "message": "speed limit found" }
+  }
+}
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.speedLimit`, `payload.deviceData.speedLimitStatus` |
+
+## context.address
+
+Address the provider resolved for the position.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `address` | string | Street and number |
+| `city` | string | City |
+| `state` | string | Region or state |
+| `zip` | string | Postal code |
+| `country` | string | Country, 2-letter ISO code |
+| `formatted` | string | Full address on one line |
+| `lookup.success` | boolean | Whether the provider resolved the address |
+| `lookup.source` | string | Service the provider used, such as `google` |
+| `lookup.message` | string | Provider text about the lookup |
+
+```json
+{
+  "event_type": "context.address",
+  "timestamp": "2026-11-30T23:29:53.38Z",
+  "data": {
+    "address": "Calle Ejemplo #00-00",
+    "city": "Bogota",
+    "state": "Bogota",
+    "zip": "110000",
+    "country": "CO",
+    "formatted": "Calle Ejemplo #00-00, Bogota, Colombia",
+    "lookup": { "success": true, "source": "google", "message": "address resolved" }
+  }
+}
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.address.*`, `payload.deviceData.addressStatus` |
+
+## ingest.provider_received
+
+Time the provider received the reading from the device. The event `timestamp` is that time, not the reading time.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `received_at` | string | Time of receipt at the provider |
+| `delay_ms` | number | Milliseconds between the reading time and the receipt at the provider |
+
+Use `delay_ms` to measure the delay of the device or its mobile network before the data reaches ModularIoT.
+
+```json
+{
+  "event_type": "ingest.provider_received",
+  "timestamp": "2026-11-30T23:30:25.38Z",
+  "data": { "received_at": "2026-11-30T23:30:25.38Z", "delay_ms": 2000 }
+}
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.serverTime` |
+
+## trip.info
+
+Trip the provider assigned the reading to.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `trip_id` | string | Trip id at the provider |
+| `started_at` | string | Trip start |
+| `notification_type` | string | Provider notification type, such as `TripInfo` |
+| `accumulated_distance` | number | Distance accumulated in the trip, in the provider's unit |
+
+```json
+{
+  "event_type": "trip.info",
+  "timestamp": "2026-11-30T23:31:23.38Z",
+  "data": {
+    "trip_id": "00000001-0000-0000-0000-000000000004",
+    "notification_type": "TripInfo",
+    "accumulated_distance": 36000.0
+  }
+}
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.deviceData.tripID`, `LastTripStartTime`, `notificationType`, `accumulatedDistance` |
+
+## trip.travel_state
+
+Last motion state the provider computed. It describes an earlier reading: its times and id never replace those of the frame.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `trip_id` | string | Trip id |
+| `last_event` | string | Last computed state, such as `SemiStopped` |
+| `last_event_at` | string | Time of that state |
+| `last_event_speed_kph` | number | Speed in that state, km/h |
+| `no_motion_since` | string | Since when the vehicle has not moved |
+| `completed` | boolean | Whether the provider closed the trip |
+| `reading_event` | string | Event of the earlier reading |
+| `reading_at` | string | Time of the earlier reading |
+| `reading_row_id` | string | Id of the earlier reading at the provider |
+
+```json
+{
+  "event_type": "trip.travel_state",
+  "timestamp": "2026-11-30T23:30:53.38Z",
+  "data": {
+    "trip_id": "00000001-0000-0000-0000-000000000003",
+    "last_event": "SemiStopped",
+    "last_event_at": "2023-11-14T22:12:26Z",
+    "last_event_speed_kph": 3.0,
+    "no_motion_since": "2023-11-14T22:12:26Z",
+    "completed": false,
+    "reading_event": "Drive",
+    "reading_at": "2023-11-14T22:13:33Z",
+    "reading_row_id": "170000033024"
+  }
+}
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.deviceData.detail.*` |
+
+## ignition.history
+
+Last engine ignition changes recorded by the provider.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `last_on` | string | Last ignition on |
+| `last_off` | string | Last ignition off |
+
+```json
+{
+  "event_type": "ignition.history",
+  "timestamp": "2026-11-30T23:31:23.38Z",
+  "data": { "last_on": "2023-11-14T20:16:40Z", "last_off": "2023-11-14T02:46:40Z" }
+}
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.deviceData.LastIgnitionOn`, `LastIgnitionOff` |
+
+## idle.status
+
+Idle state reported by the provider.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `status` | string | Provider value, such as `Moving` |
+
+```json
+{ "event_type": "idle.status", "timestamp": "2026-11-30T23:31:23.38Z", "data": { "status": "Moving" } }
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.deviceData.idleStatus` |
+
+## unit.link
+
+Unit linked to the one that sends the reading, such as a trailer GPS coupled to a tractor GPS.
+
+| `data` field | Type | Description |
+| --- | --- | --- |
+| `mode` | number | Provider link mode |
+| `unit_id` | string | Id of the linked unit at the provider |
+
+```json
+{
+  "event_type": "unit.link",
+  "timestamp": "2026-11-30T23:31:23.38Z",
+  "data": { "mode": 1.0, "unit_id": "200000003" }
+}
+```
+
+| Driver | Source |
+| --- | --- |
+| Zonar | `payload.deviceData.LinkedMode`, `LinkedUnitId` |
+
+## Origin marker
+
+Every frame a driver produces carries the extension metric `x.ingest.driver` in `metrics`:
+
+```json
+{
+  "metrics": {
+    "schema": "miot.metrics@1.0",
+    "items": [
+      {
+        "k": "x.ingest.driver",
+        "v": { "name": "zonar", "format": "zonar.v1", "version": "0.5.58" },
+        "ts": "2026-11-30T23:30:23.38Z",
+        "src": "oem"
+      }
+    ],
+    "capabilities": {
+      "ingest.driver": "zonar",
+      "ingest.format": "zonar.v1",
+      "ingest.driver_version": "0.5.58"
+    }
+  }
+}
+```
+
+| `v` field | Description |
+| --- | --- |
+| `name` | Driver that produced the frame |
+| `format` | Input format the driver read. It changes when the provider contract changes. |
+| `version` | Version of the edge that ran the driver |
+
+`metrics.capabilities` repeats the same three values. A frame sent directly to `/v1/asset/track` does not have this metric.
+
+## Where they are stored
+
+| Data | Table |
+| --- | --- |
+| `event_type` and `timestamp` of each event | `asset_data.events` |
+| `data` of each event | Not stored yet. The frame on the topic carries it. |
+| `x.ingest.driver` and other `x.*` metrics | `asset_metric_ext`, one row per metric |
+
+Metrics are stored only for vehicles mapped to a client in the client map.

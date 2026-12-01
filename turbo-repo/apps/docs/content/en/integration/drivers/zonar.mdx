@@ -36,34 +36,114 @@ The organization that receives the positions is the one that owns the token or t
 ```json
 {
   "entityName": "DeviceReading",
-  "entityId": "200000001",
+  "entityId": "200000002",
   "event": "created",
   "payload": {
-    "Latitude": "4.123456789",
-    "Longitude": "-74.123456789",
-    "deviceLabel": "VEH-001",
-    "deviceId": "200000001",
-    "unitId": "860000000000001",
-    "speed": 0,
-    "heading": 141,
+    "Latitude": "4.234567890",
+    "Longitude": "-74.234567890",
+    "deviceLabel": "VEH-002",
+    "deviceId": "200000002",
+    "unitId": "860000000000002",
+    "speed": 37,
+    "heading": 36,
+    "hDop": 0.8,
     "ignitionStatus": "on",
-    "eventName": "Idle",
-    "unitTime": "1700000023000",
-    "rowId": 170000005659,
-    "driverId": 0,
-    "driverName": null,
-    "engineOdometer": 15000.0
+    "eventName": "Drive",
+    "serverTime": 1700000057351,
+    "unitTime": "1700000019000",
+    "rowId": 170000013573,
+    "engineHours": 3000000,
+    "engineOdometer": 9000.0,
+    "speedLimit": 60.0,
+    "deviceData": {
+      "ingestVersion": "1.0.4",
+      "tripID": "00000001-0000-0000-0000-000000000002",
+      "speedLimitStatus": { "success": true, "source": "cache", "message": "speed limit found" },
+      "engineHourInfo": { "previousReadingHours": 2999940, "currentReadingHours": 3000000 }
+    },
+    "address": {
+      "address": "Av. Ejemplo",
+      "formatted": "Av. Ejemplo, Bogota, Colombia",
+      "country": "CO"
+    }
   }
 }
 ```
 
-Before you send this sample, set `unitTime` to the current time in epoch milliseconds. A reading older than 7 days is rejected with `timestamp_too_old`.
+Before sending this sample, set `unitTime` to the current time in epoch milliseconds. A reading older than 7 days is rejected with `timestamp_too_old`.
 
 Only `entityName: DeviceReading` with `event: created` is published. Any other event gets `200` with `"status": "ignored"`.
 
-Keys are matched without regard to case: `Latitude` and `latitude` are the same field. Two keys that differ only in case are rejected. Numbers can be sent as JSON numbers or strings: `"123"` and `123` give the same frame.
+Keys are matched without regard to case: `Latitude` and `latitude` are the same field. Two keys that differ only in case are rejected. Numbers can be JSON numbers or text: `"123"` and `123` produce the same frame.
+
+## Resulting frame
+
+`/v1/zonar/validate` returns this frame for the sample above. `/v1/zonar/readings` publishes the same one.
+
+```json
+{
+  "asset_id": "VEH-002",
+  "timestamp": "2023-11-14T22:13:39Z",
+  "gps": {
+    "latitude": 4.23456789,
+    "longitude": -74.23456789,
+    "speed": 37.0,
+    "heading": 36.0,
+    "accuracy": { "hdop": 0.8 }
+  },
+  "telecom": { "imei": "860000000000002" },
+  "sensors": {
+    "odometer": { "total_distance": 9000.0 },
+    "engine_status": true
+  },
+  "metrics": {
+    "schema": "miot.metrics@1.0",
+    "device_ts": "2023-11-14T22:13:39Z",
+    "items": [
+      { "k": "x.ingest.driver", "v": { "name": "zonar", "format": "zonar.v1", "version": "0.5.58" }, "src": "oem" },
+      { "k": "x.ext.device_id", "v": "200000002", "src": "oem" },
+      { "k": "x.ext.entity_id", "v": "200000002", "src": "oem" },
+      {
+        "k": "x.ext.engine_hours",
+        "v": 3000000.0,
+        "src": "oem",
+        "meta": { "previous_reading_hours": 2999940.0, "current_reading_hours": 3000000.0 }
+      }
+    ],
+    "capabilities": { "ingest.driver": "zonar", "ingest.format": "zonar.v1", "ingest.driver_version": "0.5.58" }
+  },
+  "events": [
+    { "event_type": "Drive", "timestamp": "2023-11-14T22:13:39Z" },
+    {
+      "event_type": "context.speed_limit",
+      "timestamp": "2023-11-14T22:13:39Z",
+      "threshold_exceeded": false,
+      "data": { "limit_kph": 60.0, "lookup": { "success": true, "source": "cache", "message": "speed limit found" } }
+    },
+    {
+      "event_type": "context.address",
+      "timestamp": "2023-11-14T22:13:39Z",
+      "data": { "address": "Av. Ejemplo", "country": "CO", "formatted": "Av. Ejemplo, Bogota, Colombia" }
+    },
+    {
+      "event_type": "ingest.provider_received",
+      "timestamp": "2023-11-14T22:14:17.351Z",
+      "data": { "received_at": "2023-11-14T22:14:17.351Z", "delay_ms": 38351 }
+    },
+    {
+      "event_type": "trip.info",
+      "timestamp": "2023-11-14T22:13:39Z",
+      "data": { "trip_id": "00000001-0000-0000-0000-000000000002" }
+    }
+  ]
+}
+```
+
+The sample leaves out the empty fields of the frame and the `ts` of each metric, which is the reading time.
 
 ## Mapping
+
+### Position and state
 
 | Zonar field (`payload.`) | Frame field | Notes |
 | --- | --- | --- |
@@ -71,16 +151,54 @@ Keys are matched without regard to case: `Latitude` and `latitude` are the same 
 | `unitTime` | `timestamp` | Epoch milliseconds, required |
 | `Latitude` | `gps.latitude` | Required |
 | `Longitude` | `gps.longitude` | Required |
-| `speed` | `gps.speed` | km/h |
+| `speed` | `gps.speed` | km/h, required |
 | `heading` | `gps.heading` | Degrees |
+| `hDop` | `gps.accuracy.hdop` | Unitless. Not converted to meters. |
+| `unitId` | `telecom.imei` | Only when it has 15 digits |
 | `ignitionStatus` | `sensors.engine_status` | `on` → `true`, `off` → `false` |
 | `engineOdometer` | `sensors.odometer.total_distance` | |
+| `deviceData.accumulatedDistance` | `sensors.odometer.trip_distance` | In Zonar's unit, to be confirmed |
 | `driverId` | `driver_info.driver_id` | `0`, `null` or `""` means no driver |
 | `driverName` | `driver_info.name` | `null` or `""` means no name |
-| `eventName` | `events[0].event_type` | Same timestamp as the frame |
+| `eventName` | `events[0].event_type` | With the frame's time |
 | `rowId` | request id `zn:<rowId>` | Required |
 
-These fields are not mapped: `serverTime`, `engineHours`, `hDop`, `speedLimit`, `address`, `deviceData`. Values inside `deviceData` (such as `deviceData.detail.unitTime` or `deviceData.detail.eventName`) never replace the top-level fields.
+The request id identifies the reading. When Zonar retries a reading, the retry carries the same id.
+
+### Telemetry
+
+These fields go in `metrics`, with the [`miot.metrics@1.0`](/en/integration/metrics-ingestion/miot-metrics-schema) schema.
+
+| Zonar field | Metric | Notes |
+| --- | --- | --- |
+| — | `x.ingest.driver` | Driver, format and version. See [origin marker](/en/integration/drivers/event-catalog#origin-marker). |
+| `payload.deviceId` | `x.ext.device_id` | Text |
+| `entityId` | `x.ext.entity_id` | Text, from the top level of the webhook |
+| `payload.engineHours` | `x.ext.engine_hours` | Zonar value, not converted. `meta` carries `deviceData.engineHourInfo`. |
+| `payload.ecuVin` | `vehicle.vin` | VIN read from the ECU |
+
+`engineHours` will be published as `engine.total_runtime`, in hours, once Zonar confirms its unit.
+
+### Events
+
+Besides `eventName`, the frame carries these events from the [event catalog](/en/integration/drivers/event-catalog). An event with no data in the reading is not emitted.
+
+| Zonar fields | Event |
+| --- | --- |
+| `speedLimit`, `deviceData.speedLimitStatus` | `context.speed_limit` |
+| `address.*`, `deviceData.addressStatus` | `context.address` |
+| `serverTime` | `ingest.provider_received` |
+| `deviceData.tripID`, `LastTripStartTime`, `notificationType`, `accumulatedDistance` | `trip.info` |
+| `deviceData.detail.*` | `trip.travel_state` |
+| `deviceData.LastIgnitionOn`, `LastIgnitionOff` | `ignition.history` |
+| `deviceData.idleStatus` | `idle.status` |
+| `deviceData.LinkedMode`, `LinkedUnitId` | `unit.link` |
+
+The values in `deviceData.detail` describe an earlier reading. They go only in `trip.travel_state` and never replace the time, event or id of the reading.
+
+### Fields not used
+
+`deviceData.ingestVersion` and `deviceData.previousReadingRowId`. A value in `deviceData` or `address` with the wrong type is left out and the reading is still published.
 
 ## Limits
 
@@ -89,31 +207,32 @@ These fields are not mapped: `serverTime`, `engineHours`, `hDop`, `speedLimit`, 
 | Latitude | Between -90 and 90 |
 | Longitude | Between -180 and 180 |
 | Position | `0, 0` is rejected |
+| `speed` | Required |
 | `unitTime` | From 7 days ago to 5 minutes ahead |
 | Request id | `zn:` plus `rowId`, at most 32 characters |
 
-A missing, empty or non-numeric `Latitude`, `Longitude` or `unitTime` is rejected. It is never read as 0.
+A missing, empty or non-numeric `Latitude`, `Longitude`, `speed` or `unitTime` is rejected. It is never read as 0.
 
 ## Responses
 
-| Status | Body `status` | Meaning |
+| Code | `status` | Meaning |
 | --- | --- | --- |
 | `200` | `accepted` | The frame was published. The response comes after the broker stored it. |
-| `200` | `ignored` | The event is not a new device reading |
+| `200` | `ignored` | The event is not a new reading |
 | `400` | `rejected` | The reading failed a check. See the codes below. |
-| `401` | `unauthorized` | Missing or invalid token or API key |
+| `401` | `unauthorized` | The token or API key is missing or invalid |
 | `403` | `forbidden` | The token lacks the `asset:track:write` scope |
-| `503` | `unavailable` | Publishing failed, or the API key could not be checked. Retry after the `Retry-After` seconds. |
+| `503` | `unavailable` | Publishing or the API key check failed. Retry after the seconds in `Retry-After`. |
 
-A `400` body names the field by its path in your JSON, as you sent it:
+A `400` names the field by its path in your JSON, as you sent it:
 
 ```json
 {
   "status": "rejected",
-  "reason": "out_of_range",
-  "field": "payload.Latitude",
-  "code": "out_of_range:payload.Latitude",
-  "message": "Latitude must be within [-90, 90]"
+  "reason": "missing_field",
+  "field": "payload.speed",
+  "code": "missing_field:payload.speed",
+  "message": "The field is required"
 }
 ```
 
@@ -123,11 +242,11 @@ A `400` body names the field by its path in your JSON, as you sent it:
 | --- | --- |
 | `format.unparseable` | The body is not a JSON object |
 | `format.duplicate_key` | A key appears twice, or twice with different case |
-| `format.invalid_type` | A value has the wrong type, such as `"abc"` or `""` for a number |
+| `format.invalid_type` | A top-level `payload` value has the wrong type, such as `"abc"` or `""` for a number |
 | `missing_field` | A required field is missing or `null` |
-| `out_of_range` | Latitude or longitude out of range, or `speed`, `heading` or `engineOdometer` too large |
-| `zero_position` | Latitude and longitude are both 0 |
+| `out_of_range` | Latitude or longitude out of range, or `speed`, `heading`, `hDop` or `engineOdometer` too large |
+| `zero_position` | Latitude and longitude are 0 |
 | `timestamp_too_old` | `unitTime` is more than 7 days old |
 | `timestamp_in_future` | `unitTime` is more than 5 minutes ahead |
 | `request_id_too_long` | `zn:` plus `rowId` is longer than 32 characters |
-| `invalid_frame` | The frame failed the canonical model's validation |
+| `invalid_frame` | The frame failed the canonical model validation |

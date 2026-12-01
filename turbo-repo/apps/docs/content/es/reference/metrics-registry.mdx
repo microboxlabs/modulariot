@@ -235,6 +235,15 @@ Las claves de extensión son útiles para:
 - Valores crudos específicos del protocolo
 - Métricas experimentales durante desarrollo
 
+### Claves de extensión que escriben los drivers
+
+| Clave | Valor | Descripción |
+|-------|-------|-------------|
+| `x.ingest.driver` | objeto `{name, format, version}` | Driver que produjo la trama. Ver [marca de origen](/es/integration/drivers/event-catalog#marca-de-origen). |
+| `x.ext.<campo>` | según el campo | Dato del proveedor sin campo canónico, con su valor original. Por ejemplo, `x.ext.device_id`, `x.ext.entity_id`, `x.ext.engine_hours`. |
+
+Un valor `x.ext.*` se publica sin convertir. Cuando se confirma su unidad y existe una clave canónica, el driver pasa a publicar la clave canónica.
+
 ### Claves de Extensión Recomendadas: Vehículos Pesados / Emisiones
 
 Para vehículos pesados (camiones, buses) con ECUs J1939, se recomiendan las siguientes claves de extensión para sistemas de post-tratamiento de escape. No forman parte del registro canónico porque son específicas de equipos de emisiones diésel, pero siguen una convención de nombres consistente para interoperabilidad.

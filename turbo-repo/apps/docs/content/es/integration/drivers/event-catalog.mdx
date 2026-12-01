@@ -1,0 +1,302 @@
+# Catálogo de eventos
+
+Los drivers agregan a cada trama eventos con datos del proveedor que no tienen un campo propio en el modelo: límite de velocidad, dirección, estado del viaje, historial de encendido. Cada evento lleva un `event_type` de este catálogo y un objeto `data` con campos fijos.
+
+Los nombres no dependen del proveedor. Un driver nuevo que reciba el mismo dato emite el mismo evento con el mismo `data`. Para saber de qué driver vino una trama, lee la [marca de origen](#marca-de-origen).
+
+## Forma de un evento
+
+```json
+{
+  "event_type": "context.speed_limit",
+  "timestamp": "2026-11-30T23:30:23.38Z",
+  "threshold_exceeded": false,
+  "data": {
+    "limit_kph": 60.0,
+    "lookup": { "success": true, "source": "cache", "message": "speed limit found" }
+  }
+}
+```
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `event_type` | string | Tipo de evento del catálogo |
+| `timestamp` | string | Hora del evento, ISO 8601 en UTC. Es la hora de la lectura salvo en `ingest.provider_received`. |
+| `threshold_exceeded` | boolean | Solo en `context.speed_limit` |
+| `data` | object | Campos del evento. Cada tipo define los suyos abajo. |
+
+Reglas comunes:
+
+- Un campo sin valor en la lectura no aparece en `data`. Nunca se envía `null` ni `0` en su lugar.
+- Un evento sin ningún campo no se emite.
+- Las fechas dentro de `data` son ISO 8601 en UTC.
+- Un valor con el tipo equivocado (por ejemplo, texto donde se espera un número) se omite. La lectura igual se publica.
+
+El evento propio del proveedor, como `Drive` o `Idle` en Zonar, va primero en `events` y no lleva `data`.
+
+## Tipos de evento
+
+| `event_type` | Contenido |
+| --- | --- |
+| [`context.speed_limit`](#contextspeed_limit) | Límite de velocidad del tramo y si la lectura lo supera |
+| [`context.address`](#contextaddress) | Dirección resuelta por el proveedor |
+| [`ingest.provider_received`](#ingestprovider_received) | Hora en que el proveedor recibió la lectura del equipo |
+| [`trip.info`](#tripinfo) | Viaje al que pertenece la lectura |
+| [`trip.travel_state`](#triptravel_state) | Último estado de movimiento que calculó el proveedor |
+| [`ignition.history`](#ignitionhistory) | Últimos encendido y apagado del motor |
+| [`idle.status`](#idlestatus) | Estado de ralentí que informa el proveedor |
+| [`unit.link`](#unitlink) | Equipo enlazado, como un remolque unido a un tracto |
+
+## context.speed_limit
+
+Límite de velocidad del tramo donde estaba el vehículo, según el proveedor.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `limit_kph` | number | Límite en km/h |
+| `lookup.success` | boolean | Si el proveedor encontró un límite para el tramo |
+| `lookup.source` | string | Fuente del límite según el proveedor, como `cache` o `none` |
+| `lookup.message` | string | Texto del proveedor sobre la búsqueda |
+
+`threshold_exceeded` es `true` cuando `gps.speed` supera `limit_kph`. Sin `limit_kph`, el evento lleva solo `lookup` y no tiene `threshold_exceeded`.
+
+```json
+{
+  "event_type": "context.speed_limit",
+  "timestamp": "2026-11-30T23:30:23.38Z",
+  "threshold_exceeded": false,
+  "data": {
+    "limit_kph": 60.0,
+    "lookup": { "success": true, "source": "cache", "message": "speed limit found" }
+  }
+}
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.speedLimit`, `payload.deviceData.speedLimitStatus` |
+
+## context.address
+
+Dirección que resolvió el proveedor para la posición.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `address` | string | Calle y número |
+| `city` | string | Ciudad |
+| `state` | string | Región o estado |
+| `zip` | string | Código postal |
+| `country` | string | País, código ISO de 2 letras |
+| `formatted` | string | Dirección completa en una línea |
+| `lookup.success` | boolean | Si el proveedor resolvió la dirección |
+| `lookup.source` | string | Servicio que usó el proveedor, como `google` |
+| `lookup.message` | string | Texto del proveedor sobre la búsqueda |
+
+```json
+{
+  "event_type": "context.address",
+  "timestamp": "2026-11-30T23:29:53.38Z",
+  "data": {
+    "address": "Calle Ejemplo #00-00",
+    "city": "Bogota",
+    "state": "Bogota",
+    "zip": "110000",
+    "country": "CO",
+    "formatted": "Calle Ejemplo #00-00, Bogota, Colombia",
+    "lookup": { "success": true, "source": "google", "message": "address resolved" }
+  }
+}
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.address.*`, `payload.deviceData.addressStatus` |
+
+## ingest.provider_received
+
+Hora en que el proveedor recibió la lectura del equipo. El `timestamp` del evento es esa hora, no la de la lectura.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `received_at` | string | Hora de recepción en el proveedor |
+| `delay_ms` | number | Milisegundos entre la hora de la lectura y la recepción en el proveedor |
+
+Usa `delay_ms` para medir el retraso del equipo o de su red móvil, antes de que el dato llegue a ModularIoT.
+
+```json
+{
+  "event_type": "ingest.provider_received",
+  "timestamp": "2026-11-30T23:30:25.38Z",
+  "data": { "received_at": "2026-11-30T23:30:25.38Z", "delay_ms": 2000 }
+}
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.serverTime` |
+
+## trip.info
+
+Viaje al que el proveedor asignó la lectura.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `trip_id` | string | Id del viaje en el proveedor |
+| `started_at` | string | Inicio del viaje |
+| `notification_type` | string | Tipo de notificación del proveedor, como `TripInfo` |
+| `accumulated_distance` | number | Distancia acumulada del viaje, en la unidad del proveedor |
+
+```json
+{
+  "event_type": "trip.info",
+  "timestamp": "2026-11-30T23:31:23.38Z",
+  "data": {
+    "trip_id": "00000001-0000-0000-0000-000000000004",
+    "notification_type": "TripInfo",
+    "accumulated_distance": 36000.0
+  }
+}
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.deviceData.tripID`, `LastTripStartTime`, `notificationType`, `accumulatedDistance` |
+
+## trip.travel_state
+
+Último estado de movimiento que calculó el proveedor. Describe una lectura anterior: sus horas y su id nunca reemplazan a los de la trama.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `trip_id` | string | Id del viaje |
+| `last_event` | string | Último estado calculado, como `SemiStopped` |
+| `last_event_at` | string | Hora de ese estado |
+| `last_event_speed_kph` | number | Velocidad en ese estado, km/h |
+| `no_motion_since` | string | Desde cuándo el vehículo está sin movimiento |
+| `completed` | boolean | Si el proveedor cerró el viaje |
+| `reading_event` | string | Evento de la lectura anterior |
+| `reading_at` | string | Hora de la lectura anterior |
+| `reading_row_id` | string | Id de la lectura anterior en el proveedor |
+
+```json
+{
+  "event_type": "trip.travel_state",
+  "timestamp": "2026-11-30T23:30:53.38Z",
+  "data": {
+    "trip_id": "00000001-0000-0000-0000-000000000003",
+    "last_event": "SemiStopped",
+    "last_event_at": "2023-11-14T22:12:26Z",
+    "last_event_speed_kph": 3.0,
+    "no_motion_since": "2023-11-14T22:12:26Z",
+    "completed": false,
+    "reading_event": "Drive",
+    "reading_at": "2023-11-14T22:13:33Z",
+    "reading_row_id": "170000033024"
+  }
+}
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.deviceData.detail.*` |
+
+## ignition.history
+
+Últimos cambios de encendido del motor que registró el proveedor.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `last_on` | string | Último encendido |
+| `last_off` | string | Último apagado |
+
+```json
+{
+  "event_type": "ignition.history",
+  "timestamp": "2026-11-30T23:31:23.38Z",
+  "data": { "last_on": "2023-11-14T20:16:40Z", "last_off": "2023-11-14T02:46:40Z" }
+}
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.deviceData.LastIgnitionOn`, `LastIgnitionOff` |
+
+## idle.status
+
+Estado de ralentí que informa el proveedor.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `status` | string | Valor del proveedor, como `Moving` |
+
+```json
+{ "event_type": "idle.status", "timestamp": "2026-11-30T23:31:23.38Z", "data": { "status": "Moving" } }
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.deviceData.idleStatus` |
+
+## unit.link
+
+Equipo enlazado con el que envía la lectura, como el GPS de un remolque unido al de un tracto.
+
+| Campo de `data` | Tipo | Descripción |
+| --- | --- | --- |
+| `mode` | number | Modo de enlace del proveedor |
+| `unit_id` | string | Id del equipo enlazado en el proveedor |
+
+```json
+{
+  "event_type": "unit.link",
+  "timestamp": "2026-11-30T23:31:23.38Z",
+  "data": { "mode": 1.0, "unit_id": "200000003" }
+}
+```
+
+| Driver | Origen |
+| --- | --- |
+| Zonar | `payload.deviceData.LinkedMode`, `LinkedUnitId` |
+
+## Marca de origen
+
+Cada trama que produce un driver lleva en `metrics` la métrica de extensión `x.ingest.driver`:
+
+```json
+{
+  "metrics": {
+    "schema": "miot.metrics@1.0",
+    "items": [
+      {
+        "k": "x.ingest.driver",
+        "v": { "name": "zonar", "format": "zonar.v1", "version": "0.5.58" },
+        "ts": "2026-11-30T23:30:23.38Z",
+        "src": "oem"
+      }
+    ],
+    "capabilities": {
+      "ingest.driver": "zonar",
+      "ingest.format": "zonar.v1",
+      "ingest.driver_version": "0.5.58"
+    }
+  }
+}
+```
+
+| Campo de `v` | Descripción |
+| --- | --- |
+| `name` | Driver que produjo la trama |
+| `format` | Formato de entrada que leyó el driver. Cambia cuando cambia el contrato del proveedor. |
+| `version` | Versión del edge que ejecutó el driver |
+
+`metrics.capabilities` repite los mismos tres valores. Una trama enviada directo a `/v1/asset/track` no tiene esta métrica.
+
+## Dónde se guardan
+
+| Dato | Tabla |
+| --- | --- |
+| `event_type` y `timestamp` de cada evento | `asset_data.events` |
+| `data` de cada evento | Todavía no se guarda. La trama en el topic sí lo lleva. |
+| `x.ingest.driver` y demás métricas `x.*` | `asset_metric_ext`, una fila por métrica |
+
+Las métricas se guardan solo para vehículos asociados a un cliente en el mapa de clientes.

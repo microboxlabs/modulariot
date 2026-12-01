@@ -4,6 +4,7 @@ import com.microboxlabs.miot.core.auth.OrganizationAccess;
 import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
 import com.microboxlabs.miot.core.iam.TeamService;
+import io.quarkus.runtime.LaunchMode;
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.smallrye.mutiny.Uni;
@@ -42,11 +43,17 @@ public class MyInvitationsResource {
 
     private final TeamService team;
     private final SecurityIdentity identity;
+    private final LaunchMode mode;
 
     @Inject
     public MyInvitationsResource(TeamService team, SecurityIdentity identity) {
+        this(team, identity, LaunchMode.current());
+    }
+
+    MyInvitationsResource(TeamService team, SecurityIdentity identity, LaunchMode mode) {
         this.team = team;
         this.identity = identity;
+        this.mode = mode;
     }
 
     @GET
@@ -86,7 +93,7 @@ public class MyInvitationsResource {
 
     private String email(String devEmail) {
         String email = OrganizationAccess.email(identity);
-        return email != null ? email : IamIdentityAugmentor.devHeaderEmail(devEmail);
+        return email != null ? email : IamIdentityAugmentor.devHeaderEmail(devEmail, mode);
     }
 
     private String subject() {

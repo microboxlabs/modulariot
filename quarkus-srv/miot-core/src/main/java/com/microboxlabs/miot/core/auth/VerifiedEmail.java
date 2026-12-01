@@ -83,8 +83,11 @@ public final class VerifiedEmail {
 
     private static String claimed(JsonWebToken jwt) {
         Object email = jwt.getClaim("email");
-        String value = email instanceof JsonString json ? json.getString() : email == null ? null : email.toString();
-        return value == null || value.isBlank() ? null : value;
+        if (email == null) {
+            return null;
+        }
+        String value = email instanceof JsonString json ? json.getString() : email.toString();
+        return value.isBlank() ? null : value;
     }
 
     private static boolean verified(JsonWebToken jwt) {

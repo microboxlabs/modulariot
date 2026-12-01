@@ -168,7 +168,6 @@ export function DashboardView({
             (((dictionary as I18nRecord)["layout"] as I18nRecord)["secured"] as I18nRecord)["sidebar"] as I18nRecord
           }
           lang={params.lang}
-          filterDict={dictionary}
           editableLastCrumb={editMode}
           onEditLastCrumb={setDashboardName}
           leftContent={

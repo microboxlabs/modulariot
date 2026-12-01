@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { SidebarProvider } from "@/features/sidebar/context/sidebar-context";
@@ -16,6 +16,7 @@ import { RuntimeConfigProvider } from "@/features/runtime-config/runtime-config-
 import { KioskShell } from "./kiosk-shell";
 import { NoOrganizationGate } from "@/features/settings-admin/team/no-organization-gate";
 import { isEcmConfigured } from "@/features/common/providers/alfresco-api/ecm-config";
+import { SectionFilterBar } from "./secured-navbar/section-filter-bar-controller";
 
 const isHarnessSettingsEnabled = process.env.ENABLE_HARNESS_SETTINGS === "true";
 const isDashboardServerEnabled = process.env.ENABLE_DASHBOARD_SERVER === "true";
@@ -56,7 +57,7 @@ export default async function SecuredLayout({
             />
             <div
               data-testid="content-with-sidebar"
-              className="mt-14 mb-12 flex items-start flex-1 overflow-hidden overscroll-none"
+              className="mt-(--secured-header-height,3.5rem) mb-12 flex items-start flex-1 overflow-hidden overscroll-none"
             >
               <SecuredSidebar
                 dict={
@@ -66,24 +67,29 @@ export default async function SecuredLayout({
                 isHarnessSettingsEnabled={isHarnessSettingsEnabled}
                 isDashboardServerEnabled={isDashboardServerEnabled}
               />
-              <LayoutContent dict={dictionary as I18nRecord}>
-                {/* With Alfresco, users outside every organization still use
-                    the Alfresco pages, so the gate applies only without it. */}
-                {isEcmConfigured() ? (
-                  children
-                ) : (
-                  <NoOrganizationGate
-                    d={
-                      (
-                        (dictionary.pages as I18nRecord)
-                          ?.userSettings as I18nRecord
-                      )?.team as I18nRecord
-                    }
-                  >
-                    {children}
-                  </NoOrganizationGate>
-                )}
-              </LayoutContent>
+              <div className="flex flex-col w-full h-full min-h-0">
+                <div className="bg-white dark:bg-gray-800/50">
+                  <SectionFilterBar dict={dictionary} />
+                </div>
+                <LayoutContent dict={dictionary as I18nRecord}>
+                  {/* With Alfresco, users outside every organization still use
+                      the Alfresco pages, so the gate applies only without it. */}
+                  {isEcmConfigured() ? (
+                    children
+                  ) : (
+                    <NoOrganizationGate
+                      d={
+                        (
+                          (dictionary.pages as I18nRecord)
+                            ?.userSettings as I18nRecord
+                        )?.team as I18nRecord
+                      }
+                    >
+                      {children}
+                    </NoOrganizationGate>
+                  )}
+                </LayoutContent>
+              </div>
             </div>
             <FooterSecuredLayout messages={dict} />
           </HeaderPageActionsProvider>

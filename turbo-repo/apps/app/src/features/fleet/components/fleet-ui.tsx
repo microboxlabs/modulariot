@@ -47,15 +47,12 @@ export interface Crumb {
 export function FleetHeader({
   crumbs,
   actions,
-  filterDict,
 }: {
   readonly crumbs: Crumb[];
   readonly actions?: ReactNode;
-  readonly filterDict: I18nRecord;
 }) {
   return (
     <SectionHeader
-      filterDict={filterDict}
       leftContent={
         <Breadcrumb aria-label="breadcrumb">
           {crumbs.map((crumb, i) => (

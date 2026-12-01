@@ -100,7 +100,7 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({
               aria-label={renameLabel}
               title={renameLabel}
               className="group flex items-center gap-1.5 cursor-text hover:underline decoration-dashed underline-offset-2"
-            >
+            >aaaa
               {item}
               <HiPencilSquare className="h-3.5 w-3.5 text-gray-400 group-hover:text-gray-600 dark:text-gray-500 dark:group-hover:text-gray-300" />
             </button>

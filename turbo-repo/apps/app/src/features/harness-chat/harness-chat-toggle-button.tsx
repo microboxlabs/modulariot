@@ -6,6 +6,10 @@ import { KeyboardShortcutTrigger } from "@/features/common/components/keyboard-s
 import { useMediaQuery } from "@/features/layout/hooks/use-media-query";
 import { tr } from "@/features/i18n/tr.service";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
+import {
+  headerIconButtonActiveClass,
+  headerIconButtonClass,
+} from "@/features/layout/components/unified-header/header-icon-button";
 import { useHarnessChatContext } from "./context/harness-chat-context";
 
 /** Matches the `lg:` breakpoint the panel itself opens at — see the
@@ -40,16 +44,12 @@ export default function HarnessChatToggleButton({
           onClick={toggle}
           aria-pressed={isOpen}
           className={twMerge(
-            "h-10 w-10 select-none cursor-pointer flex items-center justify-center p-2 rounded-lg border border-transparent transition-all duration-300 active:ring-2 active:ring-gray-300 dark:active:ring-gray-600",
-            isOpen
-              ? "bg-linear-to-br from-[rgb(241,179,0)] to-[rgb(209,137,0)] hover:brightness-105"
-              : "bg-gray-100 dark:bg-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+            headerIconButtonClass,
+            isOpen && headerIconButtonActiveClass
           )}
         >
           <span className="sr-only">{toggleLabel}</span>
-          <BsStars
-            className={twMerge("h-5 w-5", isOpen ? "text-white" : "text-gray-500 dark:text-gray-400")}
-          />
+          <BsStars className="h-4 w-4" />
         </button>
       </KeyboardShortcutTrigger>
     </div>

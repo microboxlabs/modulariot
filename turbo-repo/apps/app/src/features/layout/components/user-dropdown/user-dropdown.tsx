@@ -57,7 +57,7 @@ export default function UserDropdown({ messages }: UserDropdownProps) {
       label={
         <span className="flex items-center text-sm gap-3">
           <span className="sr-only">User menu</span>
-          <div className="relative border flex text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 justify-center items-center transition-all duration-300 rounded-full h-10 w-10 flex-shrink-0">
+          <div className="relative border flex text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 justify-center items-center transition-all duration-300 rounded-full h-9 w-9 flex-shrink-0">
             {session.user?.name ? session.user.name[0] : ""}
           </div>
           {/*

@@ -18,13 +18,7 @@ const layers = [
   return (
     /*  <RouteGuard path="/geographic-view" fallbackPath={`/${lang}/shipping`}> */
     <div className="h-full w-full flex flex-col">
-      <SectionHeader
-        path={["mission_control", "geographic_view"]}
-        lang={lang}
-        rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-        breadcrumbDict={dict["symptoms"] as I18nRecord}
-        filterDict={dict as I18nRecord}
-      />
+
       <div className="flex-1 relative">
         <ClientMapStarter dict={dict} />
       </div>

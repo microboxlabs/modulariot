@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HiHome, HiMenuAlt1, HiX } from "react-icons/hi";
@@ -19,6 +19,7 @@ import type { SecuredNavBarProps } from "../secured-navbar/secured-navbar.types"
 import SpotlightSearch from "../secured-navbar/spotlight-search/spotlight-search";
 import OrgSwitcher from "../secured-navbar/org-switcher/org-switcher";
 import UserDropdown from "../user-dropdown/user-dropdown";
+import { SectionFilterBar } from "../secured-navbar/section-filter-bar-controller";
 import { SystemActions } from "./system-actions";
 import { UnifiedHeader } from "./unified-header";
 
@@ -51,11 +52,37 @@ function useRouteCrumbs(dict: I18nRecord) {
   }, [pathname, dict]);
 }
 
+/** Read by the layout's content offset and the harness chat panel, which sit
+ * below this fixed header. Falls back to the top row's 3.5rem until measured. */
+const HEADER_HEIGHT_VAR = "--secured-header-height";
+
+/**
+ * Publishes the header's rendered height as a CSS variable on <html>, so the
+ * content below follows it when the route's filter row appears or wraps.
+ */
+function useHeaderHeightVar() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty(HEADER_HEIGHT_VAR, `${el.offsetHeight}px`);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(HEADER_HEIGHT_VAR);
+    };
+  }, []);
+  return ref;
+}
+
 /**
  * The unified header wired for the secured layout: owl square (hamburger below
  * lg), route breadcrumb, spotlight search, and the page / system / user action
- * groups. Replaces SecuredNavbar. Pages still own their SectionHeader (page
- * buttons + filter bar) beneath it.
+ * groups, with the route's filter bar as its bottom row. Replaces
+ * SecuredNavbar. Pages still own their SectionHeader (page buttons) beneath it.
  */
 export function SecuredHeader({
   messages,
@@ -67,9 +94,11 @@ export function SecuredHeader({
   const { mobile } = useSidebarContext();
   const crumbs = useRouteCrumbs(dict);
   const Icon = crumbs.icon ?? HiHome;
+  const headerRef = useHeaderHeightVar();
 
   return (
     <UnifiedHeader
+      ref={headerRef}
       className="fixed inset-x-0 top-0 z-30"
       brand={
         <>

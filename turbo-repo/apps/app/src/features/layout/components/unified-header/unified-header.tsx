@@ -1,14 +1,18 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { twMerge } from "tailwind-merge";
-import { HeaderActions } from "./header-actions";
+import {
+  HeaderActions,
+  HeaderBreadcrumbAddonOutlet,
+  HeaderPageActionsOutlet,
+} from "./header-actions";
 
 /**
  * The unified page + system header.
  *
  *   ┌──────────────────────────────────────────────────────────────────────┐
- *   │ [Breadcrumbs]        [Search bar]        [ page | system | user ]     │  top row
+ *   │ [Breadcrumbs]        [page]  [Search bar]  [ system | user ]         │  top row
  *   ├──────────────────────────────────────────────────────────────────────┤
  *   │ [ filter badges … ]                                                   │  filter row
  *   └──────────────────────────────────────────────────────────────────────┘
@@ -25,15 +29,15 @@ interface UnifiedHeaderProps {
   brand?: ReactNode;
   /** Left: breadcrumb trail for the current route. */
   breadcrumb: ReactNode;
-  /** Center: global search (SpotlightSearch). Collapses to a square button when narrow. */
+  /** Center-right, between page and system actions: global search (SpotlightSearch). Collapses to a square button when narrow. */
   search?: ReactNode;
   /** Right, middle group: system actions (harness / notifications / theme). */
   systemActions?: ReactNode;
   /** Right, last group: the user menu. */
   userActions?: ReactNode;
   /** Bottom row: route-scoped filter badges. Omitted when the route has none. */
-  filterBar?: ReactNode;
   className?: string;
+  ref?: Ref<HTMLElement>;
 }
 
 export function UnifiedHeader({
@@ -42,11 +46,12 @@ export function UnifiedHeader({
   search,
   systemActions,
   userActions,
-  filterBar,
   className,
+  ref,
 }: Readonly<UnifiedHeaderProps>) {
   return (
     <header
+      ref={ref}
       data-testid="unified-header"
       className={twMerge(
         "z-20 flex w-full shrink-0 flex-col border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800",
@@ -66,14 +71,19 @@ export function UnifiedHeader({
 
         <div className="flex min-w-0 flex-1 items-center gap-3 px-4">
           {/* Left — breadcrumbs, pinned to the far left */}
-          <div className="flex min-w-0 flex-1 items-center">{breadcrumb}</div>
+          <div className="flex min-w-0 flex-1 items-center">
+            {breadcrumb}
+            <HeaderBreadcrumbAddonOutlet />
+          </div>
 
-          {/* Center — search */}
+          {/* Page-based actions, just left of the search */}
+          <HeaderPageActionsOutlet />
+
           {search && (
             <div className="w-full min-w-10 max-w-sm shrink">{search}</div>
           )}
 
-          {/* Right — actions, pinned to the far right */}
+          {/* Right — system actions + user menu, pinned to the far right */}
           <div className="flex shrink-0 items-center justify-end">
             <HeaderActions
               systemActions={systemActions}
@@ -82,9 +92,6 @@ export function UnifiedHeader({
           </div>
         </div>
       </div>
-
-      {/* Bottom row — route filter bar (child of the header) */}
-      {filterBar}
     </header>
   );
 }

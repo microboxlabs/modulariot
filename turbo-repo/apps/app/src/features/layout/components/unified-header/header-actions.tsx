@@ -1,18 +1,22 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useHeaderPageActionsOutlet } from "./header-page-actions-context";
+import {
+  useHeaderBreadcrumbAddonOutlet,
+  useHeaderPageActionsOutlet,
+} from "./header-page-actions-context";
 
 /**
- * The right-hand actions strip of the unified header, in three groups:
+ * The unified header's action groups:
  *
  *   1. Page-based   — injected per route via <HeaderPageActions> (count badges,
- *                     view switchers, page-scoped buttons…). Empty on most pages.
+ *                     view switchers, page-scoped buttons…). Empty on most
+ *                     pages. Rendered by <HeaderPageActionsOutlet>, left of
+ *                     the search.
  *   2. System-based — harness toggle, notifications, day/night toggle.
  *   3. User-based   — the user menu.
  *
- * Dividers between groups collapse automatically when the group to their left
- * has no content (the page group is empty on most routes).
+ * Groups 2 and 3 are rendered by <HeaderActions>, right of the search.
  */
 interface HeaderActionsProps {
   systemActions?: ReactNode;
@@ -28,22 +32,44 @@ function Divider({ className = "" }: Readonly<{ className?: string }>) {
   );
 }
 
+/**
+ * Portal target for page-based actions. Desktop only: below lg,
+ * SectionHeader renders the same actions inline in the page instead, so the
+ * header doesn't overflow. Collapses when no page has injected anything.
+ */
+export function HeaderPageActionsOutlet() {
+  const setOutlet = useHeaderPageActionsOutlet();
+  return (
+    <>
+      <div
+        ref={setOutlet}
+        data-testid="header-page-actions"
+        className="peer hidden shrink-0 items-center gap-1 lg:flex lg:empty:hidden"
+      />
+      {/* Separates page controls from the search; hidden with the outlet. */}
+      <Divider className="hidden lg:peer-[:not(:empty)]:block" />
+    </>
+  );
+}
+
+/** Slot right after the breadcrumb for page counters (<HeaderBreadcrumbAddon>). */
+export function HeaderBreadcrumbAddonOutlet() {
+  const setOutlet = useHeaderBreadcrumbAddonOutlet();
+  return (
+    <div
+      ref={setOutlet}
+      data-testid="header-breadcrumb-addon"
+      className="ml-3 flex shrink-0 items-center gap-1 empty:hidden"
+    />
+  );
+}
+
 export function HeaderActions({
   systemActions,
   userActions,
 }: Readonly<HeaderActionsProps>) {
-  const setOutlet = useHeaderPageActionsOutlet();
-
   return (
     <div className="flex items-center gap-1">
-      {/* 1. Page-based — portal target; `peer` so the divider can react to it */}
-      <div
-        ref={setOutlet}
-        data-testid="header-page-actions"
-        className="peer flex items-center gap-1 empty:hidden"
-      />
-      <Divider className="peer-empty:hidden" />
-
       {/* 2. System-based */}
       {systemActions && (
         <div

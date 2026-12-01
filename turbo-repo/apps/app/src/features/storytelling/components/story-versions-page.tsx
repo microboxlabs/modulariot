@@ -11,13 +11,10 @@ import {
   HiEllipsisVertical,
   HiMinus,
   HiPlus,
-  HiSparkles,
 } from "react-icons/hi2";
 import { MdGpsFixed } from "react-icons/md";
 import { toast } from "sonner";
-import { ClientBreadcrumb } from "@/features/common/components/Breadcrumb/ClientBreadcrumb";
 import { formatDateString } from "@/features/common/components/formatted-date/formatted-date";
-import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import {
@@ -449,20 +446,6 @@ export default function StoryVersionsPage({ dict, id, rootDict }: StoryVersionsP
 
   return (
     <div className="animate-story-enter flex h-full w-full flex-col">
-      <SectionHeader
-        filterDict={rootDict}
-        leftContent={
-          <ClientBreadcrumb
-            dict={(dict?.breadcrumb as I18nRecord) ?? {}}
-            rootIcon={<HiSparkles className="mr-2 h-4 w-4" />}
-            path={[
-              { label: "storytelling", href: "/storytelling" },
-              { label: story.title, href: `/storytelling/${encodeURIComponent(story.id)}` },
-              { label: "versions" },
-            ]}
-          />
-        }
-      />
 
       {/* Thin title bar — matches the section header's own strip. */}
       <div className="flex items-center justify-between border-b border-gray-200 px-5 py-2.5 dark:border-gray-700">

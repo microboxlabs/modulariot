@@ -247,7 +247,6 @@ export default function StoryDetailPage({
   return (
     <div className="animate-story-enter flex h-full w-full flex-col">
       <SectionHeader
-        filterDict={rootDict}
         leftContent={
           <ClientBreadcrumb
             dict={(dict?.breadcrumb as I18nRecord) ?? {}}

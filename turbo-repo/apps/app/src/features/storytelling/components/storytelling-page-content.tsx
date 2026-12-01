@@ -2,10 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { HiCheck, HiMinus, HiSparkles, HiTrash } from "react-icons/hi2";
+import { HiCheck, HiMinus, HiTrash } from "react-icons/hi2";
 import { toast } from "sonner";
 import { useHarnessChatContext } from "@/features/harness-chat/context/harness-chat-context";
-import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { deleteStory, listStories, updateStory } from "../stories-api";
@@ -37,7 +36,6 @@ export default function StorytellingPageContent({
   const { lang } = useParams<{ lang: string }>();
   const searchParams = useSearchParams();
   const { open: openChat } = useHarnessChatContext();
-  const breadcrumbDict = (dict?.breadcrumb as I18nRecord) ?? {};
 
   const [state, setState] = useState<ListState>({ status: "loading" });
   const [reload, setReload] = useState(0);
@@ -248,13 +246,6 @@ export default function StorytellingPageContent({
 
   return (
     <div className="flex h-full w-full flex-col">
-      <SectionHeader
-        path={["storytelling"]}
-        lang={lang}
-        rootIcon={<HiSparkles className="mr-2 h-4 w-4" />}
-        breadcrumbDict={breadcrumbDict}
-        filterDict={rootDict}
-      />
 
       <div className="mx-auto flex w-full max-w-screen-2xl min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-6 dark:bg-gray-900">
         <div className="flex flex-wrap items-center justify-between gap-3">

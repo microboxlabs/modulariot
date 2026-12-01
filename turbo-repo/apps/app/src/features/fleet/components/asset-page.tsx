@@ -78,7 +78,6 @@ export default function AssetPage({
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-white dark:bg-gray-900">
       <FleetHeader
-        filterDict={rootDict}
         crumbs={[
           { label: tr("title", d), href: fleetHref },
           { label: assetId },

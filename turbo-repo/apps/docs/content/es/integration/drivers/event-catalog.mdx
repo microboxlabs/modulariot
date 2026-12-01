@@ -160,7 +160,7 @@ Viaje al que el proveedor asignó la lectura.
 
 | Driver | Origen |
 | --- | --- |
-| Zonar | `payload.deviceData.tripID`, `LastTripStartTime`, `notificationType`, `accumulatedDistance` |
+| Zonar | `payload.deviceData.tripID`, `payload.deviceData.LastTripStartTime`, `payload.deviceData.notificationType`, `payload.deviceData.accumulatedDistance` |
 
 ## trip.travel_state
 
@@ -219,7 +219,7 @@ Viaje al que el proveedor asignó la lectura.
 
 | Driver | Origen |
 | --- | --- |
-| Zonar | `payload.deviceData.LastIgnitionOn`, `LastIgnitionOff` |
+| Zonar | `payload.deviceData.LastIgnitionOn`, `payload.deviceData.LastIgnitionOff` |
 
 ## idle.status
 
@@ -256,7 +256,7 @@ Equipo enlazado con el que envía la lectura, como el GPS de un remolque unido a
 
 | Driver | Origen |
 | --- | --- |
-| Zonar | `payload.deviceData.LinkedMode`, `LinkedUnitId` |
+| Zonar | `payload.deviceData.LinkedMode`, `payload.deviceData.LinkedUnitId` |
 
 ## Marca de origen
 

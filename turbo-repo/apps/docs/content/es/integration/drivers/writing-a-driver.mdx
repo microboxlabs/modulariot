@@ -29,18 +29,18 @@ Write a custom driver when:
 - Handle optional fields
 - Document unmapped fields
 
-Place each provider field by this order:
+Ubica cada campo del proveedor según este orden:
 
-| Provider data | Where it goes |
+| Dato del proveedor | Dónde va |
 | --- | --- |
-| Has a field in the frame (`gps`, `telecom`, `sensors`, `driver_info`) | That field |
-| Has a canonical metric key | `metrics`, with the canonical key and its unit |
-| A provider id or a value with an unconfirmed unit | `metrics`, as `x.ext.<field>`, value as received |
-| Context about the reading (address, speed limit, trip, ignition) | `events`, with a type from the [event catalog](/es/integration/drivers/event-catalog) |
+| Tiene un campo en la trama (`gps`, `telecom`, `sensors`, `driver_info`) | Ese campo |
+| Tiene una clave de métrica canónica | `metrics`, con la clave canónica y su unidad |
+| Un id del proveedor o un valor con unidad sin confirmar | `metrics`, como `x.ext.<campo>`, con el valor tal como llega |
+| Contexto de la lectura (dirección, límite de velocidad, viaje, encendido) | `events`, con un tipo del [catálogo de eventos](/es/integration/drivers/event-catalog) |
 
-Add a type to the event catalog before a driver emits it. Every frame must carry the `x.ingest.driver` metric with the driver name, input format and version. See [origin marker](/es/integration/drivers/event-catalog#marca-de-origen).
+Agrega un tipo al catálogo de eventos antes de que un driver lo emita. Cada trama debe llevar la métrica `x.ingest.driver` con el nombre del driver, el formato de entrada y la versión. Ver [marca de origen](/es/integration/drivers/event-catalog#marca-de-origen).
 
-Reject a reading when a value the frame needs is missing, such as position, time or speed. Never fill it with 0.
+Rechaza una lectura cuando falta un valor que la trama necesita, como la posición, la hora o la velocidad. Nunca lo completes con 0.
 
 ### 4. Validation Rules
 - Required field checks

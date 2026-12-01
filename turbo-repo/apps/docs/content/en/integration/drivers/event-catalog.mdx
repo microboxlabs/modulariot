@@ -160,7 +160,7 @@ Trip the provider assigned the reading to.
 
 | Driver | Source |
 | --- | --- |
-| Zonar | `payload.deviceData.tripID`, `LastTripStartTime`, `notificationType`, `accumulatedDistance` |
+| Zonar | `payload.deviceData.tripID`, `payload.deviceData.LastTripStartTime`, `payload.deviceData.notificationType`, `payload.deviceData.accumulatedDistance` |
 
 ## trip.travel_state
 
@@ -219,7 +219,7 @@ Last engine ignition changes recorded by the provider.
 
 | Driver | Source |
 | --- | --- |
-| Zonar | `payload.deviceData.LastIgnitionOn`, `LastIgnitionOff` |
+| Zonar | `payload.deviceData.LastIgnitionOn`, `payload.deviceData.LastIgnitionOff` |
 
 ## idle.status
 
@@ -256,7 +256,7 @@ Unit linked to the one that sends the reading, such as a trailer GPS coupled to 
 
 | Driver | Source |
 | --- | --- |
-| Zonar | `payload.deviceData.LinkedMode`, `LinkedUnitId` |
+| Zonar | `payload.deviceData.LinkedMode`, `payload.deviceData.LinkedUnitId` |
 
 ## Origin marker
 

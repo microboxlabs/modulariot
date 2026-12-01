@@ -139,7 +139,7 @@ Keys are matched without regard to case: `Latitude` and `latitude` are the same 
 }
 ```
 
-The sample leaves out the empty fields of the frame and the `ts` of each metric, which is the reading time.
+The sample leaves out the empty fields of the frame and the `ts` of each metric, which is the reading time. The times come from the sample `unitTime` and `serverTime`. When you set `unitTime` to the current time, `timestamp`, `device_ts`, each event time and `delay_ms` change.
 
 ## Mapping
 
@@ -188,11 +188,11 @@ Besides `eventName`, the frame carries these events from the [event catalog](/en
 | `speedLimit`, `deviceData.speedLimitStatus` | `context.speed_limit` |
 | `address.*`, `deviceData.addressStatus` | `context.address` |
 | `serverTime` | `ingest.provider_received` |
-| `deviceData.tripID`, `LastTripStartTime`, `notificationType`, `accumulatedDistance` | `trip.info` |
+| `deviceData.tripID`, `deviceData.LastTripStartTime`, `deviceData.notificationType`, `deviceData.accumulatedDistance` | `trip.info` |
 | `deviceData.detail.*` | `trip.travel_state` |
-| `deviceData.LastIgnitionOn`, `LastIgnitionOff` | `ignition.history` |
+| `deviceData.LastIgnitionOn`, `deviceData.LastIgnitionOff` | `ignition.history` |
 | `deviceData.idleStatus` | `idle.status` |
-| `deviceData.LinkedMode`, `LinkedUnitId` | `unit.link` |
+| `deviceData.LinkedMode`, `deviceData.LinkedUnitId` | `unit.link` |
 
 The values in `deviceData.detail` describe an earlier reading. They go only in `trip.travel_state` and never replace the time, event or id of the reading.
 

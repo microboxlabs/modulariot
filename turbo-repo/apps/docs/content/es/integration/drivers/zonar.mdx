@@ -139,7 +139,7 @@ Las claves se comparan sin distinguir mayúsculas: `Latitude` y `latitude` son e
 }
 ```
 
-El ejemplo omite los campos vacíos de la trama y el `ts` de cada métrica, que es la hora de la lectura.
+El ejemplo omite los campos vacíos de la trama y el `ts` de cada métrica, que es la hora de la lectura. Las horas corresponden al `unitTime` y `serverTime` del ejemplo. Si cambias `unitTime` por la hora actual, cambian `timestamp`, `device_ts`, la hora de cada evento y `delay_ms`.
 
 ## Correspondencia de campos
 
@@ -188,11 +188,11 @@ Además de `eventName`, la trama lleva estos eventos del [catálogo de eventos](
 | `speedLimit`, `deviceData.speedLimitStatus` | `context.speed_limit` |
 | `address.*`, `deviceData.addressStatus` | `context.address` |
 | `serverTime` | `ingest.provider_received` |
-| `deviceData.tripID`, `LastTripStartTime`, `notificationType`, `accumulatedDistance` | `trip.info` |
+| `deviceData.tripID`, `deviceData.LastTripStartTime`, `deviceData.notificationType`, `deviceData.accumulatedDistance` | `trip.info` |
 | `deviceData.detail.*` | `trip.travel_state` |
-| `deviceData.LastIgnitionOn`, `LastIgnitionOff` | `ignition.history` |
+| `deviceData.LastIgnitionOn`, `deviceData.LastIgnitionOff` | `ignition.history` |
 | `deviceData.idleStatus` | `idle.status` |
-| `deviceData.LinkedMode`, `LinkedUnitId` | `unit.link` |
+| `deviceData.LinkedMode`, `deviceData.LinkedUnitId` | `unit.link` |
 
 Los valores de `deviceData.detail` describen una lectura anterior. Van solo en `trip.travel_state` y nunca reemplazan la hora, el evento ni el id de la lectura.
 

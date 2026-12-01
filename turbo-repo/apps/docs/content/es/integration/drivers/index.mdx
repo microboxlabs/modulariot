@@ -18,12 +18,12 @@ A driver translates device-specific telemetry into ModularIoT's canonical format
 - **Architecture** - How drivers fit into the ingestion pipeline
 - **Writing a Driver** - Step-by-step guide to creating a new driver
 - **Validation & Mapping** - Best practices for data transformation
-- **[Event Catalog](/es/integration/drivers/event-catalog)** - Event types that drivers emit, and the origin marker on every frame
+- **[Catálogo de eventos](/es/integration/drivers/event-catalog)** - Tipos de evento que emiten los drivers y la marca de origen de cada trama
 
 ## Supported Drivers
 
-| Driver | Format | Endpoint |
+| Driver | Formato | Endpoint |
 | --- | --- | --- |
 | [Zonar / GPSTrackIt](/es/integration/drivers/zonar) | `zonar.v1` | `https://ingest.streamhub.cl/v1/zonar/readings` |
 
-`GET https://ingest.streamhub.cl/v1/drivers` lists the drivers, their paths and the version that runs.
+`GET https://ingest.streamhub.cl/v1/drivers` lista los drivers, sus rutas y la versión en ejecución.

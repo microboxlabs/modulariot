@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import cl.streamhub.gps.model.EnvelopedMessage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.microboxlabs.miot.edge.auth.EdgeCaller;
 import com.microboxlabs.miot.edge.driver.EdgeIngest;
@@ -49,7 +50,7 @@ class ZonarDriverTest {
             .messageInterpolator(new ParameterMessageInterpolator())
             .buildValidatorFactory().getValidator();
     private final ZonarReader reader = new ZonarReader(validator);
-    private final ZonarDriver driver = new ZonarDriver(reader, "deviceLabel");
+    private final ZonarDriver driver = new ZonarDriver(reader, "deviceLabel", "test");
     private final EdgeIngest ingest = new EdgeIngest(
             new FrameChecks(validator, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofDays(7), Duration.ofMinutes(5)),
             null, new SimpleMeterRegistry());
@@ -121,7 +122,7 @@ class ZonarDriverTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Latitude", "Longitude", "unitTime", "rowId"})
+    @ValueSource(strings = {"Latitude", "Longitude", "unitTime", "rowId", "speed"})
     void aMissingRequiredFieldIsNamed(String field) throws IOException {
         ObjectNode body = sample("1-idle");
         ((ObjectNode) body.get("payload")).remove(field);
@@ -136,9 +137,66 @@ class ZonarDriverTest {
         assertEquals("zn:170000032050", frame.path("requestId").asText());
         assertEquals(1_700_000_020.5, frame.path("payload").path("timestamp").asDouble());
         assertEquals("Travel Stop", frame.path("payload").path("events").get(0).path("event_type").asText());
+        ArrayNode events = (ArrayNode) frame.path("payload").path("events");
+        for (int i = events.size() - 1; i >= 0; i--) {
+            if ("trip.travel_state".equals(events.get(i).path("event_type").asText())) {
+                events.remove(i);
+            }
+        }
         String wire = frame.toString();
         assertFalse(wire.contains("170000033024"));
-        assertFalse(wire.contains("1700000013"));
+        assertFalse(wire.contains("2023-11-14T22:13:33Z"));
+    }
+
+    @Test
+    void aSpeedOverTheLimitExceedsTheThreshold() throws IOException {
+        ObjectNode body = sample("2-drive");
+        ((ObjectNode) body.get("payload")).put("speed", 75);
+        JsonNode limit = event(JSON.readTree(wire(JSON.writeValueAsBytes(body))), "context.speed_limit");
+        assertTrue(limit.path("threshold_exceeded").asBoolean());
+        assertEquals(60.0, limit.path("data").path("limit_kph").asDouble());
+    }
+
+    @Test
+    void deviceDataValuesOfTheWrongTypeAreLeftOut() throws IOException {
+        ObjectNode body = sample("4-trip-info");
+        ObjectNode data = (ObjectNode) body.get("payload").get("deviceData");
+        data.put("accumulatedDistance", "far");
+        data.put("LastIgnitionOn", "yesterday");
+        data.putObject("idleStatus");
+        JsonNode payload = JSON.readTree(wire(JSON.writeValueAsBytes(body))).path("payload");
+        assertTrue(payload.path("sensors").path("odometer").path("trip_distance").isMissingNode());
+        JsonNode ignition = event(JSON.readTree(wire(JSON.writeValueAsBytes(body))), "ignition.history");
+        assertFalse(ignition.path("data").has("last_on"));
+        assertTrue(ignition.path("data").has("last_off"));
+        assertTrue(event(JSON.readTree(wire(JSON.writeValueAsBytes(body))), "idle.status").isMissingNode());
+    }
+
+    @Test
+    void onlyAFifteenDigitUnitIdBecomesTheImei() throws IOException {
+        assertEquals("860000000000001",
+                JSON.readTree(wire(resource("1-idle.json"))).path("payload").path("telecom").path("imei").asText());
+        assertTrue(JSON.readTree(wire(resource("4-trip-info.json"))).path("payload").path("telecom").isMissingNode());
+    }
+
+    @Test
+    void everyFrameNamesItsDriver() throws IOException {
+        JsonNode metrics = JSON.readTree(wire(resource("2-drive.json"))).path("payload").path("metrics");
+        JsonNode driver = metrics.path("items").get(0);
+        assertEquals("x.ingest.driver", driver.path("k").asText());
+        assertEquals("zonar", driver.path("v").path("name").asText());
+        assertEquals("zonar.v1", driver.path("v").path("format").asText());
+        assertEquals("test", driver.path("v").path("version").asText());
+        assertEquals("zonar", metrics.path("capabilities").path("ingest.driver").asText());
+    }
+
+    private static JsonNode event(JsonNode frame, String type) {
+        for (JsonNode e : frame.path("payload").path("events")) {
+            if (type.equals(e.path("event_type").asText())) {
+                return e;
+            }
+        }
+        return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
     }
 
     @Test
@@ -250,7 +308,7 @@ class ZonarDriverTest {
     @ParameterizedTest
     @ValueSource(strings = {"deviceId", "unitId"})
     void theAssetIdFieldIsConfigurable(String field) throws IOException {
-        ZonarDriver other = new ZonarDriver(reader, field);
+        ZonarDriver other = new ZonarDriver(reader, field, "test");
         var envelopes = ingest.prepare(other, reader.read(resource("4-trip-info.json")), CALLER, NOW);
         assertEquals("deviceId".equals(field) ? "200000004" : "8B00000R",
                 envelopes.getFirst().getPayload().getAssetId());
@@ -258,7 +316,7 @@ class ZonarDriverTest {
 
     @Test
     void anUnknownAssetIdFieldIsAConfigurationError() {
-        assertThrows(IllegalArgumentException.class, () -> new ZonarDriver(reader, "label"));
+        assertThrows(IllegalArgumentException.class, () -> new ZonarDriver(reader, "label", "test"));
     }
 
     private byte[] wire(byte[] body) {

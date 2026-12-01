@@ -10,5 +10,6 @@ public record DriverDescriptor(
         String path,
         @JsonProperty("validate_path") String validatePath,
         String openapi,
-        String docs) {
+        String docs,
+        String version) {
 }

@@ -1,12 +1,124 @@
 {
-  "requestId": "zn:170000139643",
-  "timestamp": 1700000100.000000000,
-  "clientId": "client-a",
-  "payload": {
-    "asset_id": "VEH-004",
-    "timestamp": 1700000079.000000000,
-    "gps": { "latitude": 4.456789012, "longitude": -74.456789012, "altitude": 0.0, "speed": 31.0, "heading": 220.74, "satellites": 0 },
-    "sensors": { "odometer": { "total_distance": 1500.0 }, "engine_status": true },
-    "events": [ { "timestamp": 1700000079.000000000, "event_type": "Drive" } ]
+  "requestId" : "zn:170000139643",
+  "timestamp" : 1.7000001E9,
+  "clientId" : "client-a",
+  "payload" : {
+    "timestamp" : 1.700000079E9,
+    "gps" : {
+      "latitude" : 4.456789012,
+      "longitude" : -74.456789012,
+      "altitude" : 0.0,
+      "speed" : 31.0,
+      "accuracy" : {
+        "hdop" : 0.8
+      },
+      "satellites" : 0,
+      "heading" : 220.74
+    },
+    "sensors" : {
+      "odometer" : {
+        "total_distance" : 1500.0,
+        "trip_distance" : 36000.0
+      },
+      "engine_status" : true
+    },
+    "metrics" : {
+      "schema" : "miot.metrics@1.0",
+      "items" : [ {
+        "k" : "x.ingest.driver",
+        "v" : {
+          "name" : "zonar",
+          "format" : "zonar.v1",
+          "version" : "test"
+        },
+        "ts" : 1.700000079E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.device_id",
+        "v" : "200000004",
+        "ts" : 1.700000079E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.entity_id",
+        "v" : "200000004",
+        "ts" : 1.700000079E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.engine_hours",
+        "v" : 800000.0,
+        "ts" : 1.700000079E9,
+        "src" : "oem",
+        "meta" : {
+          "previous_reading_hours" : 799940.0,
+          "current_reading_hours" : 800000.0
+        }
+      } ],
+      "capabilities" : {
+        "ingest.driver" : "zonar",
+        "ingest.format" : "zonar.v1",
+        "ingest.driver_version" : "test"
+      },
+      "device_ts" : 1.700000079E9
+    },
+    "events" : [ {
+      "timestamp" : 1.700000079E9,
+      "event_type" : "Drive"
+    }, {
+      "timestamp" : 1.700000079E9,
+      "data" : {
+        "limit_kph" : 60.0,
+        "lookup" : {
+          "success" : true,
+          "source" : "cache",
+          "message" : "speed limit found"
+        }
+      },
+      "event_type" : "context.speed_limit",
+      "threshold_exceeded" : false
+    }, {
+      "timestamp" : 1.700000079E9,
+      "data" : {
+        "address" : "Av. Ejemplo Norte",
+        "country" : "CO",
+        "formatted" : "Av. Ejemplo Norte, Bogota, Colombia"
+      },
+      "event_type" : "context.address"
+    }, {
+      "timestamp" : 1.700000096193E9,
+      "data" : {
+        "received_at" : "2023-11-14T22:14:56.193Z",
+        "delay_ms" : 17193
+      },
+      "event_type" : "ingest.provider_received"
+    }, {
+      "timestamp" : 1.700000079E9,
+      "data" : {
+        "trip_id" : "00000001-0000-0000-0000-000000000004",
+        "notification_type" : "TripInfo",
+        "accumulated_distance" : 36000.0
+      },
+      "event_type" : "trip.info"
+    }, {
+      "timestamp" : 1.700000079E9,
+      "data" : {
+        "last_on" : "2023-11-14T20:16:40Z",
+        "last_off" : "2023-11-14T02:46:40Z"
+      },
+      "event_type" : "ignition.history"
+    }, {
+      "timestamp" : 1.700000079E9,
+      "data" : {
+        "status" : "Moving"
+      },
+      "event_type" : "idle.status"
+    }, {
+      "timestamp" : 1.700000079E9,
+      "data" : {
+        "mode" : 1.0,
+        "unit_id" : "200000003"
+      },
+      "event_type" : "unit.link"
+    } ],
+    "asset_id" : "VEH-004"
   }
 }

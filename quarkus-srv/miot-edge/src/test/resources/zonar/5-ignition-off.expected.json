@@ -1,12 +1,100 @@
 {
-  "requestId": "zn:170000135947",
-  "timestamp": 1700000100.000000000,
-  "clientId": "client-a",
-  "payload": {
-    "asset_id": "VEH-003",
-    "timestamp": 1700000021.000000000,
-    "gps": { "latitude": 4.345678901, "longitude": -74.345678901, "altitude": 0.0, "speed": 3.0, "heading": 159.0, "satellites": 0 },
-    "sensors": { "odometer": { "total_distance": 10000.0 }, "engine_status": false },
-    "events": [ { "timestamp": 1700000021.000000000, "event_type": "Ignition Off" } ]
+  "requestId" : "zn:170000135947",
+  "timestamp" : 1.7000001E9,
+  "clientId" : "client-a",
+  "payload" : {
+    "timestamp" : 1.700000021E9,
+    "gps" : {
+      "latitude" : 4.345678901,
+      "longitude" : -74.345678901,
+      "altitude" : 0.0,
+      "speed" : 3.0,
+      "satellites" : 0,
+      "heading" : 159.0
+    },
+    "telecom" : {
+      "imei" : "860000000000003"
+    },
+    "sensors" : {
+      "odometer" : {
+        "total_distance" : 10000.0
+      },
+      "engine_status" : false
+    },
+    "metrics" : {
+      "schema" : "miot.metrics@1.0",
+      "items" : [ {
+        "k" : "x.ingest.driver",
+        "v" : {
+          "name" : "zonar",
+          "format" : "zonar.v1",
+          "version" : "test"
+        },
+        "ts" : 1.700000021E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.device_id",
+        "v" : "200000003",
+        "ts" : 1.700000021E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.entity_id",
+        "v" : "200000003",
+        "ts" : 1.700000021E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.engine_hours",
+        "v" : 3000000.0,
+        "ts" : 1.700000021E9,
+        "src" : "oem",
+        "meta" : {
+          "previous_reading_hours" : 3000000.0,
+          "current_reading_hours" : 3000000.0
+        }
+      } ],
+      "capabilities" : {
+        "ingest.driver" : "zonar",
+        "ingest.format" : "zonar.v1",
+        "ingest.driver_version" : "test"
+      },
+      "device_ts" : 1.700000021E9
+    },
+    "events" : [ {
+      "timestamp" : 1.700000021E9,
+      "event_type" : "Ignition Off"
+    }, {
+      "timestamp" : 1.700000021E9,
+      "data" : {
+        "lookup" : {
+          "success" : true,
+          "source" : "none",
+          "message" : "topfly"
+        }
+      },
+      "event_type" : "context.speed_limit"
+    }, {
+      "timestamp" : 1.700000021E9,
+      "data" : {
+        "address" : "Cra. Ejemplo #000-00",
+        "city" : "Bogota",
+        "country" : "CO",
+        "formatted" : "Cra. Ejemplo #000-00, Bogota, Colombia"
+      },
+      "event_type" : "context.address"
+    }, {
+      "timestamp" : 1.700000059471E9,
+      "data" : {
+        "received_at" : "2023-11-14T22:14:19.471Z",
+        "delay_ms" : 38471
+      },
+      "event_type" : "ingest.provider_received"
+    }, {
+      "timestamp" : 1.700000021E9,
+      "data" : {
+        "trip_id" : "00000001-0000-0000-0000-000000000003"
+      },
+      "event_type" : "trip.info"
+    } ],
+    "asset_id" : "VEH-003"
   }
 }

@@ -1,12 +1,101 @@
 {
-  "requestId": "zn:170000013573",
-  "timestamp": 1700000100.000000000,
-  "clientId": "client-a",
-  "payload": {
-    "asset_id": "VEH-002",
-    "timestamp": 1700000019.000000000,
-    "gps": { "latitude": 4.23456789, "longitude": -74.23456789, "altitude": 0.0, "speed": 37.0, "heading": 36.0, "satellites": 0 },
-    "sensors": { "odometer": { "total_distance": 9000.0 }, "engine_status": true },
-    "events": [ { "timestamp": 1700000019.000000000, "event_type": "Drive" } ]
+  "requestId" : "zn:170000013573",
+  "timestamp" : 1.7000001E9,
+  "clientId" : "client-a",
+  "payload" : {
+    "timestamp" : 1.700000019E9,
+    "gps" : {
+      "latitude" : 4.23456789,
+      "longitude" : -74.23456789,
+      "altitude" : 0.0,
+      "speed" : 37.0,
+      "satellites" : 0,
+      "heading" : 36.0
+    },
+    "telecom" : {
+      "imei" : "860000000000002"
+    },
+    "sensors" : {
+      "odometer" : {
+        "total_distance" : 9000.0
+      },
+      "engine_status" : true
+    },
+    "metrics" : {
+      "schema" : "miot.metrics@1.0",
+      "items" : [ {
+        "k" : "x.ingest.driver",
+        "v" : {
+          "name" : "zonar",
+          "format" : "zonar.v1",
+          "version" : "test"
+        },
+        "ts" : 1.700000019E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.device_id",
+        "v" : "200000002",
+        "ts" : 1.700000019E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.entity_id",
+        "v" : "200000002",
+        "ts" : 1.700000019E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.engine_hours",
+        "v" : 3000000.0,
+        "ts" : 1.700000019E9,
+        "src" : "oem",
+        "meta" : {
+          "previous_reading_hours" : 2999940.0,
+          "current_reading_hours" : 3000000.0
+        }
+      } ],
+      "capabilities" : {
+        "ingest.driver" : "zonar",
+        "ingest.format" : "zonar.v1",
+        "ingest.driver_version" : "test"
+      },
+      "device_ts" : 1.700000019E9
+    },
+    "events" : [ {
+      "timestamp" : 1.700000019E9,
+      "event_type" : "Drive"
+    }, {
+      "timestamp" : 1.700000019E9,
+      "data" : {
+        "limit_kph" : 60.0,
+        "lookup" : {
+          "success" : true,
+          "source" : "cache",
+          "message" : "speed limit found"
+        }
+      },
+      "event_type" : "context.speed_limit",
+      "threshold_exceeded" : false
+    }, {
+      "timestamp" : 1.700000019E9,
+      "data" : {
+        "address" : "Av. Ejemplo",
+        "country" : "CO",
+        "formatted" : "Av. Ejemplo, Bogota, Colombia"
+      },
+      "event_type" : "context.address"
+    }, {
+      "timestamp" : 1.700000057351E9,
+      "data" : {
+        "received_at" : "2023-11-14T22:14:17.351Z",
+        "delay_ms" : 38351
+      },
+      "event_type" : "ingest.provider_received"
+    }, {
+      "timestamp" : 1.700000019E9,
+      "data" : {
+        "trip_id" : "00000001-0000-0000-0000-000000000002"
+      },
+      "event_type" : "trip.info"
+    } ],
+    "asset_id" : "VEH-002"
   }
 }

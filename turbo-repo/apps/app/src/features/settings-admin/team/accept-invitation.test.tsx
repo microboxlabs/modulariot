@@ -25,8 +25,8 @@ describe("AcceptInvitation", () => {
     vi.unstubAllGlobals();
   });
 
-  it("asks to confirm the email when the modulith answers email_not_verified", async () => {
-    refuse({ error: "Email not verified", code: "email_not_verified" });
+  it("asks to confirm the email when the modulith answers email_unverified", async () => {
+    refuse({ error: "Email not verified", code: "email_unverified" });
 
     render(<AcceptInvitation token="t" lang="es" d={d} />);
 

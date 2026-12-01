@@ -16,7 +16,7 @@ interface ApiErrorOptions {
 export class ApiError extends Error {
   readonly status: number;
   readonly url: string;
-  /** The upstream's error code, such as `email_not_verified`. */
+  /** The upstream's error code, such as `email_unverified`. */
   readonly code?: string;
 
   constructor({ status, url, message, code }: ApiErrorOptions) {

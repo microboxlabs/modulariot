@@ -30,7 +30,7 @@ class UnverifiedEmailApiTest {
     private static final String INVITEE = "invitee@unverified.test";
     private static final String ACCESS = "/api/v1/orgs/" + ORG + "/me/access";
     private static final String SCOPES = "/api/v1/me/scopes";
-    private static final String CODE = "email_not_verified";
+    private static final String CODE = "email_unverified";
 
     @Inject
     AgroalDataSource ds;

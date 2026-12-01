@@ -20,7 +20,7 @@ public final class VerifiedEmail {
 
     public static final String SUBJECT_PREFIXES = "miot.auth.verified-email-required-subject-prefixes";
     static final String DEFAULT_SUBJECT_PREFIXES = "auth0|";
-    public static final String NOT_VERIFIED = "email_not_verified";
+    public static final String UNVERIFIED = "email_unverified";
 
     private VerifiedEmail() {
     }
@@ -43,10 +43,10 @@ public final class VerifiedEmail {
         return jwt != null && verified(jwt);
     }
 
-    /** 403 with the code {@value #NOT_VERIFIED}, for a caller refused only because of this rule. */
+    /** 403 with the code {@value #UNVERIFIED}, for a caller refused only because of this rule. */
     public static Response refusal() {
         return Response.status(Response.Status.FORBIDDEN)
-                .entity("{\"error\":\"Email not verified\",\"code\":\"" + NOT_VERIFIED + "\"}")
+                .entity("{\"error\":\"Email not verified\",\"code\":\"" + UNVERIFIED + "\"}")
                 .type(MediaType.APPLICATION_JSON)
                 .build();
     }

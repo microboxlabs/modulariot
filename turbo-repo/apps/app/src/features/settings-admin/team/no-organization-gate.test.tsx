@@ -104,7 +104,7 @@ describe("NoOrganizationGate with an unconfirmed email", () => {
       vi.fn(async (url: string) =>
         url.includes("/api/user/scopes")
           ? Response.json(
-              { error: "Email not verified", code: "email_not_verified" },
+              { error: "Email not verified", code: "email_unverified" },
               { status: 403 }
             )
           : new Response("[]", { status: 200 })

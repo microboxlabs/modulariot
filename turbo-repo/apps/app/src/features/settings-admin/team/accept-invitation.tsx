@@ -5,7 +5,7 @@ import { Alert, Button, Spinner } from "flowbite-react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { EmailNotVerified } from "@/features/auth/components/email-not-verified/email-not-verified";
-import { EMAIL_NOT_VERIFIED } from "@/features/auth/access/email-not-verified";
+import { EMAIL_UNVERIFIED } from "@/features/auth/access/email-unverified";
 import { ApiError } from "../data/json-client";
 import { acceptInvitation, switchOrganization } from "./team-api";
 
@@ -28,7 +28,7 @@ export function failureMessage(error: unknown, d: I18nRecord): string {
 
 /** The state after a failed acceptance. */
 function failedState(error: unknown, d: I18nRecord): State {
-  if (error instanceof ApiError && error.code === EMAIL_NOT_VERIFIED) {
+  if (error instanceof ApiError && error.code === EMAIL_UNVERIFIED) {
     return { kind: "unverified" };
   }
   return { kind: "failed", message: failureMessage(error, d) };

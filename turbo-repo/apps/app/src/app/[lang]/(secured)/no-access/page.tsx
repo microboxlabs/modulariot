@@ -9,7 +9,7 @@ import { firstAllowedPage } from "@/features/auth/access/landing";
 import { homePath } from "@/features/common/providers/alfresco-api/ecm-config";
 import HomeAltIcon from "@/features/icons/home-alt";
 import { resolveTenantScope } from "@/app/api/utils/tenant-scope";
-import { EMAIL_NOT_VERIFIED } from "@/features/auth/access/email-not-verified";
+import { EMAIL_UNVERIFIED } from "@/features/auth/access/email-unverified";
 import { EmailNotVerified } from "@/features/auth/components/email-not-verified/email-not-verified";
 
 /**
@@ -20,7 +20,7 @@ export default async function NoAccessPage({ params }: ParamsWithLang) {
   const { lang } = await params;
   const [dict] = await getDictionary(lang);
   const scope = await resolveTenantScope();
-  if (!scope.resolved && scope.code === EMAIL_NOT_VERIFIED) {
+  if (!scope.resolved && scope.code === EMAIL_UNVERIFIED) {
     return (
       <EmailNotVerified
         title={dict("pages.userSettings.team.emailNotVerifiedTitle")}

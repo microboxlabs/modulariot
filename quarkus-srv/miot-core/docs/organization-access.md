@@ -41,7 +41,7 @@ A user is identified by the token's `email` claim. When the token's `sub` starts
 |---|---|---|
 | `miot.auth.verified-email-required-subject-prefixes` | `auth0\|` | Comma-separated subject prefixes that need a verified email. `auth0\|` is the identity provider's username-and-password database. An empty value turns the rule off. |
 
-A caller refused by this rule gets 403 with `{"error": "Email not verified", "code": "email_not_verified"}` on `GET /api/v1/me/scopes`, on `/api/v1/orgs/{org}/…` and on `/api/v1/me/invitations`. The app then shows a page that asks the person to confirm the address from the email they received and to sign in again.
+A caller refused by this rule gets 403 with `{"error": "Email not verified", "code": "email_unverified"}` on `GET /api/v1/me/scopes`, on `/api/v1/orgs/{org}/…` and on `/api/v1/me/invitations`. The app then shows a page that asks the person to confirm the address from the email they received and to sign in again.
 
 ## Invitations
 

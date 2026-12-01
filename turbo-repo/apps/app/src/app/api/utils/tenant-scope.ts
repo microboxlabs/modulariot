@@ -6,7 +6,7 @@ import type { Session } from "next-auth";
 import { logger } from "@/lib/logger";
 import { modulithHost } from "@/lib/modulith-host";
 import { sessionAuthHeader } from "@/features/auth/services/session-auth";
-import { EMAIL_NOT_VERIFIED } from "@/features/auth/access/email-not-verified";
+import { EMAIL_UNVERIFIED } from "@/features/auth/access/email-unverified";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -240,8 +240,8 @@ async function fetchScopes(session: Session): Promise<OrganizationScope[]> {
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    if (res.status === 403 && refusalCode(body) === EMAIL_NOT_VERIFIED) {
-      throw new ScopesRefused(EMAIL_NOT_VERIFIED);
+    if (res.status === 403 && refusalCode(body) === EMAIL_UNVERIFIED) {
+      throw new ScopesRefused(EMAIL_UNVERIFIED);
     }
     throw new Error(`GET /api/v1/me/scopes → ${res.status}: ${body}`);
   }

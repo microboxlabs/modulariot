@@ -31,10 +31,10 @@ describe("resolveTenantScope", () => {
     vi.unstubAllGlobals();
   });
 
-  it("passes on the email_not_verified code", async () => {
+  it("passes on the email_unverified code", async () => {
     stubScopes(
       Response.json(
-        { error: "Email not verified", code: "email_not_verified" },
+        { error: "Email not verified", code: "email_unverified" },
         { status: 403 }
       )
     );
@@ -43,11 +43,11 @@ describe("resolveTenantScope", () => {
 
     expect(result.resolved).toBe(false);
     if (result.resolved) return;
-    expect(result.code).toBe("email_not_verified");
+    expect(result.code).toBe("email_unverified");
     expect(result.response.status).toBe(403);
     expect(await result.response.json()).toEqual({
       error: "Email not verified",
-      code: "email_not_verified",
+      code: "email_unverified",
     });
   });
 

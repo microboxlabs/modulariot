@@ -11,7 +11,7 @@ interface EmailNotVerifiedProps {
   readonly signInAgain: string;
 }
 
-/** Shown when the modulith answers `email_not_verified`: the email must be confirmed before signing in again. */
+/** Shown when the modulith answers `email_unverified`: the email must be confirmed before signing in again. */
 export function EmailNotVerified({
   title,
   body,

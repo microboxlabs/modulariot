@@ -10,7 +10,7 @@ import { IconTile } from "@/features/common/components/icon-tile/icon-tile";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { EmailNotVerified } from "@/features/auth/components/email-not-verified/email-not-verified";
-import { EMAIL_NOT_VERIFIED } from "@/features/auth/access/email-not-verified";
+import { EMAIL_UNVERIFIED } from "@/features/auth/access/email-unverified";
 import { getJson } from "../data/json-client";
 import { useIsPlatformOwner } from "../platform/use-platform-membership";
 import { acceptInvitationById, switchOrganization } from "./team-api";
@@ -29,7 +29,7 @@ async function refusalOf(url: string): Promise<Refusal> {
   const body = (await res.json().catch(() => null)) as {
     code?: string;
   } | null;
-  return body?.code === EMAIL_NOT_VERIFIED ? "unverified" : "none";
+  return body?.code === EMAIL_UNVERIFIED ? "unverified" : "none";
 }
 
 /** SWR key of the gate's check; revalidate it when the caller gains an organization. */

@@ -55,7 +55,7 @@ public class McpCaller {
         }
         if (VerifiedEmail.withheld(identity)) {
             return Uni.createFrom().failure(new ToolCallException(
-                    VerifiedEmail.NOT_VERIFIED + ": confirm the email address before using this organization"));
+                    VerifiedEmail.UNVERIFIED + ": confirm the email address before using this organization"));
         }
         String email = OrganizationAccess.email(identity);
         return access.enter(organization, email, OrganizationAccess.clientId(identity, clientIdClaims))

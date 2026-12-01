@@ -86,7 +86,7 @@ public class MyInvitationsResource {
 
     private String email(String devEmail) {
         String email = OrganizationAccess.email(identity);
-        return email != null ? email : devEmail;
+        return email != null ? email : IamIdentityAugmentor.devHeaderEmail(devEmail);
     }
 
     private String subject() {

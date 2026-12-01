@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.List;
@@ -103,6 +104,11 @@ public class Organization extends PanacheEntityBase {
     /** The organization with this id, active or not, or null. */
     public static Uni<Organization> byId(Long id) {
         return findById(id);
+    }
+
+    /** The organization with this id, locked for update until the transaction ends. */
+    public static Uni<Organization> lockById(Long id) {
+        return findById(id, LockModeType.PESSIMISTIC_WRITE);
     }
 
     /** The active top-level organization whose data is stored under {@code tenantClientId}, or null. */

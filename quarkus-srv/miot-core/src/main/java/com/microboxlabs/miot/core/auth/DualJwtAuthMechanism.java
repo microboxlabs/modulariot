@@ -19,6 +19,7 @@ import jakarta.enterprise.inject.Alternative;
 import jakarta.enterprise.inject.Instance;
 import jakarta.ws.rs.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -99,6 +100,15 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
         this.rs256Audience = rs256Audience;
     }
 
+    /** The comma-separated values of an audience setting; none when it is not configured. */
+    static String[] audiences(String configured) {
+        if (configured == null || NOT_CONFIGURED.equals(configured)) {
+            return new String[0];
+        }
+        return Arrays.stream(configured.split(",")).map(String::trim).filter(a -> !a.isEmpty())
+                .toArray(String[]::new);
+    }
+
     @PostConstruct
     void init() {
         m2mPathPatterns = discoverM2mPaths();
@@ -124,8 +134,9 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
                     .setVerificationKeyResolver(new HttpsJwksVerificationKeyResolver(httpsJwks))
                     .setExpectedIssuer(rs256Issuer)
                     .setRequireExpirationTime();
-            if (!NOT_CONFIGURED.equals(rs256Audience)) {
-                rs256Builder.setExpectedAudience(rs256Audience);
+            String[] audiences = audiences(rs256Audience);
+            if (audiences.length > 0) {
+                rs256Builder.setExpectedAudience(audiences);
             } else {
                 rs256Builder.setSkipDefaultAudienceValidation();
             }

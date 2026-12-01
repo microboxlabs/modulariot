@@ -235,6 +235,15 @@ Extension keys are useful for:
 - Protocol-specific raw values
 - Experimental metrics during development
 
+### Extension keys written by drivers
+
+| Key | Value | Description |
+|-----|-------|-------------|
+| `x.ingest.driver` | object `{name, format, version}` | Driver that produced the frame. See [origin marker](/en/integration/drivers/event-catalog#origin-marker). |
+| `x.ext.<field>` | depends on the field | Provider value with no canonical field, sent as received. For example `x.ext.device_id`, `x.ext.entity_id`, `x.ext.engine_hours`. |
+
+An `x.ext.*` value is published without conversion. Once its unit is confirmed and a canonical key exists, the driver publishes the canonical key instead.
+
 ### Recommended Extension Keys: Heavy-Duty / Emissions
 
 For heavy-duty vehicles (trucks, buses) with J1939 ECUs, the following extension keys are recommended for aftertreatment systems. These are not part of the canonical registry because they are specific to diesel emissions equipment, but they follow a consistent naming convention for interoperability.

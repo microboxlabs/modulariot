@@ -32,7 +32,8 @@ public class EdgeBeans {
     @Produces
     @ApplicationScoped
     ZonarDriver zonarDriver(ZonarReader reader,
-            @ConfigProperty(name = "miot.edge.zonar.asset-id-field", defaultValue = "deviceLabel") String field) {
-        return new ZonarDriver(reader, field);
+            @ConfigProperty(name = "miot.edge.zonar.asset-id-field", defaultValue = "deviceLabel") String field,
+            @ConfigProperty(name = "quarkus.application.version", defaultValue = "unknown") String version) {
+        return new ZonarDriver(reader, field, version);
     }
 }

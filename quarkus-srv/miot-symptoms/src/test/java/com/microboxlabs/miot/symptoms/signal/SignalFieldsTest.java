@@ -178,9 +178,10 @@ class SignalFieldsTest {
         assertTrue(fields.containsKey("signal.frame.gps.latitude"), "required primitives stay");
         assertTrue(fields.containsKey("signal.frame.gps.speed"), "a missing speed reads as stopped");
         for (String path : List.of("signal.frame.gps.altitude", "signal.frame.gps.heading",
-                "signal.frame.gps.satellites", "signal.frame.gps.accuracy.horizontal")) {
+                "signal.frame.gps.satellites")) {
             assertTrue(!fields.containsKey(path), path);
         }
+        assertTrue(fields.containsKey("signal.frame.gps.accuracy.hdop"), "nullable readings stay");
     }
 
     @Test

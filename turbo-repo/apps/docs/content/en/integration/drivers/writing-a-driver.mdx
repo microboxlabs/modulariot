@@ -29,6 +29,19 @@ Write a custom driver when:
 - Handle optional fields
 - Document unmapped fields
 
+Place each provider field by this order:
+
+| Provider data | Where it goes |
+| --- | --- |
+| Has a field in the frame (`gps`, `telecom`, `sensors`, `driver_info`) | That field |
+| Has a canonical metric key | `metrics`, with the canonical key and its unit |
+| A provider id or a value with an unconfirmed unit | `metrics`, as `x.ext.<field>`, value as received |
+| Context about the reading (address, speed limit, trip, ignition) | `events`, with a type from the [event catalog](/en/integration/drivers/event-catalog) |
+
+Add a type to the event catalog before a driver emits it. Every frame must carry the `x.ingest.driver` metric with the driver name, input format and version. See [origin marker](/en/integration/drivers/event-catalog#origin-marker).
+
+Reject a reading when a value the frame needs is missing, such as position, time or speed. Never fill it with 0.
+
 ### 4. Validation Rules
 - Required field checks
 - Value range validation

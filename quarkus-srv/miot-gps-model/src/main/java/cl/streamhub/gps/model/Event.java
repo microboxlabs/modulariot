@@ -1,9 +1,11 @@
 package cl.streamhub.gps.model;
 
 import java.time.ZonedDateTime;
+import java.util.Map;
 import org.eclipse.microprofile.openapi.annotations.extensions.Extension;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -63,6 +65,15 @@ public class Event {
     @JsonProperty("additional_info")
     private AdditionalInfo additionalInfo;
 
+    @Schema(
+        description = "Fields of the event. Each event_type in the event catalog defines its keys.",
+        examples = {"{\"limit_kph\": 60.0, \"source\": \"cache\"}"},
+        required = false,
+        extensions = {@Extension(name = "x-order", value = "7", parseValue = true)} //
+    )
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Map<String, Object> data;
+
     public String getEventType() {
         return eventType;
     }
@@ -114,5 +125,13 @@ public class Event {
 
     public void setAdditionalInfo(AdditionalInfo additionalInfo) {
         this.additionalInfo = additionalInfo;
+    }
+
+    public Map<String, Object> getData() {
+        return data;
+    }
+
+    public void setData(Map<String, Object> data) {
+        this.data = data;
     }
 }

@@ -2,10 +2,12 @@ package com.microboxlabs.miot.edge.zonar;
 
 import cl.streamhub.gps.model.AssetTrackingData;
 import cl.streamhub.gps.model.DriverInfo;
+import cl.streamhub.gps.model.Accuracy;
 import cl.streamhub.gps.model.Event;
 import cl.streamhub.gps.model.Gps;
 import cl.streamhub.gps.model.Odometer;
 import cl.streamhub.gps.model.Sensors;
+import cl.streamhub.gps.model.Telecom;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.microboxlabs.miot.edge.driver.DriverDescriptor;
 import com.microboxlabs.miot.edge.driver.IngestDriver;
@@ -15,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -30,15 +33,20 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
 
     private final ZonarReader reader;
     private final String assetIdField;
+    private final String version;
 
-    /** @param assetIdField payload field that becomes {@code asset_id}: deviceLabel, deviceId or unitId */
-    public ZonarDriver(ZonarReader reader, String assetIdField) {
+    /**
+     * @param assetIdField payload field that becomes {@code asset_id}: deviceLabel, deviceId or unitId
+     * @param version version of the edge build, sent in every frame as the driver version
+     */
+    public ZonarDriver(ZonarReader reader, String assetIdField, String version) {
         if (!ASSET_ID_FIELDS.contains(assetIdField)) {
             throw new IllegalArgumentException(
                     "miot.edge.zonar.asset-id-field must be one of " + ASSET_ID_FIELDS + ", not " + assetIdField);
         }
         this.reader = reader;
         this.assetIdField = assetIdField;
+        this.version = version == null || version.isBlank() ? "unknown" : version;
     }
 
     @Override
@@ -75,21 +83,36 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
         var gps = new Gps();
         gps.setLatitude(p.latitude().doubleValue());
         gps.setLongitude(p.longitude().doubleValue());
-        if (p.speed() != null) {
-            gps.setSpeed(finite(p.speed(), reading, "speed"));
-        }
+        double speed = finite(p.speed(), reading, "speed");
+        gps.setSpeed(speed);
         if (p.heading() != null) {
             gps.setHeading(finite(p.heading(), reading, "heading"));
         }
+        if (p.hDop() != null) {
+            var accuracy = new Accuracy();
+            accuracy.setHdop(finite(p.hDop(), reading, "hDop"));
+            gps.setAccuracy(accuracy);
+        }
         frame.setGps(gps);
 
+        String imei = ZonarExtras.imei(p.unitId());
+        if (imei != null) {
+            var telecom = new Telecom();
+            telecom.setImei(imei);
+            frame.setTelecom(telecom);
+        }
+
         Boolean engine = ignition(p.ignitionStatus());
-        if (engine != null || p.engineOdometer() != null) {
+        Double tripDistance = ZonarExtras.accumulatedDistance(p);
+        if (engine != null || p.engineOdometer() != null || tripDistance != null) {
             var sensors = new Sensors();
             sensors.setEngineStatus(engine);
-            if (p.engineOdometer() != null) {
+            if (p.engineOdometer() != null || tripDistance != null) {
                 var odometer = new Odometer();
-                odometer.setTotalDistance(finite(p.engineOdometer(), reading, "engineOdometer"));
+                if (p.engineOdometer() != null) {
+                    odometer.setTotalDistance(finite(p.engineOdometer(), reading, "engineOdometer"));
+                }
+                odometer.setTripDistance(tripDistance);
                 sensors.setOdometer(odometer);
             }
             frame.setSensors(sensors);
@@ -104,12 +127,16 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
             frame.setDriverInfo(driver);
         }
 
+        List<Event> events = new ArrayList<>();
         if (!blank(p.eventName())) {
             var event = new Event();
             event.setEventType(p.eventName().trim());
             event.setTimestamp(at);
-            frame.setEvents(List.of(event));
+            events.add(event);
         }
+        events.addAll(ZonarExtras.events(p, at, speed));
+        frame.setEvents(events.isEmpty() ? null : events);
+        frame.setMetrics(ZonarExtras.metrics(reading, p, at, version));
         return List.of(frame);
     }
 
@@ -132,7 +159,7 @@ public class ZonarDriver implements IngestDriver<ZonarReading> {
     @Override
     public DriverDescriptor descriptor() {
         return new DriverDescriptor(NAME, FORMAT, "http-webhook", PATH + "/readings", PATH + "/validate",
-                PATH + "/openapi", PATH + "/docs");
+                PATH + "/openapi", PATH + "/docs", version);
     }
 
     private static double finite(BigDecimal value, ZonarReading reading, String field) {

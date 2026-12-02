@@ -91,7 +91,7 @@ public class BillingNotices {
 
     private Uni<Boolean> process(BillingNotice notice) {
         return apply(notice.kind, notice.resourceId)
-                .flatMap(v -> Panache.withTransaction(() -> BillingNotice.done(notice.id, notice.generation,
+                .flatMap(v -> Panache.withTransaction(() -> BillingNotice.markDone(notice.id, notice.generation,
                         clock.instant())))
                 .replaceWith(true)
                 .onFailure().recoverWithUni(e -> failed(notice, e).replaceWith(false));
@@ -165,8 +165,8 @@ public class BillingNotices {
         }
         charge.status = BillingCharge.Status.APPROVED;
         Instant when = charge.chargedAt != null ? charge.chargedAt : now;
-        charge.intro = sub.introChargesLeft > 0 && sub.introPrice != null && sub.currentAmount == sub.introPrice;
-        extend(sub, when, charge.intro);
+        charge.intro = introPriced(sub, charge);
+        extend(sub, when, charge.intro && sub.introChargesLeft > 0);
         sub.updatedAt = now;
         boolean first = sub.activatedAt == null;
         if (first) {
@@ -180,16 +180,27 @@ public class BillingNotices {
     }
 
     /**
-     * The amount the provider charges now; after the introductory charges, also the offer's price, which the
-     * provider may charge before {@link IntroPriceEnd} records the change.
+     * The price in force when the charge was billed: the offer's price, or the introductory price for a charge
+     * billed during the introduction. Notices may arrive out of order around the change from one to the other.
      */
     private static boolean expected(ProductSubscription sub, BillingCharge charge) {
         if (!sub.currency.equals(charge.currency) || charge.amount == null) {
             return false;
         }
-        boolean current = charge.amount.compareTo(BigDecimal.valueOf(sub.currentAmount)) == 0;
-        boolean list = sub.introChargesLeft == 0 && charge.amount.compareTo(BigDecimal.valueOf(sub.listAmount)) == 0;
-        return current || list;
+        boolean list = sub.introChargesLeft == 0 && same(charge.amount, sub.listAmount);
+        return same(charge.amount, sub.currentAmount) || list || introPriced(sub, charge);
+    }
+
+    private static boolean introPriced(ProductSubscription sub, BillingCharge charge) {
+        if (sub.introPrice == null || charge.amount == null || !same(charge.amount, sub.introPrice)) {
+            return false;
+        }
+        return sub.introChargesLeft > 0 || (sub.introUntil != null && charge.chargedAt != null
+                && charge.chargedAt.isBefore(sub.introUntil));
+    }
+
+    private static boolean same(BigDecimal amount, long expected) {
+        return amount.compareTo(BigDecimal.valueOf(expected)) == 0;
     }
 
     private static void extend(ProductSubscription sub, Instant when, boolean intro) {

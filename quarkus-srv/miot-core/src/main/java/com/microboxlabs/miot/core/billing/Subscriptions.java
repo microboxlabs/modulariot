@@ -86,15 +86,22 @@ public class Subscriptions {
         } catch (ProductRefused e) {
             return Uni.createFrom().failure(e);
         }
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
-                .flatMap(p -> ProductOffers.require(product, order.offerCode()))
+        return Panache.withTransaction(() -> context(slug, order).flatMap(ctx -> start(order, ctx, true)))
+                .flatMap(view -> view != null ? Uni.createFrom().item(view)
+                        : Panache.withTransaction(() -> context(slug, order).flatMap(ctx -> start(order, ctx, false))));
+    }
+
+    /** Locks the organization and its live subscription. Needs a transaction. */
+    private static Uni<Context> context(String slug, Order order) {
+        return ProductOffers.requireProduct(order.product())
+                .flatMap(p -> ProductOffers.require(order.product(), order.offerCode()))
                 .flatMap(offer -> ProductOffers.organization(slug)
                         .flatMap(ProductPlans::lockedTopLevel)
-                        .flatMap(org -> ProductSubscription.lockLive(org.id, product)
+                        .flatMap(org -> ProductSubscription.lockLive(org.id, order.product())
                                 .flatMap(live -> (order.code() == null ? Uni.createFrom().<PromoCode>nullItem()
                                         : PromoCode.findByCode(order.code()))
-                                        .flatMap(known -> start(order,
-                                                new Context(org, offer, price(offer, order.period()), live, known)))))));
+                                        .map(known -> new Context(org, offer, price(offer, order.period()), live,
+                                                known)))));
     }
 
     private Order order(String product, CheckoutRequest body, String actorEmail) {
@@ -143,16 +150,22 @@ public class Subscriptions {
                 .flatMap(sub -> Panache.withSession(() -> view(sub)));
     }
 
-    private Uni<CheckoutView> start(Order order, Context ctx) {
+    /**
+     * Answers the checkout URL. A PENDING checkout with other values is canceled in its own transaction first, and
+     * the answer is null: the caller starts again in a new transaction.
+     */
+    private Uni<CheckoutView> start(Order order, Context ctx, boolean mayReplace) {
         ProductSubscription live = ctx.live();
-        if (live != null && live.status != Status.PENDING) {
+        if (live != null && (live.status != Status.PENDING || !mayReplace) && !sameCheckout(live, order, ctx)) {
             throw ProductRefused.conflict("subscription_exists", "The organization already has a subscription");
         }
         if (sameCheckout(live, order, ctx)) {
             return Uni.createFrom().item(new CheckoutView(live.checkoutUrl));
         }
-        Uni<Void> replaced = live == null ? Uni.createFrom().voidItem() : cancelLive(live).replaceWithVoid();
-        return replaced.flatMap(v -> redeem(order, ctx))
+        if (live != null) {
+            return cancelLive(live).replaceWith((CheckoutView) null);
+        }
+        return redeem(order, ctx)
                 .flatMap(promo -> newSubscription(order, ctx, promo).<ProductSubscription>persist())
                 .call(saved -> Panache.flush())
                 .flatMap(sub -> provider.create(new BillingProvider.NewSubscription(sub.id.toString(),
@@ -169,7 +182,7 @@ public class Subscriptions {
     }
 
     private static boolean sameCheckout(ProductSubscription live, Order order, Context ctx) {
-        if (live == null || live.checkoutUrl == null) {
+        if (live == null || live.status != Status.PENDING || live.checkoutUrl == null) {
             return false;
         }
         boolean sameCode = order.code() == null

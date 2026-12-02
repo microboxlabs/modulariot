@@ -151,6 +151,30 @@ class ProductBillingApiTest {
     }
 
     @Test
+    void aFailedReplacementLeavesTheOldCheckoutCanceledAndANewOneWorks() throws SQLException {
+        createPromo("BILL-ONE", 3, Map.of("maxRedemptions", 1));
+        String first = idOf(checkout(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-ONE", "payerEmail",
+                OWNER)).then().statusCode(200).extract().path("url"));
+        String second = idOf(checkout(OWNER, ORG, Map.of("offer", "STARTER", "promoCode", "BILL-ONE", "payerEmail",
+                OWNER)).then().log().ifValidationFails().statusCode(200).extract().path("url"));
+        assertEquals("CANCELED", status(first));
+        assertEquals("1", query("SELECT redemptions FROM miot_core.promo_code WHERE code = 'BILL-ONE'"));
+
+        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(500)));
+        checkout(OWNER, ORG, Map.of("offer", "PRO", "payerEmail", OWNER)).then().statusCode(502)
+                .body("code", is("billing_provider_error"));
+        assertEquals("CANCELED", status(second));
+        assertEquals("0", live(ORG));
+    }
+
+    @Test
+    void anActiveSubscriptionIsNotReplacedByACheckout() {
+        paidSubscription(19990);
+        checkout(OWNER, ORG, Map.of("offer", "PRO", "payerEmail", OWNER)).then().statusCode(409)
+                .body("code", is("subscription_exists"));
+    }
+
+    @Test
     void twoSimultaneousCheckoutsLeaveOneLiveSubscription() throws Exception {
         List<String> urls = parallel(2, i -> checkout(OWNER, ORG, Map.of("offer", "PRO", "payerEmail", OWNER))
                 .then().statusCode(200).extract().<String>path("url"));
@@ -340,6 +364,11 @@ class ProductBillingApiTest {
                 .withRequestBody(matchingJsonPath("$.auto_recurring.currency_id", equalTo("CLP"))));
         assertEquals("19990", query("SELECT current_amount FROM miot_core.product_subscription WHERE id = '"
                 + id + "'"));
+
+        stubCharge("ch-late", id, "processed", "approved", 450, "CLP", start.plusSeconds(2));
+        notice(CHARGE_TOPIC, "ch-late");
+        process();
+        assertEquals("APPROVED", query("SELECT status FROM miot_core.billing_charge WHERE external_id = 'ch-late'"));
 
         stubCharge("ch-i4", id, "processed", "approved", 19990, "CLP", start.plusSeconds(4));
         notice(CHARGE_TOPIC, "ch-i4");

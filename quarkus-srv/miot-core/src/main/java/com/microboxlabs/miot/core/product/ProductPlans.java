@@ -62,9 +62,13 @@ public class ProductPlans {
         Instant now = clock.instant();
         return ProductPlan.find(organizationId, product).flatMap(manual -> inForce(manual, now)
                 ? fromManual(product, manual)
-                : ProductSubscription.findGranting(organizationId, product, now).flatMap(sub -> sub != null
-                        ? fromSubscription(product, sub, now)
-                        : ProductTrial.find(organizationId, product).flatMap(trial -> fromTrial(product, trial, now))));
+                : fromSubscriptionOrTrial(organizationId, product, now));
+    }
+
+    private static Uni<PlanView> fromSubscriptionOrTrial(Long organizationId, String product, Instant now) {
+        return ProductSubscription.findGranting(organizationId, product, now).flatMap(sub -> sub != null
+                ? fromSubscription(product, sub, now)
+                : ProductTrial.find(organizationId, product).flatMap(trial -> fromTrial(product, trial, now)));
     }
 
     private static boolean inForce(ProductPlan manual, Instant now) {

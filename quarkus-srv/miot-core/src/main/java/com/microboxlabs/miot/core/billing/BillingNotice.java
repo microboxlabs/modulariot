@@ -70,7 +70,7 @@ public class BillingNotice extends PanacheEntityBase {
     }
 
     /** Marks the delivery DONE unless a newer one arrived. Needs a transaction. */
-    public static Uni<Integer> done(Long id, int generation, Instant now) {
+    public static Uni<Integer> markDone(Long id, int generation, Instant now) {
         return Panache.getSession().flatMap(session -> session.createNativeQuery(
                         "UPDATE miot_core.billing_notice SET status = 'DONE', processed_at = ?3, last_error = NULL"
                                 + " WHERE id = ?1 AND generation = ?2")

@@ -1,0 +1,35 @@
+# 🔔 Release Notes v0.6.23 — ModularIoT
+
+### Fecha: 02/12/2026
+
+**Objetivo**: Incorporar suscripciones de pago para Trama, junto con ofertas y códigos de descuento. La facturación se realiza mediante Mercado Pago y contempla explícitamente a las organizaciones que aún no tienen un plan.
+
+## 🚀 Evolutivos
+
+- **📍 Trama: suscripciones, ofertas y códigos de descuento (Mercado Pago)** *(Integración OSS — MIOT-0.6.23)*
+  - **Punto clave**: Se incorporan suscripciones de pago para Trama; no hay un nivel gratuito y las organizaciones sin plan reciben el estado `NONE`.
+  - **Detalle técnico**: Los cobros se procesan con Mercado Pago detrás de la interfaz `BillingProvider`.
+
+## 📊 Beneficios
+
+- 💳 **Suscripciones de pago**: Trama puede ofrecer planes con cobro mediante Mercado Pago.
+- 🏷️ **Promociones**: Las ofertas y los códigos de descuento forman parte del alcance de suscripciones de Trama.
+- 🧩 **Facturación desacoplada**: `BillingProvider` establece una interfaz entre las suscripciones y el proveedor de cobro.
+- 🔎 **Estado explícito**: Las organizaciones sin un plan se identifican con el estado `NONE`.
+
+## 🧾 Versiones del stack
+
+- Stack: `miot-stack@v0.6.23`
+- App: `app@v0.6.23` (con cambios)
+- Docs: `docs@v0.6.23` (con cambios)
+- Web: `web@v0.6.23` (con cambios)
+- Modulith: `modulith@v0.5.60` (con cambios)
+- Harness: `harness@v0.1.16` (sin cambios)
+
+Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el artefacto de lanzamiento `stack-manifest.json`.
+
+## 📌 Conclusión
+
+Esta versión amplía Trama con un flujo de suscripciones de pago que contempla tanto el cobro con Mercado Pago como la ausencia de un plan. Las ofertas y los códigos de descuento quedan incluidos en el alcance de esta evolución.
+
+La interfaz `BillingProvider` separa la facturación de la lógica de suscripciones. El estado `NONE` permite representar explícitamente a las organizaciones que todavía no tienen un plan.

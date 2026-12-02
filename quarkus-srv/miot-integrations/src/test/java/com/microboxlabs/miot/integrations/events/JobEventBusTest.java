@@ -9,6 +9,7 @@ import io.smallrye.mutiny.helpers.test.AssertSubscriber;
 import io.vertx.core.json.JsonObject;
 import jakarta.ws.rs.ServiceUnavailableException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -25,21 +26,28 @@ class JobEventBusTest {
     @Test
     void aNotificationReachesOnlyTheBrowsersOfItsTenant() {
         JobEventBus bus = new JobEventBus(() -> null, null, true);
-        AssertSubscriber<JsonObject> mine = bus.stream("tenant-a").subscribe()
-                .withSubscriber(AssertSubscriber.create(10));
-        AssertSubscriber<JsonObject> other = bus.stream("tenant-b").subscribe()
-                .withSubscriber(AssertSubscriber.create(10));
+        AssertSubscriber<String> mine = subscribeToJobIds(bus, "tenant-a");
+        AssertSubscriber<String> other = subscribeToJobIds(bus, "tenant-b");
 
-        bus.dispatch(frame("tenant-a", "job-1", null).encode());
-        bus.dispatch("not json");
+        try {
+            bus.dispatch(frame("tenant-a", "job-1", null).encode());
+            bus.dispatch("not json");
+            bus.dispatch(frame("tenant-b", "job-2", null).encode());
 
-        assertEquals(List.of("job-1"), jobIds(mine));
-        assertEquals(List.of(), jobIds(other));
+            mine.awaitItems(1, Duration.ofSeconds(5));
+            other.awaitItems(1, Duration.ofSeconds(5));
+            assertEquals(List.of("job-1"), mine.getItems());
+            assertEquals(List.of("job-2"), other.getItems());
+        } finally {
+            mine.cancel();
+            other.cancel();
+        }
     }
 
-    private static List<String> jobIds(AssertSubscriber<JsonObject> subscriber) {
-        return subscriber.getItems().stream().filter(f -> !"ping".equals(f.getString("eventType")))
-                .map(f -> f.getJsonObject("payload").getString("jobId")).toList();
+    private static AssertSubscriber<String> subscribeToJobIds(JobEventBus bus, String tenant) {
+        return bus.stream(tenant).filter(f -> !"ping".equals(f.getString("eventType")))
+                .map(f -> f.getJsonObject("payload").getString("jobId"))
+                .subscribe().withSubscriber(AssertSubscriber.create(10));
     }
 
     @Test

@@ -35,6 +35,7 @@ class PlaceSyncTest {
             {"type":"Feature","geometry":{"type":"LineString","coordinates":[[-70,-33],[-69,-32]]}}""";
 
     private final List<String> heard = new ArrayList<>();
+    private final List<Boolean> includeUnmarkedOnDelete = new ArrayList<>();
     private boolean failing;
     /** Runs once, while a copy is in StreamHub's hands: another write landing meanwhile. */
     private Runnable meanwhile;
@@ -53,8 +54,9 @@ class PlaceSyncTest {
         }
 
         @Override
-        public void deleted(String tenantCode, String externalCode, Place place) {
+        public void deleted(String tenantCode, String externalCode, Place place, boolean includeUnmarked) {
             heard.add("deleted " + place.kind() + " " + tenantCode + "/" + externalCode);
+            includeUnmarkedOnDelete.add(includeUnmarked);
             if (meanwhile != null) {
                 Runnable other = meanwhile;
                 meanwhile = null;
@@ -287,10 +289,12 @@ class PlaceSyncTest {
         // The old UUID is still deleted; the GPS predicate protects the new owner's copy.
         service.create(TENANT, geofence(null, null), ACTOR);
         heard.clear();
+        includeUnmarkedOnDelete.clear();
 
         assertEquals(1, service.retryPending(100));
 
         assertEquals(List.of("deleted geofence acme-client/SCL"), heard);
+        assertEquals(List.of(false), includeUnmarkedOnDelete);
         assertEquals(List.of(), store.pending(100));
     }
 
@@ -306,7 +310,7 @@ class PlaceSyncTest {
             }
 
             @Override
-            public void deleted(String tenant, String code, Place place) {
+            public void deleted(String tenant, String code, Place place, boolean includeUnmarked) {
                 if (failures[1]) throw new IllegalStateException("GPS delete failed");
                 gpsRows.remove(code, place.id());
             }
@@ -338,7 +342,7 @@ class PlaceSyncTest {
             }
 
             @Override
-            public void deleted(String tenantCode, String externalCode, Place place) {
+            public void deleted(String tenantCode, String externalCode, Place place, boolean includeUnmarked) {
                 heard.add("deleted " + externalCode);
             }
 

@@ -6183,7 +6183,8 @@
         "noDriver": "No driver",
         "overdue": "Milestone overdue",
         "arrived": "Arrived",
-        "delivered": "{done}/{loads} delivered"
+        "delivered": "{done}/{loads} delivered",
+        "unloadingEta": "Unloading ETA"
       },
       "milestone": {
         "presentation": "Presentation",

@@ -6183,7 +6183,8 @@
         "noDriver": "Sin conductor",
         "overdue": "Hito vencido",
         "arrived": "Llegó",
-        "delivered": "{done}/{loads} entregadas"
+        "delivered": "{done}/{loads} entregadas",
+        "unloadingEta": "ETA descarga"
       },
       "milestone": {
         "presentation": "Presentación",

@@ -1086,6 +1086,12 @@ public class FeedReconciler {
             out.add("cargo");
         }
         addChangedStageStarts(out, before, after, firstType);
+        addChangedMilestoneTimes(out, before, after);
+        return out;
+    }
+
+    private static void addChangedMilestoneTimes(List<String> out, FeedServiceRequest before,
+            FeedServiceRequest after) {
         after.milestones().forEach((name, report) -> {
             OffsetDateTime planned = report == null ? null : report.plannedAt();
             FeedServiceRequest.MilestoneReport was = before.milestones().get(name);
@@ -1093,7 +1099,6 @@ public class FeedReconciler {
                 out.add("milestones." + name + ".plannedAt");
             }
         });
-        return out;
     }
 
     private static void addChangedStageStarts(List<String> out, FeedServiceRequest before,

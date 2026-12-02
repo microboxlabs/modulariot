@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LANE_STATE } from "@/features/shipping/hooks/use-lane-view-state";
 import { boardQuery, type BoardCard, type BoardLane } from "./board-api";
+import { shortTime } from "./trip-card";
 import { TripLane } from "./trip-lane";
 
 vi.mock("@/features/i18n/tr.service", () => ({
@@ -39,6 +40,7 @@ const card: BoardCard = {
   regularized: false,
   cancelReason: null,
   updatedAt: null,
+  unloadingPlannedStart: null,
   delivery: null,
 };
 
@@ -115,6 +117,29 @@ describe("trips board", () => {
       "milestone.validation: milestoneStatus.pending"
     );
     expect(screen.getByText("milestone.presentation")).toBeInTheDocument();
+  });
+
+  it("shows the unloading ETA until the unloading starts", () => {
+    const planned = { ...card, unloadingPlannedStart: "2026-10-26T06:00:00Z" };
+    const view = (c: BoardCard) => (
+      <TripLane
+        lane={lane({ cards: [c] })}
+        d={{}}
+        lang="en"
+        compact={false}
+        laneState={DEFAULT_LANE_STATE}
+        onLaneUpdate={() => undefined}
+      />
+    );
+    const { rerender } = render(view(card));
+    expect(screen.queryByText("card.unloadingEta")).not.toBeInTheDocument();
+    rerender(view(planned));
+    expect(screen.getByText("card.unloadingEta")).toBeInTheDocument();
+    expect(
+      screen.getByText(shortTime("2026-10-26T06:00:00Z", "en")!)
+    ).toBeInTheDocument();
+    rerender(view({ ...planned, currentStage: "unloading" }));
+    expect(screen.queryByText("card.unloadingEta")).not.toBeInTheDocument();
   });
 
   it("says when a lane shows only its first cards, and when it is empty", () => {

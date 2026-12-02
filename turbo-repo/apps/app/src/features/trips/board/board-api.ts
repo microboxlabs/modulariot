@@ -40,6 +40,8 @@ export interface BoardCard {
   regularized: boolean;
   cancelReason: string | null;
   updatedAt: string | null;
+  /** Planned start of the unloading stage; null when the trip has none. */
+  unloadingPlannedStart: string | null;
   /** How many loads reached each delivery step; null for a trip without deliveries. */
   delivery: {
     loads: number;

@@ -328,6 +328,7 @@ public class FeedReconciler {
 
     private Plan plan(String tenantCode, String actor, FeedProfile profile, String code, FeedServiceRequest d,
             FeedServiceRequest previous) {
+        checkStages(profile, d);
         OffsetDateTime now = now();
         Plan plan = new Plan(code, now);
         Optional<Mandate> mandate = mandates.list(tenantCode, null, code, 0, 1).stream()
@@ -362,7 +363,6 @@ public class FeedReconciler {
         if (finished(trip, mandate)) {
             return plan.decided(SKIP, false);
         }
-        checkStages(profile, d);
         if (context.regularized()) {
             return planRegularizedService(plan, context, code, mandate.orElse(null), resources, origin, destination);
         }
@@ -794,22 +794,7 @@ public class FeedReconciler {
             plan.step("change planned end", () -> stages.update(tenantCode, actor, UUID.fromString(arrival.id()),
                     new StageRequest(null, null, null, null, d.plannedEnd(), null)));
         }
-        StageView first = trip.stages().stream().min(Comparator.comparingInt(StageView::seq)).orElse(null);
-        if (d.monitoringStart() != null && first != null && Stage.PENDING.equals(first.status())
-                && differs(first.plannedStart(), d.monitoringStart())) {
-            plan.step("change monitoring start", () -> stages.update(tenantCode, actor, UUID.fromString(first.id()),
-                    new StageRequest(null, null, null, d.monitoringStart(), null, null)));
-        }
-        String firstType = first == null ? null : first.stageType();
-        d.stagePlannedStarts().forEach((type, start) -> {
-            StageView stage = stage(trip, type);
-            if (start != null && stage != null && Stage.PENDING.equals(stage.status())
-                    && !(type.equals(firstType) && d.monitoringStart() != null)
-                    && differs(stage.plannedStart(), start)) {
-                plan.step("change planned start of " + type, () -> stages.update(tenantCode, actor,
-                        UUID.fromString(stage.id()), new StageRequest(null, null, null, start, null, null)));
-            }
-        });
+        planStageStarts(plan, context, trip);
         if (d.orderRef() != null && !d.orderRef().equals(mandate.orderRef())) {
             plan.step("change order reference", () -> mandates.update(tenantCode, actor,
                     UUID.fromString(mandate.id()), new MandateRequest(null, null, d.orderRef(), null, null, null)));
@@ -825,6 +810,28 @@ public class FeedReconciler {
         planCargo(plan, context,
                 cargo == null ? List.of() : cargo.listByMandate(tenantCode, UUID.fromString(mandate.id())),
                 d.cargo(), mounted);
+    }
+
+    private void planStageStarts(Plan plan, PlanningContext context, TripView trip) {
+        String tenantCode = context.tenantCode();
+        String actor = context.actor();
+        FeedServiceRequest d = context.desired();
+        StageView first = firstStage(trip);
+        if (d.monitoringStart() != null && first != null && Stage.PENDING.equals(first.status())
+                && differs(first.plannedStart(), d.monitoringStart())) {
+            plan.step("change monitoring start", () -> stages.update(tenantCode, actor, UUID.fromString(first.id()),
+                    new StageRequest(null, null, null, d.monitoringStart(), null, null)));
+        }
+        String firstType = first == null ? null : first.stageType();
+        d.stagePlannedStarts().forEach((type, start) -> {
+            StageView stage = stage(trip, type);
+            if (start != null && stage != null && Stage.PENDING.equals(stage.status())
+                    && !(type.equals(firstType) && d.monitoringStart() != null)
+                    && differs(stage.plannedStart(), start)) {
+                plan.step("change planned start of " + type, () -> stages.update(tenantCode, actor,
+                        UUID.fromString(stage.id()), new StageRequest(null, null, null, start, null, null)));
+            }
+        });
     }
 
     /**
@@ -1028,7 +1035,8 @@ public class FeedReconciler {
     /** A closed trip is not changed: what the feed changed on it is reported and audited. */
     private void planClosedChanges(Plan plan, String tenantCode, String actor, String code, TripView trip,
             FeedServiceRequest d, FeedServiceRequest previous) {
-        List<String> changed = changedFields(previous, d);
+        StageView first = firstStage(trip);
+        List<String> changed = changedFields(previous, d, first == null ? null : first.stageType());
         if (changed.isEmpty()) {
             return;
         }
@@ -1045,7 +1053,7 @@ public class FeedReconciler {
      * The planned fields the feed changed since its last send, the monitoring start and the milestones' planned times
      * included; the actual times are milestones, not changes.
      */
-    static List<String> changedFields(FeedServiceRequest before, FeedServiceRequest after) {
+    private static List<String> changedFields(FeedServiceRequest before, FeedServiceRequest after, String firstType) {
         if (before == null) {
             return List.of();
         }
@@ -1077,14 +1085,7 @@ public class FeedReconciler {
         if (!after.cargo().isEmpty() && !Objects.equals(before.cargo(), after.cargo())) {
             out.add("cargo");
         }
-        if (after.monitoringStart() != null && !sameTime(before.monitoringStart(), after.monitoringStart())) {
-            out.add("monitoringStart");
-        }
-        after.stagePlannedStarts().forEach((type, start) -> {
-            if (start != null && !sameTime(before.stagePlannedStarts().get(type), start)) {
-                out.add("stagePlannedStarts." + type);
-            }
-        });
+        addChangedStageStarts(out, before, after, firstType);
         after.milestones().forEach((name, report) -> {
             OffsetDateTime planned = report == null ? null : report.plannedAt();
             FeedServiceRequest.MilestoneReport was = before.milestones().get(name);
@@ -1093,6 +1094,26 @@ public class FeedReconciler {
             }
         });
         return out;
+    }
+
+    private static void addChangedStageStarts(List<String> out, FeedServiceRequest before,
+            FeedServiceRequest after, String firstType) {
+        OffsetDateTime previousFirstStart = before.monitoringStart();
+        if (previousFirstStart == null && firstType != null) {
+            previousFirstStart = before.stagePlannedStarts().get(firstType);
+        }
+        if (after.monitoringStart() != null && !sameTime(previousFirstStart, after.monitoringStart())) {
+            out.add("monitoringStart");
+        }
+        for (var entry : after.stagePlannedStarts().entrySet()) {
+            String type = entry.getKey();
+            boolean first = type.equals(firstType);
+            OffsetDateTime previousStart = first ? previousFirstStart : before.stagePlannedStarts().get(type);
+            OffsetDateTime start = entry.getValue();
+            if (start != null && !(first && after.monitoringStart() != null) && !sameTime(previousStart, start)) {
+                out.add("stagePlannedStarts." + type);
+            }
+        }
     }
 
     private static boolean sameTime(OffsetDateTime a, OffsetDateTime b) {
@@ -1166,6 +1187,10 @@ public class FeedReconciler {
 
     private static StageView stage(TripView trip, String type) {
         return trip.stages().stream().filter(s -> s.stageType().equals(type)).findFirst().orElse(null);
+    }
+
+    private static StageView firstStage(TripView trip) {
+        return trip.stages().stream().min(Comparator.comparingInt(StageView::seq)).orElse(null);
     }
 
     private static boolean differs(OffsetDateTime current, OffsetDateTime wanted) {

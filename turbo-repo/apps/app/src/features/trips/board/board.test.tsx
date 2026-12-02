@@ -119,7 +119,7 @@ describe("trips board", () => {
     expect(screen.getByText("milestone.presentation")).toBeInTheDocument();
   });
 
-  it("shows the unloading ETA until the unloading starts", () => {
+  it("shows the ETA for a pending unloading", () => {
     const planned = { ...card, unloadingPlannedStart: "2026-10-26T06:00:00Z" };
     const view = (c: BoardCard) => (
       <TripLane
@@ -139,6 +139,8 @@ describe("trips board", () => {
       screen.getByText(shortTime("2026-10-26T06:00:00Z", "en")!)
     ).toBeInTheDocument();
     rerender(view({ ...planned, currentStage: "unloading" }));
+    expect(screen.getByText("card.unloadingEta")).toBeInTheDocument();
+    rerender(view({ ...card, currentStage: "unloading" }));
     expect(screen.queryByText("card.unloadingEta")).not.toBeInTheDocument();
   });
 

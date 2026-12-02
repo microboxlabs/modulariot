@@ -28,8 +28,6 @@ export function shortTime(iso: string | null, lang: string) {
     : null;
 }
 
-const UNLOADING_STARTED = new Set(["unloading", "closing"]);
-
 function Times({
   card,
   d,
@@ -51,11 +49,7 @@ function Times({
           shortTime(card.arrivedAt ?? card.plannedArrival, lang),
         ],
       ];
-  if (
-    !finished &&
-    card.unloadingPlannedStart &&
-    !UNLOADING_STARTED.has(card.currentStage ?? "")
-  ) {
+  if (!finished && card.unloadingPlannedStart) {
     rows.push([
       "card.unloadingEta",
       shortTime(card.unloadingPlannedStart, lang),

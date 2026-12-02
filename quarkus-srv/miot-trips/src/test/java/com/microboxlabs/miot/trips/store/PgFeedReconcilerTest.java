@@ -1046,17 +1046,33 @@ class PgFeedReconcilerTest {
     }
 
     @Test
+    void aStageOutsideTheProfileFailsAClosedService() {
+        FeedServiceRequest d = withActuals(desired(-8, -2, "ABC-123", null, "10000001"), at(-8), at(-3), at(-2));
+        assertEquals(FeedReconciler.REGULARIZE, send("S-069", d).action());
+
+        FeedServiceRequest invalid = withStageStarts(d, null, Map.of("unloading", at(-3)));
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> send("S-069", invalid));
+        assertEquals("stagePlannedStarts: unloading is not a stage of feed " + FEED
+                + " [preparation, transit, closing]", failure.getMessage());
+    }
+
+    @Test
     void aClosedTripReportsAChangedStagePlannedStart() {
         feeds.saveProfile(profile(List.of("preparation", "unloading", "closing")));
         FeedServiceRequest d = withActuals(desired(2, 10, "ABC-123", null, "10000001"), null, null, at(9));
-        FeedResult created = send("S-070", withStageStarts(d, null, Map.of("unloading", at(6))));
+        FeedResult created = send("S-070", withStageStarts(d, at(0),
+                Map.of("preparation", at(1), "unloading", at(6))));
         trip(created).stages().forEach(st -> {
             stages.start(tenant, ACTOR, UUID.fromString(st.id()));
             stages.close(tenant, ACTOR, UUID.fromString(st.id()));
         });
-        FeedResult result = send("S-070", withStageStarts(d, null, Map.of("unloading", at(7))));
+        FeedResult result = send("S-070", withStageStarts(d, at(0),
+                Map.of("preparation", at(1.5), "unloading", at(7))));
         assertEquals(List.of("the trip is completed; the feed changed stagePlannedStarts.unloading,"
                 + " which is not applied"), result.warnings());
+        FeedResult sameFirstStart = send("S-070", withStageStarts(d, null,
+                Map.of("preparation", at(0), "unloading", at(7))));
+        assertEquals(List.of(), sameFirstStart.warnings());
     }
 
     @Test

@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Label, ToggleSwitch } from "flowbite-react";
+import { SegmentedControl } from "@/features/common/components/segmented-control";
+import {
+  ChoiceField,
+  InlineRow,
+  SETTINGS_SWATCH_CLASS,
+  SETTINGS_WELL_CLASS,
+  SettingsSections,
+} from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import {
   type DashletConfig,
@@ -10,9 +17,10 @@ import {
 } from "./dashlet";
 import { AdvancedColorPicker } from "@/features/common/components/advanced-color-picker";
 import {
+  ExpandableSection,
   SettingsTextField,
   SettingsTextareaField,
-  SettingsPickerItem,
+  SettingsToggleRow,
 } from "../common/settings-fields";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { PgrestDataTab } from "../common/pgrest-data-tab";
@@ -142,146 +150,126 @@ export function DashletSettings({
     onClose();
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    e.stopPropagation();
-  };
-
   const isPgrest = dataMode !== "static";
 
   // Visualization tab: variant toggle + conditional visual fields
   const visualizationTab = (
-    <div className="flex w-full flex-col gap-3">
-      {/* Variant Toggle */}
-      <div>
-        <Label className="mb-1 block text-sm">
-          {tr("dashboard.settings.containerType", dictionary)}
-        </Label>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setVariant("bento-box")}
-            onMouseDown={handleMouseDown}
-            className={`flex-1 cursor-pointer rounded-lg border px-3 py-1.5 text-center text-xs transition-all ${
-              variant === "bento-box"
-                ? "border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-300"
-                : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300"
-            }`}
-          >
-            <div className="font-medium">
-              {tr("dashboard.settings.bentoBox", dictionary)}
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setVariant("labeled-group")}
-            onMouseDown={handleMouseDown}
-            className={`flex-1 cursor-pointer rounded-lg border px-3 py-1.5 text-center text-xs transition-all ${
-              variant === "labeled-group"
-                ? "border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-300"
-                : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300"
-            }`}
-          >
-            <div className="font-medium">
-              {tr("dashboard.settings.labeledGroup", dictionary)}
-            </div>
-          </button>
-        </div>
-      </div>
+    <SettingsSections>
+      <ExpandableSection
+        title={tr("dashboard.settings.sectionGeneral", dictionary)}
+      >
+        <ChoiceField label={tr("dashboard.settings.containerType", dictionary)}>
+          <SegmentedControl
+            kind="radio"
+            size="sm"
+            fill
+            label={tr("dashboard.settings.containerType", dictionary)}
+            value={variant}
+            onChange={setVariant}
+            className={SETTINGS_WELL_CLASS}
+            options={[
+              {
+                key: "bento-box",
+                label: tr("dashboard.settings.bentoBox", dictionary),
+              },
+              {
+                key: "labeled-group",
+                label: tr("dashboard.settings.labeledGroup", dictionary),
+              },
+            ]}
+          />
+        </ChoiceField>
 
-      {/* Conditional Fields based on variant */}
-      {variant === "bento-box" ? (
-        <>
-          <SettingsTextField
-            id="name"
-            label={tr("dashboard.settings.name", dictionary)}
-            value={name ?? ""}
-            onChange={setName}
-            placeholder={
-              isPgrest
-                ? "{{row.title}}"
-                : tr("dashboard.settings.enterName", dictionary)
-            }
-          />
-          <SettingsTextareaField
-            id="description"
-            label={tr("dashboard.settings.description", dictionary)}
-            value={description ?? ""}
-            onChange={setDescription}
-            placeholder={
-              isPgrest
-                ? "{{row.description}}"
-                : tr("dashboard.settings.enterDescription", dictionary)
-            }
-            rows={2}
-          />
-          <SettingsTextField
-            id="verMasUrl"
-            label={tr("dashboard.settings.seeMoreUrl", dictionary)}
-            value={verMasUrl ?? ""}
-            onChange={setVerMasUrl}
-            placeholder="https://example.com"
-          />
-          {verMasUrl && (
-            <div className="flex items-center justify-between">
-              <Label className="text-sm">
-                {tr("dashboard.settings.openInSameTab", dictionary)}
-              </Label>
-              <ToggleSwitch
+        {/* Conditional Fields based on variant */}
+        {variant === "bento-box" ? (
+          <>
+            <SettingsTextField
+              id="name"
+              label={tr("dashboard.settings.name", dictionary)}
+              value={name ?? ""}
+              onChange={setName}
+              placeholder={
+                isPgrest
+                  ? "{{row.title}}"
+                  : tr("dashboard.settings.enterName", dictionary)
+              }
+            />
+            <SettingsTextareaField
+              id="description"
+              label={tr("dashboard.settings.description", dictionary)}
+              value={description ?? ""}
+              onChange={setDescription}
+              placeholder={
+                isPgrest
+                  ? "{{row.description}}"
+                  : tr("dashboard.settings.enterDescription", dictionary)
+              }
+              rows={2}
+            />
+            <SettingsTextField
+              id="verMasUrl"
+              label={tr("dashboard.settings.seeMoreUrl", dictionary)}
+              value={verMasUrl ?? ""}
+              onChange={setVerMasUrl}
+              placeholder="https://example.com"
+            />
+            {verMasUrl && (
+              <SettingsToggleRow
+                label={tr("dashboard.settings.openInSameTab", dictionary)}
                 checked={openInSameTab}
                 onChange={setOpenInSameTab}
               />
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <SettingsTextField
-            id="label"
-            label={tr("dashboard.settings.label", dictionary)}
-            value={label ?? ""}
-            onChange={setLabel}
-            placeholder={
-              isPgrest
-                ? "{{row.label}}"
-                : tr("dashboard.settings.enterLabel", dictionary)
-            }
-          />
-          <SettingsPickerItem
-            label={tr("dashboard.settings.borderColor", dictionary)}
-          >
-            <AdvancedColorPicker
-              value={borderColor}
-              onChange={setBorderColor}
-              title={tr("dashboard.settings.selectBorderColor", dictionary)}
+            )}
+          </>
+        ) : (
+          <>
+            <SettingsTextField
+              id="label"
+              label={tr("dashboard.settings.label", dictionary)}
+              value={label ?? ""}
+              onChange={setLabel}
+              placeholder={
+                isPgrest
+                  ? "{{row.label}}"
+                  : tr("dashboard.settings.enterLabel", dictionary)
+              }
             />
-          </SettingsPickerItem>
-        </>
-      )}
+            <InlineRow label={tr("dashboard.settings.borderColor", dictionary)}>
+              <AdvancedColorPicker
+                value={borderColor}
+                onChange={setBorderColor}
+                className={SETTINGS_SWATCH_CLASS}
+                title={tr("dashboard.settings.selectBorderColor", dictionary)}
+              />
+            </InlineRow>
+          </>
+        )}
 
-      {/* Schema hints when using planner/pgrest */}
-      {isPgrest && schemaSuggestions && schemaSuggestions.length > 0 && (
-        <div className="rounded border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-          <p className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">
-            {tr("dashboard.settings.availableColumns", dictionary)}
-          </p>
-          <div className="flex flex-wrap gap-1">
-            {schemaSuggestions.map((key) => (
-              <span
-                key={key}
-                className="inline-block rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
-              >
-                {key}
-              </span>
-            ))}
+        {/* Schema hints when using planner/pgrest */}
+        {isPgrest && schemaSuggestions && schemaSuggestions.length > 0 && (
+          <div className="rounded-lg border border-gray-200 p-2 dark:border-gray-700 dark:bg-gray-800/50">
+            <p className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+              {tr("dashboard.settings.availableColumns", dictionary)}
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {schemaSuggestions.map((key) => (
+                <span
+                  key={key}
+                  className="inline-block rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+                >
+                  {key}
+                </span>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
+              {tr("dashboard.settings.useRowColumnInFields", dictionary, {
+                code: "{{row.<column>}}",
+              })}
+            </p>
           </div>
-          <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
-            {tr("dashboard.settings.useRowColumnInFields", dictionary, {
-              code: "{{row.<column>}}",
-            })}
-          </p>
-        </div>
-      )}
-    </div>
+        )}
+      </ExpandableSection>
+    </SettingsSections>
   );
 
   // Data provider tab

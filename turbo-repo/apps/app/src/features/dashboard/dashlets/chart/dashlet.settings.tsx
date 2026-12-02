@@ -7,7 +7,6 @@ import type { DashletConfig, ChartType, SeriesConfig, XAxisDateFormat } from "./
 import { tr } from "@/features/i18n/tr.service";
 import { AdvancedColorPicker } from "@/features/common/components/advanced-color-picker";
 import {
-  SettingsTextareaField,
   SettingsFieldGrid,
   HbTextField,
   HbTextareaField,
@@ -20,7 +19,7 @@ import { ChartTypePicker } from "./chart-type-picker";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
 import { buildSimplePgrestConfig } from "../common/pgrest-settings-helpers";
-import { PgrestDataTab } from "../common/pgrest-data-tab";
+import { PgrestDataTab, RowsJsonEditor } from "../common/pgrest-data-tab";
 import { useActiveProviders } from "../common/use-active-providers";
 import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
@@ -228,7 +227,7 @@ export function DashletSettings({
   // ===========================================================================
 
   const visualizationTab = (
-    <div className="space-y-2">
+    <div className="-my-4">
 
       {/* ── General ───────────────────────────────────────────────── */}
       <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
@@ -422,36 +421,32 @@ export function DashletSettings({
   // Data Tab
   // ===========================================================================
 
+  const rowsLabel = tr("dashboard.settings.rowsJsonArray", dictionary);
   const dataTab = (
-    <>
-      <PgrestDataTab
-        id="ch-data-mode"
-        dataMode={dataMode}
-        onDataModeChange={setDataMode}
-        pgrest={pg}
-        dictionary={dictionary}
-        plannerVariableName={plannerVariableName}
-        onPlannerVariableNameChange={setPlannerVariableName}
-        onPlannerSchemaDetected={reconcileColumns}
-        dataSourceId={dataSourceId}
-        onDataSourceIdChange={setDataSourceId}
-        activeProviders={activeProviders}
-      />
-      {dataMode === "static" && (
-        <>
-          <SettingsTextareaField
-            id="ch-rows-json"
-            label={tr("dashboard.settings.rowsJsonArray", dictionary)}
+    <PgrestDataTab
+      id="ch-data-mode"
+      dataMode={dataMode}
+      onDataModeChange={setDataMode}
+      pgrest={pg}
+      dictionary={dictionary}
+      plannerVariableName={plannerVariableName}
+      onPlannerVariableNameChange={setPlannerVariableName}
+      onPlannerSchemaDetected={reconcileColumns}
+      dataSourceId={dataSourceId}
+      onDataSourceIdChange={setDataSourceId}
+      activeProviders={activeProviders}
+      staticEditor={{
+        title: rowsLabel,
+        content: (
+          <RowsJsonEditor
             value={rowsJson}
             onChange={handleRowsJsonChange}
-            rows={6}
+            error={rowsError}
+            label={rowsLabel}
           />
-          {rowsError && (
-            <p className="mt-1 text-xs text-red-600 dark:text-red-400">{rowsError}</p>
-          )}
-        </>
-      )}
-    </>
+        ),
+      }}
+    />
   );
 
   return (

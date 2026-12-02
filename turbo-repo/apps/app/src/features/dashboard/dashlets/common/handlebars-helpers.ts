@@ -70,6 +70,20 @@ export function getFlowbiteColor(
 }
 
 /**
+ * Props for a field that holds a `{{template}}`: Flowbite's plain gray look,
+ * and `data-validation`, which colors its text and border green when the
+ * template is valid and red when not (globals.css).
+ */
+export function hbValidationProps(text: string) {
+  const status = getHandlebarsStatus(text);
+  return {
+    color: "gray" as const,
+    "data-validation": status,
+    "aria-invalid": status === "invalid" || undefined,
+  };
+}
+
+/**
  * Extract the data property name from a column key.
  * - `{{row.origin}}`  → `"origin"`
  * - `{{origin}}`      → `"origin"`

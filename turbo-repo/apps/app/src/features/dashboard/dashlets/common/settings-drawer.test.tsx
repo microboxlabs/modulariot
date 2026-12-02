@@ -33,7 +33,9 @@ function clickCopy() {
       <div />
     </SettingsDrawer>
   );
-  fireEvent.click(screen.getByRole("button", { name: "#widget-w1" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Copiar ancla del widget" })
+  );
 }
 
 describe("SettingsDrawer anchor copy", () => {

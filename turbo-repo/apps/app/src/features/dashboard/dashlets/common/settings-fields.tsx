@@ -1,7 +1,7 @@
 "use client";
 
 import { useOptionalDashboard } from "../../context/dashboard-context";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Label,
   TextInput,
@@ -9,15 +9,15 @@ import {
   Select,
   Tooltip,
   ToggleSwitch,
-  Button,
 } from "flowbite-react";
 import { HiQuestionMarkCircle, HiChevronDown } from "react-icons/hi2";
 import Markdown from "react-markdown";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import { getHandlebarsStatus, getFlowbiteColor } from "./handlebars-helpers";
-import { useHbAutocomplete } from "./use-hb-autocomplete";
+import { hbValidationProps } from "./handlebars-helpers";
+import { useHbAutocomplete, type HbNamespace } from "./use-hb-autocomplete";
 import { DropdownList } from "./dropdown-list";
+import { filterSettings, normalizeSearch, useSettingsSearch } from "./settings-search";
 
 const LABEL_CLS = "text-xs font-normal text-gray-500 dark:text-gray-400";
 const LABEL_BLOCK_CLS = `mb-1 block ${LABEL_CLS}`;
@@ -410,14 +410,11 @@ function HbAutoInput({
   className,
   dictionary,
 }: Readonly<HbAutoInputProps>) {
-  const status = useMemo(() => getHandlebarsStatus(value), [value]);
 
-  const namespaces = useMemo(() => {
-    const ns = [];
-    if (schemaSuggestions?.length) ns.push({ prefix: "row", suggestions: schemaSuggestions });
-    if (filterSuggestions?.length) ns.push({ prefix: "filter", suggestions: filterSuggestions });
-    return ns;
-  }, [schemaSuggestions, filterSuggestions]);
+  const namespaces = useMemo(
+    () => buildHbNamespaces(schemaSuggestions, filterSuggestions),
+    [schemaSuggestions, filterSuggestions]
+  );
 
   const ac = useHbAutocomplete({ value, onChange, namespaces });
 
@@ -434,12 +431,23 @@ function HbAutoInput({
         onKeyDown={ac.handleKeyDownCombined}
         placeholder={placeholder}
         sizing="sm"
-        color={getFlowbiteColor(status)}
+        {...hbValidationProps(value)}
         autoComplete="off"
       />
       <HbAutocompleteDropdown ac={ac} schemaSampleRow={schemaSampleRow} dictionary={dictionary} />
     </div>
   );
+}
+
+/** The `{{` autocomplete's groups: the first row's columns and the filters. */
+function buildHbNamespaces(
+  schemaSuggestions?: string[],
+  filterSuggestions?: string[]
+): HbNamespace[] {
+  const ns: HbNamespace[] = [];
+  if (schemaSuggestions?.length) ns.push({ prefix: "row", suggestions: schemaSuggestions });
+  if (filterSuggestions?.length) ns.push({ prefix: "filter", suggestions: filterSuggestions });
+  return ns;
 }
 
 // Shared autocomplete dropdown — renders namespace groups or suggestion items
@@ -553,14 +561,11 @@ function HbAutoTextarea({
   "aria-label": ariaLabel,
   dictionary,
 }: Readonly<HbAutoTextareaProps>) {
-  const status = useMemo(() => getHandlebarsStatus(value), [value]);
 
-  const namespaces = useMemo(() => {
-    const ns = [];
-    if (schemaSuggestions?.length) ns.push({ prefix: "row", suggestions: schemaSuggestions });
-    if (filterSuggestions?.length) ns.push({ prefix: "filter", suggestions: filterSuggestions });
-    return ns;
-  }, [schemaSuggestions, filterSuggestions]);
+  const namespaces = useMemo(
+    () => buildHbNamespaces(schemaSuggestions, filterSuggestions),
+    [schemaSuggestions, filterSuggestions]
+  );
 
   const ac = useHbAutocomplete({ value, onChange, namespaces });
 
@@ -577,7 +582,7 @@ function HbAutoTextarea({
         placeholder={placeholder}
         rows={rows}
         className="text-xs"
-        color={getFlowbiteColor(status)}
+        {...hbValidationProps(value)}
         autoComplete="off"
       />
       <HbAutocompleteDropdown ac={ac} schemaSampleRow={schemaSampleRow} dictionary={dictionary} />
@@ -611,6 +616,49 @@ export const MARKDOWN_COMPONENTS = {
 };
 
 // ============================================================================
+// HelpTooltip — the ? icon that explains a setting, in a Markdown tooltip
+// ============================================================================
+
+/**
+ * A small ? beside a setting's name; hovering or focusing it shows `content`
+ * (Markdown: bold, lists, `code`) in the app's tooltip. For explanations too
+ * long to sit under the setting as text.
+ */
+/** A tooltip's body as Markdown: sized to the text, wrapping at 20rem. */
+export function MarkdownTooltipContent({
+  content,
+}: Readonly<{ content: string }>) {
+  return (
+    <div className="w-max max-w-80 text-left text-xs leading-relaxed font-normal">
+      <Markdown components={MARKDOWN_COMPONENTS}>{content}</Markdown>
+    </div>
+  );
+}
+
+export function HelpTooltip({
+  content,
+  label,
+}: Readonly<{ content: string; label?: string }>) {
+  return (
+    <Tooltip
+      content={<MarkdownTooltipContent content={content} />}
+      placement="top"
+    >
+      <button
+        type="button"
+        aria-label={label ?? content}
+        className="flex cursor-help rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        <HiQuestionMarkCircle
+          aria-hidden="true"
+          className="h-3.5 w-3.5 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+        />
+      </button>
+    </Tooltip>
+  );
+}
+
+// ============================================================================
 // HbTextField — Handlebars-aware TextInput with label
 // ============================================================================
 
@@ -629,7 +677,7 @@ interface HbTextFieldProps {
 }
 
 /**
- * Text input that shows Handlebars validation status via Flowbite color.
+ * Text input that shows Handlebars validation status in its text and border.
  * When suggestions are provided, shows a grouped dropdown on `{{` with
  * namespace headers (row, filter) and drills into matching keys on `{{prefix.`.
  */
@@ -654,18 +702,7 @@ export function HbTextField({
         >
           {label}
         </Label>
-        {tooltip && (
-          <Tooltip
-            content={
-              <div className="max-w-64 text-left text-xs">
-                <Markdown components={MARKDOWN_COMPONENTS}>{tooltip}</Markdown>
-              </div>
-            }
-            placement="top"
-          >
-            <HiQuestionMarkCircle className="h-3.5 w-3.5 cursor-help text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" />
-          </Tooltip>
-        )}
+        {tooltip && <HelpTooltip content={tooltip} />}
       </div>
       <HbAutoInput
         id={id}
@@ -803,7 +840,7 @@ interface HbTextareaFieldProps {
 }
 
 /**
- * Textarea that shows Handlebars validation status via Flowbite color.
+ * Textarea that shows Handlebars validation status in its text and border.
  * When schemaSuggestions are provided, shows available {{row.<key>}} chips below.
  */
 export function HbTextareaField({
@@ -844,7 +881,7 @@ export function HbTextareaField({
 }
 
 // ============================================================================
-// ExpandableSection — collapsible card for grouping settings
+// ExpandableSection — collapsible group of settings, one row of a list
 // ============================================================================
 
 interface ExpandableSectionProps {
@@ -854,8 +891,12 @@ interface ExpandableSectionProps {
 }
 
 /**
- * Collapsible card section for grouping related settings fields.
- * Used by dashlet settings panels to organise options into logical groups.
+ * A collapsible group of settings, drawn as a row of a list that spans the
+ * drawer: a header over its fields, a line under it, no card around it.
+ * It cancels the settings content's 16px padding (`p-4`) to reach both edges.
+ *
+ * While the drawer's search has text it opens and shows only the settings
+ * that match (all of them when its title does), and hides itself when none do.
  */
 export function ExpandableSection({
   title,
@@ -863,21 +904,53 @@ export function ExpandableSection({
   defaultOpen = true,
 }: Readonly<ExpandableSectionProps>) {
   const [open, setOpen] = useState(defaultOpen);
+  const query = useSettingsSearch();
+  const searching = query !== "";
+  const root = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+
+  // On every render, so fields that appear while searching are filtered too.
+  useLayoutEffect(() => {
+    if (!root.current) return;
+    if (!body.current) {
+      root.current.hidden = false;
+      return;
+    }
+    const titleMatches = searching && normalizeSearch(title).includes(query);
+    const shown = filterSettings(body.current, query, titleMatches);
+    root.current.hidden = searching && shown === 0;
+  });
+
+  const isOpen = open || searching;
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-600">
-      <Button
+    <div
+      ref={root}
+      data-settings-section=""
+      className="-mx-4 border-b border-gray-200 dark:border-gray-700"
+    >
+      <button
         type="button"
-        color="light"
-        size="sm"
+        aria-expanded={isOpen}
+        disabled={searching}
         onClick={() => setOpen((v) => !v)}
-        className={`w-full border-0 ring-0 focus:ring-0 flex justify-between ${open ? "rounded-t-lg rounded-b-none" : "rounded-lg"}`}
+        className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 bg-gray-50 px-4 text-left text-xs font-semibold text-gray-900 transition-colors hover:bg-gray-100 focus-visible:bg-gray-100 disabled:cursor-default disabled:hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700/50 dark:focus-visible:bg-gray-700/50 dark:disabled:hover:bg-gray-800"
       >
-        {title}
+        <span className="min-w-0 truncate">{title}</span>
         <HiChevronDown
-          className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden
+          className={`h-3.5 w-3.5 shrink-0 text-gray-500 transition-transform dark:text-gray-400 ${isOpen ? "rotate-180" : ""}`}
         />
-      </Button>
-      {open && <div className="space-y-2 px-3 pb-3 pt-1">{children}</div>}
+      </button>
+      {isOpen && (
+        // A step below its header, under a line; its fields are the darkest
+        // layer (see settings-shell.tsx), cut into it.
+        <div
+          ref={body}
+          className="space-y-2 border-t border-gray-200 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/50"
+        >
+          {children}
+        </div>
+      )}
     </div>
   );
 }

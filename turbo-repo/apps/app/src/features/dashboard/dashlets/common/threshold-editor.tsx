@@ -54,84 +54,81 @@ export function ThresholdEditor({
   };
 
   return (
-    <>
-      <hr className="border-gray-200 dark:border-gray-700" />
-      <div className="space-y-2">
-        <ToggleSectionHeader
-          label={tr("dashboard.settings.thresholds", dictionary)}
-          enabled={enabled}
-          onToggle={onToggle}
-        />
+    <div className="space-y-2">
+      <ToggleSectionHeader
+        label={tr("dashboard.settings.thresholds", dictionary)}
+        enabled={enabled}
+        onToggle={onToggle}
+      />
 
-        {enabled && (
-          <div className="space-y-3">
-            {/* Field to evaluate */}
-            <HbTextField
-              id="threshold-field"
-              label={tr("dashboard.settings.evaluateField", dictionary)}
-              value={field}
-              onChange={onFieldChange}
-              placeholder="{{row.value}}"
-              schemaSuggestions={schemaSuggestions}
-            />
+      {enabled && (
+        <div className="space-y-3">
+          {/* Field to evaluate */}
+          <HbTextField
+            id="threshold-field"
+            label={tr("dashboard.settings.evaluateField", dictionary)}
+            value={field}
+            onChange={onFieldChange}
+            placeholder="{{row.value}}"
+            schemaSuggestions={schemaSuggestions}
+          />
 
-            {/* Apply to checkboxes */}
-            <div>
-              <Label className="mb-1.5 block text-xs font-medium">
-                {tr("dashboard.settings.applyTo", dictionary)}
-              </Label>
-              <div className="flex gap-3">
-                {THRESHOLD_TARGETS.map((target) => (
-                  <label
-                    key={target}
-                    className="flex cursor-pointer items-center gap-1.5"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={applyTo.includes(target)}
-                      onChange={(e) =>
-                        e.target.checked
-                          ? addTarget(target)
-                          : removeTarget(target)
-                      }
-                      className="no-drag h-3.5 w-3.5 rounded border-gray-300 text-blue-600 dark:border-gray-600"
-                    />
-                    <span className="text-xs text-gray-700 dark:text-gray-300">
-                      {THRESHOLD_TARGET_LABELS[target]}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Rules */}
-            <div className="space-y-2">
-              {rules.map((rule) => (
-                <ColorRuleRow
-                  key={rule._id}
-                  operator={rule.operator}
-                  value={rule.value}
-                  color={rule.color}
-                  onOperatorChange={(op: ColorRuleOperator) =>
-                    onUpdate(rule._id, "operator", op)
-                  }
-                  onValueChange={(val: string) =>
-                    onUpdate(rule._id, "value", val)
-                  }
-                  onColorChange={(c: string) => onUpdate(rule._id, "color", c)}
-                  onDelete={() => onRemove(rule._id)}
-                  colorPresets={COLOR_RULE_PRESETS}
-                />
+          {/* Apply to checkboxes */}
+          <div>
+            <Label className="mb-1.5 block text-xs font-medium">
+              {tr("dashboard.settings.applyTo", dictionary)}
+            </Label>
+            <div className="flex gap-3">
+              {THRESHOLD_TARGETS.map((target) => (
+                <label
+                  key={target}
+                  className="flex cursor-pointer items-center gap-1.5"
+                >
+                  <input
+                    type="checkbox"
+                    checked={applyTo.includes(target)}
+                    onChange={(e) =>
+                      e.target.checked
+                        ? addTarget(target)
+                        : removeTarget(target)
+                    }
+                    className="no-drag h-3.5 w-3.5 rounded border-gray-300 text-blue-600 dark:border-gray-600"
+                  />
+                  <span className="text-xs text-gray-700 dark:text-gray-300">
+                    {THRESHOLD_TARGET_LABELS[target]}
+                  </span>
+                </label>
               ))}
             </div>
-
-            <AddRuleButton
-              onClick={onAdd}
-              label={tr("dashboard.settings.addRule", dictionary)}
-            />
           </div>
-        )}
-      </div>
-    </>
+
+          {/* Rules */}
+          <div className="space-y-2">
+            {rules.map((rule) => (
+              <ColorRuleRow
+                key={rule._id}
+                operator={rule.operator}
+                value={rule.value}
+                color={rule.color}
+                onOperatorChange={(op: ColorRuleOperator) =>
+                  onUpdate(rule._id, "operator", op)
+                }
+                onValueChange={(val: string) =>
+                  onUpdate(rule._id, "value", val)
+                }
+                onColorChange={(c: string) => onUpdate(rule._id, "color", c)}
+                onDelete={() => onRemove(rule._id)}
+                colorPresets={COLOR_RULE_PRESETS}
+              />
+            ))}
+          </div>
+
+          <AddRuleButton
+            onClick={onAdd}
+            label={tr("dashboard.settings.addRule", dictionary)}
+          />
+        </div>
+      )}
+    </div>
   );
 }

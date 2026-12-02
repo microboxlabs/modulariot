@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Checkbox, Label } from "flowbite-react";
+import {
+  OptionRow,
+  SETTINGS_SWATCH_CLASS,
+  SettingsSections,
+} from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, StatusIcon } from "./dashlet";
 import { ICON_OPTIONS } from "./dashlet";
 import { tr } from "@/features/i18n/tr.service";
-import { SettingsSelectField, HbTextField } from "../common/settings-fields";
+import {
+  ExpandableSection,
+  SettingsSelectField,
+  HbTextField,
+} from "../common/settings-fields";
 import { useDataProvider } from "../common/use-data-provider";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
@@ -149,74 +157,71 @@ export function DashletSettings({
   };
 
   const visualizationTab = (
-    <>
-      <HbTextField
-        id="ss-title"
-        label={tr("common.title", dictionary)}
-        value={title}
-        onChange={setTitle}
-        placeholder="Status"
-        schemaSuggestions={schemaSuggestions}
-        filterSuggestions={filterSuggestions}
-      />
-      <HbTextField
-        id="ss-value"
-        label={tr("common.value", dictionary)}
-        value={value}
-        onChange={setValue}
-        placeholder="0"
-        schemaSuggestions={schemaSuggestions}
-        filterSuggestions={filterSuggestions}
-      />
-      <HbTextField
-        id="ss-subtitle"
-        label="Subtitle"
-        value={subtitle}
-        onChange={setSubtitle}
-        placeholder="e.g. 204 de 230 dispositivos"
-        schemaSuggestions={schemaSuggestions}
-        filterSuggestions={filterSuggestions}
-      />
-      <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="ss-show-color"
-            checked={showColor}
-            onChange={(e) => setShowColor(e.target.checked)}
+    <SettingsSections>
+      <ExpandableSection
+        title={tr("dashboard.settings.sectionGeneral", dictionary)}
+      >
+        <HbTextField
+          id="ss-title"
+          label={tr("common.title", dictionary)}
+          value={title}
+          onChange={setTitle}
+          placeholder="Status"
+          schemaSuggestions={schemaSuggestions}
+          filterSuggestions={filterSuggestions}
+        />
+        <HbTextField
+          id="ss-value"
+          label={tr("common.value", dictionary)}
+          value={value}
+          onChange={setValue}
+          placeholder="0"
+          schemaSuggestions={schemaSuggestions}
+          filterSuggestions={filterSuggestions}
+        />
+        <HbTextField
+          id="ss-subtitle"
+          label={tr("dashboard.settings.subtitle", dictionary)}
+          value={subtitle}
+          onChange={setSubtitle}
+          placeholder="e.g. 204 de 230 dispositivos"
+          schemaSuggestions={schemaSuggestions}
+          filterSuggestions={filterSuggestions}
+        />
+      </ExpandableSection>
+
+      <ExpandableSection
+        title={tr("dashboard.settings.sectionAppearance", dictionary)}
+      >
+        <OptionRow
+          label={tr("dashboard.settings.color", dictionary)}
+          checked={showColor}
+          onCheckedChange={setShowColor}
+        >
+          <AdvancedColorPicker
+            value={color}
+            onChange={setColor}
+            className={SETTINGS_SWATCH_CLASS}
+            title={tr("dashboard.settings.selectColor", dictionary)}
           />
-          <Label
-            htmlFor="ss-show-color"
-            className="text-sm font-medium cursor-pointer"
-          >
-            {tr("dashboard.settings.color", dictionary)}
-          </Label>
-        </div>
-        {showColor && (
-          <div className="flex items-center gap-2">
-            <AdvancedColorPicker
-              value={color}
-              onChange={setColor}
-              title={tr("dashboard.settings.selectColor", dictionary)}
-            />
-          </div>
-        )}
-      </div>
-      <SettingsSelectField
-        id="ss-icon"
-        label="Icon"
-        value={icon}
-        onChange={(v) => setIcon(v as StatusIcon)}
-        options={ICON_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
-      />
-      <ValueColorRulesEditor
-        rules={colorRules.rules}
-        dictionary={dictionary}
-        onAdd={colorRules.addRule}
-        onRemove={colorRules.removeRule}
-        onUpdate={colorRules.updateRule}
-        onToggleTarget={colorRules.toggleTarget}
-      />
-    </>
+        </OptionRow>
+        <SettingsSelectField
+          id="ss-icon"
+          label={tr("dashboard.settings.icon", dictionary)}
+          value={icon}
+          onChange={(v) => setIcon(v as StatusIcon)}
+          options={ICON_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+        />
+        <ValueColorRulesEditor
+          rules={colorRules.rules}
+          dictionary={dictionary}
+          onAdd={colorRules.addRule}
+          onRemove={colorRules.removeRule}
+          onUpdate={colorRules.updateRule}
+          onToggleTarget={colorRules.toggleTarget}
+        />
+      </ExpandableSection>
+    </SettingsSections>
   );
 
   const dataTab = (

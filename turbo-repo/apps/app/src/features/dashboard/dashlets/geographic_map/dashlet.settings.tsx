@@ -1793,8 +1793,10 @@ export function DashletSettings({
             }}
             dictionary={dictionary}
           />
-          <hr className="my-3 border-gray-200 dark:border-gray-700" />
-          <DataProviderEntries dataProvider={dp} dictionary={dictionary} />
+          {/* The variables are a full-width section, under a line. */}
+          <div className="mt-4 border-t border-gray-200 dark:border-gray-700">
+            <DataProviderEntries dataProvider={dp} dictionary={dictionary} />
+          </div>
         </>
       )}
     />

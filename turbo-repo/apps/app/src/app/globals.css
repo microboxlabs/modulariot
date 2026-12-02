@@ -337,3 +337,60 @@ a[href^="."]::before {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
+
+/* Dashlet settings drawer: the settings panel (from miot-dashboard-ui) takes
+   the drawer's background and divider gray, so the drawer is one surface. */
+.miot-settings-drawer .miot-settings-panel {
+  --miot-surface: transparent;
+  --miot-border: var(--color-gray-200);
+}
+.dark .miot-settings-drawer .miot-settings-panel {
+  --miot-border: var(--color-gray-700);
+}
+/* The footer is top chrome, like the title bar: gray-700 at 50% over the
+   drawer's gray-800 (layers: see settings-shell.tsx). */
+.dark .miot-settings-drawer .miot-settings-panel__footer {
+  background-color: color-mix(in oklab, var(--color-gray-700) 50%, var(--color-gray-800));
+}
+/* Section headers mark keyboard focus with their highlight, never with an
+   outline (the package's, or the browser's own ring left after a click). */
+.miot-settings-drawer [data-settings-section] > button,
+.miot-settings-drawer [data-settings-section] > button:focus,
+.miot-settings-drawer [data-settings-section] > button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+/* Segmented controls in the drawer show keyboard focus as a thin ring inside
+   the option, not the panel's thick outline around it. */
+.miot-settings-drawer :is([role="radiogroup"], [role="tablist"]) button:focus-visible {
+  outline-width: 1px;
+  outline-offset: -1px;
+}
+/* The drawer's field fill in dark mode: solid, a step darker than an open
+   section (gray-900 at 50% over the drawer's gray-800), so fields nested in
+   cards are no darker than the others. */
+.dark .miot-settings-drawer {
+  --settings-field-fill: color-mix(in oklab, var(--color-gray-900) 75%, var(--color-gray-800));
+}
+/* {{template}} fields say whether their template is right in their text and
+   border: green when valid, red when not (data-validation, set by
+   hbValidationProps and the package's text card fields). */
+:is(input, textarea)[data-validation="valid"] {
+  color: var(--color-green-700);
+  border-color: var(--color-green-500);
+  --tw-ring-color: var(--color-green-500);
+}
+:is(input, textarea)[data-validation="invalid"] {
+  color: var(--color-red-700);
+  border-color: var(--color-red-500);
+  --tw-ring-color: var(--color-red-500);
+}
+.dark :is(input, textarea)[data-validation="valid"] {
+  color: var(--color-green-400);
+  border-color: var(--color-green-500);
+}
+.dark :is(input, textarea)[data-validation="invalid"] {
+  color: var(--color-red-400);
+  border-color: var(--color-red-400);
+  --tw-ring-color: var(--color-red-400);
+}

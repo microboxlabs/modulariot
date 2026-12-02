@@ -1,6 +1,6 @@
 "use client";
 
-import { ExpandableSection } from "../common/settings-fields";
+import { ExpandableSection, SettingsSelectField } from "../common/settings-fields";
 import { SettingsSections } from "../common/settings-layout";
 import { useState } from "react";
 import { TextInput, Label } from "flowbite-react";
@@ -8,7 +8,6 @@ import type { DashletSettingsProps } from "../types";
 import type { DashletConfig } from "./dashlet";
 import { SettingsShell } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
-import { SettingsSelectField } from "../common/settings-fields";
 import { PgrestFunctionAutocomplete } from "../common/pgrest-function-autocomplete";
 import { useDataSources } from "@/features/data-sources/hooks/use-data-sources";
 import { useDashboard } from "../../context/dashboard-context";

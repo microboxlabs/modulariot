@@ -644,14 +644,16 @@ export function HelpTooltip({
       content={<MarkdownTooltipContent content={content} />}
       placement="top"
     >
-      <span
-        role="img"
+      <button
+        type="button"
         aria-label={label ?? content}
-        tabIndex={0}
-        className="flex rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="flex cursor-help rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
       >
-        <HiQuestionMarkCircle className="h-3.5 w-3.5 cursor-help text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" />
-      </span>
+        <HiQuestionMarkCircle
+          aria-hidden="true"
+          className="h-3.5 w-3.5 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+        />
+      </button>
     </Tooltip>
   );
 }

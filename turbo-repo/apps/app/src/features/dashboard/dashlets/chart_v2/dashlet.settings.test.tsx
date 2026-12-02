@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import dictionary from "@/lang/es.json";
+import type { DashletSettingsProps } from "../types";
 import { DashletSettings } from "./dashlet.settings";
 import type { DashletConfig } from "./dashlet";
 
@@ -37,7 +38,7 @@ const config: DashletConfig = {
 };
 
 function renderSettings() {
-  const onSave = vi.fn<(value: DashletConfig) => void>();
+  const onSave = vi.fn<DashletSettingsProps<DashletConfig>["onSave"]>();
   render(
     <DashletSettings
       isOpen
@@ -71,5 +72,7 @@ it("enables the second axis for an explicitly selected series", () => {
   fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   const saved = onSave.mock.calls[0]?.[0];
   expect(saved?.dualYAxis).toBe(true);
-  expect(saved?.representations.map((series) => series.yAxisIndex)).toEqual([1, 0]);
+  expect(saved?.representations?.map((series) => series.yAxisIndex)).toEqual([
+    1, 0,
+  ]);
 });

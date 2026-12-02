@@ -11,7 +11,7 @@ import java.util.Set;
  * start of the first stage en route and at destination. {@code label} is the tenant's service status. A finished trip
  * has no hot row, so its truck and driver are the resource ids of its last assignments and the card resolves them.
  * {@code deliveries} says how far each load got in its delivery. {@code unloadingPlannedStart} is the planned start
- * of the trip's unloading stage.
+ * of the trip's unloading stage while that stage is pending.
  */
 public record BoardRow(
         String tripId,

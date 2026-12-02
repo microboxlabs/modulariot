@@ -328,7 +328,6 @@ public class FeedReconciler {
 
     private Plan plan(String tenantCode, String actor, FeedProfile profile, String code, FeedServiceRequest d,
             FeedServiceRequest previous) {
-        checkStages(profile, d);
         OffsetDateTime now = now();
         Plan plan = new Plan(code, now);
         Optional<Mandate> mandate = mandates.list(tenantCode, null, code, 0, 1).stream()
@@ -363,6 +362,7 @@ public class FeedReconciler {
         if (finished(trip, mandate)) {
             return plan.decided(SKIP, false);
         }
+        checkStages(profile, d);
         if (context.regularized()) {
             return planRegularizedService(plan, context, code, mandate.orElse(null), resources, origin, destination);
         }
@@ -681,24 +681,23 @@ public class FeedReconciler {
                 d.cargo(), Set.of());
     }
 
-    /** The profile's stages in order, with the planned starts the feed sends; see {@link #plannedStarts}. */
+    /**
+     * The profile's stages in order. The first starts at {@code monitoringStart} when the feed sends one; otherwise
+     * the first stage of each type starts at the time {@code stagePlannedStarts} gives that type.
+     */
     private static List<StageRequest> stageRequests(FeedProfile profile, OffsetDateTime plannedEnd,
             FeedServiceRequest d) {
-        Map<String, OffsetDateTime> starts = plannedStarts(profile, d);
+        List<FeedProfile.StagePlan> planned = profile.stages();
+        Set<String> seen = new HashSet<>();
         List<StageRequest> out = new ArrayList<>();
-        for (FeedProfile.StagePlan s : profile.stages()) {
-            out.add(new StageRequest(s.stageType(), s.serviceStatus(), null, starts.get(s.stageType()),
+        for (int i = 0; i < planned.size(); i++) {
+            FeedProfile.StagePlan s = planned.get(i);
+            OffsetDateTime start = seen.add(s.stageType()) ? d.stagePlannedStarts().get(s.stageType()) : null;
+            if (i == 0 && d.monitoringStart() != null) {
+                start = d.monitoringStart();
+            }
+            out.add(new StageRequest(s.stageType(), s.serviceStatus(), null, start,
                     s.stageType().equals(profile.arrivalStage()) ? plannedEnd : null, null));
-        }
-        return out;
-    }
-
-    /** The planned start of each stage the feed sends, by stage type; {@code monitoringStart} wins for the first. */
-    private static Map<String, OffsetDateTime> plannedStarts(FeedProfile profile, FeedServiceRequest d) {
-        Map<String, OffsetDateTime> out = new LinkedHashMap<>(d.stagePlannedStarts());
-        out.values().removeIf(Objects::isNull);
-        if (d.monitoringStart() != null && !profile.stages().isEmpty()) {
-            out.put(profile.stages().get(0).stageType(), d.monitoringStart());
         }
         return out;
     }

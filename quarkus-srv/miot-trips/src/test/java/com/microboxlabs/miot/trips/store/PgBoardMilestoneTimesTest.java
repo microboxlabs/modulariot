@@ -178,6 +178,10 @@ class PgBoardMilestoneTimesTest {
                 Tuple.of(stageId(planned, "unloading"), T0.plusMinutes(240)));
         same(240, row(planned).unloadingPlannedStart());
         same(240, BoardView.Card.of(row(planned), "in_transit").unloadingPlannedStart());
+
+        Pg.query(pool, "UPDATE miot_trips.stage SET status = 'completed' WHERE id = $1",
+                Tuple.of(stageId(planned, "unloading")));
+        assertNull(row(planned).unloadingPlannedStart(), "a completed unloading has no ETA");
     }
 
     /**

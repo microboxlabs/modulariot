@@ -34,7 +34,7 @@ public record BoardView(String view, List<Lane> lanes, OffsetDateTime at) {
 
     /**
      * {@code label} is the tenant's service status; {@code lane} is the board's. {@code unloadingPlannedStart} is the
-     * planned start of the unloading stage, null when the trip has none.
+     * planned start of the unloading stage while that stage is pending, else null.
      */
     public record Card(
             String tripId,

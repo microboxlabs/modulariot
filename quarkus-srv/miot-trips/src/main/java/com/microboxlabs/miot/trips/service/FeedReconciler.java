@@ -173,7 +173,8 @@ public class FeedReconciler {
                 desired.origin(), desired.destination(), utc(desired.plannedStart()), utc(desired.plannedEnd()),
                 utc(desired.actualStart()), utc(desired.actualArrival()), utc(desired.actualEnd()),
                 desired.resourcesOrEmpty(), null, reports(desired.milestones()), desired.slaMinutes(),
-                desired.cargo(), desired.originSite(), desired.destinationSite(), utc(desired.monitoringStart()));
+                desired.cargo(), desired.originSite(), desired.destinationSite(), utc(desired.monitoringStart()),
+                utcTimes(desired.stagePlannedStarts()));
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
                     json.writeValueAsString(compared).getBytes(StandardCharsets.UTF_8)));
@@ -327,6 +328,7 @@ public class FeedReconciler {
 
     private Plan plan(String tenantCode, String actor, FeedProfile profile, String code, FeedServiceRequest d,
             FeedServiceRequest previous) {
+        checkStages(profile, d);
         OffsetDateTime now = now();
         Plan plan = new Plan(code, now);
         Optional<Mandate> mandate = mandates.list(tenantCode, null, code, 0, 1).stream()
@@ -658,7 +660,7 @@ public class FeedReconciler {
         }
         List<FeedProfile.StagePlan> planned = profile.stages();
         plan.step("create trip with stages " + planned.stream().map(FeedProfile.StagePlan::stageType).toList(), () -> {
-            List<StageRequest> initialStages = stageRequests(profile, plannedEnd, d.monitoringStart());
+            List<StageRequest> initialStages = stageRequests(profile, plannedEnd, d);
             TripRequest request = new TripRequest(plan.locationId(origin),
                     plan.locationId(destination), plannedStart, List.of(plan.mandateId), initialStages, null);
             TripView created = context.regularized() ? trips.createRegularized(tenantCode, actor, request)
@@ -679,17 +681,36 @@ public class FeedReconciler {
                 d.cargo(), Set.of());
     }
 
-    /** The profile's stages in order; the first starts at {@code monitoringStart} when the feed sends one. */
+    /** The profile's stages in order, with the planned starts the feed sends; see {@link #plannedStarts}. */
     private static List<StageRequest> stageRequests(FeedProfile profile, OffsetDateTime plannedEnd,
-            OffsetDateTime monitoringStart) {
-        List<FeedProfile.StagePlan> planned = profile.stages();
+            FeedServiceRequest d) {
+        Map<String, OffsetDateTime> starts = plannedStarts(profile, d);
         List<StageRequest> out = new ArrayList<>();
-        for (int i = 0; i < planned.size(); i++) {
-            FeedProfile.StagePlan s = planned.get(i);
-            out.add(new StageRequest(s.stageType(), s.serviceStatus(), null, i == 0 ? monitoringStart : null,
+        for (FeedProfile.StagePlan s : profile.stages()) {
+            out.add(new StageRequest(s.stageType(), s.serviceStatus(), null, starts.get(s.stageType()),
                     s.stageType().equals(profile.arrivalStage()) ? plannedEnd : null, null));
         }
         return out;
+    }
+
+    /** The planned start of each stage the feed sends, by stage type; {@code monitoringStart} wins for the first. */
+    private static Map<String, OffsetDateTime> plannedStarts(FeedProfile profile, FeedServiceRequest d) {
+        Map<String, OffsetDateTime> out = new LinkedHashMap<>(d.stagePlannedStarts());
+        out.values().removeIf(Objects::isNull);
+        if (d.monitoringStart() != null && !profile.stages().isEmpty()) {
+            out.put(profile.stages().get(0).stageType(), d.monitoringStart());
+        }
+        return out;
+    }
+
+    private static void checkStages(FeedProfile profile, FeedServiceRequest d) {
+        List<String> types = profile.stages().stream().map(FeedProfile.StagePlan::stageType).toList();
+        d.stagePlannedStarts().keySet().forEach(type -> {
+            if (!types.contains(type)) {
+                throw new IllegalArgumentException("stagePlannedStarts: " + type + " is not a stage of feed "
+                        + profile.feedKey() + " " + types);
+            }
+        });
     }
 
     private void planSla(Plan plan, String tenantCode, String actor, Mandate mandate, Integer minutes) {
@@ -780,6 +801,16 @@ public class FeedReconciler {
             plan.step("change monitoring start", () -> stages.update(tenantCode, actor, UUID.fromString(first.id()),
                     new StageRequest(null, null, null, d.monitoringStart(), null, null)));
         }
+        String firstType = first == null ? null : first.stageType();
+        d.stagePlannedStarts().forEach((type, start) -> {
+            StageView stage = stage(trip, type);
+            if (start != null && stage != null && Stage.PENDING.equals(stage.status())
+                    && !(type.equals(firstType) && d.monitoringStart() != null)
+                    && differs(stage.plannedStart(), start)) {
+                plan.step("change planned start of " + type, () -> stages.update(tenantCode, actor,
+                        UUID.fromString(stage.id()), new StageRequest(null, null, null, start, null, null)));
+            }
+        });
         if (d.orderRef() != null && !d.orderRef().equals(mandate.orderRef())) {
             plan.step("change order reference", () -> mandates.update(tenantCode, actor,
                     UUID.fromString(mandate.id()), new MandateRequest(null, null, d.orderRef(), null, null, null)));
@@ -1050,6 +1081,11 @@ public class FeedReconciler {
         if (after.monitoringStart() != null && !sameTime(before.monitoringStart(), after.monitoringStart())) {
             out.add("monitoringStart");
         }
+        after.stagePlannedStarts().forEach((type, start) -> {
+            if (start != null && !sameTime(before.stagePlannedStarts().get(type), start)) {
+                out.add("stagePlannedStarts." + type);
+            }
+        });
         after.milestones().forEach((name, report) -> {
             OffsetDateTime planned = report == null ? null : report.plannedAt();
             FeedServiceRequest.MilestoneReport was = before.milestones().get(name);
@@ -1143,6 +1179,12 @@ public class FeedReconciler {
 
     private static OffsetDateTime utc(OffsetDateTime t) {
         return t == null ? null : t.withOffsetSameInstant(ZoneOffset.UTC);
+    }
+
+    private static Map<String, OffsetDateTime> utcTimes(Map<String, OffsetDateTime> in) {
+        Map<String, OffsetDateTime> out = new java.util.TreeMap<>();
+        in.forEach((k, v) -> out.put(k, utc(v)));
+        return out;
     }
 
     private String write(Object value) {

@@ -985,6 +985,80 @@ class PgFeedReconcilerTest {
                 "without a monitoring start the stages are planned as before");
     }
 
+    private static FeedServiceRequest withStageStarts(FeedServiceRequest d, OffsetDateTime monitoringStart,
+            Map<String, OffsetDateTime> stagePlannedStarts) {
+        return new FeedServiceRequest(d.orderType(), d.orderRef(), d.origin(), d.destination(), d.plannedStart(),
+                d.plannedEnd(), d.actualStart(), d.actualArrival(), d.actualEnd(), d.resources(), null,
+                d.milestones(), d.slaMinutes(), d.cargo(), d.originSite(), d.destinationSite(), monitoringStart,
+                stagePlannedStarts);
+    }
+
+    private static StageView stageOf(TripView t, String type) {
+        return t.stages().stream().filter(s -> s.stageType().equals(type)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void theFeedPlansTheUnloadingStartWhileTheStageIsPending() {
+        feeds.saveProfile(profile(List.of("preparation", "transit", "unloading", "closing")));
+        FeedServiceRequest d = desired(2, 8, "ABC-123", null, "10000001");
+        FeedResult created = send("S-067", withStageStarts(d, null, Map.of("unloading", at(6))));
+        assertEquals(List.of(), created.errors());
+        assertTrue(at(6).isEqual(stageOf(trip(created), "unloading").plannedStart()), "set when the trip is created");
+        assertTrue(trip(created).stages().stream().filter(s -> !s.stageType().equals("unloading"))
+                .allMatch(s -> s.plannedStart() == null), "only the unloading stage");
+        assertEquals(List.of(), send("S-067", withStageStarts(d, null, Map.of("unloading", at(6)))).operations(),
+                "the same time applies nothing again");
+
+        FeedResult moved = send("S-067", withStageStarts(d, null, Map.of("unloading", at(6.5))));
+        assertTrue(moved.operations().contains("change planned start of unloading"), moved.operations().toString());
+        assertTrue(at(6.5).isEqual(stageOf(trip(created), "unloading").plannedStart()), "a pending stage moves");
+
+        stages.start(tenant, ACTOR, UUID.fromString(stageOf(trip(created), "unloading").id()));
+        FeedResult started = send("S-067", withStageStarts(d, null, Map.of("unloading", at(7))));
+        assertEquals(List.of(), started.errors());
+        assertTrue(started.operations().stream().noneMatch(o -> o.startsWith("change planned start of")),
+                started.operations().toString());
+        assertTrue(at(6.5).isEqual(stageOf(trip(created), "unloading").plannedStart()),
+                "a started stage keeps its plan");
+    }
+
+    @Test
+    void theMonitoringStartWinsOverTheFirstStagesPlannedStart() {
+        FeedServiceRequest d = desired(2, 8, "ABC-123", null, "10000001");
+        FeedResult created = send("S-068", withStageStarts(d, at(0), Map.of("preparation", at(1))));
+        assertTrue(at(0).isEqual(firstStage(trip(created)).plannedStart()));
+        FeedResult again = send("S-068", withStageStarts(d, at(0), Map.of("preparation", at(1.5))));
+        assertTrue(again.operations().stream().noneMatch(o -> o.startsWith("change planned start of")),
+                again.operations().toString());
+        assertTrue(at(0).isEqual(firstStage(trip(created)).plannedStart()));
+    }
+
+    @Test
+    void aStageOutsideTheProfileFailsTheService() {
+        FeedServiceRequest d = withStageStarts(desired(2, 8, "ABC-123", null, "10000001"), null,
+                Map.of("unloading", at(6)));
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> send("S-069", d));
+        assertEquals("stagePlannedStarts: unloading is not a stage of feed " + FEED
+                + " [preparation, transit, closing]", failure.getMessage());
+        FeedService s = feeds.service(tenant, FEED, "S-069").orElseThrow();
+        assertEquals(FeedReconciler.ERROR, s.lastAction());
+        assertTrue(mandates.list(tenant, null, "S-069", 0, 10).isEmpty(), "nothing is created");
+    }
+
+    @Test
+    void aClosedTripReportsAChangedStagePlannedStart() {
+        feeds.saveProfile(profile(List.of("preparation", "unloading", "closing")));
+        FeedServiceRequest d = withActuals(desired(2, 10, "ABC-123", null, "10000001"), null, null, at(9));
+        FeedResult created = send("S-070", withStageStarts(d, null, Map.of("unloading", at(6))));
+        trip(created).stages().forEach(st -> {
+            stages.start(tenant, ACTOR, UUID.fromString(st.id()));
+            stages.close(tenant, ACTOR, UUID.fromString(st.id()));
+        });
+        FeedResult result = send("S-070", withStageStarts(d, null, Map.of("unloading", at(7))));
+        assertEquals(List.of("the trip is completed; the feed changed stagePlannedStarts.unloading,"
+                + " which is not applied"), result.warnings());
+    }
+
     @Test
     void withFeedCorrectionsTheFeedReplacesItsOwnConfirmationWithoutRunningRules() {
         MonitorService monitors = new MonitorService(monitorStore, null, null, audit, tx);

@@ -32,7 +32,10 @@ public record BoardView(String view, List<Lane> lanes, OffsetDateTime at) {
         }
     }
 
-    /** {@code label} is the tenant's service status; {@code lane} is the board's. */
+    /**
+     * {@code label} is the tenant's service status; {@code lane} is the board's. {@code unloadingPlannedStart} is the
+     * planned start of the unloading stage, null when the trip has none.
+     */
     public record Card(
             String tripId,
             String lane,
@@ -58,14 +61,15 @@ public record BoardView(String view, List<Lane> lanes, OffsetDateTime at) {
             boolean regularized,
             String cancelReason,
             OffsetDateTime updatedAt,
-            Delivery delivery) {
+            Delivery delivery,
+            OffsetDateTime unloadingPlannedStart) {
 
         public static Card of(BoardRow r, String lane) {
             return new Card(r.tripId(), lane, r.status(), r.label(), r.codes(), r.origin(), r.destination(),
                     r.truck(), r.trailer(), r.driver(), r.secondDriver(), r.carrier(), r.plannedStart(),
                     r.plannedArrival(), r.departedAt(), r.arrivedAt(), r.actualEnd(), r.currentStage(),
                     r.milestones(), r.alerts(), r.monitorKey(), r.regularized(), r.cancelReason(), r.updatedAt(),
-                    Delivery.of(r.deliveries()));
+                    Delivery.of(r.deliveries()), r.unloadingPlannedStart());
         }
     }
 }

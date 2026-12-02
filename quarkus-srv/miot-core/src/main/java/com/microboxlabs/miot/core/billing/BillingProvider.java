@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * A payment provider that charges recurring subscriptions. Every read goes to the provider's API; notices only say
- * which resource to read. Calls fail with {@link ProviderException}.
+ * which resource to read. Calls fail with {@link BillingProviderException}.
  */
 public interface BillingProvider {
 
@@ -66,19 +66,4 @@ public interface BillingProvider {
      * @throws SecurityException when the signature is missing or wrong
      */
     Notice verify(Map<String, String> headers, Map<String, String> query, String body);
-
-    /** A provider call that failed. {@code rejected} means the provider refused the request itself. */
-    final class ProviderException extends RuntimeException {
-
-        private final boolean rejected;
-
-        public ProviderException(boolean rejected, String message) {
-            super(message);
-            this.rejected = rejected;
-        }
-
-        public boolean rejected() {
-            return rejected;
-        }
-    }
 }

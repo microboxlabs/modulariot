@@ -33,6 +33,9 @@ public class ProductTrials {
     }
 
     ProductTrials(boolean enabled, int days, String offer, ProductPlans plans, Clock clock) {
+        if (enabled && days < 1) {
+            throw new IllegalArgumentException("miot.billing.trial.days must be at least 1");
+        }
         this.enabled = enabled;
         this.days = days;
         this.offer = offer;

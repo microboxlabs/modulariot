@@ -16,6 +16,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -76,6 +77,9 @@ class ProductBillingApiTest {
 
     @Inject
     IntroPriceEnd introEnd;
+
+    @Inject
+    Subscriptions subscriptions;
 
     @BeforeEach
     void seed() throws SQLException {
@@ -142,15 +146,16 @@ class ProductBillingApiTest {
                 .withRequestBody(matchingJsonPath("$.status", equalTo("canceled"))));
         assertEquals("1", live(ORG));
         assertEquals("CANCELED", query("SELECT status FROM miot_core.product_subscription WHERE id = '" + id + "'"));
-        assertTrue(!annual.equals(url));
+        assertNotEquals(url, annual);
         plan(MEMBER, ORG).then().body("status", is("NONE"));
     }
 
     @Test
     void twoSimultaneousCheckoutsLeaveOneLiveSubscription() throws Exception {
-        List<Integer> statuses = parallel(2, i -> checkout(OWNER, ORG, Map.of("offer", "PRO", "payerEmail", OWNER))
-                .statusCode());
-        assertEquals(List.of(200, 200), statuses);
+        List<String> urls = parallel(2, i -> checkout(OWNER, ORG, Map.of("offer", "PRO", "payerEmail", OWNER))
+                .then().statusCode(200).extract().<String>path("url"));
+        assertEquals(urls.get(0), urls.get(1));
+        idOf(urls.get(0));
         assertEquals("1", live(ORG));
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
     }
@@ -323,6 +328,11 @@ class ProductBillingApiTest {
         assertEquals("0|450", query("SELECT intro_charges_left || '|' || current_amount "
                 + "FROM miot_core.product_subscription WHERE id = '" + id + "'"));
 
+        stubCharge("ch-early", id, "processed", "approved", 19990, "CLP", start.plusSeconds(3));
+        notice(CHARGE_TOPIC, "ch-early");
+        process();
+        assertEquals("APPROVED", query("SELECT status FROM miot_core.billing_charge WHERE external_id = 'ch-early'"));
+
         assertEquals(1, (int) await(() -> introEnd.run()));
         assertEquals(0, (int) await(() -> introEnd.run()));
         mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id))
@@ -355,6 +365,49 @@ class ProductBillingApiTest {
     }
 
     @Test
+    void anActiveSubscriptionWithoutARenewalStopsAfterTheGrace() throws SQLException {
+        String id = paidSubscription(19990);
+        exec("UPDATE miot_core.product_subscription SET paid_until = now() - interval '2 days' WHERE id = '" + id + "'");
+        plan(MEMBER, ORG).then().body("status", is("ACTIVE"));
+        exec("UPDATE miot_core.product_subscription SET paid_until = now() - interval '4 days' WHERE id = '" + id + "'");
+        plan(MEMBER, ORG).then().body("status", is("NONE"));
+    }
+
+    @Test
+    void anAbandonedCheckoutExpiresAndGivesBackItsCode() throws SQLException {
+        createPromo("BILL-STALE", 3, Map.of("maxRedemptions", 1));
+        String id = idOf(checkout(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-STALE", "payerEmail", OWNER))
+                .then().statusCode(200).extract().path("url"));
+        assertEquals(0, (int) await(() -> subscriptions.expireStale()));
+        exec("UPDATE miot_core.product_subscription SET created_at = now() - interval '3 days' WHERE id = '"
+                + id + "'");
+        assertEquals(1, (int) await(() -> subscriptions.expireStale()));
+        assertEquals("CANCELED", status(id));
+        assertEquals("0", query("SELECT redemptions FROM miot_core.promo_code WHERE code = 'BILL-STALE'"));
+        mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id))
+                .withRequestBody(matchingJsonPath("$.status", equalTo("canceled"))));
+    }
+
+    @Test
+    void aCancelRefusedForAnAlreadyCanceledSubscriptionStillCancels() throws SQLException {
+        String id = paidSubscription(19990);
+        mp().stubFor(put(urlEqualTo("/preapproval/" + id)).willReturn(aResponse().withStatus(400)
+                .withHeader("Content-Type", "application/json").withBody("{\"message\":\"already cancelled\"}")));
+        stubPreapproval(id, "cancelled");
+        given().header("Authorization", bearer(OWNER)).when().post(base(ORG) + "/subscription/cancel")
+                .then().log().ifValidationFails().statusCode(200).body("status", is("CANCELED"));
+
+        String other = idOf(checkout(OWNER2, ORG2, Map.of("offer", "PRO", "payerEmail", OWNER2)).then()
+                .statusCode(200).extract().path("url"));
+        mp().stubFor(put(urlEqualTo("/preapproval/" + other)).willReturn(aResponse().withStatus(400)
+                .withHeader("Content-Type", "application/json").withBody("{\"message\":\"cannot cancel\"}")));
+        stubPreapproval(other, "pending");
+        given().header("Authorization", bearer(OWNER2)).when().post(base(ORG2) + "/subscription/cancel")
+                .then().statusCode(422).body("code", is("billing_provider_rejected"));
+        assertEquals("PENDING", status(other));
+    }
+
+    @Test
     void theProviderCancelingIsApplied() throws SQLException {
         String id = paidSubscription(19990);
         stubPreapproval(id, "cancelled");
@@ -364,7 +417,7 @@ class ProductBillingApiTest {
     }
 
     @Test
-    void aTrialIsGivenOnceAndNotAfterASubscription() throws SQLException {
+    void aTrialIsGivenOnceAndNotAfterASubscription() {
         given().header("Authorization", bearer(OWNER2)).when().post(base(ORG2) + "/trial")
                 .then().log().ifValidationFails().statusCode(201)
                 .body("status", is("TRIAL"))

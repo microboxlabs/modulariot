@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -34,6 +35,8 @@ public class ProductSubscription extends PanacheEntityBase {
             return from.atOffset(ZoneOffset.UTC).plusMonths(months).toInstant();
         }
     }
+
+    public static final Duration ACTIVE_GRACE = Duration.ofDays(3);
 
     @Id
     public UUID id;
@@ -120,16 +123,32 @@ public class ProductSubscription extends PanacheEntityBase {
                 List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).firstResult();
     }
 
+    /** The live subscription, row-locked against charge processing. Needs a transaction. */
+    public static Uni<ProductSubscription> lockLive(Long organizationId, String product) {
+        return find("organizationId = ?1 and product = ?2 and status in ?3", organizationId, product,
+                List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).withLock(LockModeType.PESSIMISTIC_WRITE)
+                .firstResult();
+    }
+
     public static Uni<ProductSubscription> findLatest(Long organizationId, String product) {
         return find("organizationId = ?1 and product = ?2 order by createdAt desc", organizationId, product)
                 .firstResult();
     }
 
-    /** The subscription giving access at {@code now}, preferring ACTIVE, then the latest paid period. */
+    /**
+     * The subscription giving access at {@code now}, preferring ACTIVE, then the latest paid period. An ACTIVE one
+     * whose renewal was never reported stops giving access {@link #ACTIVE_GRACE} after its paid period.
+     */
     public static Uni<ProductSubscription> findGranting(Long organizationId, String product, Instant now) {
-        return find("organizationId = ?1 and product = ?2 and (status = ?3 or (status in ?4 and paidUntil > ?5))"
+        return find("organizationId = ?1 and product = ?2 and ((status = ?3 and paidUntil > ?6)"
+                        + " or (status in ?4 and paidUntil > ?5))"
                         + " order by case when status = ?3 then 0 else 1 end, paidUntil desc", organizationId,
-                product, Status.ACTIVE, List.of(Status.PAST_DUE, Status.CANCELED), now).firstResult();
+                product, Status.ACTIVE, List.of(Status.PAST_DUE, Status.CANCELED), now, now.minus(ACTIVE_GRACE))
+                .firstResult();
+    }
+
+    public static Uni<List<ProductSubscription>> findPendingBefore(Instant cutoff) {
+        return find("status = ?1 and createdAt < ?2", Status.PENDING, cutoff).list();
     }
 
     public static Uni<Boolean> everActivated(Long organizationId, String product) {

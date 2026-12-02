@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microboxlabs.miot.core.iam.FixedWindowLimiter;
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.product.ProductOffers;
+import com.microboxlabs.miot.core.product.ProductPlans;
 import com.microboxlabs.miot.core.product.ProductRefused;
 import com.microboxlabs.miot.core.product.ProductSubscription;
 import io.quarkus.hibernate.reactive.panache.Panache;
@@ -32,7 +33,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 @ApplicationScoped
 public class PromoCodes {
 
-    public static final String INVALID = "promo_code_invalid";
+    public static final String INVALID_CODE = "promo_code_invalid";
     public static final String AUDIT_CREATED = "promo-code.created";
     public static final String AUDIT_DEACTIVATED = "promo-code.deactivated";
 
@@ -66,7 +67,38 @@ public class PromoCodes {
         this.clock = clock;
     }
 
+    private record Window(String code, Instant from, Instant until) {
+    }
+
     public Uni<PromoView> create(String product, CreateRequest body, String actor) {
+        Window window = validate(body);
+        String code = window.code();
+        Instant from = window.from();
+        Instant until = window.until();
+        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+                .flatMap(p -> offers(product, body.offers()))
+                .flatMap(offers -> PromoCode.findByCode(code).flatMap(existing -> {
+                    if (existing != null) {
+                        throw ProductRefused.conflict("promo_code_exists", "The code already exists");
+                    }
+                    PromoCode row = new PromoCode();
+                    row.code = code;
+                    row.product = product;
+                    row.offers = toJson(offers);
+                    row.introPrice = body.introPrice();
+                    row.introMonths = body.introMonths();
+                    row.maxRedemptions = body.maxRedemptions();
+                    row.validFrom = from;
+                    row.validUntil = until;
+                    row.active = true;
+                    row.createdBy = actor;
+                    row.createdAt = clock.instant();
+                    return row.<PromoCode>persist().call(saved -> audit(actor, AUDIT_CREATED, saved));
+                })))
+                .map(PromoCodes::view);
+    }
+
+    private static Window validate(CreateRequest body) {
         if (body == null) {
             throw ProductRefused.badRequest("A body is required");
         }
@@ -91,27 +123,7 @@ public class PromoCodes {
         if (from != null && until != null && !until.isAfter(from)) {
             throw ProductRefused.badRequest("validUntil must be after validFrom");
         }
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
-                .flatMap(p -> offers(product, body.offers()))
-                .flatMap(offers -> PromoCode.findByCode(code).flatMap(existing -> {
-                    if (existing != null) {
-                        throw ProductRefused.conflict("promo_code_exists", "The code already exists");
-                    }
-                    PromoCode row = new PromoCode();
-                    row.code = code;
-                    row.product = product;
-                    row.offers = toJson(offers);
-                    row.introPrice = body.introPrice();
-                    row.introMonths = body.introMonths();
-                    row.maxRedemptions = body.maxRedemptions();
-                    row.validFrom = from;
-                    row.validUntil = until;
-                    row.active = true;
-                    row.createdBy = actor;
-                    row.createdAt = clock.instant();
-                    return row.<PromoCode>persist().call(saved -> audit(actor, AUDIT_CREATED, saved));
-                })))
-                .map(PromoCodes::view);
+        return new Window(code, from, until);
     }
 
     public Uni<List<PromoView>> list(String product) {
@@ -135,13 +147,14 @@ public class PromoCodes {
     public Uni<Check> check(String slug, String product, String code, String offer) {
         return Panache.withSession(() -> ProductOffers.requireProduct(product)
                 .flatMap(p -> ProductOffers.organization(slug))
-                .flatMap(org -> usable(ProductOffers.rootId(org), product, code, offer)))
+                .map(ProductPlans::topLevel)
+                .flatMap(org -> usable(org.id, product, code, offer)))
                 .map(promo -> new Check(promo.code, offers(promo), promo.introPrice, promo.introMonths));
     }
 
     /**
      * The code when the organization may use it on the offer (any of its offers when {@code offer} is null), else
-     * 422 {@value #INVALID}. Counts one attempt against the organization's limit: 429 {@code too_many_attempts}.
+     * 422 {@value #INVALID_CODE}. Counts one attempt against the organization's limit: 429 {@code too_many_attempts}.
      * Needs a session.
      */
     public Uni<PromoCode> usable(Long organizationId, String product, String code, String offer) {
@@ -151,24 +164,24 @@ public class PromoCodes {
         }
         String normalized = normalize(code);
         if (normalized == null || !CODE.matcher(normalized).matches()) {
-            return Uni.createFrom().failure(invalid());
+            return Uni.createFrom().failure(invalidCode());
         }
         Instant now = clock.instant();
         return PromoCode.findByCode(normalized).flatMap(promo -> {
             if (promo == null || !inForce(promo, product, offer, now)) {
-                throw invalid();
+                throw invalidCode();
             }
             return ProductSubscription.usedPromo(organizationId, promo.id).map(used -> {
                 if (Boolean.TRUE.equals(used)) {
-                    throw invalid();
+                    throw invalidCode();
                 }
                 return promo;
             });
         });
     }
 
-    public static ProductRefused invalid() {
-        return new ProductRefused(422, INVALID, "The code is not valid");
+    public static ProductRefused invalidCode() {
+        return new ProductRefused(422, INVALID_CODE, "The code is not valid");
     }
 
     static boolean inForce(PromoCode promo, String product, String offer, Instant now) {

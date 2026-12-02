@@ -152,7 +152,8 @@ CREATE TABLE miot_core.billing_charge (
 );
 CREATE INDEX ix_billing_charge_subscription ON miot_core.billing_charge (subscription_id);
 
--- Provider notices to process: only the resource named. A repeated notice sets the row PENDING again.
+-- Provider notices to process: only the resource named. A repeated notice sets the row PENDING again
+-- and increments generation.
 CREATE TABLE miot_core.billing_notice (
     id               BIGSERIAL     PRIMARY KEY,
     provider         VARCHAR(32)   NOT NULL,
@@ -164,6 +165,7 @@ CREATE TABLE miot_core.billing_notice (
     received_at      TIMESTAMPTZ   NOT NULL DEFAULT now(),
     next_attempt_at  TIMESTAMPTZ   NOT NULL DEFAULT now(),
     processed_at     TIMESTAMPTZ,
+    generation       INTEGER       NOT NULL DEFAULT 0,
     CONSTRAINT ux_billing_notice_resource UNIQUE (provider, kind, resource_id),
     CONSTRAINT chk_billing_notice_kind CHECK (kind IN ('SUBSCRIPTION', 'CHARGE', 'PAYMENT')),
     CONSTRAINT chk_billing_notice_status CHECK (status IN ('PENDING', 'DONE', 'FAILED'))

@@ -60,28 +60,36 @@ public class ProductPlans {
     /** The plan in force for a top-level organization. Needs a session. */
     public Uni<PlanView> effective(Long organizationId, String product) {
         Instant now = clock.instant();
-        return ProductPlan.find(organizationId, product).flatMap(manual -> {
-            if (manual != null && (manual.validUntil == null || manual.validUntil.isAfter(now))) {
-                return ProductOffer.byCode(product, manual.offer).map(offer -> view(product, Status.ACTIVE, offer,
-                        manual.validUntil, null, null, null, manual.source.name()));
-            }
-            return ProductSubscription.findGranting(organizationId, product, now).flatMap(sub -> {
-                if (sub != null) {
-                    boolean intro = sub.introUntil != null && sub.introUntil.isAfter(now);
-                    return ProductOffer.byCode(product, sub.offer).map(offer -> view(product,
-                            Status.valueOf(sub.status.name()), offer, sub.paidUntil, null,
-                            intro ? sub.introUntil : null, intro ? sub.introPrice : null, SOURCE_SUBSCRIPTION));
-                }
-                return ProductTrial.find(organizationId, product).flatMap(trial -> {
-                    if (trial == null || !trial.endsAt.isAfter(now)) {
-                        return Uni.createFrom().item(new PlanView(product, Status.NONE, null, null, null, null,
-                                null, null, null, null));
-                    }
-                    return ProductOffer.byCode(product, trial.offer).map(offer -> view(product, Status.TRIAL, offer,
-                            trial.endsAt, trial.endsAt, null, null, SOURCE_TRIAL));
-                });
-            });
-        });
+        return ProductPlan.find(organizationId, product).flatMap(manual -> inForce(manual, now)
+                ? fromManual(product, manual)
+                : ProductSubscription.findGranting(organizationId, product, now).flatMap(sub -> sub != null
+                        ? fromSubscription(product, sub, now)
+                        : ProductTrial.find(organizationId, product).flatMap(trial -> fromTrial(product, trial, now))));
+    }
+
+    private static boolean inForce(ProductPlan manual, Instant now) {
+        return manual != null && (manual.validUntil == null || manual.validUntil.isAfter(now));
+    }
+
+    private static Uni<PlanView> fromManual(String product, ProductPlan manual) {
+        return ProductOffer.byCode(product, manual.offer).map(offer -> view(product, Status.ACTIVE, offer,
+                new Dates(manual.validUntil, null, null, null), manual.source.name()));
+    }
+
+    private static Uni<PlanView> fromSubscription(String product, ProductSubscription sub, Instant now) {
+        boolean intro = sub.introUntil != null && sub.introUntil.isAfter(now);
+        Dates dates = new Dates(sub.paidUntil, null, intro ? sub.introUntil : null, intro ? sub.introPrice : null);
+        return ProductOffer.byCode(product, sub.offer).map(offer -> view(product, Status.valueOf(sub.status.name()),
+                offer, dates, SOURCE_SUBSCRIPTION));
+    }
+
+    private static Uni<PlanView> fromTrial(String product, ProductTrial trial, Instant now) {
+        if (trial == null || !trial.endsAt.isAfter(now)) {
+            return Uni.createFrom().item(new PlanView(product, Status.NONE, null, null, null, null, null, null, null,
+                    null));
+        }
+        return ProductOffer.byCode(product, trial.offer).map(offer -> view(product, Status.TRIAL, offer,
+                new Dates(trial.endsAt, trial.endsAt, null, null), SOURCE_TRIAL));
     }
 
     /** Sets the plan of a top-level organization and writes the audit event {@value #AUDIT_ACTION}. */
@@ -101,12 +109,17 @@ public class ProductPlans {
                                 .flatMap(saved -> effective(org.id, product)))));
     }
 
-    /** 409 {@code not_top_level} for a sub-account; locks the organization row. Needs a transaction. */
-    public static Uni<Organization> lockedTopLevel(Organization org) {
+    /** 409 {@code not_top_level} for a sub-account. */
+    public static Organization topLevel(Organization org) {
         if (org.parent != null) {
             throw ProductRefused.conflict("not_top_level", "Use the parent organization");
         }
-        return Organization.lockById(org.id);
+        return org;
+    }
+
+    /** 409 {@code not_top_level} for a sub-account; locks the organization row. Needs a transaction. */
+    public static Uni<Organization> lockedTopLevel(Organization org) {
+        return Organization.lockById(topLevel(org).id);
     }
 
     private Uni<ProductPlan> save(Organization org, String product, ProductPlan existing, String offer,
@@ -129,10 +142,13 @@ public class ProductPlans {
                 .call(saved -> Panache.flush());
     }
 
-    private static PlanView view(String product, Status status, ProductOffer offer, Instant validUntil,
-            Instant trialEndsAt, Instant introUntil, Long introPrice, String source) {
-        return new PlanView(product, status, new OfferRef(offer.code(), offer.name), ProductOffers.limits(offer),
-                ProductOffers.features(offer), validUntil, trialEndsAt, introUntil, introPrice, source);
+    private record Dates(Instant validUntil, Instant trialEndsAt, Instant introUntil, Long introPrice) {
+    }
+
+    private static PlanView view(String product, Status status, ProductOffer offer, Dates dates, String source) {
+        return new PlanView(product, status, new OfferRef(offer.code(), offer.name), ProductOffers.limitsOf(offer),
+                ProductOffers.featuresOf(offer), dates.validUntil(), dates.trialEndsAt(), dates.introUntil(),
+                dates.introPrice(), source);
     }
 
     private static Source source(String value) {

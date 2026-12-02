@@ -31,10 +31,11 @@ import org.jboss.logging.Logger;
 @ApplicationScoped
 public class BillingNotices {
 
-    static final int MAX_ATTEMPTS = 8;
+    static final int MAX_ATTEMPTS = 20;
     static final int BATCH = 20;
     static final String ACTOR = "billing";
     private static final int MAX_ERROR = 500;
+    private static final Duration MAX_BACKOFF = Duration.ofHours(6);
     private static final Logger LOG = Logger.getLogger(BillingNotices.class);
 
     /** What happened to a received notice. */
@@ -89,11 +90,11 @@ public class BillingNotices {
     }
 
     private Uni<Boolean> process(BillingNotice notice) {
-        Instant received = notice.receivedAt;
         return apply(notice.kind, notice.resourceId)
-                .flatMap(v -> finish(notice.id, received, null))
+                .flatMap(v -> Panache.withTransaction(() -> BillingNotice.done(notice.id, notice.generation,
+                        clock.instant())))
                 .replaceWith(true)
-                .onFailure().recoverWithUni(e -> finish(notice.id, received, e).replaceWith(false));
+                .onFailure().recoverWithUni(e -> failed(notice, e).replaceWith(false));
     }
 
     private Uni<Void> apply(String kind, String resourceId) {
@@ -116,9 +117,11 @@ public class BillingNotices {
                 return Uni.createFrom().voidItem();
             }
             if (remote.state() == SubscriptionState.CANCELED) {
+                Uni<Integer> released = sub.status == Status.PENDING && sub.promoCodeId != null
+                        ? PromoCode.release(sub.promoCodeId) : Uni.createFrom().item(0);
                 sub.status = Status.CANCELED;
                 sub.canceledAt = now;
-                return audit(sub, "subscription.canceled-by-provider");
+                return released.flatMap(n -> audit(sub, "subscription.canceled-by-provider"));
             }
             if (remote.state() == SubscriptionState.PAUSED && sub.status == Status.ACTIVE) {
                 sub.status = Status.PAST_DUE;
@@ -154,9 +157,7 @@ public class BillingNotices {
     }
 
     private Uni<Void> approved(ProductSubscription sub, BillingCharge charge, Instant now) {
-        boolean expected = sub.currency.equals(charge.currency) && charge.amount != null
-                && charge.amount.compareTo(BigDecimal.valueOf(sub.currentAmount)) == 0;
-        if (!expected) {
+        if (!expected(sub, charge)) {
             charge.status = BillingCharge.Status.MISMATCHED;
             LOG.warnf("Charge %s of subscription %s does not match the expected amount; no access given",
                     charge.externalId, sub.id);
@@ -164,8 +165,34 @@ public class BillingNotices {
         }
         charge.status = BillingCharge.Status.APPROVED;
         Instant when = charge.chargedAt != null ? charge.chargedAt : now;
-        boolean intro = sub.introChargesLeft > 0 && sub.introPrice != null && sub.currentAmount == sub.introPrice;
-        charge.intro = intro;
+        charge.intro = sub.introChargesLeft > 0 && sub.introPrice != null && sub.currentAmount == sub.introPrice;
+        extend(sub, when, charge.intro);
+        sub.updatedAt = now;
+        boolean first = sub.activatedAt == null;
+        if (first) {
+            sub.activatedAt = now;
+        }
+        boolean changes = sub.status == Status.PENDING || sub.status == Status.PAST_DUE;
+        if (changes) {
+            sub.status = Status.ACTIVE;
+        }
+        return first || changes ? audit(sub, "subscription.activated") : Uni.createFrom().voidItem();
+    }
+
+    /**
+     * The amount the provider charges now; after the introductory charges, also the offer's price, which the
+     * provider may charge before {@link IntroPriceEnd} records the change.
+     */
+    private static boolean expected(ProductSubscription sub, BillingCharge charge) {
+        if (!sub.currency.equals(charge.currency) || charge.amount == null) {
+            return false;
+        }
+        boolean current = charge.amount.compareTo(BigDecimal.valueOf(sub.currentAmount)) == 0;
+        boolean list = sub.introChargesLeft == 0 && charge.amount.compareTo(BigDecimal.valueOf(sub.listAmount)) == 0;
+        return current || list;
+    }
+
+    private static void extend(ProductSubscription sub, Instant when, boolean intro) {
         Instant from = sub.paidUntil != null && sub.paidUntil.isAfter(when) ? sub.paidUntil : when;
         sub.paidUntil = sub.period.after(from);
         if (sub.lastChargeAt == null || when.isAfter(sub.lastChargeAt)) {
@@ -177,16 +204,6 @@ public class BillingNotices {
                 sub.introUntil = when.atOffset(ZoneOffset.UTC).plusMonths(sub.introMonths).toInstant();
             }
         }
-        sub.updatedAt = now;
-        boolean first = sub.activatedAt == null;
-        if (first) {
-            sub.activatedAt = now;
-        }
-        if (sub.status == Status.CANCELED || sub.status == Status.ACTIVE) {
-            return first ? audit(sub, "subscription.activated") : Uni.createFrom().voidItem();
-        }
-        sub.status = Status.ACTIVE;
-        return audit(sub, "subscription.activated");
     }
 
     private Uni<Void> rejected(ProductSubscription sub, BillingCharge charge) {
@@ -232,34 +249,23 @@ public class BillingNotices {
         return charge;
     }
 
-    /** DONE on success, unless the notice came again while this ran; on failure, retried later or FAILED. */
-    private Uni<Void> finish(Long id, Instant received, Throwable failure) {
-        return Panache.withTransaction(() -> BillingNotice.<BillingNotice>findById(id).invoke(row -> {
-            if (row == null || !row.receivedAt.equals(received)) {
-                return;
-            }
-            Instant now = clock.instant();
-            if (failure == null) {
-                row.status = BillingNotice.DONE;
-                row.processedAt = now;
-                row.lastError = null;
-                return;
-            }
-            row.attempts++;
-            String message = String.valueOf(failure.getMessage());
-            row.lastError = message.length() > MAX_ERROR ? message.substring(0, MAX_ERROR) : message;
-            if (row.attempts >= MAX_ATTEMPTS) {
-                row.status = BillingNotice.FAILED;
-                LOG.warnf("Billing notice %d (%s) failed after %d attempts: %s", row.id, row.kind, row.attempts,
-                        row.lastError);
-            } else {
-                row.nextAttemptAt = now.plus(backoff(row.attempts));
-            }
-        })).replaceWithVoid();
+    /** Retried later, or FAILED after {@value #MAX_ATTEMPTS} attempts. A notice that came again is left PENDING. */
+    private Uni<Void> failed(BillingNotice notice, Throwable failure) {
+        int attempts = notice.attempts + 1;
+        String message = String.valueOf(failure.getMessage());
+        String error = message.length() > MAX_ERROR ? message.substring(0, MAX_ERROR) : message;
+        boolean last = attempts >= MAX_ATTEMPTS;
+        if (last) {
+            LOG.warnf("Billing notice %d (%s) failed after %d attempts: %s", notice.id, notice.kind, attempts, error);
+        }
+        Instant next = clock.instant().plus(backoff(attempts));
+        return Panache.withTransaction(() -> BillingNotice.retry(notice.id, notice.generation, attempts, error,
+                next, last)).replaceWithVoid();
     }
 
     static Duration backoff(int attempts) {
-        return Duration.ofSeconds(30L * attempts * attempts);
+        Duration growing = Duration.ofSeconds(30L * attempts * attempts);
+        return growing.compareTo(MAX_BACKOFF) > 0 ? MAX_BACKOFF : growing;
     }
 
     private static Uni<Void> audit(ProductSubscription sub, String action) {

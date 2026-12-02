@@ -20,9 +20,9 @@ import java.util.regex.Pattern;
 public class ProductOffers {
 
     public static final String AUDIT_ACTION = "product-offer.updated";
-    public static final List<String> LIMITS = List.of("members", "sharedBoards", "invitedReaders",
+    public static final List<String> LIMIT_KEYS = List.of("members", "sharedBoards", "invitedReaders",
             "minRefreshSeconds");
-    public static final List<String> FEATURES = List.of("platformConnection", "teams", "earlyAccess", "saml",
+    public static final List<String> FEATURE_KEYS = List.of("platformConnection", "teams", "earlyAccess", "saml",
             "emailSupport", "prioritySupport", "invoice");
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -117,23 +117,23 @@ public class ProductOffers {
     }
 
     public static OfferView view(ProductOffer o) {
-        return new OfferView(o.code(), o.name, o.currency, o.monthlyPrice, o.annualPrice, limits(o), features(o),
-                o.sortOrder, o.visible, o.purchasable);
+        return new OfferView(o.code(), o.name, o.currency, o.monthlyPrice, o.annualPrice, limitsOf(o),
+                featuresOf(o), o.sortOrder, o.visible, o.purchasable);
     }
 
-    public static Map<String, Integer> limits(ProductOffer o) {
+    public static Map<String, Integer> limitsOf(ProductOffer o) {
         Map<String, Integer> stored = read(o.limits, new TypeReference<>() {
         });
         Map<String, Integer> out = new LinkedHashMap<>();
-        LIMITS.forEach(k -> out.put(k, stored.get(k)));
+        LIMIT_KEYS.forEach(k -> out.put(k, stored.get(k)));
         return out;
     }
 
-    public static Map<String, Boolean> features(ProductOffer o) {
+    public static Map<String, Boolean> featuresOf(ProductOffer o) {
         Map<String, Boolean> stored = read(o.features, new TypeReference<>() {
         });
         Map<String, Boolean> out = new LinkedHashMap<>();
-        FEATURES.forEach(k -> out.put(k, Boolean.TRUE.equals(stored.get(k))));
+        FEATURE_KEYS.forEach(k -> out.put(k, Boolean.TRUE.equals(stored.get(k))));
         return out;
     }
 
@@ -162,9 +162,9 @@ public class ProductOffers {
     }
 
     private static Map<String, Integer> validLimits(Map<String, Object> limits) {
-        requireKeys(limits, LIMITS, "limits");
+        requireKeys(limits, LIMIT_KEYS, "limits");
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (String key : LIMITS) {
+        for (String key : LIMIT_KEYS) {
             Object value = limits.get(key);
             if (value != null && !(value instanceof Integer n && n >= 0)) {
                 throw ProductRefused.badRequest("limits." + key + " must be a non-negative integer or null");
@@ -175,9 +175,9 @@ public class ProductOffers {
     }
 
     private static Map<String, Boolean> validFeatures(Map<String, Object> features) {
-        requireKeys(features, FEATURES, "features");
+        requireKeys(features, FEATURE_KEYS, "features");
         Map<String, Boolean> out = new LinkedHashMap<>();
-        for (String key : FEATURES) {
+        for (String key : FEATURE_KEYS) {
             if (!(features.get(key) instanceof Boolean b)) {
                 throw ProductRefused.badRequest("features." + key + " must be true or false");
             }

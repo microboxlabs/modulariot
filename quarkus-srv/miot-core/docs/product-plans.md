@@ -13,7 +13,7 @@ The first match wins:
 | Order | Source | `status` | `validUntil` |
 |---|---|---|---|
 | 1 | A platform owner's plan, with no end or an end in the future | `ACTIVE` | The plan's end |
-| 2 | A subscription that is `ACTIVE`, or `PAST_DUE` or `CANCELED` with its paid period not over | The subscription's status | End of the paid period |
+| 2 | A subscription that is `ACTIVE` up to 3 days after its paid period, or `PAST_DUE` or `CANCELED` with its paid period not over | The subscription's status | End of the paid period |
 | 3 | A trial not yet over | `TRIAL` | End of the trial |
 | 4 | Nothing | `NONE` | null |
 
@@ -97,12 +97,12 @@ Only holders of `billing:manage` use these endpoints: the organization's owners.
 
 `period` is `MONTHLY` (default) or `ANNUAL`. `payerEmail` defaults to the caller's email; the provider refuses the payment when the buyer's account has another email. A discount code applies only to `MONTHLY`.
 
-At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. A repeated checkout with the same offer, period, payer and code answers the same URL. A checkout with other values replaces a `PENDING` subscription. With an `ACTIVE` or `PAST_DUE` one, checkout answers 409 `subscription_exists`: cancel first.
+At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. A repeated checkout with the same offer, period, payer and code answers the same URL. A checkout with other values replaces a `PENDING` subscription. A `PENDING` subscription is canceled after 2 days (`miot.billing.pending-ttl`). With an `ACTIVE` or `PAST_DUE` one, checkout answers 409 `subscription_exists`: cancel first.
 
 | Status | Meaning |
 |---|---|
 | `PENDING` | Created, not paid yet. No access |
-| `ACTIVE` | First charge approved. Access |
+| `ACTIVE` | First charge approved. Access until 3 days after `validUntil` when no renewal is reported |
 | `PAST_DUE` | A renewal was rejected or the provider paused it. Access until `validUntil` |
 | `CANCELED` | Canceled by the owner or the provider. Access until `validUntil` |
 
@@ -159,7 +159,7 @@ An unknown, expired, used-up or inactive code answers the same 422 `promo_code_i
 
 ## Provider notices
 
-`POST /webhooks/billing/mercadopago`, public. The service checks the `x-signature` header with the webhook secret, queues the resource the notice names, and answers 200. A bad signature answers 401. A worker reads each queued resource from the provider's API and applies it. The notice body is never used to decide.
+`POST /webhooks/billing/mercadopago`, public. The service checks the `x-signature` header with the webhook secret, queues the resource the notice names, and answers 200. A bad signature answers 401. Without full configuration it answers 503. A worker reads each queued resource from the provider's API and applies it. The notice body is never used to decide.
 
 | Topic | Effect |
 |---|---|
@@ -167,7 +167,7 @@ An unknown, expired, used-up or inactive code answers the same 422 `promo_code_i
 | `subscription_preapproval` | Canceled at the provider: `CANCELED`. Paused: `PAST_DUE` |
 | `payment` | Queues the subscription it belongs to |
 
-Approved charges and `CANCELED` are final. A rejected charge older than the last approved one changes nothing. A failed read is retried up to 8 times with growing delays. Queued notices are in `miot_core.billing_notice`.
+Approved charges and `CANCELED` are final. A rejected charge older than the last approved one changes nothing. After the introductory charges, a charge at the offer's price is accepted even before the amount change is recorded. A failed read is retried up to 20 times, at most 6 hours apart. Queued notices are in `miot_core.billing_notice`.
 
 ## Configuration
 
@@ -179,7 +179,7 @@ Approved charges and `CANCELED` are final. A rejected charge older than the last
 | `MIOT_MERCADOPAGO_BASE_URL` | `https://api.mercadopago.com` | Provider API |
 | `MIOT_BILLING_TRIAL_ENABLED` | `false` | Offer the trial |
 
-Without the token, the secret or the back URL, checkout answers 503 `billing_unavailable`, the webhook answers 503 and the workers do nothing. Other settings: `miot.billing.trial.days` (14), `miot.billing.trial.offer` (`PRO`), `miot.billing.notices.every` (10s), `miot.billing.intro-end.every` (5m).
+Without the token, the secret or the back URL, checkout answers 503 `billing_unavailable`, the webhook answers 503 and the workers do nothing. Other settings: `miot.billing.trial.days` (14, at least 1), `miot.billing.trial.offer` (`PRO`), `miot.billing.pending-ttl` (`P2D`), `miot.billing.notices.every` (10s), `miot.billing.intro-end.every` (5m), `miot.billing.pending-expiry.every` (1h).
 
 In the provider's panel, set the webhook URL to `https://<public host>/webhooks/billing/mercadopago` and select the topics `subscription_preapproval`, `subscription_authorized_payment` and `payment`.
 

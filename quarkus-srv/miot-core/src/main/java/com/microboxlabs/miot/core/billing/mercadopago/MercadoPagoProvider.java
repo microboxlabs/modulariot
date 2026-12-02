@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mercadopago.exceptions.MPInvalidWebhookSignatureException;
 import com.mercadopago.webhook.WebhookSignatureValidator;
 import com.microboxlabs.miot.core.billing.BillingProvider;
+import com.microboxlabs.miot.core.billing.BillingProviderException;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -31,7 +32,15 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 @ApplicationScoped
 public class MercadoPagoProvider implements BillingProvider {
 
-    public static final String NAME = "mercadopago";
+    public static final String PROVIDER = "mercadopago";
+
+    private static final String STATUS = "status";
+    private static final String RECURRING = "auto_recurring";
+    private static final String AMOUNT = "transaction_amount";
+    private static final String CURRENCY = "currency_id";
+    private static final String PAYMENT = "payment";
+    private static final String CANCELED = "canceled";
+    private static final String CANCELLED = "cancelled";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -56,7 +65,7 @@ public class MercadoPagoProvider implements BillingProvider {
 
     @Override
     public String name() {
-        return NAME;
+        return PROVIDER;
     }
 
     @Override
@@ -71,17 +80,17 @@ public class MercadoPagoProvider implements BillingProvider {
         body.put("external_reference", request.reference());
         body.put("payer_email", request.payerEmail());
         body.put("back_url", backUrl);
-        body.put("status", "pending");
-        ObjectNode recurring = body.putObject("auto_recurring");
+        body.put(STATUS, "pending");
+        ObjectNode recurring = body.putObject(RECURRING);
         recurring.put("frequency", request.frequencyMonths());
         recurring.put("frequency_type", "months");
-        recurring.put("transaction_amount", request.amount());
-        recurring.put("currency_id", request.currency());
+        recurring.put(AMOUNT, request.amount());
+        recurring.put(CURRENCY, request.currency());
         return call(() -> api.createPreapproval(bearer(), request.idempotencyKey(), body.toString()), json -> {
             String id = text(json, "id");
             String url = text(json, "init_point");
             if (id == null || url == null) {
-                throw new ProviderException(false, "Mercado Pago answered without id or init_point");
+                throw new BillingProviderException(false, "Mercado Pago answered without id or init_point");
             }
             return new CreatedSubscription(id, url);
         });
@@ -90,22 +99,22 @@ public class MercadoPagoProvider implements BillingProvider {
     @Override
     public Uni<RemoteSubscription> subscription(String externalId) {
         return call(() -> api.preapproval(bearer(), id(externalId)), json -> {
-            JsonNode recurring = json.path("auto_recurring");
-            String status = text(json, "status");
+            JsonNode recurring = json.path(RECURRING);
+            String status = text(json, STATUS);
             return new RemoteSubscription(text(json, "id"), state(status), status, text(json, "external_reference"),
-                    decimal(recurring.path("transaction_amount")), text(recurring, "currency_id"));
+                    decimal(recurring.path(AMOUNT)), text(recurring, CURRENCY));
         });
     }
 
     @Override
     public Uni<RemoteCharge> charge(String externalId) {
         return call(() -> api.authorizedPayment(bearer(), id(externalId)), json -> {
-            String status = text(json, "status");
-            String paymentStatus = text(json.path("payment"), "status");
+            String status = text(json, STATUS);
+            String paymentStatus = text(json.path(PAYMENT), STATUS);
             String date = Optional.ofNullable(text(json, "debit_date")).orElse(text(json, "date_created"));
             return new RemoteCharge(text(json, "id"), text(json, "preapproval_id"), chargeState(status, paymentStatus),
-                    status + "/" + paymentStatus, text(json.path("payment"), "id"),
-                    decimal(json.path("transaction_amount")), text(json, "currency_id"), instant(date));
+                    status + "/" + paymentStatus, text(json.path(PAYMENT), "id"),
+                    decimal(json.path(AMOUNT)), text(json, CURRENCY), instant(date));
         });
     }
 
@@ -123,22 +132,22 @@ public class MercadoPagoProvider implements BillingProvider {
     @Override
     public Uni<Void> changeAmount(String externalId, long amount, String currency) {
         ObjectNode body = JSON.createObjectNode();
-        ObjectNode recurring = body.putObject("auto_recurring");
-        recurring.put("transaction_amount", amount);
-        recurring.put("currency_id", currency);
+        ObjectNode recurring = body.putObject(RECURRING);
+        recurring.put(AMOUNT, amount);
+        recurring.put(CURRENCY, currency);
         return call(() -> api.updatePreapproval(bearer(), id(externalId), body.toString()), json -> null);
     }
 
     @Override
     public Uni<Void> cancel(String externalId) {
-        ObjectNode body = JSON.createObjectNode().put("status", "canceled");
+        ObjectNode body = JSON.createObjectNode().put(STATUS, CANCELED);
         return call(() -> api.updatePreapproval(bearer(), id(externalId), body.toString()), json -> null);
     }
 
     @Override
     public Notice verify(Map<String, String> headers, Map<String, String> query, String body) {
-        if (webhookSecret.isEmpty()) {
-            throw new IllegalStateException("Mercado Pago webhook secret is not configured");
+        if (!configured()) {
+            throw new IllegalStateException("Mercado Pago is not configured");
         }
         JsonNode json = parseOrEmpty(body);
         String dataId = Optional.ofNullable(query.get("data.id")).orElse(text(json.path("data"), "id"));
@@ -151,7 +160,7 @@ public class MercadoPagoProvider implements BillingProvider {
         NoticeKind kind = switch (type == null ? "" : type) {
             case "subscription_preapproval" -> NoticeKind.SUBSCRIPTION;
             case "subscription_authorized_payment" -> NoticeKind.CHARGE;
-            case "payment" -> NoticeKind.PAYMENT;
+            case PAYMENT -> NoticeKind.PAYMENT;
             default -> null;
         };
         return kind == null ? null : new Notice(kind, dataId);
@@ -180,7 +189,7 @@ public class MercadoPagoProvider implements BillingProvider {
 
     private static String id(String value) {
         if (value == null || !ID.matcher(value).matches()) {
-            throw new ProviderException(false, "Not a Mercado Pago id");
+            throw new BillingProviderException(false, "Not a Mercado Pago id");
         }
         return value;
     }
@@ -197,17 +206,17 @@ public class MercadoPagoProvider implements BillingProvider {
     private static <T> Uni<T> exchange(Supplier<Uni<Response>> request, Function<JsonNode, T> read) {
         return Uni.createFrom().<Response>deferred(request::get)
                 .onFailure(WebApplicationException.class)
-                .recoverWithItem(e -> ((WebApplicationException) e).getResponse())
-                .onFailure(e -> !(e instanceof ProviderException))
-                .transform(e -> new ProviderException(false, "Mercado Pago is unreachable"))
+                .recoverWithItem(e -> WebApplicationException.class.cast(e).getResponse())
+                .onFailure(e -> !(e instanceof BillingProviderException))
+                .transform(e -> new BillingProviderException(false, "Mercado Pago is unreachable"))
                 .map(response -> {
                     int status = response.getStatus();
                     String text = response.hasEntity() ? response.readEntity(String.class) : "";
                     if (status >= 500) {
-                        throw new ProviderException(false, "Mercado Pago answered " + status);
+                        throw new BillingProviderException(false, "Mercado Pago answered " + status);
                     }
                     if (status >= 400) {
-                        throw new ProviderException(true, reason(text, status));
+                        throw new BillingProviderException(true, reason(text, status));
                     }
                     return read.apply(parseOrEmpty(text));
                 });
@@ -228,7 +237,7 @@ public class MercadoPagoProvider implements BillingProvider {
             case "pending" -> SubscriptionState.PENDING;
             case "authorized" -> SubscriptionState.AUTHORIZED;
             case "paused" -> SubscriptionState.PAUSED;
-            case "canceled", "cancelled" -> SubscriptionState.CANCELED;
+            case CANCELED, CANCELLED -> SubscriptionState.CANCELED;
             default -> SubscriptionState.UNKNOWN;
         };
     }
@@ -237,8 +246,8 @@ public class MercadoPagoProvider implements BillingProvider {
         if ("approved".equals(paymentStatus)) {
             return ChargeState.APPROVED;
         }
-        if ("rejected".equals(paymentStatus) || "cancelled".equals(paymentStatus)
-                || "recycling".equals(status) || "canceled".equals(status) || "cancelled".equals(status)) {
+        if ("rejected".equals(paymentStatus) || CANCELLED.equals(paymentStatus)
+                || "recycling".equals(status) || CANCELED.equals(status) || CANCELLED.equals(status)) {
             return ChargeState.REJECTED;
         }
         return ChargeState.PENDING;
@@ -261,8 +270,19 @@ public class MercadoPagoProvider implements BillingProvider {
         return value.isValueNode() && !value.isNull() ? value.asText() : null;
     }
 
-    private static BigDecimal decimal(JsonNode node) {
-        return node.isNumber() ? node.decimalValue() : null;
+    /** A number, or a number written as a JSON string; null otherwise. */
+    public static BigDecimal decimal(JsonNode node) {
+        if (node.isNumber()) {
+            return node.decimalValue();
+        }
+        if (node.isTextual()) {
+            try {
+                return new BigDecimal(node.asText().trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static Instant instant(String value) {

@@ -1,6 +1,6 @@
 # Product usage
 
-Products report usage counters per organization. Platform owners read them to set tier limits. Code: `com.microboxlabs.miot.core.usage`. Table: `miot_core.product_usage_report`.
+Products report usage counters per organization. Platform owners read them to set offer limits. Code: `com.microboxlabs.miot.core.usage`. Table: `miot_core.product_usage_report`.
 
 ## Reporting
 
@@ -78,7 +78,7 @@ Board content, query text, connection names, hosts, row data, and any other stri
 }
 ```
 
-Each organization lists the latest report of each user and installation in the range. The organization's tier is not included yet. It is added once the product plan table (`miot_core.organization_product_plan`) is merged.
+Each organization lists the latest report of each user and installation in the range. The organization's plan is not included.
 
 ## Errors
 

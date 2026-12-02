@@ -17,10 +17,10 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-/** The organization's tier of a product and what it allows. Only platform owners change it. */
+/** The organization's plan of a product in force and what it allows. */
 @Path("/api/v1/orgs/{organizationId}/products/{product}/plan")
 @Produces(MediaType.APPLICATION_JSON)
-@Tag(name = "Product Plans", description = "Per-organization product tiers")
+@Tag(name = "Product Plans", description = "Per-organization product plans")
 @SecurityRequirement(name = "oidc")
 @Authenticated
 public class OrgProductPlanResource {
@@ -36,9 +36,9 @@ public class OrgProductPlanResource {
 
     @GET
     @Operation(operationId = "getProductPlan",
-            summary = "The organization's plan of a product, its limits and features; FREE when none is in force")
+            summary = "The organization's plan of a product, its limits and features; status NONE when none is in force")
     @PermissionsAllowed(value = CoreAccessCatalog.ORG_READ, permission = OrgPermission.class, params = ORG)
     public Uni<Response> get(@PathParam(ORG) String organizationId, @PathParam("product") String product) {
-        return IamResponses.ok(() -> plans.current(organizationId, product));
+        return ProductResponses.ok(() -> plans.current(organizationId, product));
     }
 }

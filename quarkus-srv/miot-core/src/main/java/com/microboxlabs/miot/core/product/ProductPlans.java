@@ -3,7 +3,6 @@ package com.microboxlabs.miot.core.product;
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.model.Organization;
 import com.microboxlabs.miot.core.product.ProductPlan.Source;
-import com.microboxlabs.miot.core.product.ProductPlan.Tier;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -14,77 +13,130 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.NoSuchElementException;
 
 /**
- * Reads and sets an organization's product plan. Errors: {@link NoSuchElementException} for an unknown organization
- * or product, {@link IllegalArgumentException} for a bad request, {@link IllegalStateException} for a sub-account.
+ * The plan in force for an organization. Precedence: a platform owner's plan in force, then a subscription that
+ * gives access, then a trial in force, else {@code NONE}. A sub-account answers its parent's plan.
  */
 @ApplicationScoped
 public class ProductPlans {
 
     public static final String AUDIT_ACTION = "product-plan.updated";
+    public static final String SOURCE_SUBSCRIPTION = "SUBSCRIPTION";
+    public static final String SOURCE_TRIAL = "TRIAL";
+
+    public enum Status { NONE, TRIAL, ACTIVE, PAST_DUE, CANCELED }
+
+    public record OfferRef(String code, String name) {
+    }
+
+    /** {@code offer}, {@code limits}, {@code features} and {@code source} are null when the status is NONE. */
+    public record PlanView(String product, Status status, OfferRef offer, Map<String, Integer> limits,
+            Map<String, Boolean> features, Instant validUntil, Instant trialEndsAt, Instant introUntil,
+            Long introPrice, String source) {
+    }
 
     /** {@code validUntil} is ISO-8601; null means no end. {@code source} defaults to {@code MANUAL}. */
-    public record SetPlanRequest(String tier, String source, String validUntil) {
+    public record SetPlanRequest(String offer, String source, String validUntil) {
     }
 
-    public record PlanView(String product, Tier tier, Source source, Instant validUntil, TramaTiers.Limits limits,
-            TramaTiers.Features features) {
-    }
-
-    private final TramaTiers trama;
     private final Clock clock;
 
     @Inject
-    public ProductPlans(TramaTiers trama) {
-        this(trama, Clock.systemUTC());
+    public ProductPlans() {
+        this(Clock.systemUTC());
     }
 
-    ProductPlans(TramaTiers trama, Clock clock) {
-        this.trama = trama;
+    ProductPlans(Clock clock) {
         this.clock = clock;
     }
 
-    /** The plan in force; a sub-account answers its parent's. */
     public Uni<PlanView> current(String slug, String product) {
-        String code = product(product);
-        return Panache.withSession(() -> organization(slug)
-                .flatMap(org -> ProductPlan.find(rootId(org), code))
-                .map(row -> view(code, row)));
+        return Panache.withSession(() -> ProductOffers.requireProduct(product)
+                .flatMap(p -> ProductOffers.organization(slug))
+                .flatMap(org -> effective(ProductOffers.rootId(org), product)));
+    }
+
+    /** The plan in force for a top-level organization. Needs a session. */
+    public Uni<PlanView> effective(Long organizationId, String product) {
+        Instant now = clock.instant();
+        return ProductPlan.find(organizationId, product).flatMap(manual -> inForce(manual, now)
+                ? fromManual(product, manual)
+                : fromSubscriptionOrTrial(organizationId, product, now));
+    }
+
+    private static Uni<PlanView> fromSubscriptionOrTrial(Long organizationId, String product, Instant now) {
+        return ProductSubscription.findGranting(organizationId, product, now).flatMap(sub -> sub != null
+                ? fromSubscription(product, sub, now)
+                : ProductTrial.find(organizationId, product).flatMap(trial -> fromTrial(product, trial, now)));
+    }
+
+    private static boolean inForce(ProductPlan manual, Instant now) {
+        return manual != null && (manual.validUntil == null || manual.validUntil.isAfter(now));
+    }
+
+    private static Uni<PlanView> fromManual(String product, ProductPlan manual) {
+        return ProductOffer.byCode(product, manual.offer).map(offer -> view(product, Status.ACTIVE, offer,
+                new Dates(manual.validUntil, null, null, null), manual.source.name()));
+    }
+
+    private static Uni<PlanView> fromSubscription(String product, ProductSubscription sub, Instant now) {
+        boolean intro = sub.introUntil != null && sub.introUntil.isAfter(now);
+        Dates dates = new Dates(sub.paidUntil, null, intro ? sub.introUntil : null, intro ? sub.introPrice : null);
+        return ProductOffer.byCode(product, sub.offer).map(offer -> view(product, Status.valueOf(sub.status.name()),
+                offer, dates, SOURCE_SUBSCRIPTION));
+    }
+
+    private static Uni<PlanView> fromTrial(String product, ProductTrial trial, Instant now) {
+        if (trial == null || !trial.endsAt.isAfter(now)) {
+            return Uni.createFrom().item(new PlanView(product, Status.NONE, null, null, null, null, null, null, null,
+                    null));
+        }
+        return ProductOffer.byCode(product, trial.offer).map(offer -> view(product, Status.TRIAL, offer,
+                new Dates(trial.endsAt, trial.endsAt, null, null), SOURCE_TRIAL));
     }
 
     /** Sets the plan of a top-level organization and writes the audit event {@value #AUDIT_ACTION}. */
     public Uni<PlanView> set(String slug, String product, SetPlanRequest body, String actor) {
-        String code = product(product);
-        Tier tier = parse(Tier.class, body == null ? null : body.tier(), "tier", null);
-        Source source = parse(Source.class, body.source(), "source", Source.MANUAL);
-        Instant validUntil = validUntil(body.validUntil());
-        return Panache.withTransaction(() -> organization(slug)
-                .flatMap(ProductPlans::lockedTopLevel)
-                .flatMap(org -> ProductPlan.find(org.id, code)
-                        .flatMap(existing -> save(org, code, existing, tier, source, validUntil, actor)))
-                .map(row -> view(code, row)));
-    }
-
-    private static Uni<Organization> lockedTopLevel(Organization org) {
-        if (org.parent != null) {
-            throw new IllegalStateException("Set the plan on the parent organization");
+        if (body == null || body.offer() == null || body.offer().isBlank()) {
+            throw ProductRefused.badRequest("offer is required");
         }
-        return Organization.lockById(org.id);
+        Source source = source(body.source());
+        Instant validUntil = validUntil(body.validUntil());
+        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+                .flatMap(p -> ProductOffers.require(product, body.offer()))
+                .flatMap(offer -> ProductOffers.organization(slug)
+                        .flatMap(ProductPlans::lockedTopLevel)
+                        .flatMap(org -> ProductPlan.find(org.id, product)
+                                .flatMap(existing -> save(org, product, existing, offer.code(), source, validUntil,
+                                        actor))
+                                .flatMap(saved -> effective(org.id, product)))));
     }
 
-    private Uni<ProductPlan> save(Organization org, String code, ProductPlan existing, Tier tier, Source source,
-            Instant validUntil, String actor) {
+    /** 409 {@code not_top_level} for a sub-account. */
+    public static Organization topLevel(Organization org) {
+        if (org.parent != null) {
+            throw ProductRefused.conflict("not_top_level", "Use the parent organization");
+        }
+        return org;
+    }
+
+    /** 409 {@code not_top_level} for a sub-account; locks the organization row. Needs a transaction. */
+    public static Uni<Organization> lockedTopLevel(Organization org) {
+        return Organization.lockById(topLevel(org).id);
+    }
+
+    private Uni<ProductPlan> save(Organization org, String product, ProductPlan existing, String offer,
+            Source source, Instant validUntil, String actor) {
         ProductPlan row = existing != null ? existing : new ProductPlan();
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("product", code);
-        detail.put("previousTier", existing == null ? null : existing.tier.name());
-        detail.put("tier", tier.name());
+        detail.put("product", product);
+        detail.put("previousOffer", existing == null ? null : existing.offer);
+        detail.put("offer", offer);
         detail.put("source", source.name());
         detail.put("validUntil", validUntil == null ? null : validUntil.toString());
-        row.id = new ProductPlan.Key(org.id, code);
-        row.tier = tier;
+        row.id = new ProductPlan.Key(org.id, product);
+        row.offer = offer;
         row.source = source;
         row.validUntil = validUntil;
         row.updatedBy = actor;
@@ -94,45 +146,23 @@ public class ProductPlans {
                 .call(saved -> Panache.flush());
     }
 
-    private PlanView view(String product, ProductPlan row) {
-        boolean inForce = row != null && (row.validUntil == null || row.validUntil.isAfter(clock.instant()));
-        Tier tier = inForce ? row.tier : Tier.FREE;
-        TramaTiers.Definition definition = trama.of(tier);
-        return new PlanView(product, tier, inForce ? row.source : Source.DEFAULT, inForce ? row.validUntil : null,
-                definition.limits(), definition.features());
+    private record Dates(Instant validUntil, Instant trialEndsAt, Instant introUntil, Long introPrice) {
     }
 
-    private static Uni<Organization> organization(String slug) {
-        return Organization.findBySlug(slug).map(org -> {
-            if (org == null) {
-                throw new NoSuchElementException("Organization not found: " + slug);
-            }
-            return org;
-        });
+    private static PlanView view(String product, Status status, ProductOffer offer, Dates dates, String source) {
+        return new PlanView(product, status, new OfferRef(offer.code(), offer.name), ProductOffers.limitsOf(offer),
+                ProductOffers.featuresOf(offer), dates.validUntil(), dates.trialEndsAt(), dates.introUntil(),
+                dates.introPrice(), source);
     }
 
-    private static Long rootId(Organization org) {
-        return org.parent == null ? org.id : org.parent.id;
-    }
-
-    private static String product(String product) {
-        if (!TramaTiers.PRODUCT.equals(product)) {
-            throw new NoSuchElementException("Unknown product: " + product);
-        }
-        return product;
-    }
-
-    private static <E extends Enum<E>> E parse(Class<E> type, String value, String field, E fallback) {
+    private static Source source(String value) {
         if (value == null || value.isBlank()) {
-            if (fallback == null) {
-                throw new IllegalArgumentException(field + " is required");
-            }
-            return fallback;
+            return Source.MANUAL;
         }
         try {
-            return Enum.valueOf(type, value.trim().toUpperCase(Locale.ROOT));
+            return Source.valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Unknown " + field + ": " + value);
+            throw ProductRefused.badRequest("Unknown source: " + value);
         }
     }
 
@@ -144,10 +174,10 @@ public class ProductPlans {
         try {
             parsed = Instant.parse(value.trim());
         } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException("validUntil must be an ISO-8601 instant");
+            throw ProductRefused.badRequest("validUntil must be an ISO-8601 instant");
         }
         if (!parsed.isAfter(clock.instant())) {
-            throw new IllegalArgumentException("validUntil must be in the future");
+            throw ProductRefused.badRequest("validUntil must be in the future");
         }
         return parsed;
     }

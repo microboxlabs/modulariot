@@ -43,6 +43,12 @@ function toRepresentationItems(items: RepresentationConfig[]): RepresentationIte
   return items.map((r) => ({ ...r, _id: `rep-${++repIdCounter}` }));
 }
 
+function clearRightAxisAssignments(
+  series: RepresentationItem[]
+): RepresentationItem[] {
+  return series.map((r) => (r.yAxisIndex === 1 ? { ...r, yAxisIndex: 0 } : r));
+}
+
 // ============================================================================
 // Component
 // ============================================================================
@@ -71,6 +77,11 @@ export function DashletSettings({
         : [{ columnKey: "", label: "", type: "bar" }]
     )
   );
+  const [axisAssignmentsChanged, setAxisAssignmentsChanged] = useState(false);
+  // Saved charts can have dormant right-axis assignments.
+  const usesRightAxis = axisAssignmentsChanged
+    ? representations.some((r) => r.yAxisIndex === 1)
+    : (config.dualYAxis ?? false);
   const [xAxisLabel, setXAxisLabel] = useState(config.xAxisLabel ?? "");
   const [yAxisLabel, setYAxisLabel] = useState(config.yAxisLabel ?? "");
   const [yAxisLabelRight, setYAxisLabelRight] = useState(config.yAxisLabelRight ?? "");
@@ -180,10 +191,18 @@ export function DashletSettings({
 
   // ── Representation CRUD ────────────────────────────────────────────────────
 
-  const updateRepresentation = (id: string, patch: Partial<RepresentationConfig>) =>
-    setRepresentations((prev) =>
-      prev.map((r) => (r._id === id ? { ...r, ...patch } : r))
-    );
+  const updateRepresentation = (
+    id: string,
+    patch: Partial<RepresentationConfig>
+  ) => {
+    const changesAxis = patch.yAxisIndex !== undefined;
+    if (changesAxis) setAxisAssignmentsChanged(true);
+    setRepresentations((prev) => {
+      const series =
+        changesAxis && !usesRightAxis ? clearRightAxisAssignments(prev) : prev;
+      return series.map((r) => (r._id === id ? { ...r, ...patch } : r));
+    });
+  };
 
   const addRepresentation = () => {
     const defaultType: RepresentationType = "bar";
@@ -195,6 +214,9 @@ export function DashletSettings({
 
   const removeRepresentation = (id: string) => {
     const index = representations.findIndex((r) => r._id === id);
+    if (usesRightAxis && representations[index]?.yAxisIndex === 1) {
+      setAxisAssignmentsChanged(true);
+    }
     if (index >= 0) setCustomColors((prev) => prev.filter((_, i) => i !== index));
     setRepresentations((prev) => prev.filter((r) => r._id !== id));
   };
@@ -213,6 +235,7 @@ export function DashletSettings({
     chartFamily,
     xAxisColumn,
     representations,
+    usesRightAxis,
     xAxisLabel,
     yAxisLabel,
     yAxisLabelRight,
@@ -233,7 +256,6 @@ export function DashletSettings({
   });
 
   const isCartesian = chartFamily === "cartesian";
-  const usesRightAxis = representations.some((r) => (r.yAxisIndex ?? 0) === 1);
 
   // ── Save ───────────────────────────────────────────────────────────────────
 
@@ -273,7 +295,6 @@ export function DashletSettings({
       yAxisLabelRight: yAxisLabelRight || undefined,
       showLegend,
       horizontal,
-      // A second Y axis exists once a series is put on the right one.
       dualYAxis: (isCartesian && usesRightAxis) || undefined,
       colorPalette: "custom",
       customColors,
@@ -352,7 +373,9 @@ export function DashletSettings({
 
         {/* Representations */}
         <SeriesList
-          series={representations}
+          series={
+            usesRightAxis ? representations : clearRightAxisAssignments(representations)
+          }
           colors={customColors}
           single={isSingle}
           isCartesian={isCartesian}

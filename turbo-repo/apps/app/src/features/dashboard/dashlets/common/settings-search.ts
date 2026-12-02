@@ -23,13 +23,15 @@ export function normalizeSearch(text: string): string {
 }
 
 /**
- * The words a setting is known by: its labels, and the aria-label and title
- * of its controls. Falls back to its text when it has none of them.
+ * A setting's visible labels and button text, plus accessible labels and titles.
  */
 function settingWords(element: Element): string {
-  const named = element.querySelectorAll("label, [aria-label], [title]");
+  const visibleLabels = "label, button";
+  const named = element.querySelectorAll(
+    `${visibleLabels}, [aria-label], [title]`
+  );
   const words = [element, ...named].flatMap((el) => [
-    el.tagName === "LABEL" ? el.textContent ?? "" : "",
+    el.matches(visibleLabels) ? el.textContent ?? "" : "",
     el.getAttribute("aria-label") ?? "",
     el.getAttribute("title") ?? "",
   ]);

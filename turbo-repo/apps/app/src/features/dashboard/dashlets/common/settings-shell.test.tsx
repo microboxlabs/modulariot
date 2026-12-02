@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import es from "@/lang/es.json";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { ExpandableSection } from "./settings-fields";
+import { OptionRow, SettingsList } from "./settings-layout";
 import { SettingsShell } from "./settings-shell";
 
 vi.mock("@/features/notifications/notification", () => ({
@@ -26,6 +27,14 @@ function renderShell() {
           content: (
             <ExpandableSection title="Apariencia">
               <label>Mostrar leyenda</label>
+              <SettingsList
+                title="Representaciones"
+                count={0}
+                addLabel="Agregar representación"
+                onAdd={vi.fn()}
+              >
+                {null}
+              </SettingsList>
             </ExpandableSection>
           ),
         },
@@ -73,5 +82,31 @@ describe("SettingsShell search", () => {
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toContain(
       "Proveedor de Datos (0)"
     );
+  });
+
+  it("finds a list by the visible text of its add button", () => {
+    renderShell();
+    search("agregar representacion");
+    expect(screen.getByRole("button", { name: "Agregar representación" })).toBeVisible();
+    expect(screen.getByText("Mostrar leyenda")).not.toBeVisible();
+  });
+
+  it("labels the optional switch and deactivates its controls when off", () => {
+    const onCheckedChange = vi.fn();
+    const { rerender } = render(
+      <OptionRow label="Icono" checked={false} onCheckedChange={onCheckedChange}>
+        <button type="button">Elegir icono</button>
+      </OptionRow>
+    );
+    expect(screen.getByRole("switch", { name: "Icono", checked: false })).toBeVisible();
+    expect(screen.getByText("Elegir icono").closest("[inert]")).not.toBeNull();
+    fireEvent.click(screen.getByText("Icono"));
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
+    rerender(
+      <OptionRow label="Icono" checked onCheckedChange={onCheckedChange}>
+        <button type="button">Elegir icono</button>
+      </OptionRow>
+    );
+    expect(screen.getByRole("button", { name: "Elegir icono" }).closest("[inert]")).toBeNull();
   });
 });

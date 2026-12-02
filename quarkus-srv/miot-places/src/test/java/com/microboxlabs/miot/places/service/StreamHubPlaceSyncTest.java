@@ -85,7 +85,7 @@ class StreamHubPlaceSyncTest {
     private List<Row> rows() {
         List<Row> out = new ArrayList<>();
         gpsPool.query("""
-                SELECT client_id, client_geofence_id, geofence_name, polygon_type, properties::text AS properties,
+                SELECT geofence_id, client_id, client_geofence_id, geofence_name, polygon_type, properties::text AS properties,
                        round(ST_Area(coordinates)) AS area
                 FROM geofences ORDER BY geofence_id""").execute().await().atMost(TIMEOUT).forEach(out::add);
         return out;
@@ -110,8 +110,8 @@ class StreamHubPlaceSyncTest {
         sync.saved(TENANT, "AND-1", place("inner_geofence", "AND-1", "Andén", null, SMALLER));
         assertEquals(2, rows().size(), "an inner geofence is a geofence of its own");
 
-        sync.deleted(TENANT, "SCL", edited);
-        sync.deleted(TENANT, "SCL", edited);
+        sync.deleted(TENANT, "SCL", edited, true);
+        sync.deleted(TENANT, "SCL", edited, true);
         assertEquals(List.of("AND-1"), rows().stream().map(r -> r.getString("client_geofence_id")).toList(),
                 "removed for good; removing it again is no failure");
     }
@@ -127,20 +127,22 @@ class StreamHubPlaceSyncTest {
 
     @Test
     void anImportedGeofencesRowIsAdoptedBySavingAndRemovedByDeleting() {
-        gpsPool.preparedQuery("INSERT INTO geofences (client_id, client_geofence_id, geofence_name, properties)"
-                + " VALUES ($1, 'SCL', 'Legacy', '{\"geofence_type\": 0}')").execute(Tuple.of(TENANT))
-                .await().atMost(TIMEOUT);
+        int originalId = gpsPool.preparedQuery("""
+                INSERT INTO geofences (client_id, client_geofence_id, geofence_name, properties)
+                VALUES ($1, 'SCL', 'Legacy', '{"geofence_type": 0}') RETURNING geofence_id""")
+                .execute(Tuple.of(TENANT)).await().atMost(TIMEOUT).iterator().next().getInteger("geofence_id");
         Place source = place("geofence", "SCL", "New", null, SQUARE);
 
         sync.saved(TENANT, "SCL", source);
         List<Row> rows = rows();
-        assertEquals(1, rows.size(), "the same row: the organization and code are the key");
+        assertEquals(1, rows.size());
+        assertEquals(originalId, rows.get(0).getInteger("geofence_id"));
         assertEquals("New", rows.get(0).getString("geofence_name"));
         String properties = rows.get(0).getString("properties");
         assertTrue(properties.contains("\"created_by\": \"miot-places\""), properties);
         assertTrue(properties.contains(source.id().toString()), properties);
 
-        sync.deleted(TENANT, "SCL", source);
+        sync.deleted(TENANT, "SCL", source, true);
         assertEquals(List.of(), rows());
     }
 
@@ -149,7 +151,7 @@ class StreamHubPlaceSyncTest {
         gpsPool.preparedQuery("INSERT INTO geofences (client_id, client_geofence_id, geofence_name)"
                 + " VALUES ($1, 'SCL', 'Legacy')").execute(Tuple.of(TENANT)).await().atMost(TIMEOUT);
 
-        sync.deleted(TENANT, "SCL", place("geofence", "SCL", "Imported", null, SQUARE));
+        sync.deleted(TENANT, "SCL", place("geofence", "SCL", "Imported", null, SQUARE), true);
 
         assertEquals(List.of(), rows(), "an imported place never edited still owns its row");
     }
@@ -162,7 +164,7 @@ class StreamHubPlaceSyncTest {
         String properties = rows().get(0).getString("properties");
         assertTrue(properties.contains("\"created_by\": \"miot-places\""));
         assertTrue(properties.contains(source.id().toString()));
-        sync.deleted(TENANT, "SCL", source);
+        sync.deleted(TENANT, "SCL", source, true);
         assertEquals(List.of(), rows());
     }
 
@@ -175,7 +177,7 @@ class StreamHubPlaceSyncTest {
         sync.saved("other-client", "SCL", second);
         sync.saved(TENANT, "SCL", first);
         assertEquals(2, rows().size());
-        sync.deleted(TENANT, "SCL", first);
+        sync.deleted(TENANT, "SCL", first, true);
         assertEquals("other-client", rows().get(0).getString("client_id"));
     }
 
@@ -185,7 +187,7 @@ class StreamHubPlaceSyncTest {
                 {"type":"Feature","geometry":{"type":"LineString","coordinates":[[-70,-33],[-69,-32]]},"properties":{}}""";
         Place route = place("route", "R68", "Ruta 68", null, line);
         sync.saved(TENANT, "R68", route);
-        sync.deleted(TENANT, "R68", route);
+        sync.deleted(TENANT, "R68", route, true);
 
         assertEquals(List.of(), rows());
     }
@@ -199,7 +201,7 @@ class StreamHubPlaceSyncTest {
         Place over = place("geofence", "LOC-1", "Encima", null, SQUARE);
 
         assertThrows(IllegalStateException.class, () -> sync.saved(TENANT, "LOC-1", over));
-        sync.deleted(TENANT, "LOC-1", over);
+        sync.deleted(TENANT, "LOC-1", over, true);
 
         assertEquals("Bodega", rows().get(0).getString("geofence_name"));
     }

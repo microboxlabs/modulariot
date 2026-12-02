@@ -24,9 +24,9 @@ import org.jboss.logging.Logger;
  * <p>The organization and code are the key: a row with them is the place's, whoever created it (a geofence
  * imported into Places keeps its GPS row), and the first write marks it as this sync's. The one exception is a trips
  * location geofence ({@code created_by = miot-trips}): it is never replaced or removed, and the place stays pending.
- * Deletes also match the source place ID when the row has one, protecting a newer owner of the code. On with the places
- * component; off while {@code miot.places.sync.enabled} is false (in dev by default) or the GPS database is not
- * configured; what is written meanwhile stays pending.
+ * Deletes match the source UUID, or an unmarked row when the code is free and the row is not newer than the place.
+ * On with the places component; off while {@code miot.places.sync.enabled} is false (in dev by default) or the GPS
+ * database is not configured; what is written meanwhile stays pending.
  */
 @ApplicationScoped
 @IfBuildProperty(name = "miot.component.places.enabled", stringValue = "true")
@@ -47,10 +47,10 @@ public class StreamHubPlaceSync implements PlaceSync {
                SET coordinates = EXCLUDED.coordinates, geofence_name = EXCLUDED.geofence_name, updated_at = now(),
                    properties = EXCLUDED.properties
              WHERE\s""" + WRITABLE + " RETURNING geofence_id";
-    // A row marked by another place is that place's: an old delete must not remove a newer owner's geofence.
     private static final String DELETE = "DELETE FROM geofences WHERE client_id = $1 AND client_geofence_id = $2 AND "
-            + WRITABLE + " AND (geofences.properties->>'miot_place_id' IS NULL"
-            + " OR geofences.properties->>'miot_place_id' = $3)";
+            + WRITABLE + " AND (geofences.properties->>'miot_place_id' = $3"
+            + " OR ($4 AND geofences.properties->>'miot_place_id' IS NULL"
+            + " AND (created_at IS NULL OR created_at <= $5::timestamptz)))";
 
     private final GpsDatabase gps;
     private final boolean enabled;
@@ -104,10 +104,11 @@ public class StreamHubPlaceSync implements PlaceSync {
     }
 
     @Override
-    public void deleted(String tenantCode, String externalCode, Place place) {
+    public void deleted(String tenantCode, String externalCode, Place place, boolean includeUnmarked) {
         requireKey(tenantCode, externalCode, place);
         if (PlaceStore.SYNCED_KINDS.contains(place.kind())) {
-            gps.pool().preparedQuery(DELETE).execute(Tuple.of(tenantCode, externalCode, place.id().toString()))
+            gps.pool().preparedQuery(DELETE).execute(Tuple.of(tenantCode, externalCode, place.id().toString(),
+                            includeUnmarked, place.createdAt()))
                     .await().atMost(TIMEOUT);
         }
     }

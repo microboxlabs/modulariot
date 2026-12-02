@@ -17,8 +17,9 @@ the row with the reserved GPS JSON properties `created_by=miot-places` and `miot
 The one exception is a miot-trips location geofence (`created_by=miot-trips`): it is never replaced or
 removed, and the place stays pending with a warning. The first write replaces the row's name, shape and
 properties with the place's, so a property the place lacks is dropped from the row. A delete removes the
-row of the organization and code unless it is a trips location or carries another place's UUID, so an old
-delete cannot remove a newer place that reused the code. Routes are never copied.
+row if it carries the deleted place's UUID. An unmarked row can be removed if no active geofence holds
+the key and its creation time, when present, is at or before the deleted place's. Trips locations are
+always protected. Routes are never copied.
 
 API writes commit locally before sync. A transaction-scoped advisory lock on the places database
 admits one writer across API calls, retry jobs and replicas. A busy writer leaves changes pending.

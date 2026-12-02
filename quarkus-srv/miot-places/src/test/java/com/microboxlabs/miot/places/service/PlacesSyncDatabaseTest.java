@@ -14,6 +14,7 @@ import io.vertx.mutiny.sqlclient.Tuple;
 import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.sqlclient.PoolOptions;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,6 +41,7 @@ class PlacesSyncDatabaseTest {
         pool = PgBuilder.pool().connectingTo(options).with(new PoolOptions().setMaxSize(2)).using(vertx).build();
         pool.query("CREATE SCHEMA " + schema).execute().await().atMost(TIMEOUT);
         pool.query("CREATE TABLE geofences (client_id TEXT, client_geofence_id TEXT, properties JSONB,"
+                + " created_at TIMESTAMPTZ,"
                 + " UNIQUE(client_id, client_geofence_id))").execute().await().atMost(TIMEOUT);
         sync = new StreamHubPlaceSync(PlacesTestGpsDatabase.writing(pool), true);
     }
@@ -55,11 +57,12 @@ class PlacesSyncDatabaseTest {
 
     private static Place place(String tenant, String code) {
         return new Place(UUID.randomUUID(), tenant, "geofence", null, code, "Example", null, null, null,
-                null, "{}", "{}", null, null, null, null, null, null, null);
+                null, "{}", "{}", null, null, null, OffsetDateTime.parse("2025-01-01T00:00:00Z"), null, null, null);
     }
 
     private void insert(String tenant, String code, String properties) {
-        pool.preparedQuery("INSERT INTO geofences VALUES ($1, $2, $3::text::jsonb)")
+        pool.preparedQuery("INSERT INTO geofences (client_id, client_geofence_id, properties)"
+                + " VALUES ($1, $2, $3::text::jsonb)")
                 .execute(Tuple.of(tenant, code, properties)).await().atMost(TIMEOUT);
     }
 
@@ -74,7 +77,7 @@ class PlacesSyncDatabaseTest {
                 "{\"created_by\":\"miot-trips\"}", "{\"created_by\":\"miot-places\"}"}) {
             Place source = place("client-a", UUID.randomUUID().toString());
             insert(source.tenantCode(), source.externalCode(), properties);
-            sync.deleted(source.tenantCode(), source.externalCode(), source);
+            sync.deleted(source.tenantCode(), source.externalCode(), source, true);
         }
         assertEquals(1, count(), "only the trips location geofence is left");
     }
@@ -86,8 +89,8 @@ class PlacesSyncDatabaseTest {
         insert("client-a", "SHARED", owned);
         insert("client-b", "SHARED", owned);
         insert("client-a", "OTHER", owned);
-        sync.deleted("client-a", "SHARED", source);
-        sync.deleted("client-a", "SHARED", source);
+        sync.deleted("client-a", "SHARED", source, true);
+        sync.deleted("client-a", "SHARED", source, true);
         assertEquals(2, count());
     }
 
@@ -96,9 +99,32 @@ class PlacesSyncDatabaseTest {
         Place previous = place("client-a", "SHARED");
         Place current = place("client-a", "SHARED");
         insert("client-a", "SHARED", "{\"created_by\":\"miot-places\",\"miot_place_id\":\"" + current.id() + "\"}");
-        sync.deleted("client-a", "SHARED", previous);
+        sync.deleted("client-a", "SHARED", previous, true);
         assertEquals(1, count());
-        sync.deleted("client-a", "SHARED", current);
+        sync.deleted("client-a", "SHARED", current, false);
+        assertEquals(0, count());
+    }
+
+    @Test
+    void anOldDeleteKeepsAnUnmarkedRowWhenTheCodeWasReused() {
+        Place source = place("client-a", "SHARED");
+        insert("client-a", "SHARED", null);
+        sync.deleted("client-a", "SHARED", source, false);
+        assertEquals(1, count());
+    }
+
+    @Test
+    void anOldDeleteKeepsAnUnmarkedRowCreatedAfterItsPlace() {
+        Place source = place("client-a", "SHARED");
+        pool.preparedQuery("INSERT INTO geofences (client_id, client_geofence_id, created_at) VALUES ($1, $2, $3)")
+                .execute(Tuple.of("client-a", "SHARED", source.createdAt().plusDays(1))).await().atMost(TIMEOUT);
+
+        sync.deleted("client-a", "SHARED", source, true);
+        assertEquals(1, count());
+
+        pool.preparedQuery("UPDATE geofences SET created_at = $1")
+                .execute(Tuple.of(source.createdAt())).await().atMost(TIMEOUT);
+        sync.deleted("client-a", "SHARED", source, true);
         assertEquals(0, count());
     }
 
@@ -106,8 +132,8 @@ class PlacesSyncDatabaseTest {
     void mismatchedTenantOrCodeNeverReachesTheGpsDatabase() {
         Place source = place("client-a", "SHARED");
         assertThrows(IllegalArgumentException.class, () -> sync.saved("client-b", "SHARED", source));
-        assertThrows(IllegalArgumentException.class, () -> sync.deleted("client-b", "SHARED", source));
-        assertThrows(IllegalArgumentException.class, () -> sync.deleted("client-a", "OTHER", source));
+        assertThrows(IllegalArgumentException.class, () -> sync.deleted("client-b", "SHARED", source, true));
+        assertThrows(IllegalArgumentException.class, () -> sync.deleted("client-a", "OTHER", source, true));
     }
 
     @Test

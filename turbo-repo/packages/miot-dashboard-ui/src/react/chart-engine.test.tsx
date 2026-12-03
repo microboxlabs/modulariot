@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { StrictMode } from "react";
+import { startTransition, StrictMode, Suspense, useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ChartEngineView } from "./chart-engine";
+import { ChartEngineView, type ChartPointEvent } from "./chart-engine";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -97,4 +97,106 @@ it("handles Strict Mode replay and cleans up fallback resize listeners", () => {
   fireEvent(window, new Event("resize"));
   expect(engines[1]!.dispose).toHaveBeenCalledOnce();
   expect(engines[1]!.resize).toHaveBeenCalledOnce();
+});
+
+it("forwards point events to the latest handler and unsubscribes on dispose", () => {
+  let emit: (event: ChartPointEvent) => void = () => {};
+  const unsubscribe = vi.fn();
+  const engine = {
+    ...makeEngine(),
+    onPoint: vi.fn((listener: (event: ChartPointEvent) => void) => {
+      emit = listener;
+      return unsubscribe;
+    }),
+  };
+  const create = () => engine;
+  const first = vi.fn();
+  const second = vi.fn();
+  const view = render(
+    <ChartEngineView
+      createEngine={create}
+      option={{}}
+      ariaLabel=""
+      onPoint={first}
+    />,
+  );
+  view.rerender(
+    <ChartEngineView
+      createEngine={create}
+      option={{}}
+      ariaLabel=""
+      onPoint={second}
+    />,
+  );
+  const event: ChartPointEvent = {
+    kind: "click",
+    rowIndex: 2,
+    clientX: 1,
+    clientY: 1,
+    newTab: false,
+  };
+  emit(event);
+  expect(engine.onPoint).toHaveBeenCalledOnce();
+  expect(first).not.toHaveBeenCalled();
+  expect(second).toHaveBeenCalledWith(event);
+  view.unmount();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+it("keeps the displayed point handler during a suspended update", () => {
+  let emit: (event: ChartPointEvent) => void = () => {};
+  const engine = {
+    ...makeEngine(),
+    onPoint(listener: typeof emit) {
+      emit = listener;
+      return () => {};
+    },
+  };
+  const create = () => engine;
+  const current = vi.fn();
+  const pending = vi.fn();
+  const suspend = vi.fn(() => {
+    throw new Promise<never>(() => {});
+  });
+  function Pending() {
+    suspend();
+    return null;
+  }
+  function Fixture() {
+    const [updating, setUpdating] = useState(false);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => startTransition(() => setUpdating(true))}
+        >
+          Update chart
+        </button>
+        <Suspense fallback={null}>
+          <ChartEngineView
+            createEngine={create}
+            option={updating ? "pending rows" : "current rows"}
+            ariaLabel=""
+            onPoint={updating ? pending : current}
+          />
+          {updating && <Pending />}
+        </Suspense>
+      </>
+    );
+  }
+
+  render(<Fixture />);
+  fireEvent.click(screen.getByRole("button", { name: "Update chart" }));
+  expect(suspend).toHaveBeenCalled();
+  const event: ChartPointEvent = {
+    kind: "click",
+    rowIndex: 0,
+    clientX: 1,
+    clientY: 1,
+    newTab: false,
+  };
+  emit(event);
+  expect(engine.update).toHaveBeenCalledExactlyOnceWith("current rows");
+  expect(current).toHaveBeenCalledWith(event);
+  expect(pending).not.toHaveBeenCalled();
 });

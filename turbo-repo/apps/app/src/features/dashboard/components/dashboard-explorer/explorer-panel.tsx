@@ -77,7 +77,7 @@ import {
   nextSelection,
   type ExplorerSelection,
 } from "./explorer-selection";
-import ExplorerContextMenu from "./explorer-context-menu";
+import { ContextMenu } from "@/features/common/components/context-menu";
 import ExplorerConfirmDialog from "./explorer-confirm-dialog";
 import {
   buildMenuItems,
@@ -804,7 +804,7 @@ export default function ExplorerPanel({
     <>
       {isCards ? cardsBody : listBody}
       {menu && (
-        <ExplorerContextMenu
+        <ContextMenu
           x={menu.x}
           y={menu.y}
           label={menu.target.node?.name ?? t("title")}

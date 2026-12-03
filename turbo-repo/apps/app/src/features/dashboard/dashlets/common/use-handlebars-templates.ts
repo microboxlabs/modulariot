@@ -8,3 +8,4 @@ const engine = createTemplateEngine();
 export const compileTemplates = engine.compileTemplates;
 export const resolveTemplate = engine.resolveTemplate;
 export const resolveHandlebarsField = engine.resolveField;
+export const resolveHandlebarsUrl = engine.resolveUrl;

@@ -9,6 +9,13 @@ import {
   type ChartOptionHost,
   type ChartXAxisDateFormat as XAxisDateFormat,
 } from "./legacy";
+import {
+  LEGEND_ROW_HEIGHT,
+  legendPlacement,
+  legendSideWidth,
+  sideLegendTextStyle,
+  type ChartLegendPlacement,
+} from "./legend";
 export type ChartFamily = "cartesian" | "pie" | "gauge";
 export interface ChartRepresentation {
   columnKey: string;
@@ -21,7 +28,7 @@ export interface ChartRepresentation {
   yAxisIndex?: 0 | 1;
 }
 type RepresentationConfig = ChartRepresentation;
-export interface MixedChartOptions {
+export interface MixedChartOptions extends ChartLegendPlacement {
   chartFamily: ChartFamily;
   xAxisColumn: string;
   representations: RepresentationConfig[];
@@ -114,13 +121,29 @@ function buildCartesianOption(
     };
   }
 
-  const legendHeight = config.showLegend ? 28 : 0;
+  // The legend takes room on its side of the plot.
+  const legendSide = config.showLegend
+    ? (config.legendPosition ?? "bottom")
+    : undefined;
+  const legendSpace = (side: string) =>
+    legendSide === side ? LEGEND_ROW_HEIGHT : 0;
+  const sideLegendWidth =
+    legendSide === "left" || legendSide === "right"
+      ? legendSideWidth(
+          config.representations.map((r) => r.label),
+          containerWidth,
+        )
+      : 0;
+
   const xNameSpace = config.xAxisLabel ? 28 : 0;
-  const gridBottom = Math.max(8, legendHeight + xNameSpace);
+  const gridBottom = Math.max(8, legendSpace("bottom") + xNameSpace);
 
   const hasLeftYLabel = !!config.yAxisLabel;
   const hasRightYLabel = !!(config.dualYAxis && config.yAxisLabelRight);
-  const gridTop = hasLeftYLabel || hasRightYLabel ? 36 : 16;
+  const gridTop =
+    (hasLeftYLabel || hasRightYLabel ? 36 : 16) + legendSpace("top");
+  const gridLeft = 8 + (legendSide === "left" ? sideLegendWidth : 0);
+  const gridRight = 8 + (legendSide === "right" ? sideLegendWidth : 0);
 
   const series = config.representations.map((rep, i) => {
     const paletteColor = colors[i % colors.length];
@@ -184,12 +207,12 @@ function buildCartesianOption(
     tooltip: buildTooltip(config, rows, darkMode, "axis"),
     legend: {
       show: config.showLegend,
-      textStyle: { color: textColor },
-      bottom: 0,
+      textStyle: { color: textColor, ...sideLegendTextStyle(sideLegendWidth) },
+      ...legendPlacement(config),
     },
     grid: {
-      left: 8,
-      right: 8,
+      left: gridLeft,
+      right: gridRight,
       top: gridTop,
       bottom: gridBottom,
       containLabel: true,

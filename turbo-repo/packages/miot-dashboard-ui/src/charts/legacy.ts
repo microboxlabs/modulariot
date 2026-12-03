@@ -10,6 +10,12 @@ import {
   getChartColors as getColors,
   type ChartColorPalette as ColorPalette,
 } from "../core/chart-palettes";
+import {
+  legendPlacement,
+  legendSideWidth,
+  sideLegendTextStyle,
+  type ChartLegendPlacement,
+} from "./legend";
 
 export type ChartType = "line" | "bar" | "pie" | "gauge" | "scatter";
 export type ChartXAxisDateFormat = "none" | "day" | "month" | "year";
@@ -26,7 +32,7 @@ export interface ChartOptionHost {
   colorForValue?: (value: number) => string | undefined;
 }
 
-export interface LegacyChartOptions {
+export interface LegacyChartOptions extends ChartLegendPlacement {
   chartType: ChartType;
   xAxisColumn: string;
   series: SeriesConfig[];
@@ -188,6 +194,7 @@ function buildPieOption(
   colors: string[],
   darkMode: boolean,
   colorForValue: (value: number) => string | undefined,
+  containerWidth: number,
   noDataLabel?: string,
 ): EChartsOption {
   const textColor = darkMode ? DARK_TEXT : LIGHT_TEXT;
@@ -216,19 +223,32 @@ function buildPieOption(
   }, []);
   if (data.length === 0) return noDataOption(darkMode, noDataLabel);
 
+  const position = config.showLegend
+    ? (config.legendPosition ?? "bottom")
+    : undefined;
+  const sideLegend =
+    position === "left" || position === "right" ? position : undefined;
+  const sideWidth = sideLegend
+    ? legendSideWidth(data.map(({ name }) => name), containerWidth)
+    : 0;
+  let centerY = "50%";
+  if (position === "top") centerY = "55%";
+  if (position === "bottom") centerY = "45%";
+
   return {
     color: colors,
     tooltip: buildTooltip(config, rows, darkMode),
     legend: {
       show: config.showLegend,
-      textStyle: { color: textColor },
-      bottom: 0,
+      textStyle: { color: textColor, ...sideLegendTextStyle(sideWidth) },
+      ...legendPlacement(config),
     },
     series: [
       {
         type: "pie",
         radius: ["30%", "65%"],
-        center: ["50%", config.showLegend ? "45%" : "50%"],
+        center: ["50%", centerY],
+        ...(sideLegend ? { [sideLegend]: sideWidth } : {}),
         data,
         label: { color: textColor },
       },
@@ -294,6 +314,7 @@ export function buildLegacyChartOption(
         colors,
         darkMode,
         colorForValue,
+        containerWidth,
         noDataLabel,
       );
     case "gauge":

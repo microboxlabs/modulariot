@@ -42,6 +42,17 @@ describe("isolated template engines", () => {
     }
   });
 
+  it("encodes scalar values and arrays without stringifying objects", () => {
+    const engine = createTemplateEngine();
+    const context = {
+      values: ["north/east", 42, false, 7n],
+      metadata: { name: "North" },
+    };
+    expect(
+      engine.resolveUrl("/chart?values={{values}}&meta={{metadata}}", context),
+    ).toBe("/chart?values=north%2Feast%2C42%2Cfalse%2C7&meta=");
+  });
+
   it("preserves prototype-named data keys as own values", () => {
     const context = buildDataProviderContext([
       { key: "", value: "ignored" },

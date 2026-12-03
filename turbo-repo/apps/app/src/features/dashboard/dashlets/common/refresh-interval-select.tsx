@@ -1,9 +1,10 @@
 "use client";
 
-import { Select, Label } from "flowbite-react";
+import { Label } from "flowbite-react";
 import { REFRESH_INTERVAL_OPTIONS } from "../../types/dashboard.types";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
+import { SettingsSelect } from "./settings-select";
 
 interface RefreshIntervalSelectProps {
   /** Current value: number (seconds) or "inherit" (use dashboard setting) */
@@ -29,23 +30,19 @@ export function RefreshIntervalSelect({
       >
         {t("autoRefresh")}
       </Label>
-      <Select
+      <SettingsSelect
         id="refresh-interval-select"
-        sizing="sm"
+        className="min-w-56"
         value={current}
-        onChange={(e) => {
-          const v = e.target.value;
-          onChange(v === "inherit" ? "inherit" : Number(v));
-        }}
-        className="w-full [&>select]:cursor-pointer"
-      >
-        <option value="inherit">{t("widgetRefreshInherit")}</option>
-        {REFRESH_INTERVAL_OPTIONS.map((opt) => (
-          <option key={opt.value} value={String(opt.value)}>
-            {t(opt.labelKey)}
-          </option>
-        ))}
-      </Select>
+        onChange={(v) => onChange(v === "inherit" ? "inherit" : Number(v))}
+        options={[
+          { value: "inherit", label: t("widgetRefreshInherit") },
+          ...REFRESH_INTERVAL_OPTIONS.map((opt) => ({
+            value: String(opt.value),
+            label: t(opt.labelKey),
+          })),
+        ]}
+      />
     </div>
   );
 }

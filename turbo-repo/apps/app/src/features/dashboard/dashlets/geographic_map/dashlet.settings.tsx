@@ -7,7 +7,6 @@ import {
   Label,
   Textarea,
   TextInput,
-  Select,
   Dropdown,
   DropdownItem,
   Tooltip,
@@ -32,6 +31,7 @@ import {
   HbTextField,
 } from "../common/settings-fields";
 import { DeleteItemButton } from "../common/delete-item-button";
+import { SettingsSelect } from "../common/settings-select";
 import { useActiveProviders } from "../common/use-active-providers";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
 import { PgrestFunctionAutocomplete } from "../common/pgrest-function-autocomplete";
@@ -549,30 +549,22 @@ function PgrestLayerSection({
         >
           {tr("dashboard.settings.dataSourceProvider", dictionary)}
         </Label>
-        <Select
+        <SettingsSelect
           id={`pgrest-ds-${item.id}`}
-          sizing="sm"
           value={item.dataSourceId}
-          onChange={(e) => {
-            onChange({
-              ...item,
-              dataSourceId: e.target.value,
-              pgrestFunctionName: "",
-            });
-          }}
-          className="[&>select]:cursor-pointer"
-        >
-          <option value="">
-            {activeProviders.length === 0
-              ? tr("dashboard.settings.noActiveProviders", dictionary)
-              : tr("dashboard.settings.selectProvider", dictionary)}
-          </option>
-          {activeProviders.map((ds) => (
-            <option key={ds.id} value={ds.id}>
-              {ds.name}
-            </option>
-          ))}
-        </Select>
+          onChange={(dataSourceId) =>
+            onChange({ ...item, dataSourceId, pgrestFunctionName: "" })
+          }
+          options={[
+            {
+              value: "",
+              label: activeProviders.length === 0
+                ? tr("dashboard.settings.noActiveProviders", dictionary)
+                : tr("dashboard.settings.selectProvider", dictionary),
+            },
+            ...activeProviders.map((ds) => ({ value: ds.id, label: ds.name })),
+          ]}
+        />
       </div>
       <div>
         <Label

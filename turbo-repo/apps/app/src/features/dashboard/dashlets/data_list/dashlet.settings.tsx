@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Label, Select } from "flowbite-react";
+import { Label } from "flowbite-react";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, CardLayoutConfig } from "./dashlet";
 import {
@@ -18,6 +18,7 @@ import { TableListSettingsShell } from "../common/table-list-settings-shell";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { useSettingsDirty } from "../common/use-settings-dirty";
 import { CheckboxColumnList } from "../common/settings-sections";
+import { SettingsSelect } from "../common/settings-select";
 import { fromPgrestParamItems } from "../common/pgrest-types";
 import {
   buildPgrestSettingsConfig,
@@ -232,22 +233,18 @@ export function DashletSettings({
           >
             {tr("dashboard.settings.titleColumn", dictionary)}
           </Label>
-          <Select
+          <SettingsSelect
             id="dl-title-col"
-            sizing="sm"
             value={titleColumn}
-            onChange={(e) => setTitleColumn(e.target.value)}
-            className="[&>select]:cursor-pointer"
-          >
-            <option value="">
-              {tr("dashboard.settings.none", dictionary)}
-            </option>
-            {s.columnsWithKeys.map((c) => (
-              <option key={c._id} value={c.key}>
-                {c.label || c.key}
-              </option>
-            ))}
-          </Select>
+            onChange={setTitleColumn}
+            options={[
+              { value: "", label: tr("dashboard.settings.none", dictionary) },
+              ...s.columnsWithKeys.map((c) => ({
+                value: c.key,
+                label: c.label || c.key,
+              })),
+            ]}
+          />
         </div>
 
         <div>
@@ -257,22 +254,18 @@ export function DashletSettings({
           >
             {tr("dashboard.settings.subtitleColumn", dictionary)}
           </Label>
-          <Select
+          <SettingsSelect
             id="dl-subtitle-col"
-            sizing="sm"
             value={subtitleColumn}
-            onChange={(e) => setSubtitleColumn(e.target.value)}
-            className="[&>select]:cursor-pointer"
-          >
-            <option value="">
-              {tr("dashboard.settings.none", dictionary)}
-            </option>
-            {s.columnsWithKeys.map((c) => (
-              <option key={c._id} value={c.key}>
-                {c.label || c.key}
-              </option>
-            ))}
-          </Select>
+            onChange={setSubtitleColumn}
+            options={[
+              { value: "", label: tr("dashboard.settings.none", dictionary) },
+              ...s.columnsWithKeys.map((c) => ({
+                value: c.key,
+                label: c.label || c.key,
+              })),
+            ]}
+          />
         </div>
 
         <CheckboxColumnList

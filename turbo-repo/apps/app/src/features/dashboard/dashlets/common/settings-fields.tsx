@@ -6,7 +6,6 @@ import {
   Label,
   TextInput,
   Textarea,
-  Select,
   Tooltip,
   ToggleSwitch,
 } from "flowbite-react";
@@ -17,6 +16,7 @@ import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { hbValidationProps } from "./handlebars-helpers";
 import { useHbAutocomplete, type HbNamespace } from "./use-hb-autocomplete";
 import { DropdownList } from "./dropdown-list";
+import { SettingsSelect } from "./settings-select";
 import { filterSettings, normalizeSearch, useSettingsSearch } from "./settings-search";
 
 const LABEL_CLS = "text-xs font-normal text-gray-500 dark:text-gray-400";
@@ -224,19 +224,18 @@ export function SettingsSelectField({
       >
         {label}
       </Label>
-      <Select
+      <SettingsSelect
         id={id}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        sizing="sm"
-        className="[&>select]:cursor-pointer"
-      >
-        {available.map((opt) => (
-          <option key={opt.value} value={opt.value} disabled={unsupported(opt.value)}>
-            {opt.label}{unsupported(opt.value) ? ` (${trDynamic("dashboard.requiresMigration", dictionary)})` : ""}
-          </option>
-        ))}
-      </Select>
+        onChange={onChange}
+        options={available.map((opt) => ({
+          value: opt.value,
+          label: unsupported(opt.value)
+            ? `${opt.label} (${trDynamic("dashboard.requiresMigration", dictionary)})`
+            : opt.label,
+          disabled: unsupported(opt.value),
+        }))}
+      />
     </div>
   );
 }

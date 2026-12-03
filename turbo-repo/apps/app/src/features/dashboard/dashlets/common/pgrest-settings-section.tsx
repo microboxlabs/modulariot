@@ -1,6 +1,6 @@
 "use client";
 
-import { Select, TextInput } from "flowbite-react";
+import { TextInput } from "flowbite-react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { SegmentedControl } from "@/features/common/components/segmented-control";
@@ -10,6 +10,7 @@ import { useFilterSuggestions } from "./use-filter-suggestions";
 import { useDashboard } from "../../context/dashboard-context";
 import type { usePgrestSettingsState } from "./use-pgrest-settings-state";
 import { DeleteItemButton } from "./delete-item-button";
+import { SettingsSelect } from "./settings-select";
 import { FieldRow, SETTINGS_WELL_CLASS, SettingsList } from "./settings-layout";
 
 type Pgrest = ReturnType<typeof usePgrestSettingsState>;
@@ -105,28 +106,27 @@ export function PgrestSettingsSection({
     <>
       {onDataSourceIdChange && (
         <FieldRow label={t("fieldProvider")}>
-          <Select
+          <SettingsSelect
             id="pgrest-data-source-provider"
-            sizing="sm"
-            aria-label={t("dataSourceProvider")}
+            ariaLabel={t("dataSourceProvider")}
             value={dataSourceId ?? ""}
-            onChange={(e) => {
-              onDataSourceIdChange(e.target.value);
+            onChange={(id) => {
+              onDataSourceIdChange(id);
               pg.setPgrestFunctionName("");
             }}
-            className="[&>select]:cursor-pointer"
-          >
-            <option value="">
-              {activeProviders?.length === 0
-                ? t("noActiveProviders")
-                : t("selectProvider")}
-            </option>
-            {activeProviders?.map((ds) => (
-              <option key={ds.id} value={ds.id}>
-                {ds.name}
-              </option>
-            ))}
-          </Select>
+            options={[
+              {
+                value: "",
+                label: activeProviders?.length === 0
+                  ? t("noActiveProviders")
+                  : t("selectProvider"),
+              },
+              ...(activeProviders ?? []).map((ds) => ({
+                value: ds.id,
+                label: ds.name,
+              })),
+            ]}
+          />
         </FieldRow>
       )}
       <FieldRow label={t("fieldFunction")} htmlFor="pgrest-fn">

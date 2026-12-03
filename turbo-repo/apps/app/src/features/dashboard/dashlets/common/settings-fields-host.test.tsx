@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpTooltip, SettingsSelectField } from "./settings-fields";
@@ -45,15 +45,16 @@ describe("host data source settings", () => {
           ]}
         />
       );
-      const selected = screen.getByRole("option", {
+      // The field shows the current source, marked as needing migration.
+      const field = screen.getByRole("button", { name: "Source" });
+      expect(field.textContent).toMatch(/requires migration/);
+      fireEvent.click(field);
+      const items = screen.getAllByRole("menuitem");
+      expect(items).toHaveLength(3);
+      const current = screen.getByRole("button", {
         name: /requires migration/,
-      }) as HTMLOptionElement;
-      expect(selected.selected).toBe(true);
-      expect(selected.disabled).toBe(true);
-      expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe(
-        value
-      );
-      expect(screen.getAllByRole("option")).toHaveLength(3);
+      });
+      expect((current as HTMLButtonElement).disabled).toBe(true);
       expect(onChange).not.toHaveBeenCalled();
     }
   );

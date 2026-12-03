@@ -7,11 +7,10 @@
  * then one labeled row per setting), and a dashed button that adds one.
  *
  * Small fixed choices (family, type, Y axis) are segmented controls; only
- * open-ended ones (a column) are dropdowns, so every dropdown is the same
- * native Select.
+ * open-ended ones (a column) are dropdowns: the settings' SettingsSelect.
  */
 import type { ComponentProps, FC } from "react";
-import { Select, ToggleSwitch } from "flowbite-react";
+import { ToggleSwitch } from "flowbite-react";
 import { HiOutlineChartBar } from "react-icons/hi2";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { trDynamic } from "@/features/i18n/tr.service";
@@ -19,6 +18,7 @@ import { AdvancedColorPicker } from "@/features/common/components/advanced-color
 import { SegmentedControl } from "@/features/common/components/segmented-control";
 import { HbInlineInput } from "../common/settings-fields";
 import { DeleteItemButton } from "../common/delete-item-button";
+import { SettingsSelect } from "../common/settings-select";
 import {
   ChoiceField,
   FieldRow,
@@ -271,20 +271,15 @@ function SeriesItem({
       )}
 
       <FieldRow label={t("fieldColumn")}>
-        <Select
-          sizing="sm"
-          aria-label={t("fieldColumn")}
+        <SettingsSelect
+          ariaLabel={t("fieldColumn")}
           value={rep.columnKey}
-          onChange={(event) => update({ columnKey: event.target.value })}
-          className="[&>select]:cursor-pointer"
-        >
-          <option value="">{t("seriesNoColumn")}</option>
-          {columnOptions.map((column) => (
-            <option key={column} value={column}>
-              {column}
-            </option>
-          ))}
-        </Select>
+          onChange={(columnKey) => update({ columnKey })}
+          options={[
+            { value: "", label: t("seriesNoColumn") },
+            ...columnOptions.map((column) => ({ value: column, label: column })),
+          ]}
+        />
       </FieldRow>
 
       {isCartesian && (

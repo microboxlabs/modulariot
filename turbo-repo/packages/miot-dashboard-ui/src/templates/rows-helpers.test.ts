@@ -107,6 +107,10 @@ describe("row helpers", () => {
     expect(render('{{minRows rows "v"}}', data)).toBe("0");
     expect(render('{{maxRows rows "v"}}', data)).toBe("149999");
   });
+
+  it("finds the maximum when every value is negative", () => {
+    expect(render('{{maxRows rows "v"}}', [{ v: -5 }, { v: -2 }])).toBe("-2");
+  });
 });
 
 describe("parseTemplateRows", () => {

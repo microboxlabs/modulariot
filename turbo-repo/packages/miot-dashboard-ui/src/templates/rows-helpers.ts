@@ -76,17 +76,19 @@ export function avgHelper(...args: unknown[]): string {
 export function minHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
   const numbers = numbersOf(rows, column);
-  return numbers.length === 0
-    ? FALLBACK
-    : String(numbers.reduce((minimum, n) => Math.min(minimum, n)));
+  if (numbers.length === 0) return FALLBACK;
+  return String(
+    numbers.reduce((minimum, n) => Math.min(minimum, n), Number.POSITIVE_INFINITY),
+  );
 }
 
 export function maxHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
   const numbers = numbersOf(rows, column);
-  return numbers.length === 0
-    ? FALLBACK
-    : String(numbers.reduce((maximum, n) => Math.max(maximum, n)));
+  if (numbers.length === 0) return FALLBACK;
+  return String(
+    numbers.reduce((maximum, n) => Math.max(maximum, n), Number.NEGATIVE_INFINITY),
+  );
 }
 
 /** The number of rows; with a column, of rows where it is not blank. */

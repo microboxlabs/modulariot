@@ -28,7 +28,7 @@ vi.mock("../common/settings-shell", () => ({
   ),
 }));
 afterEach(cleanup);
-it("applies shared appearance fields while preserving the saved-query binding", () => {
+it("applies the appearance fields while preserving the saved-query binding", () => {
   const onSave = vi.fn();
   const onClose = vi.fn();
   render(
@@ -49,10 +49,8 @@ it("applies shared appearance fields while preserving the saved-query binding", 
   fireEvent.change(screen.getByLabelText("Texto"), {
     target: { value: "Cost {{cost}}" },
   });
-  fireEvent.change(screen.getByLabelText("Alineación"), {
-    target: { value: "right" },
-  });
-  fireEvent.click(screen.getByLabelText("Cursiva"));
+  fireEvent.click(screen.getByRole("radio", { name: /Derecha/ }));
+  fireEvent.click(screen.getByRole("switch"));
   expect(onSave).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Apply"));
   expect(onSave).toHaveBeenCalledWith(

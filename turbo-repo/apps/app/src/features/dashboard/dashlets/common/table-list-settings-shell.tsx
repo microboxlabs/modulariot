@@ -4,7 +4,12 @@ import type { ReactNode } from "react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import type { useSettingsState } from "./use-settings-state";
-import { SettingsTextField } from "./settings-fields";
+import {
+  ExpandableSection,
+  SettingsTextField,
+  SettingsToggleRow,
+} from "./settings-fields";
+import { SettingsSections } from "./settings-layout";
 import {
   ColumnEditor,
   FilterEditor,
@@ -12,7 +17,7 @@ import {
   ActionsEditor,
   DataProviderTab,
 } from "./settings-sections";
-import { SettingsShell } from "./settings-shell";
+import { SettingsShell, buildStandardTabs } from "./settings-shell";
 import { RowColorRuleSetter } from "./row-color-rule-setter";
 import type { ColorRuleOperator } from "./color-rule-types";
 
@@ -94,124 +99,136 @@ export function TableListSettingsShell({
 
   const valuePlaceholder = tr("dashboard.settings.value", dictionary);
 
+  // The settings panel pads the tab itself (16px, from its own stylesheet,
+  // whatever contentClassName says): no padding here, or the sections stop
+  // short of the drawer's edges.
   const visualizationTab = visualizationTabContent ?? (
-    <div className="p-4">
-      <SettingsTextField
-        id={`${id}-title`}
-        label={tr("common.title", dictionary)}
-        value={s.title}
-        onChange={s.setTitle}
-      />
+    <div>
+      <SettingsSections>
+        <ExpandableSection
+          title={tr("dashboard.settings.sectionGeneral", dictionary)}
+        >
+          <SettingsTextField
+            id={`${id}-title`}
+            label={tr("common.title", dictionary)}
+            value={s.title}
+            onChange={s.setTitle}
+          />
 
-      <div className="flex items-center justify-between py-0.5">
-        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-          {tr("dashboard.settings.showRowCount", dictionary)}
-        </label>
-        <input
-          type="checkbox"
-          checked={s.showRowCount}
-          onChange={(e) => s.setShowRowCount(e.target.checked)}
-          className="no-drag h-4 w-4 rounded border-gray-300 text-blue-600 dark:border-gray-600"
-        />
-      </div>
+          <SettingsToggleRow
+            label={tr("dashboard.settings.showRowCount", dictionary)}
+            checked={s.showRowCount}
+            onChange={s.setShowRowCount}
+          />
 
-      {displayOptionsChildren}
+          {displayOptionsChildren}
+        </ExpandableSection>
 
-      <ColumnEditor
-        columns={s.columns}
-        onAdd={s.addColumn}
-        onRemove={s.removeColumn}
-        onReorder={s.setColumns}
-        onUpdate={s.updateColumn}
-        onAddColorMapping={s.addColorMapping}
-        onRemoveColorMapping={s.removeColorMapping}
-        onUpdateColorMapping={s.updateColorMapping}
-        handlebarsColorKeys={handlebarsColorKeys}
-        schemaSuggestions={schemaSuggestions}
-        filterSuggestions={filterSuggestions}
-        labels={{
-          columns: tr("dashboard.settings.columns", dictionary),
-          key: tr("dashboard.settings.key", dictionary),
-          label: tr("dashboard.settings.label", dictionary),
-          addColumn: tr("dashboard.settings.addColumn", dictionary),
-          addMapping: tr("dashboard.settings.addRule", dictionary),
-          stickyColumn: tr("dashboard.settings.stickyColumn", dictionary),
-          rulesLabel: tr("dashboard.settings.colorRules", dictionary),
-          valuePlaceholder,
-          operatorLabels,
-        }}
-      />
+        <ExpandableSection title={tr("dashboard.settings.columns", dictionary)}>
+          <ColumnEditor
+            columns={s.columns}
+            onAdd={s.addColumn}
+            onRemove={s.removeColumn}
+            onReorder={s.setColumns}
+            onUpdate={s.updateColumn}
+            onAddColorMapping={s.addColorMapping}
+            onRemoveColorMapping={s.removeColorMapping}
+            onUpdateColorMapping={s.updateColorMapping}
+            handlebarsColorKeys={handlebarsColorKeys}
+            schemaSuggestions={schemaSuggestions}
+            filterSuggestions={filterSuggestions}
+            labels={{
+              columns: tr("dashboard.settings.columns", dictionary),
+              key: tr("dashboard.settings.key", dictionary),
+              label: tr("dashboard.settings.label", dictionary),
+              addColumn: tr("dashboard.settings.addColumn", dictionary),
+              addMapping: tr("dashboard.settings.addRule", dictionary),
+              stickyColumn: tr("dashboard.settings.stickyColumn", dictionary),
+              rulesLabel: tr("dashboard.settings.colorRules", dictionary),
+              valuePlaceholder,
+              operatorLabels,
+            }}
+          />
 
-      {children}
+          {children}
+        </ExpandableSection>
 
-      <FilterEditor
-        enabled={s.filterEnabled}
-        onToggle={s.setFilterEnabled}
-        items={s.filterItems}
-        columnsWithKeys={s.columnsWithKeys}
-        onAdd={s.addFilterItem}
-        onRemove={s.removeFilterItem}
-        onUpdate={s.updateFilterItem}
-        labels={{
-          filter: tr("dashboard.settings.filter", dictionary),
-          filterRows: tr("dashboard.settings.filterRows", dictionary),
-          label: tr("dashboard.settings.label", dictionary),
-          addFilter: tr("dashboard.settings.addFilter", dictionary),
-        }}
-      />
+        <ExpandableSection
+          title={tr("dashboard.settings.sectionRows", dictionary)}
+        >
+          <FilterEditor
+            enabled={s.filterEnabled}
+            onToggle={s.setFilterEnabled}
+            items={s.filterItems}
+            columnsWithKeys={s.columnsWithKeys}
+            onAdd={s.addFilterItem}
+            onRemove={s.removeFilterItem}
+            onUpdate={s.updateFilterItem}
+            labels={{
+              filter: tr("dashboard.settings.filter", dictionary),
+              filterRows: tr("dashboard.settings.filterRows", dictionary),
+              label: tr("dashboard.settings.label", dictionary),
+              addFilter: tr("dashboard.settings.addFilter", dictionary),
+            }}
+          />
 
-      <SortEditor
-        enabled={s.sortEnabled}
-        onToggle={s.setSortEnabled}
-        sortColumns={s.sortColumns}
-        columnsWithKeys={s.columnsWithKeys}
-        onColumnToggle={s.handleSortColumnToggle}
-        labels={{
-          sort: tr("dashboard.settings.sort", dictionary),
-          sortableColumns: tr("dashboard.settings.sortableColumns", dictionary),
-        }}
-      />
+          <SortEditor
+            enabled={s.sortEnabled}
+            onToggle={s.setSortEnabled}
+            sortColumns={s.sortColumns}
+            columnsWithKeys={s.columnsWithKeys}
+            onColumnToggle={s.handleSortColumnToggle}
+            labels={{
+              sort: tr("dashboard.settings.sort", dictionary),
+              sortableColumns: tr(
+                "dashboard.settings.sortableColumns",
+                dictionary
+              ),
+            }}
+          />
 
-      <RowColorRuleSetter
-        title={tr("dashboard.settings.rowColorRules", dictionary)}
-        enabled={s.rowColorRulesEnabled}
-        onToggle={s.setRowColorRulesEnabled}
-        rules={s.rowColorRuleItems}
-        columns={s.columnsWithKeys}
-        dictionary={dictionary}
-        onAdd={s.addRowColorRule}
-        onRemove={s.removeRowColorRule}
-        onUpdate={s.updateRowColorRule}
-      />
+          <RowColorRuleSetter
+            title={tr("dashboard.settings.rowColorRules", dictionary)}
+            enabled={s.rowColorRulesEnabled}
+            onToggle={s.setRowColorRulesEnabled}
+            rules={s.rowColorRuleItems}
+            columns={s.columnsWithKeys}
+            dictionary={dictionary}
+            onAdd={s.addRowColorRule}
+            onRemove={s.removeRowColorRule}
+            onUpdate={s.updateRowColorRule}
+          />
 
-      <ActionsEditor
-        enabled={s.actionsEnabled}
-        onToggle={s.setActionsEnabled}
-        items={s.actionItems}
-        onAdd={s.addAction}
-        onRemove={s.removeAction}
-        onUpdate={s.updateAction}
-        labels={{
-          actions: tr("dashboard.settings.actions", dictionary),
-          addAction: tr("dashboard.settings.addAction", dictionary),
-          actionName: tr("dashboard.settings.actionName", dictionary),
-          actionLink: tr("dashboard.settings.actionLink", dictionary),
-          actionTarget: tr("dashboard.settings.actionTarget", dictionary),
-          actionTargetSelf: tr(
-            "dashboard.settings.actionTargetSelf",
-            dictionary
-          ),
-          actionTargetBlank: tr(
-            "dashboard.settings.actionTargetBlank",
-            dictionary
-          ),
-        }}
-      />
+          <ActionsEditor
+            enabled={s.actionsEnabled}
+            onToggle={s.setActionsEnabled}
+            items={s.actionItems}
+            onAdd={s.addAction}
+            onRemove={s.removeAction}
+            onUpdate={s.updateAction}
+            labels={{
+              actions: tr("dashboard.settings.actions", dictionary),
+              addAction: tr("dashboard.settings.addAction", dictionary),
+              actionName: tr("dashboard.settings.actionName", dictionary),
+              actionLink: tr("dashboard.settings.actionLink", dictionary),
+              actionTarget: tr("dashboard.settings.actionTarget", dictionary),
+              actionTargetSelf: tr(
+                "dashboard.settings.actionTargetSelf",
+                dictionary
+              ),
+              actionTargetBlank: tr(
+                "dashboard.settings.actionTargetBlank",
+                dictionary
+              ),
+            }}
+          />
+        </ExpandableSection>
+      </SettingsSections>
     </div>
   );
 
   const dataTab = (
-    <div className="p-4">
+    <div>
       <DataProviderTab
         id={id}
         dataMode={s.dataMode}
@@ -232,7 +249,9 @@ export function TableListSettingsShell({
           planner: tr("dashboard.settings.planner", dictionary),
           rowsJsonArray: tr("dashboard.settings.rowsJsonArray", dictionary),
           apiUrl: tr("dashboard.settings.apiUrl", dictionary),
+          query: tr("dashboard.settings.sectionQuery", dictionary),
         }}
+        dictionary={dictionary}
       />
     </div>
   );
@@ -243,18 +262,7 @@ export function TableListSettingsShell({
       onClose={onClose}
       onSave={onSave}
       dictionary={dictionary}
-      tabs={[
-        {
-          id: "visualization",
-          label: tr("dashboard.settings.visualization", dictionary),
-          content: visualizationTab,
-        },
-        {
-          id: "data",
-          label: tr("dashboard.settings.dataProvider", dictionary),
-          content: dataTab,
-        },
-      ]}
+      tabs={buildStandardTabs(dictionary, visualizationTab, dataTab)}
       className="w-[28rem]"
       contentClassName=""
       footer={refreshSelect}

@@ -41,10 +41,13 @@ function getNavigationIndex(
  * `fill` stretches it to its container's width, the options sharing it.
  * `tooltip` shows each option's `title` in the app's tooltip, on hover and
  * focus, instead of the browser's slow native one.
+ * `selected` (instead of `value`) lets several options be on at once: each
+ * click toggles one (`onChange` gets it) and they read as pressed buttons.
  */
 export function SegmentedControl<K extends string>({
   options,
   value,
+  selected,
   onChange,
   label,
   kind = "toggle",
@@ -54,7 +57,8 @@ export function SegmentedControl<K extends string>({
   className,
 }: Readonly<{
   options: readonly SegmentOption<K>[];
-  value: K;
+  value?: K;
+  selected?: readonly K[];
   onChange: (key: K) => void;
   label?: string;
   kind?: SegmentKind;
@@ -64,19 +68,22 @@ export function SegmentedControl<K extends string>({
   className?: string;
 }>) {
   const optionButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  // Several on at once are pressed toggles, whatever `kind` says.
+  const mode: SegmentKind = selected ? "toggle" : kind;
+  const isOn = (key: K) => (selected ? selected.includes(key) : value === key);
   const groupRole = { toggle: undefined, tabs: "tablist", radio: "radiogroup" }[
-    kind
+    mode
   ];
-  const optionRole = { toggle: undefined, tabs: "tab", radio: "radio" }[kind];
+  const optionRole = { toggle: undefined, tabs: "tab", radio: "radio" }[mode];
   const stateProp = {
     toggle: "aria-pressed",
     tabs: "aria-selected",
     radio: "aria-checked",
-  }[kind];
+  }[mode];
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (kind === "toggle") return;
-    const nextIndex = getNavigationIndex(event.key, index, options.length, kind);
+    if (mode === "toggle") return;
+    const nextIndex = getNavigationIndex(event.key, index, options.length, mode);
     if (nextIndex === undefined) return;
     const nextOption = options[nextIndex];
     if (!nextOption) return;
@@ -105,15 +112,16 @@ export function SegmentedControl<K extends string>({
             ref={(element) => {
               optionButtons.current[index] = element;
             }}
-            tabIndex={kind === "toggle" || value === option.key ? 0 : -1}
-            {...{ [stateProp]: value === option.key }}
+            tabIndex={mode === "toggle" || isOn(option.key) ? 0 : -1}
+            {...{ [stateProp]: isOn(option.key) }}
             title={tooltip ? undefined : option.title}
             onClick={() => onChange(option.key)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={twMerge(
               "inline-flex items-center gap-1 rounded-md px-2.5 text-xs transition-colors",
-              fill && "flex-1 justify-center gap-1.5 text-sm",
-              value === option.key
+              fill && "flex-1 justify-center gap-1.5",
+              fill && (size === "sm" ? "text-xs" : "text-sm"),
+              isOn(option.key)
                 ? "bg-gray-100 font-medium text-gray-900 dark:bg-gray-700 dark:text-white"
                 : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
             )}

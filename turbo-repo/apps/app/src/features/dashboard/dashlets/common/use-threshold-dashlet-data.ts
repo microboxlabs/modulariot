@@ -15,14 +15,16 @@ export function useThresholdDashletData<
   fieldDefaults: Record<string, string>
 ) {
   const refreshIntervalMs = useEffectiveRefreshInterval(widgetConfig);
-  const { resolved, loading, fetchError, firstRow } = useDashletPgrest(
+  const { resolved, loading, fetchError, firstRow, rows } = useDashletPgrest(
     config,
     fieldDefaults,
     refreshIntervalMs
   );
   const { color: thresholdColor, appliesTo } = useRowThreshold(
     config.thresholds,
-    firstRow
+    firstRow,
+    undefined,
+    rows
   );
   return { resolved, loading, fetchError, thresholdColor, appliesTo };
 }

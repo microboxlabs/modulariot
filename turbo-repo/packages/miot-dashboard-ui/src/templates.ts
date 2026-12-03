@@ -1,5 +1,7 @@
 export {
   parseTemplateRow,
+  parseTemplateRows,
+  parseTemplateData,
   createTemplateContext,
   resolveTemplateFields,
 } from "./templates/data-context";
@@ -22,5 +24,29 @@ export {
   datePartHelper,
   timeAgoHelper,
 } from "./templates/helpers";
+export {
+  TEMPLATE_FUNCTIONS,
+  templateFunctionsOf,
+  type TemplateFunctionSpec,
+  type TemplateFunctionArg,
+  type TemplateFunctionGroup,
+  type TemplateArgKind,
+} from "./templates/catalog";
+export {
+  sumHelper,
+  avgHelper,
+  minHelper,
+  maxHelper,
+  countHelper,
+  pickHelper,
+  compareCell,
+  condHelper,
+  allOfHelper,
+  anyOfHelper,
+  rowLiteralHelper,
+  ROW_COMPARE_OPS,
+  type RowCompareOp,
+  type RowCondition,
+} from "./templates/rows-helpers";
 
 export { createChartTooltipFormatter } from "./templates/chart-tooltip";

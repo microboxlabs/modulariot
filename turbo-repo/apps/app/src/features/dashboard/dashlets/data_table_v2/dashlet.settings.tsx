@@ -27,7 +27,11 @@ import {
   RowActionsEditor,
 } from "../common/settings-sections";
 import { RowColorRuleSetter } from "../common/row-color-rule-setter";
-import { SettingsTextField, SettingsToggleRow } from "../common/settings-fields";
+import {
+  ExpandableSection,
+  SettingsTextField,
+  SettingsToggleRow,
+} from "../common/settings-fields";
 import type { ColorRuleOperator } from "../common/color-rule-types";
 import type { RowActionItemWithId } from "../common/action-helpers";
 import {
@@ -40,7 +44,7 @@ import { useDashboard } from "@/features/dashboard/context/dashboard-context";
 import { useDataSources } from "@/features/data-sources/hooks/use-data-sources";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
 import { useSchemaSuggestions } from "../common/use-schema-suggestions";
-import { SidebarSection } from "@/features/task-forms/components/task-bento-form/components/side-data/multimedia-manager.tsx/viewer/sidebar/sidebar-section";
+import { SETTINGS_LABEL_CLASS, SettingsSections } from "../common/settings-layout";
 
 export function DashletSettings({
   isOpen,
@@ -215,112 +219,115 @@ export function DashletSettings({
   };
   const valuePlaceholder = tr("dashboard.settings.value", dictionary);
 
+  // The settings panel already pads the tab (16px, from its own stylesheet):
+  // no padding here, or the sections stop short of the drawer's edges.
   const visualizationTabContent = (
-    <>
-      <SidebarSection title={tr("dashboard.settings.sectionGeneral", dictionary)} defaultExpanded>
-        <div className="space-y-3">
-          <SettingsTextField
-            id="dt2-title"
-            label={tr("common.title", dictionary)}
-            value={s.title}
-            onChange={s.setTitle}
-          />
-          <SettingsToggleRow
-            label={tr("dashboard.settings.showRowCount", dictionary)}
-            checked={s.showRowCount}
-            onChange={s.setShowRowCount}
-          />
-          <SettingsToggleRow
-            label={tr("dashboard.settings.showColumnDividers", dictionary)}
-            checked={showColumnDividers}
-            onChange={setShowColumnDividers}
-          />
-          <SettingsToggleRow
-            label={tr("dashboard.settings.showExport", dictionary)}
-            checked={showExport}
-            onChange={setShowExport}
-          />
-          <SettingsToggleRow
-            label={tr("dashboard.settings.striped", dictionary)}
-            checked={striped}
-            onChange={setStriped}
-          />
-        </div>
-      </SidebarSection>
-
-      <SidebarSection title={tr("dashboard.settings.sectionUtilities", dictionary)} defaultExpanded>
-        <div className="space-y-3">
-          <div>
-            <RowActionsEditor
-              items={rowActionItems}
-              onAdd={addRowAction}
-              onRemove={removeRowAction}
-              onReorder={setRowActionItems}
-              onUpdate={updateRowAction}
-              labels={{
-                addAction: tr("dashboard.settings.addAction", dictionary),
-                actionName: tr("dashboard.settings.actionName", dictionary),
-                actionLink: tr("dashboard.settings.actionLink", dictionary),
-                sameTab: tr("dashboard.settings.actionTargetSelf", dictionary),
-                newTab: tr("dashboard.settings.actionTargetBlank", dictionary),
-                primarySection: tr("dashboard.settings.primarySection", dictionary),
-                secondarySection: tr("dashboard.settings.secondarySection", dictionary),
-                dragActionHere: tr("dashboard.settings.dragActionHere", dictionary),
-              }}
+    <div>
+      <SettingsSections>
+          <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
+            <SettingsTextField
+              id="dt2-title"
+              label={tr("common.title", dictionary)}
+              value={s.title}
+              onChange={s.setTitle}
             />
-          </div>
-        </div>
-      </SidebarSection>
+            <SettingsToggleRow
+              label={tr("dashboard.settings.showRowCount", dictionary)}
+              checked={s.showRowCount}
+              onChange={s.setShowRowCount}
+            />
+            <SettingsToggleRow
+              label={tr("dashboard.settings.showColumnDividers", dictionary)}
+              checked={showColumnDividers}
+              onChange={setShowColumnDividers}
+            />
+            <SettingsToggleRow
+              label={tr("dashboard.settings.showExport", dictionary)}
+              checked={showExport}
+              onChange={setShowExport}
+            />
+            <SettingsToggleRow
+              label={tr("dashboard.settings.striped", dictionary)}
+              checked={striped}
+              onChange={setStriped}
+            />
+          </ExpandableSection>
 
-      <SidebarSection title={tr("dashboard.settings.sectionColumns", dictionary)} defaultExpanded>
-        <div className="space-y-3">
-          <ColumnEditor
-            columns={s.columns}
-            onAdd={s.addColumn}
-            onRemove={s.removeColumn}
-            onReorder={s.setColumns}
-            onUpdate={s.updateColumn}
-            onAddColorMapping={s.addColorMapping}
-            onRemoveColorMapping={s.removeColorMapping}
-            onUpdateColorMapping={s.updateColorMapping}
-            handlebarsColorKeys
-            schemaSuggestions={schemaSuggestions}
-            filterSuggestions={filterSuggestions}
-            labels={{
-              columns: tr("dashboard.settings.columns", dictionary),
-              key: tr("dashboard.settings.key", dictionary),
-              label: tr("dashboard.settings.label", dictionary),
-              addColumn: tr("dashboard.settings.addColumn", dictionary),
-              addMapping: tr("dashboard.settings.addRule", dictionary),
-              stickyColumn: tr("dashboard.settings.stickyColumn", dictionary),
-              rulesLabel: tr("dashboard.settings.colorRules", dictionary),
-              valuePlaceholder,
-              operatorLabels,
-              decoratorPlaceholder: tr("dashboard.settings.decoratorPlaceholder", dictionary),
-            }}
-          />
-        </div>
-      </SidebarSection>
+          <ExpandableSection title={tr("dashboard.settings.sectionUtilities", dictionary)}>
+            <div className="space-y-3">
+              <div>
+                <RowActionsEditor
+                  items={rowActionItems}
+                  onAdd={addRowAction}
+                  onRemove={removeRowAction}
+                  onReorder={setRowActionItems}
+                  onUpdate={updateRowAction}
+                  labels={{
+                    addAction: tr("dashboard.settings.addAction", dictionary),
+                    actionName: tr("dashboard.settings.actionName", dictionary),
+                    actionLink: tr("dashboard.settings.actionLink", dictionary),
+                    sameTab: tr("dashboard.settings.actionTargetSelf", dictionary),
+                    newTab: tr("dashboard.settings.actionTargetBlank", dictionary),
+                    primarySection: tr("dashboard.settings.primarySection", dictionary),
+                    secondarySection: tr("dashboard.settings.secondarySection", dictionary),
+                    dragActionHere: tr("dashboard.settings.dragActionHere", dictionary),
+                  }}
+                />
+              </div>
+            </div>
+          </ExpandableSection>
 
-      <SidebarSection
-        title={tr("dashboard.settings.sectionColoring", dictionary)}
-        defaultExpanded
-        description={tr("dashboard.settings.rowColorRulesDescription", dictionary)}
-      >
-        <RowColorRuleSetter
-          title={tr("dashboard.settings.rowColorRules", dictionary)}
-          enabled={s.rowColorRuleItems.length > 0}
-          onToggle={s.setRowColorRulesEnabled}
-          rules={s.rowColorRuleItems}
-          columns={s.columnsWithKeys}
-          dictionary={dictionary}
-          onAdd={s.addRowColorRule}
-          onRemove={s.removeRowColorRule}
-          onUpdate={s.updateRowColorRule}
-          hideToggle
-        />
-      </SidebarSection>
-    </>
+          <ExpandableSection title={tr("dashboard.settings.sectionColumns", dictionary)}>
+            <div className="space-y-3">
+              <ColumnEditor
+                columns={s.columns}
+                onAdd={s.addColumn}
+                onRemove={s.removeColumn}
+                onReorder={s.setColumns}
+                onUpdate={s.updateColumn}
+                onAddColorMapping={s.addColorMapping}
+                onRemoveColorMapping={s.removeColorMapping}
+                onUpdateColorMapping={s.updateColorMapping}
+                handlebarsColorKeys
+                schemaSuggestions={schemaSuggestions}
+                filterSuggestions={filterSuggestions}
+                labels={{
+                  columns: tr("dashboard.settings.columns", dictionary),
+                  key: tr("dashboard.settings.key", dictionary),
+                  label: tr("dashboard.settings.label", dictionary),
+                  addColumn: tr("dashboard.settings.addColumn", dictionary),
+                  addMapping: tr("dashboard.settings.addRule", dictionary),
+                  stickyColumn: tr("dashboard.settings.stickyColumn", dictionary),
+                  rulesLabel: tr("dashboard.settings.colorRules", dictionary),
+                  valuePlaceholder,
+                  operatorLabels,
+                  decoratorPlaceholder: tr("dashboard.settings.decoratorPlaceholder", dictionary),
+                }}
+              />
+            </div>
+          </ExpandableSection>
+
+          <ExpandableSection
+            title={tr("dashboard.settings.sectionColoring", dictionary)}
+          >
+            <p className={SETTINGS_LABEL_CLASS}>
+              {tr("dashboard.settings.rowColorRulesDescription", dictionary)}
+            </p>
+            <RowColorRuleSetter
+              title={tr("dashboard.settings.rowColorRules", dictionary)}
+              enabled={s.rowColorRuleItems.length > 0}
+              onToggle={s.setRowColorRulesEnabled}
+              rules={s.rowColorRuleItems}
+              columns={s.columnsWithKeys}
+              dictionary={dictionary}
+              onAdd={s.addRowColorRule}
+              onRemove={s.removeRowColorRule}
+              onUpdate={s.updateRowColorRule}
+              hideToggle
+            />
+          </ExpandableSection>
+      </SettingsSections>
+    </div>
   );
 
   return (

@@ -24,9 +24,24 @@ export function findHandlebarsExpressions(text: string): string[] {
   return results;
 }
 
+/**
+ * Outside quotes, only the allowed characters; inside a quoted argument
+ * (`{{pickRow rows "estado" "Envío" "total"}}`) any text, accents included.
+ */
 function isValidInner(inner: string): boolean {
-  for (const ch of inner) {
-    if (!ALLOWED_INNER_CHARS.has(ch)) return false;
+  let quote: string | null = null;
+  for (let index = 0; index < inner.length; index++) {
+    const ch = inner[index];
+    if (quote) {
+      if (ch === quote && inner[index - 1] !== "\\") quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (
+      !ALLOWED_INNER_CHARS.has(ch) ||
+      (ch === "." && inner[index + 1] === ".")
+    ) {
+      return false;
+    }
   }
   return true;
 }
@@ -41,7 +56,6 @@ export function getHandlebarsStatus(text: string): HandlebarsStatus {
       !inner ||
       inner.endsWith(".") ||
       inner.startsWith(".") ||
-      inner.includes("..") ||
       !isValidInner(inner)
     ) {
       return "invalid";
@@ -67,6 +81,20 @@ export function getFlowbiteColor(
     default:
       return "gray";
   }
+}
+
+/**
+ * Props for a field that holds a `{{template}}`: Flowbite's plain gray look,
+ * and `data-validation`, which colors its text and border green when the
+ * template is valid and red when not (globals.css).
+ */
+export function hbValidationProps(text: string) {
+  const status = getHandlebarsStatus(text);
+  return {
+    color: "gray" as const,
+    "data-validation": status,
+    "aria-invalid": status === "invalid" || undefined,
+  };
 }
 
 /**

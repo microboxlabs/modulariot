@@ -1,12 +1,12 @@
 "use client";
 
-import { Button, TextInput } from "flowbite-react";
+import { TextInput } from "flowbite-react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import type { UseDataProviderReturn } from "./use-data-provider";
 import { DeleteItemButton } from "./delete-item-button";
-
-const stopPropagation = (e: React.MouseEvent) => e.stopPropagation();
+import { ExpandableSection } from "./settings-fields";
+import { SETTINGS_LABEL_CLASS, SettingsList } from "./settings-layout";
 
 interface DataProviderEntriesProps {
   dataProvider: UseDataProviderReturn;
@@ -14,60 +14,59 @@ interface DataProviderEntriesProps {
 }
 
 /**
- * Reusable data provider key-value entries editor.
- * Renders the hint text, entry rows with TextInput pairs, and an "Add Entry" button.
+ * The dashlet's own variables (`{{data_provider.key}}`), as a section of the
+ * data tab: the hint, then a list of key and value with a dashed add.
  */
 export function DataProviderEntries({
   dataProvider,
   dictionary,
 }: Readonly<DataProviderEntriesProps>) {
+  const keyLabel = tr("dashboard.settings.key", dictionary);
+  const valueLabel = tr("common.value", dictionary);
   return (
-    <>
-      <p className="text-xs text-gray-500 dark:text-gray-400">
+    <ExpandableSection
+      title={tr("dashboard.settings.sectionVariables", dictionary)}
+    >
+      <p className={SETTINGS_LABEL_CLASS}>
         {tr("dashboard.settings.defineVariablesHint", dictionary, {
           code: "{{data_provider.key}}",
         })}
       </p>
-      <div className="space-y-2">
+      <SettingsList
+        title={tr("dashboard.settings.sectionVariables", dictionary)}
+        count={dataProvider.dataProvider.length}
+        addLabel={tr("dashboard.settings.addEntry", dictionary)}
+        onAdd={dataProvider.addEntry}
+      >
         {dataProvider.dataProvider.map((entry, i) => (
-          <div
-            key={entry._id}
-            className="flex items-center gap-2 rounded border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700"
-          >
+          <li key={entry._id} className="flex items-center gap-2 p-2">
             <TextInput
               value={entry.key}
               onChange={(e) =>
                 dataProvider.updateEntry(i, "key", e.target.value)
               }
-              placeholder={tr("dashboard.settings.key", dictionary)}
+              placeholder={keyLabel}
+              aria-label={keyLabel}
               sizing="sm"
-              className="flex-1"
+              className="min-w-0 flex-1"
             />
             <TextInput
               value={entry.value}
               onChange={(e) =>
                 dataProvider.updateEntry(i, "value", e.target.value)
               }
-              placeholder={tr("common.value", dictionary)}
+              placeholder={valueLabel}
+              aria-label={valueLabel}
               sizing="sm"
-              className="flex-1"
+              className="min-w-0 flex-1"
             />
             <DeleteItemButton
               onClick={() => dataProvider.removeEntry(i)}
               ariaLabel={`Remove entry ${entry.key || i + 1}`}
             />
-          </div>
+          </li>
         ))}
-      </div>
-      <Button
-        size="xs"
-        color="light"
-        onClick={dataProvider.addEntry}
-        onMouseDown={stopPropagation}
-        className="no-drag w-full"
-      >
-        {tr("dashboard.settings.addEntry", dictionary)}
-      </Button>
-    </>
+      </SettingsList>
+    </ExpandableSection>
   );
 }

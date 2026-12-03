@@ -9,6 +9,7 @@ import { useDashletPgrest } from "../common/use-dashlet-pgrest";
 import { DashletLoading, DashletError } from "../common/dashlet-states";
 import { resolveHandlebarsField } from "../common/use-handlebars-templates";
 import { useEffectiveRefreshInterval } from "../../hooks/use-effective-refresh-interval";
+import { itemsFromRows } from "./items-from-rows";
 import type { ThresholdConfig } from "../common/threshold-types";
 
 // ============================================================================
@@ -20,9 +21,20 @@ import type { ThresholdConfig } from "../common/threshold-types";
 
 export type ChartType = "bar" | "donut";
 
+/** Where the categories come from: listed by hand, or one per query row. */
+export type ItemsSource = "manual" | "data";
+
 export interface DashletConfig extends PgrestDashletFields {
   title: string;
   items: { label: string; value: string; color: string }[];
+  /** Manual when unset. */
+  itemsSource?: ItemsSource;
+  /** From the data: the column naming each category… */
+  labelColumn?: string;
+  /** …and the one holding its value (summed per category). */
+  valueColumn?: string;
+  /** From the data: fixed colors by category name (`#rrggbb`). */
+  categoryColors?: Record<string, string>;
   unit: string;
   showHeader: boolean;
   chartType?: ChartType;
@@ -65,7 +77,7 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
   } = config;
   const refreshIntervalMs = useEffectiveRefreshInterval(widget.config);
 
-  const { resolved, loading, fetchError, firstRow } = useDashletPgrest(
+  const { resolved, loading, fetchError, firstRow, rows } = useDashletPgrest(
     config,
     FIELD_DEFAULTS,
     refreshIntervalMs
@@ -73,21 +85,39 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
 
   // Resolve Handlebars templates in item labels and values (only in remote modes)
   const isStatic = !config.dataMode || config.dataMode === "static";
+  const fromData = config.itemsSource === "data";
   const resolvedItems = useMemo(() => {
-    if (isStatic || !firstRow) {
+    if (fromData) {
+      return itemsFromRows(
+        rows,
+        config.labelColumn ?? "",
+        config.valueColumn ?? "",
+        config.categoryColors
+      );
+    }
+    if (isStatic) {
       return items.map((item) => ({
         label: item.label,
         value: Number(item.value) || 0,
         color: (item.color ?? "").replace(/^#/, ""),
       }));
     }
-    const context = { ...firstRow, row: firstRow };
+    const context = { ...firstRow, row: firstRow, rows };
     return items.map((item) => ({
       label: resolveHandlebarsField(item.label, context),
       value: Number(resolveHandlebarsField(String(item.value), context)) || 0,
       color: (item.color ?? "").replace(/^#/, ""),
     }));
-  }, [items, firstRow, isStatic]);
+  }, [
+    items,
+    firstRow,
+    rows,
+    isStatic,
+    fromData,
+    config.labelColumn,
+    config.valueColumn,
+    config.categoryColors,
+  ]);
 
   if (loading) return <DashletLoading />;
   if (fetchError) return <DashletError message={fetchError} />;

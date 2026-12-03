@@ -1,5 +1,5 @@
 import {
-  parseTemplateRow,
+  parseTemplateData,
   createTemplateContext,
   resolveTemplateFields,
 } from "@microboxlabs/miot-dashboard-ui/templates";
@@ -31,6 +31,8 @@ export interface PgrestResolvedFieldsResult {
   fetchError: string | null;
   /** First row of raw data (for resolving dynamic content beyond simple fields) */
   firstRow: Record<string, unknown> | undefined;
+  /** Every row: `rows` in the templates (`{{sumRows rows "total"}}`). */
+  rows: Record<string, unknown>[];
 }
 
 /**
@@ -83,20 +85,26 @@ export function usePgrestResolvedFields({
   const loading = dataMode === "planner" ? plannerLoading : pgrestLoading;
   const fetchError = dataMode === "planner" ? plannerError : pgrestError;
 
-  const staticRow = useMemo(
-    () => (dataMode === "static" ? parseTemplateRow(staticData) : undefined),
+  const parsedStatic = useMemo(
+    () => parseTemplateData(dataMode === "static" ? staticData : undefined),
     [dataMode, staticData]
   );
-  const firstRow = dataMode === "static" ? staticRow : rows[0];
+  const allRows: Record<string, unknown>[] =
+    dataMode === "static" ? parsedStatic.rows : rows;
+  const firstRow = dataMode === "static" ? parsedStatic.row : rows[0];
   const resolved = useMemo(
     () =>
       resolveTemplateFields(
         fields,
-        createTemplateContext({ row: firstRow, filters: activeFilters }),
+        createTemplateContext({
+          row: firstRow,
+          rows: allRows,
+          filters: activeFilters,
+        }),
         { resolveField: resolveHandlebarsField }
       ),
-    [firstRow, fields, activeFilters]
+    [firstRow, allRows, fields, activeFilters]
   );
 
-  return { resolved, loading, fetchError, firstRow };
+  return { resolved, loading, fetchError, firstRow, rows: allRows };
 }

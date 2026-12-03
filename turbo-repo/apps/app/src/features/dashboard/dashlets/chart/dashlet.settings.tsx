@@ -1,13 +1,12 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Label, Select, Button } from "flowbite-react";
+import { Label, Button } from "flowbite-react";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, ChartType, SeriesConfig, XAxisDateFormat } from "./dashlet";
 import { tr } from "@/features/i18n/tr.service";
 import { AdvancedColorPicker } from "@/features/common/components/advanced-color-picker";
 import {
-  SettingsTextareaField,
   SettingsFieldGrid,
   HbTextField,
   HbTextareaField,
@@ -20,12 +19,15 @@ import { ChartTypePicker } from "./chart-type-picker";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
 import { buildSimplePgrestConfig } from "../common/pgrest-settings-helpers";
-import { PgrestDataTab } from "../common/pgrest-data-tab";
+import { PgrestDataTab, RowsJsonEditor } from "../common/pgrest-data-tab";
 import { useActiveProviders } from "../common/use-active-providers";
 import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
-import { useChartColorSettings, ChartColorRulesEditor } from "./value-color-rules";
+import { useChartColorSettings } from "./value-color-rules";
+import { SettingsSelect } from "../common/settings-select";
+import { useCategoryColors } from "../common/category-colors-editor";
+import { ChartColorsSection } from "../common/chart-colors-section";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
@@ -78,6 +80,7 @@ export function DashletSettings({
   const [showBarLabels, setShowBarLabels] = useState(config.showBarLabels ?? false);
   const [xAxisDateFormat, setXAxisDateFormat] = useState<XAxisDateFormat>(config.xAxisDateFormat ?? "none");
   const colorRules = useChartColorSettings({ valueColorRules: config.valueColorRules });
+  const categoryColors = useCategoryColors(config.categoryColors);
   const [tooltipTemplate, setTooltipTemplate] = useState(config.tooltipTemplate ?? "");
 
   // Data state
@@ -179,12 +182,15 @@ export function DashletSettings({
     title, chartType, xAxisColumn, series, xAxisLabel, yAxisLabel, showLegend,
     customColors, smooth, stacked, horizontal, showBarLabels, xAxisDateFormat,
     tooltipTemplate, colorRulesJson: JSON.stringify(colorRules.rules),
+    categoryColors: categoryColors.items,
     dataMode, rowsJson, pgFn: pg.pgrestFunctionName, pgParams: pg.pgrestParams,
     pgMethod: pg.pgrestHttpMethod, dataSourceId, plannerVariableName,
     refreshValue: refresh.value,
   });
 
   const handleSave = () => {
+    const isPie = chartType === "pie";
+    if (isPie && categoryColors.duplicateNames.size > 0) return;
     let parsedRows = config.rows ?? [];
     if (dataMode === "static") {
       if (rowsError) return;
@@ -202,7 +208,9 @@ export function DashletSettings({
       title, chartType, xAxisColumn,
       series: series.filter((s) => s.columnKey).map(({ _id: _, ...rest }) => rest),
       xAxisLabel, yAxisLabel, showLegend,
-      colorPalette: "custom", customColors,
+      colorPalette: isPie ? config.colorPalette : "custom",
+      customColors,
+      categoryColors: isPie ? categoryColors.saveValue : config.categoryColors,
       smooth, stacked, horizontal, showBarLabels,
       xAxisDateFormat: xAxisDateFormat === "none" ? undefined : xAxisDateFormat,
       tooltipTemplate: tooltipTemplate || undefined,
@@ -228,7 +236,7 @@ export function DashletSettings({
   // ===========================================================================
 
   const visualizationTab = (
-    <div className="space-y-2">
+    <div className="-my-4">
 
       {/* ── General ───────────────────────────────────────────────── */}
       <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
@@ -250,22 +258,20 @@ export function DashletSettings({
             <Label htmlFor="ch-x-col" className="mb-1 block text-xs font-normal text-gray-500 dark:text-gray-400">
               {xAxisColumnLabel}
             </Label>
-            <Select
+            <SettingsSelect
               id="ch-x-col"
               value={xAxisColumn}
-              onChange={(e) => setXAxisColumn(e.target.value)}
-              sizing="sm"
-              className="[&>select]:cursor-pointer"
-            >
-              <option value="">
-                {detectedColumns.length === 0
-                  ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
-                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)}
-              </option>
-              {columnOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </Select>
+              onChange={setXAxisColumn}
+              options={[
+                {
+                  value: "",
+                  label: detectedColumns.length === 0
+                    ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
+                    : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary),
+                },
+                ...columnOptions,
+              ]}
+            />
           </div>
         )}
 
@@ -284,17 +290,16 @@ export function DashletSettings({
                 key={s._id}
                 className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-600 dark:bg-gray-700"
               >
-                <Select
+                <SettingsSelect
+                  className="flex-1"
+                  ariaLabel={tr("dashboard.settings.seriesColumn", dictionary)}
                   value={s.columnKey}
-                  onChange={(e) => updateSeries(s._id, { columnKey: e.target.value })}
-                  sizing="sm"
-                  className="flex-1 [&>select]:cursor-pointer"
-                >
-                  <option value="">{tr("dashboard.settings.seriesColumn", dictionary)}</option>
-                  {columnOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </Select>
+                  onChange={(columnKey) => updateSeries(s._id, { columnKey })}
+                  options={[
+                    { value: "", label: tr("dashboard.settings.seriesColumn", dictionary) },
+                    ...columnOptions,
+                  ]}
+                />
                 <HbInlineInput
                   value={s.label}
                   onChange={(v) => updateSeries(s._id, { label: v })}
@@ -303,11 +308,13 @@ export function DashletSettings({
                   schemaSuggestions={schemaSuggestions}
                   filterSuggestions={filterSuggestions}
                 />
-                <AdvancedColorPicker
-                  value={(customColors[i] ?? "5470c6").replace(/^#/, "")}
-                  onChange={(c) => updateCustomColor(i, `#${c}`)}
-                  title={s.label || tr("dashboard.dashlets.chart.seriesNumber", dictionary, { n: String(i + 1) })}
-                />
+                {chartType !== "pie" && (
+                  <AdvancedColorPicker
+                    value={(customColors[i] ?? "5470c6").replace(/^#/, "")}
+                    onChange={(c) => updateCustomColor(i, `#${c}`)}
+                    title={s.label || tr("dashboard.dashlets.chart.seriesNumber", dictionary, { n: String(i + 1) })}
+                  />
+                )}
                 {series.length > 1 && (
                   <DeleteItemButton
                     onClick={() => removeSeries(s._id)}
@@ -391,16 +398,13 @@ export function DashletSettings({
       </ExpandableSection>
 
       {/* ── Colors & Rules ────────────────────────────────────────── */}
-      <ExpandableSection title={tr("dashboard.settings.sectionColors", dictionary)} defaultOpen={false}>
-        <ChartColorRulesEditor
-          rules={colorRules.rules}
-          dictionary={dictionary}
-          onAdd={colorRules.addRule}
-          onRemove={colorRules.removeRule}
-          onUpdate={colorRules.updateRule}
-          onToggleTarget={colorRules.toggleTarget}
-        />
-      </ExpandableSection>
+      <ChartColorsSection
+        isPie={chartType === "pie"}
+        categoryColors={categoryColors}
+        colorRules={colorRules}
+        source={{ ...pg, dataMode, column: xAxisColumn, rowsJson, dataSourceId, plannerVariableName }}
+        dictionary={dictionary}
+      />
 
       {/* ── Tooltip ───────────────────────────────────────────────── */}
       <ExpandableSection title={tr("dashboard.settings.sectionTooltip", dictionary)} defaultOpen={false}>
@@ -422,36 +426,32 @@ export function DashletSettings({
   // Data Tab
   // ===========================================================================
 
+  const rowsLabel = tr("dashboard.settings.rowsJsonArray", dictionary);
   const dataTab = (
-    <>
-      <PgrestDataTab
-        id="ch-data-mode"
-        dataMode={dataMode}
-        onDataModeChange={setDataMode}
-        pgrest={pg}
-        dictionary={dictionary}
-        plannerVariableName={plannerVariableName}
-        onPlannerVariableNameChange={setPlannerVariableName}
-        onPlannerSchemaDetected={reconcileColumns}
-        dataSourceId={dataSourceId}
-        onDataSourceIdChange={setDataSourceId}
-        activeProviders={activeProviders}
-      />
-      {dataMode === "static" && (
-        <>
-          <SettingsTextareaField
-            id="ch-rows-json"
-            label={tr("dashboard.settings.rowsJsonArray", dictionary)}
+    <PgrestDataTab
+      id="ch-data-mode"
+      dataMode={dataMode}
+      onDataModeChange={setDataMode}
+      pgrest={pg}
+      dictionary={dictionary}
+      plannerVariableName={plannerVariableName}
+      onPlannerVariableNameChange={setPlannerVariableName}
+      onPlannerSchemaDetected={reconcileColumns}
+      dataSourceId={dataSourceId}
+      onDataSourceIdChange={setDataSourceId}
+      activeProviders={activeProviders}
+      staticEditor={{
+        title: rowsLabel,
+        content: (
+          <RowsJsonEditor
             value={rowsJson}
             onChange={handleRowsJsonChange}
-            rows={6}
+            error={rowsError}
+            label={rowsLabel}
           />
-          {rowsError && (
-            <p className="mt-1 text-xs text-red-600 dark:text-red-400">{rowsError}</p>
-          )}
-        </>
-      )}
-    </>
+        ),
+      }}
+    />
   );
 
   return (
@@ -466,6 +466,15 @@ export function DashletSettings({
       title={dashletName}
       widgetId={widgetId}
       isDirty={isDirty}
+      rowsSource={{
+        dataMode,
+        rowsJson,
+        pgrestFunctionName: pg.pgrestFunctionName,
+        pgrestHttpMethod: pg.pgrestHttpMethod,
+        pgrestParams: pg.pgrestParams,
+        dataSourceId,
+        plannerVariableName,
+      }}
     />
   );
 }

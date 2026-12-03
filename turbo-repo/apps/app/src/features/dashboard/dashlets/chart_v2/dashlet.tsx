@@ -1,7 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import type { ChartDateRange as DateRange } from "@microboxlabs/miot-dashboard-ui/core";
+import {
+  normalizeRowActions,
+  type ChartDateRange as DateRange,
+  type RowAction,
+} from "@microboxlabs/miot-dashboard-ui/core";
 import type { DashletComponentProps, DashletLayoutDefaults } from "../types";
 import type { PgrestParam, PgrestHttpMethod } from "../common/pgrest-types";
 import { resolveHandlebarsField } from "../common/use-handlebars-templates";
@@ -17,7 +21,9 @@ import type { ChartColorRulesConfig } from "../chart/value-color-rules";
 export type ChartFamily = "cartesian" | "pie" | "gauge";
 export type RepresentationType = "line" | "bar" | "scatter";
 export type XAxisDateFormat = "none" | "day" | "month" | "year";
-export type { ChartDateRange as DateRange } from "@microboxlabs/miot-dashboard-ui/core";
+export type LegendPosition = "top" | "bottom" | "left" | "right";
+export type LegendAlign = "start" | "center" | "end";
+export type { DateRange };
 
 export interface RepresentationConfig {
   columnKey: string;
@@ -39,6 +45,10 @@ export interface DashletConfig {
   yAxisLabel: string;
   yAxisLabelRight?: string;
   showLegend: boolean;
+  /** The side of the chart the legend sits on; bottom when unset. */
+  legendPosition?: LegendPosition;
+  /** Where the legend lines up along its side; centered when unset. */
+  legendAlign?: LegendAlign;
   horizontal: boolean;
   dualYAxis?: boolean;
   colorPalette: ColorPalette;
@@ -46,7 +56,14 @@ export interface DashletConfig {
   xAxisDateFormat?: XAxisDateFormat;
   defaultDateRange?: DateRange;
   valueColorRules?: ChartColorRulesConfig;
+  /** Pie: fixed slice colors by category name. */
+  categoryColors?: Record<string, string>;
   tooltipTemplate?: string;
+  /**
+   * Drill-down: what clicking a point does. The first runs on click, all are
+   * listed on right-click; links are filled from the point's row.
+   */
+  clickActions?: RowAction[];
   dataMode: "static" | "pgrest" | "planner";
   rows: Record<string, string>[];
   pgrestFunctionName: string;
@@ -156,11 +173,17 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
     ]
   );
 
+  const clickActions = useMemo(
+    () => normalizeRowActions(config.clickActions),
+    [config.clickActions]
+  );
+
   return (
     <ChartDashletView
       data={data}
       option={option}
       seriesLabels={resolvedItems.map((item) => item.label)}
+      clickActions={clickActions}
     />
   );
 }

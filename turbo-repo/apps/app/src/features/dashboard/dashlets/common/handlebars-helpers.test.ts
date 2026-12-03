@@ -3,6 +3,7 @@ import {
   findHandlebarsExpressions,
   getHandlebarsStatus,
   getFlowbiteColor,
+  hbValidationProps,
   resolveDataProperty,
 } from "./handlebars-helpers";
 
@@ -89,6 +90,22 @@ describe("getHandlebarsStatus", () => {
       getHandlebarsStatus('{{datePart row.created_at "year"}}')
     ).toBe("valid");
   });
+
+  it('returns "valid" for row helpers with any text in quotes', () => {
+    expect(getHandlebarsStatus('{{sumRows rows "total"}}')).toBe("valid");
+    expect(
+      getHandlebarsStatus('{{pickRow rows "estado" "Envío pendiente" "total"}}')
+    ).toBe("valid");
+    expect(
+      getHandlebarsStatus(String.raw`{{pickRow rows "estado" "Envío \"A\" $10.." "total"}}`)
+    ).toBe("valid");
+  });
+
+  it('returns "invalid" for disallowed characters outside quotes', () => {
+    expect(getHandlebarsStatus('{{pickRow rows "a" "b" tot$al}}')).toBe(
+      "invalid"
+    );
+  });
 });
 
 describe("getFlowbiteColor", () => {
@@ -128,5 +145,22 @@ describe("resolveDataProperty", () => {
 
   it("returns null for template with text mixed", () => {
     expect(resolveDataProperty("prefix-{{a}}")).toBeNull();
+  });
+});
+
+describe("hbValidationProps", () => {
+  it("keeps Flowbite's gray look and marks the template's status", () => {
+    expect(hbValidationProps("{{row.name}}")).toEqual({
+      color: "gray",
+      "data-validation": "valid",
+      "aria-invalid": undefined,
+    });
+    expect(hbValidationProps("{{row.}}")).toMatchObject({
+      "data-validation": "invalid",
+      "aria-invalid": true,
+    });
+    expect(hbValidationProps("plain")).toMatchObject({
+      "data-validation": "none",
+    });
   });
 });

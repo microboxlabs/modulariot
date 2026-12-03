@@ -85,3 +85,70 @@ it("supports horizontal bars and shares pie/gauge empty-state translations", () 
     ).toMatchObject({ style: { text: "Sin datos" } });
   }
 });
+
+it("places the legend on its side and makes room for it", () => {
+  const rows = [{ name: "A", cost: "5", count: "2" }];
+  const bottom = buildMixedChartOption(config, rows);
+  expect(bottom.legend).toMatchObject({ bottom: 0, left: "center" });
+
+  const top = buildMixedChartOption(
+    { ...config, legendPosition: "top", legendAlign: "end" },
+    rows,
+  );
+  expect(top.legend).toMatchObject({
+    top: 0,
+    left: "right",
+    orient: "horizontal",
+  });
+  expect(top.grid).toMatchObject({ top: 64 });
+
+  const right = buildMixedChartOption(
+    {
+      ...config,
+      legendPosition: "right",
+      legendAlign: "start",
+      representations: [
+        {
+          type: "bar",
+          columnKey: "cost",
+          label: "A long legend label for a narrow chart",
+        },
+      ],
+    },
+    rows,
+    false,
+    undefined,
+    240,
+  );
+  expect(right.legend).toMatchObject({
+    right: 0,
+    top: "top",
+    orient: "vertical",
+    textStyle: { width: 40, overflow: "truncate" },
+  });
+  expect(right.grid).toMatchObject({ right: 88 });
+});
+
+it("reserves a separate area for a side legend on a narrow pie chart", () => {
+  const option = buildMixedChartOption(
+    {
+      ...config,
+      chartFamily: "pie",
+      legendPosition: "left",
+      legendAlign: "center",
+    },
+    [{ name: "A long legend label for a narrow chart", cost: "5" }],
+    false,
+    undefined,
+    240,
+  );
+  expect(option.legend).toMatchObject({
+    left: 0,
+    top: "middle",
+    orient: "vertical",
+    textStyle: { width: 40, overflow: "truncate" },
+  });
+  expect(option.series).toMatchObject([
+    { type: "pie", left: 80, center: ["50%", "50%"] },
+  ]);
+});

@@ -5,12 +5,14 @@ import type { EChartsOption } from "echarts";
 import {
   filterChartRowsByDateRange,
   type ChartDateRange,
+  type RowAction,
 } from "@microboxlabs/miot-dashboard-ui/core";
 import {
   ChartCard,
   ChartEngineView,
 } from "@microboxlabs/miot-dashboard-ui/react";
 import { createDashboardChartEngine } from "./chart-engine";
+import { useChartClickActions } from "./chart-click-actions";
 import type { PgrestParam, PgrestHttpMethod } from "./pgrest-types";
 import { useDashletData } from "./use-dashlet-data";
 import { DashletLoading, DashletError } from "./dashlet-states";
@@ -123,12 +125,12 @@ export function useChartDashletData(
   let effectiveDateFormat: XAxisDateFormat = "none";
   if (isDateAxis) effectiveDateFormat = config.xAxisDateFormat ?? "day";
 
-  // Template context: first row plus active filters.
+  // Template context: the first row (`row`), every row and the filters.
   const { activeFilters } = useDashboardFilters();
   const templateContext = useMemo((): Record<string, unknown> => {
     if (rows.length > 0) {
       const firstRow = rows[0];
-      return { ...firstRow, row: firstRow, filter: activeFilters };
+      return { ...firstRow, row: firstRow, rows, filter: activeFilters };
     }
     return { filter: activeFilters };
   }, [rows, activeFilters]);
@@ -162,6 +164,7 @@ export function useChartDashletData(
     setActiveDateRange,
     effectiveDateFormat,
     templateContext,
+    activeFilters,
     resolvedTitle,
     resolvedXAxisLabel,
     resolvedYAxisLabel,
@@ -176,11 +179,20 @@ export function ChartDashletView({
   data,
   option,
   seriesLabels,
+  clickActions,
 }: Readonly<{
   data: ReturnType<typeof useChartDashletData>;
   option: EChartsOption;
   seriesLabels: string[];
+  /** Drill-down: what clicking a point does (see chart-click-actions.tsx). */
+  clickActions?: readonly RowAction[];
 }>) {
+  const click = useChartClickActions({
+    actions: clickActions,
+    rows: data.filteredRows,
+    filters: data.activeFilters,
+    menuLabel: tr("dashboard.settings.moreActions", data.dictionary),
+  });
   if (data.loading) return <DashletLoading />;
   if (data.fetchError) return <DashletError message={data.fetchError} />;
   return (
@@ -214,7 +226,9 @@ export function ChartDashletView({
         ariaLabel={
           data.resolvedTitle || seriesLabels.join(", ") || data.noDataLabel
         }
+        onPoint={click.onPoint}
       />
+      {click.menu}
     </ChartCard>
   );
 }

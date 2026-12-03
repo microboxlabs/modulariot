@@ -10,6 +10,13 @@ import {
   getChartColors as getColors,
   type ChartColorPalette as ColorPalette,
 } from "../core/chart-palettes";
+import {
+  legendPlacement,
+  legendSideWidth,
+  sideLegendTextStyle,
+  type ChartLegendPlacement,
+} from "./legend";
+import { categoryColorMap } from "./category-colors";
 
 export type ChartType = "line" | "bar" | "pie" | "gauge" | "scatter";
 export type ChartXAxisDateFormat = "none" | "day" | "month" | "year";
@@ -26,7 +33,7 @@ export interface ChartOptionHost {
   colorForValue?: (value: number) => string | undefined;
 }
 
-export interface LegacyChartOptions {
+export interface LegacyChartOptions extends ChartLegendPlacement {
   chartType: ChartType;
   xAxisColumn: string;
   series: SeriesConfig[];
@@ -41,6 +48,11 @@ export interface LegacyChartOptions {
   showBarLabels?: boolean;
   xAxisDateFormat?: ChartXAxisDateFormat;
   tooltipTemplate?: string;
+  /**
+   * A pie's fixed slice colors, by category name. Other categories get a
+   * palette color chosen by their name, never by their row's position.
+   */
+  categoryColors?: Record<string, string>;
 }
 
 function buildCartesianOption(
@@ -188,6 +200,7 @@ function buildPieOption(
   colors: string[],
   darkMode: boolean,
   colorForValue: (value: number) => string | undefined,
+  containerWidth: number,
   noDataLabel?: string,
 ): EChartsOption {
   const textColor = darkMode ? DARK_TEXT : LIGHT_TEXT;
@@ -204,31 +217,49 @@ function buildPieOption(
   >((acc, r, rowIndex) => {
     const v = Number.parseFloat(r[valueSeries.columnKey] ?? "");
     if (Number.isFinite(v)) {
-      const color = colorForValue(v);
-      acc.push({
-        name: r[config.xAxisColumn] ?? "",
-        value: v,
-        rowIndex,
-        ...(color ? { itemStyle: { color } } : {}),
-      });
+      acc.push({ name: String(r[config.xAxisColumn] ?? ""), value: v, rowIndex });
     }
     return acc;
   }, []);
   if (data.length === 0) return noDataOption(darkMode, noDataLabel);
+
+  // A value rule wins; otherwise the category's own color, by its name.
+  const byName = categoryColorMap(
+    data.map((d) => d.name),
+    colors,
+    config.categoryColors,
+  );
+  for (const slice of data) {
+    const color = colorForValue(slice.value) ?? byName.get(slice.name);
+    if (color) slice.itemStyle = { color };
+  }
+
+  const position = config.showLegend
+    ? (config.legendPosition ?? "bottom")
+    : undefined;
+  const sideLegend =
+    position === "left" || position === "right" ? position : undefined;
+  const sideWidth = sideLegend
+    ? legendSideWidth(data.map(({ name }) => name), containerWidth)
+    : 0;
+  let centerY = "50%";
+  if (position === "top") centerY = "55%";
+  if (position === "bottom") centerY = "45%";
 
   return {
     color: colors,
     tooltip: buildTooltip(config, rows, darkMode),
     legend: {
       show: config.showLegend,
-      textStyle: { color: textColor },
-      bottom: 0,
+      textStyle: { color: textColor, ...sideLegendTextStyle(sideWidth) },
+      ...legendPlacement(config),
     },
     series: [
       {
         type: "pie",
         radius: ["30%", "65%"],
-        center: ["50%", config.showLegend ? "45%" : "50%"],
+        center: ["50%", centerY],
+        ...(sideLegend ? { [sideLegend]: sideWidth } : {}),
         data,
         label: { color: textColor },
       },
@@ -294,6 +325,7 @@ export function buildLegacyChartOption(
         colors,
         darkMode,
         colorForValue,
+        containerWidth,
         noDataLabel,
       );
     case "gauge":

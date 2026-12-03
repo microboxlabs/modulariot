@@ -14,7 +14,7 @@ import {
   HiOutlineTag,
   HiOutlineTrash,
 } from "react-icons/hi";
-import type { ExplorerMenuItem } from "./explorer-context-menu";
+import type { ContextMenuItem } from "@/features/common/components/context-menu";
 import type { ExplorerTreeNode } from "./explorer-tree.types";
 import type { ExplorerActions } from "./use-explorer-actions";
 
@@ -39,7 +39,7 @@ function createItems(
   folderId: string | null,
   actions: ExplorerActions,
   t: (key: string) => string
-): ExplorerMenuItem[] {
+): ContextMenuItem[] {
   // Inside a folder, creating needs the Editor role on it.
   const locked = folderId !== null && !actions.folderAllows(folderId, "edit");
   return [
@@ -70,9 +70,9 @@ export function buildMenuItems(
   ids: string[],
   actions: ExplorerActions,
   t: (key: string) => string
-): ExplorerMenuItem[] {
+): ContextMenuItem[] {
   const mod = modifierLabel();
-  const paste: ExplorerMenuItem = {
+  const paste: ContextMenuItem = {
     key: "paste",
     label: t("menu.paste"),
     icon: HiOutlineClipboard,
@@ -86,7 +86,7 @@ export function buildMenuItems(
   // The empty panel creates in the folder it shows.
   if (!node) return [...createItems(target.parentId, actions, t), paste];
 
-  const items: ExplorerMenuItem[] = [];
+  const items: ContextMenuItem[] = [];
   const single = ids.length <= 1;
   if (node.kind === "folder" && single) {
     items.push(...createItems(node.id, actions, t));

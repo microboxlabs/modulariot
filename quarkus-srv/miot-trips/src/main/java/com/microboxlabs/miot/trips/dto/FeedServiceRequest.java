@@ -22,7 +22,9 @@ import java.util.Map;
  * located from them after the service is applied (see {@link Site}). Without a site, address and Plus Code cells
  * use the feed's country; a full Plus Code can be located without one. {@code monitoringStart} is when the
  * monitoring of the trip starts (before the presentation): the planned start of the trip's first stage, while that
- * stage is pending; {@code plannedStart} stays the planned departure. Fields added after the first version are left
+ * stage is pending; {@code plannedStart} stays the planned departure. {@code stagePlannedStarts} is the planned
+ * start of any stage of the feed's profile by stage type ({@code unloading}…), while that stage is pending;
+ * {@code monitoringStart} wins for the first stage. Fields added after the first version are left
  * out of the JSON when empty, so the hash of a service that does not send them does not change.
  */
 @RegisterForReflection
@@ -43,12 +45,26 @@ public record FeedServiceRequest(
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<CargoItem> cargo,
         @JsonInclude(JsonInclude.Include.NON_NULL) Site originSite,
         @JsonInclude(JsonInclude.Include.NON_NULL) Site destinationSite,
-        @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime monitoringStart) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime monitoringStart,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, OffsetDateTime> stagePlannedStarts) {
 
     public FeedServiceRequest {
         milestones = milestones == null ? Map.of()
                 : java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(milestones));
         cargo = cargo == null ? List.of() : List.copyOf(cargo);
+        stagePlannedStarts = stagePlannedStarts == null ? Map.of()
+                : java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(stagePlannedStarts));
+    }
+
+    @SuppressWarnings("java:S107") // The feed row without stage planned starts.
+    public FeedServiceRequest(String orderType, String orderRef, String origin, String destination,
+            OffsetDateTime plannedStart, OffsetDateTime plannedEnd, OffsetDateTime actualStart,
+            OffsetDateTime actualArrival, OffsetDateTime actualEnd, Resources resources, JsonNode source,
+            Map<String, MilestoneReport> milestones, Integer slaMinutes, List<CargoItem> cargo, Site originSite,
+            Site destinationSite, OffsetDateTime monitoringStart) {
+        this(orderType, orderRef, origin, destination, plannedStart, plannedEnd, actualStart, actualArrival,
+                actualEnd, resources, source, milestones, slaMinutes, cargo, originSite, destinationSite,
+                monitoringStart, null);
     }
 
     @SuppressWarnings("java:S107") // The feed row without the monitoring start.
@@ -58,7 +74,8 @@ public record FeedServiceRequest(
             Map<String, MilestoneReport> milestones, Integer slaMinutes, List<CargoItem> cargo, Site originSite,
             Site destinationSite) {
         this(orderType, orderRef, origin, destination, plannedStart, plannedEnd, actualStart, actualArrival,
-                actualEnd, resources, source, milestones, slaMinutes, cargo, originSite, destinationSite, null);
+                actualEnd, resources, source, milestones, slaMinutes, cargo, originSite, destinationSite,
+                (OffsetDateTime) null);
     }
 
     @SuppressWarnings("java:S107") // The feed row without sites.

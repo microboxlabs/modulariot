@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Label, ToggleSwitch } from "flowbite-react";
+import { tr } from "@/features/i18n/tr.service";
+import { OptionRow } from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig } from "./dashlet";
 import { SimpleDashletSettings } from "../common/simple-dashlet-settings";
@@ -27,17 +28,12 @@ export function DashletSettings(
       thresholds
       extraSaveFields={{ isSensitive }}
       extraVisualization={
-        <div className="flex items-center justify-between rounded border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-          <div>
-            <Label className="text-sm font-medium">Hidden by default</Label>
-            <p className="text-xs text-gray-500">User must click to reveal</p>
-          </div>
-          <ToggleSwitch
-            checked={isSensitive}
-            onChange={setIsSensitive}
-            label=""
-          />
-        </div>
+        <OptionRow
+          label={tr("dashboard.settings.hiddenByDefault", props.dictionary)}
+          description={tr("dashboard.settings.hiddenByDefaultHint", props.dictionary)}
+          checked={isSensitive}
+          onCheckedChange={setIsSensitive}
+        />
       }
     />
   );

@@ -3,7 +3,9 @@
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import type { DashletSettingsProps } from "../types";
-import { HbTextFieldList } from "./settings-fields";
+import { ExpandableSection, HbTextFieldList } from "./settings-fields";
+import { SettingsSections } from "./settings-layout";
+import { tr } from "@/features/i18n/tr.service";
 import { PgrestDataTab } from "./pgrest-data-tab";
 import { useWidgetRefreshSettings } from "./use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "./settings-shell";
@@ -200,21 +202,29 @@ export function SimpleDashletSettings<C extends object>({
     />
   ) : null;
 
+  // The card's texts, then (when it has any) its look and thresholds.
+  const hasAppearance = Boolean(extraVisualization) || showThresholds;
   const visualizationTab = (
-    <>
-      <HbTextFieldList
-        fields={fields}
-        fieldValues={values}
-        fieldSetters={setters}
-        isPgrest={isPgrest}
-        dictionary={dictionary}
-        schemaSuggestions={schemaSuggestions}
-        schemaSampleRow={schemaSampleRow}
-        filterSuggestions={filterSuggestions}
-      />
-      {extraVisualization}
-      {thresholdNode}
-    </>
+    <SettingsSections>
+      <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
+        <HbTextFieldList
+          fields={fields}
+          fieldValues={values}
+          fieldSetters={setters}
+          isPgrest={isPgrest}
+          dictionary={dictionary}
+          schemaSuggestions={schemaSuggestions}
+          schemaSampleRow={schemaSampleRow}
+          filterSuggestions={filterSuggestions}
+        />
+      </ExpandableSection>
+      {hasAppearance && (
+        <ExpandableSection title={tr("dashboard.settings.sectionAppearance", dictionary)}>
+          {extraVisualization}
+          {thresholdNode}
+        </ExpandableSection>
+      )}
+    </SettingsSections>
   );
 
   const dataTab = (
@@ -238,6 +248,15 @@ export function SimpleDashletSettings<C extends object>({
       title={dashletName}
       widgetId={widgetId}
       isDirty={isDirty}
+      rowsSource={{
+        dataMode,
+        rowsJson: staticData,
+        pgrestFunctionName: dataTabProps.pgrest.pgrestFunctionName,
+        pgrestHttpMethod: dataTabProps.pgrest.pgrestHttpMethod,
+        pgrestParams: dataTabProps.pgrest.pgrestParams,
+        dataSourceId: dataTabProps.dataSourceId,
+        plannerVariableName: dataTabProps.plannerVariableName,
+      }}
     />
   );
 }

@@ -85,6 +85,7 @@ function sheet(ms: TripMilestone[]): TripSheet {
       regularized: false,
       cancelReason: null,
       updatedAt: null,
+      unloadingPlannedStart: null,
       delivery: {
         loads: 2,
         reached: { delivered: 1, accepted: 0, settled: 0 },

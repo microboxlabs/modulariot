@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   Label,
   Dropdown,
   DropdownItem,
@@ -45,9 +44,17 @@ export function ToggleSectionHeader({
   onToggle,
 }: Readonly<ToggleSectionHeaderProps>) {
   return (
-    <div className="flex items-center justify-between">
-      <Label className="text-sm font-medium">{label}</Label>
-      <ToggleSwitch checked={enabled} onChange={onToggle} sizing="sm" />
+    // As the drawer's other on/off settings: the switch, then its name.
+    <div className="flex min-h-8 items-center gap-2">
+      <ToggleSwitch
+        checked={enabled}
+        onChange={onToggle}
+        sizing="sm"
+        label=""
+      />
+      <Label className="text-xs font-medium text-gray-700 dark:text-gray-300">
+        {label}
+      </Label>
     </div>
   );
 }
@@ -68,16 +75,16 @@ export function AddRuleButton({
   className = "",
 }: Readonly<AddRuleButtonProps>) {
   return (
-    <Button
-      color="light"
-      size="xs"
+    // As the drawer's lists' add button: dashed, across the width.
+    <button
+      type="button"
       onClick={onClick}
       onMouseDown={stopPropagation}
-      className={`no-drag w-full ${className}`}
+      className={`no-drag flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 py-2 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-white ${className}`}
     >
-      <HiPlus className="mr-1 h-3 w-3" />
+      <HiPlus className="h-3.5 w-3.5" />
       {label}
-    </Button>
+    </button>
   );
 }
 

@@ -1,12 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Label, ToggleSwitch } from "flowbite-react";
+import {
+  InlineRow,
+  SETTINGS_SWATCH_CLASS,
+  SettingsSections,
+} from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, InfoCardIcon } from "./dashlet";
 import { tr } from "@/features/i18n/tr.service";
 import { IconPickerDropdown } from "@/features/common/components/icon-picker-dropdown";
-import { HbTextField, HbTextareaField } from "../common/settings-fields";
+import {
+  ExpandableSection,
+  HbTextField,
+  HbTextareaField,
+  SettingsToggleRow,
+} from "../common/settings-fields";
 import { useDataProvider } from "../common/use-data-provider";
 import { usePgrestSettingsState } from "../common/use-pgrest-settings-state";
 import { fromPgrestParamItems } from "../common/pgrest-types";
@@ -202,7 +211,8 @@ export function DashletSettings({
   };
 
   const visualizationTab = (
-    <>
+    <SettingsSections>
+      <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
       <HbTextField
         id="title"
         label={tr("common.title", dictionary)}
@@ -271,20 +281,16 @@ export function DashletSettings({
         />
       )}
       {viewMoreUrl.trim() && (
-        <div className="flex items-center justify-between">
-          <Label className="text-sm">
-            {tr("dashboard.settings.openInSameTab", dictionary)}
-          </Label>
-          <ToggleSwitch checked={openInSameTab} onChange={setOpenInSameTab} />
-        </div>
+        <SettingsToggleRow
+          label={tr("dashboard.settings.openInSameTab", dictionary)}
+          checked={openInSameTab}
+          onChange={setOpenInSameTab}
+        />
       )}
+      </ExpandableSection>
 
-      {/* Icon & Colors section */}
-      <div className="space-y-2 pt-2">
-        <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-          <Label className="text-sm font-medium">
-            {tr("dashboard.settings.icon", dictionary)}
-          </Label>
+      <ExpandableSection title={tr("dashboard.settings.sectionAppearance", dictionary)}>
+          <InlineRow label={tr("dashboard.settings.icon", dictionary)}>
           <div className="flex items-center gap-2">
             <IconPickerDropdown
               value={icon}
@@ -296,31 +302,27 @@ export function DashletSettings({
             <AdvancedColorPicker
               value={iconColor}
               onChange={setIconColor}
+              className={SETTINGS_SWATCH_CLASS}
               title={tr("dashboard.settings.selectColor", dictionary)}
             />
           </div>
-        </div>
-        <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-          <Label className="text-sm font-medium">
-            {tr("dashboard.settings.valueColor", dictionary)}
-          </Label>
+          </InlineRow>
+          <InlineRow label={tr("dashboard.settings.valueColor", dictionary)}>
           <AdvancedColorPicker
             value={valueColor}
             onChange={setValueColor}
+            className={SETTINGS_SWATCH_CLASS}
             title={tr("dashboard.settings.selectColor", dictionary)}
           />
-        </div>
-        <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-          <Label className="text-sm font-medium">
-            {tr("dashboard.settings.descriptorColor", dictionary)}
-          </Label>
+          </InlineRow>
+          <InlineRow label={tr("dashboard.settings.descriptorColor", dictionary)}>
           <AdvancedColorPicker
             value={descriptorColor}
             onChange={setDescriptorColor}
+            className={SETTINGS_SWATCH_CLASS}
             title={tr("dashboard.settings.selectColor", dictionary)}
           />
-        </div>
-      </div>
+          </InlineRow>
       <ValueColorRulesEditor
         rules={colorRules.rules}
         dictionary={dictionary}
@@ -329,7 +331,8 @@ export function DashletSettings({
         onUpdate={colorRules.updateRule}
         onToggleTarget={colorRules.toggleTarget}
       />
-    </>
+      </ExpandableSection>
+    </SettingsSections>
   );
 
   const dataTab = (

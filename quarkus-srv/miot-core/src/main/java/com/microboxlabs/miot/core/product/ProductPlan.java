@@ -13,21 +13,18 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.util.Objects;
 
-/** A product's tier for a top-level organization. No row means {@link Tier#FREE}. */
+/** A plan a platform owner set for a top-level organization: an offer, with an optional end. */
 @Entity
 @Table(name = "organization_product_plan", schema = "miot_core")
 public class ProductPlan extends PanacheEntityBase {
 
-    public enum Tier { FREE, STANDARD, MAX, ENTERPRISE }
-
-    public enum Source { DEFAULT, PROMO, MANUAL, PAYMENT }
+    public enum Source { MANUAL, PROMO }
 
     @EmbeddedId
     public Key id;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    public Tier tier;
+    public String offer;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

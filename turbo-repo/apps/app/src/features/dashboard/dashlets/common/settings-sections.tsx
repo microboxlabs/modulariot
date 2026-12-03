@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Textarea, Label, TextInput, Select, Dropdown, DropdownItem, Button } from "flowbite-react";
+import { Textarea, Label, TextInput, Dropdown, DropdownItem } from "flowbite-react";
 import {
   HiChevronDown,
   HiPaintBrush,
@@ -14,9 +14,12 @@ import { DeleteItemButton } from "./delete-item-button";
 import type { FilterItem } from "./filter-helpers";
 import type { FilterItemConfig } from "./filter-types";
 import type { DataMode } from "./column-types";
-import { SettingsTextField, SettingsSelectField, HbInlineInput } from "./settings-fields";
-import { getHandlebarsStatus, getFlowbiteColor } from "./handlebars-helpers";
+import { HbInlineInput } from "./settings-fields";
+import { DataSourceTab, type DataSourcePanel } from "./data-source-tab";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
+import { hbValidationProps } from "./handlebars-helpers";
 import { SuggestionInput } from "./suggestion-input";
+import { SettingsSelect } from "./settings-select";
 import { COLUMN_TYPES, DATA_TYPES } from "./column-types";
 import type { ColorRuleItem } from "./color-rule-helpers";
 import type { ColorRuleOperator } from "./color-rule-types";
@@ -268,7 +271,7 @@ function ColumnCard({
               value={col.type}
               onChange={(v) => onUpdate(col._id, "type", v)}
               suggestions={COLUMN_TYPES}
-              color={getFlowbiteColor(getHandlebarsStatus(col.type))}
+              {...hbValidationProps(col.type)}
             />
           </div>
           <div className="min-w-0 flex-1">
@@ -399,20 +402,15 @@ export function FilterEditor({
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <Select
-                      sizing="sm"
+                    <SettingsSelect
+                      ariaLabel={labels.filter}
                       value={fi.column}
-                      onChange={(e) =>
-                        onUpdate(fi._id, "column", e.target.value)
-                      }
-                      className="[&>select]:cursor-pointer"
-                    >
-                      {columnsWithKeys.map((c) => (
-                        <option key={c._id} value={c.key}>
-                          {c.label || c.key}
-                        </option>
-                      ))}
-                    </Select>
+                      onChange={(column) => onUpdate(fi._id, "column", column)}
+                      options={columnsWithKeys.map((c) => ({
+                        value: c.key,
+                        label: c.label || c.key,
+                      }))}
+                    />
                   </div>
                   <DeleteItemButton
                     onClick={() => onRemove(fi._id)}
@@ -515,7 +513,10 @@ interface DataProviderTabProps {
     planner?: string;
     rowsJsonArray: string;
     apiUrl: string;
+    /** The PostgREST section's title. */
+    query: string;
   };
+  dictionary: I18nRecord;
 }
 
 export function DataProviderTab({
@@ -531,38 +532,20 @@ export function DataProviderTab({
   pgrestContent,
   plannerContent,
   labels,
+  dictionary,
 }: Readonly<DataProviderTabProps>) {
-  const options = [
-    { value: "static", label: labels.staticJson },
-    { value: "dynamic", label: labels.dynamicApi },
-  ];
-  if (pgrestContent !== undefined || dataMode === "pgrest") {
-    options.push({ value: "pgrest", label: labels.pgrest ?? "PGREST" });
-  }
-  if (plannerContent !== undefined || dataMode === "planner") {
-    options.push({ value: "planner", label: labels.planner ?? "Planner" });
-  }
+  const sources: DataMode[] = ["static", "dynamic"];
+  if (pgrestContent !== undefined || dataMode === "pgrest") sources.push("pgrest");
+  if (plannerContent !== undefined || dataMode === "planner") sources.push("planner");
 
-  return (
-    <>
-      <SettingsSelectField
-        id={`${id}-data-mode`}
-        label={labels.dataSource}
-        value={dataMode}
-        onChange={(v) => onDataModeChange(v as DataMode)}
-        options={options}
-      />
-
-      {dataMode === "static" && (
-        <div>
-          <Label
-            htmlFor={`${id}-rows-json`}
-            className="mb-1 block text-sm font-medium"
-          >
-            {labels.rowsJsonArray}
-          </Label>
+  const panels: Partial<Record<DataMode, DataSourcePanel>> = {
+    static: {
+      title: labels.rowsJsonArray,
+      content: (
+        <>
           <Textarea
             id={`${id}-rows-json`}
+            aria-label={labels.rowsJsonArray}
             value={rowsJson}
             onChange={(e) => {
               onRowsJsonChange(e.target.value);
@@ -570,30 +553,41 @@ export function DataProviderTab({
             }}
             rows={8}
             color={rowsJsonError ? "failure" : "gray"}
-            className="font-mono text-xs"
+            className="font-mono text-xs! leading-5"
             placeholder='[{"key": "value"}]'
           />
           {rowsJsonError && (
-            <p className="mt-1 text-xs text-red-500 dark:text-red-400">
-              {rowsJsonError}
-            </p>
+            <p className="text-xs text-red-500 dark:text-red-400">{rowsJsonError}</p>
           )}
-        </div>
-      )}
-
-      {dataMode === "dynamic" && (
-        <SettingsTextField
+        </>
+      ),
+    },
+    dynamic: {
+      title: labels.apiUrl,
+      // The section is titled with the field's name: the input alone.
+      content: (
+        <TextInput
           id={`${id}-api-url`}
-          label={labels.apiUrl}
+          sizing="sm"
+          aria-label={labels.apiUrl}
+          placeholder="https://"
           value={apiUrl}
-          onChange={onApiUrlChange}
+          onChange={(e) => onApiUrlChange(e.target.value)}
         />
-      )}
+      ),
+    },
+  };
+  if (pgrestContent) panels.pgrest = { title: labels.query, content: pgrestContent };
+  if (plannerContent) panels.planner = { title: labels.planner ?? "Planner", content: plannerContent };
 
-      {dataMode === "pgrest" && pgrestContent}
-
-      {dataMode === "planner" && plannerContent}
-    </>
+  return (
+    <DataSourceTab
+      sources={sources}
+      value={dataMode}
+      onChange={onDataModeChange}
+      panels={panels}
+      dictionary={dictionary}
+    />
   );
 }
 
@@ -749,24 +743,15 @@ export function ActionsEditor({
                     />
                   </div>
                   <div className="w-28 shrink-0">
-                    <Select
-                      sizing="sm"
-                      aria-label={labels.actionTarget}
+                    <SettingsSelect<ActionTarget>
+                      ariaLabel={labels.actionTarget}
                       value={item.target}
-                      onChange={(e) =>
-                        onUpdate(
-                          item._id,
-                          "target",
-                          e.target.value as ActionTarget
-                        )
-                      }
-                      className="[&>select]:cursor-pointer"
-                    >
-                      <option value="_blank">
-                        {labels.actionTargetBlank}
-                      </option>
-                      <option value="_self">{labels.actionTargetSelf}</option>
-                    </Select>
+                      onChange={(target) => onUpdate(item._id, "target", target)}
+                      options={[
+                        { value: "_blank", label: labels.actionTargetBlank },
+                        { value: "_self", label: labels.actionTargetSelf },
+                      ]}
+                    />
                   </div>
                   <DeleteItemButton
                     onClick={() => onRemove(item._id)}
@@ -781,7 +766,7 @@ export function ActionsEditor({
                     onChange={(e) =>
                       onUpdate(item._id, "link", e.target.value)
                     }
-                    color={getFlowbiteColor(getHandlebarsStatus(item.link))}
+                    {...hbValidationProps(item.link)}
                   />
                 </div>
               </div>
@@ -911,9 +896,11 @@ function SettingsCard({
   }
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-600 dark:bg-gray-800">
+    // As the drawer's other lists: a bordered item, its header on the lighter
+    // band, its fields on the item below.
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800/50">
       {/* Header */}
-      <div className="flex items-center gap-1 border-b border-gray-200 px-2 py-1.5 dark:border-gray-600">
+      <div className="flex items-center gap-1 rounded-t-[7px] border-b border-gray-200 bg-gray-50 px-2 py-1.5 dark:border-gray-700 dark:bg-gray-800">
         <button
           type="button"
           className={`${dragHandleClass} shrink-0 cursor-grab p-0.5 text-gray-400 hover:text-gray-600 active:cursor-grabbing dark:text-gray-500 dark:hover:text-gray-300`}
@@ -949,7 +936,7 @@ function SettingsCard({
       </div>
 
       {/* Body */}
-      {children && <div className="p-2">{children}</div>}
+      {children && <div className="space-y-2 p-2.5">{children}</div>}
     </div>
   );
 }
@@ -984,7 +971,7 @@ function RowActionCard({
       renderTrigger={() => (
         <button
           type="button"
-          className="flex items-center gap-1 py-1 px-3 rounded-full border border-gray-200 bg-white text-xs font-light text-gray-900 hover:bg-gray-50 dark:border-gray-500 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700"
+          className="flex h-7 items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-50 px-2.5 text-xs text-gray-900 hover:border-gray-400 dark:border-gray-600 dark:bg-gray-900/50 dark:text-white dark:hover:border-gray-500"
         >
           <span>{item.method ?? "goto"}</span>
           <HiChevronDown className="h-3 w-3" />
@@ -1009,13 +996,13 @@ function RowActionCard({
           label=""
           theme={selectorTheme}
           renderTrigger={() => (
-            <Button
+            <button
               type="button"
-              className="flex items-center gap-1.5 h-8 rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm font-light text-gray-900 hover:bg-gray-50 dark:border-gray-500 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700"
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-50 px-2.5 text-xs text-gray-900 hover:border-gray-400 dark:border-gray-600 dark:bg-gray-900/50 dark:text-white dark:hover:border-gray-500"
             >
               <span className="whitespace-nowrap">{item.target === "_blank" ? labels.newTab : labels.sameTab}</span>
-              <HiChevronDown className="h-4 w-4 shrink-0" />
-            </Button>
+              <HiChevronDown className="h-3.5 w-3.5 shrink-0" />
+            </button>
           )}
           >
           <DropdownItem onClick={() => onUpdate(item._id, "target", "_self")}>
@@ -1031,7 +1018,7 @@ function RowActionCard({
             placeholder={labels.actionLink}
             value={item.link}
             onChange={(e) => onUpdate(item._id, "link", e.target.value)}
-            color={getFlowbiteColor(getHandlebarsStatus(item.link))}
+            {...hbValidationProps(item.link)}
           />
         </div>
       </div>
@@ -1073,8 +1060,11 @@ export function RowActionsEditor({
     onReorder(strip([...primaryRef.current, ...next]));
   }
 
-  const primarySectionLabel = "text-[10px] font-semibold uppercase tracking-wide text-blue-500 dark:text-blue-400 mb-1.5";
-  const secondarySectionLabel = "text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-1.5";
+  // Both groups as the drawer's lists: a header band, then the cards.
+  const GROUP_CLASS =
+    "rounded-lg border border-gray-200 dark:border-gray-700";
+  const GROUP_HEADER_CLASS =
+    "rounded-t-[7px] border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400";
   const GROUP = "row-actions-dnd";
 
   const hasAny = primaryList.length > 0 || secondaryList.length > 0;
@@ -1084,15 +1074,15 @@ export function RowActionsEditor({
       {hasAny && (
         <>
           {/* Primary action */}
-          <div className="rounded-lg border border-blue-200 bg-blue-50/40 p-2 dark:border-blue-800/50 dark:bg-blue-900/10">
-            <p className={primarySectionLabel}>{labels.primarySection}</p>
+          <div className={GROUP_CLASS}>
+            <p className={GROUP_HEADER_CLASS}>{labels.primarySection}</p>
             <ReactSortable
               group={GROUP}
               list={primaryList}
               setList={handlePrimary}
               animation={150}
               handle=".ra-drag-handle"
-              className="space-y-2 min-h-1"
+              className="min-h-1 space-y-2 p-2"
             >
               {primaryList.map((item) => (
                 <RowActionCard
@@ -1105,22 +1095,22 @@ export function RowActionsEditor({
               ))}
             </ReactSortable>
             {primaryList.length === 0 && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+              <p className="px-3 pb-2 text-xs text-gray-400 dark:text-gray-500">
                 {labels.dragActionHere ?? "Drag an action here"}
               </p>
             )}
           </div>
 
           {/* Secondary actions — hidden when empty but kept in DOM for cross-list DnD */}
-          <div className={secondaryList.length === 0 ? "hidden" : "rounded-lg border border-gray-200 bg-gray-50/60 p-2 dark:border-gray-600 dark:bg-gray-700/20"}>
-            <p className={secondarySectionLabel}>{labels.secondarySection}</p>
+          <div className={secondaryList.length === 0 ? "hidden" : GROUP_CLASS}>
+            <p className={GROUP_HEADER_CLASS}>{labels.secondarySection}</p>
             <ReactSortable
               group={GROUP}
               list={secondaryList}
               setList={handleSecondary}
               animation={150}
               handle=".ra-drag-handle"
-              className="space-y-2 min-h-1"
+              className="min-h-1 space-y-2 p-2"
             >
               {secondaryList.map((item) => (
                 <RowActionCard

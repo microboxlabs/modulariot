@@ -166,12 +166,12 @@ public class PlatformOrganizationsResource {
     @PUT
     @Path("/{slug}/products/{product}/plan")
     @Operation(summary = "Set a top-level organization's plan of a product",
-            description = "Body {tier, source, validUntil}. 400 bad values, 404 unknown organization or product,"
-                    + " 409 a sub-account.")
+            description = "Body {offer, source, validUntil}. 400 bad values, 404 unknown organization, product or"
+                    + " offer, 409 a sub-account.")
     public Uni<Response> setProductPlan(@PathParam("slug") String slug, @PathParam("product") String product,
             ProductPlans.SetPlanRequest body) {
         return authorizer.requirePlatformOwner()
-                .flatMap(actor -> IamResponses.ok(() -> plans.set(slug, product, body, actor)));
+                .flatMap(actor -> ProductResponses.ok(() -> plans.set(slug, product, body, actor)));
     }
 
     @POST

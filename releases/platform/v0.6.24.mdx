@@ -1,0 +1,32 @@
+# 🔔 Release Notes v0.6.24 — ModularIoT
+
+**Fecha** 03/12/2026
+
+Esta versión actualiza los ajustes de los tableros, muestra la ETA de descarga y corrige la sincronización de las geocercas importadas.
+
+## Evolutivos
+
+- **ETA de descarga.** El tablero de viajes muestra la hora estimada de descarga hasta que comienza la etapa. Las integraciones de viajes pueden enviar la hora planificada de inicio por etapa. [#2782](https://github.com/microboxlabs/modulariot/issues/2782)
+- **Ajustes de los elementos del tablero.** Los ajustes comparten secciones, ayuda y una búsqueda que recorre todas las pestañas. [#2785](https://github.com/microboxlabs/modulariot/issues/2785)
+- **Leyendas y acciones de gráficos.** En Chart v2 puedes elegir dónde aparece la leyenda y abrir enlaces con los datos del punto seleccionado. [#2786](https://github.com/microboxlabs/modulariot/issues/2786)
+- **Selectores de ajustes.** Los menús se abren debajo del campo y admiten navegación y búsqueda por teclado. [#2787](https://github.com/microboxlabs/modulariot/issues/2787)
+- **Plantillas con varias filas.** Las plantillas pueden sumar, contar y buscar en todas las filas. Las tarjetas de estadísticas apiladas pueden mostrar una categoría por fila. [#2789](https://github.com/microboxlabs/modulariot/issues/2789)
+- **Selector de funciones.** El botón ƒ permite elegir una columna, combinar condiciones, aplicar un formato y comprobar el resultado antes de guardar. [#2790](https://github.com/microboxlabs/modulariot/issues/2790)
+
+## Correcciones
+
+- **Colores de gráficos circulares.** Cada categoría conserva su color cuando cambia el orden de las filas o falta otra categoría. Puedes asignar un color fijo por nombre. [#2788](https://github.com/microboxlabs/modulariot/issues/2788)
+- **Geocercas importadas.** StreamHub recibe las ediciones y eliminaciones de lugares importados. Al editar un lugar, se conservan el tipo de zona, el horario y las demás propiedades importadas. [#2784](https://github.com/microboxlabs/modulariot/issues/2784)
+
+## Versiones del stack
+
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.24` |
+| App | `app@v0.6.24` |
+| Docs | `docs@v0.6.23` |
+| Web | `web@v0.6.23` |
+| Modulith | `modulith@v0.5.61` |
+| Harness | `harness@v0.1.16` |
+
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Label, Checkbox, TextInput } from "flowbite-react";
-import { twMerge } from "tailwind-merge";
+import { TextInput } from "flowbite-react";
+import { SegmentedControl } from "@/features/common/components/segmented-control";
+import {
+  ChoiceField,
+  OptionRow,
+  SETTINGS_SWATCH_CLASS,
+  SETTINGS_WELL_CLASS,
+} from "../common/settings-layout";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, CardVariant } from "./dashlet";
 import { SimpleDashletSettings } from "../common/simple-dashlet-settings";
-import {
-  getHandlebarsStatus,
-  getFlowbiteColor,
-} from "../common/handlebars-helpers";
+import { hbValidationProps } from "../common/handlebars-helpers";
 import { IconPickerDropdown } from "@/features/common/components/icon-picker-dropdown";
 import {
   AdvancedColorPicker,
@@ -21,7 +24,10 @@ import {
   ValueColorRulesEditor,
 } from "./value-color-rules";
 
+const SWATCH_CLASS = SETTINGS_SWATCH_CLASS;
+
 /** Text-appropriate presets (darker, readable colors) */
+
 const TEXT_PRESETS: PresetColor[] = [
   { value: "111827", label: "Near Black" },
   { value: "1f2937", label: "Dark Gray" },
@@ -131,200 +137,110 @@ export function DashletSettings(
         ...valueColorRules.buildSavePayload(),
       }}
       extraVisualization={
-        <div className="space-y-3">
-          {/* Variant selector - toggle buttons */}
-          <div className="space-y-1">
-            <Label className="text-sm font-medium">
-              {tr("dashboard.settings.cardLayout", dictionary)}
-            </Label>
-            <div className="flex rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden">
-              {VARIANT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setCardVariant(opt.value)}
-                  className={twMerge(
-                    "flex-1 px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
-                    cardVariant === opt.value
-                      ? "bg-primary-600 text-white"
-                      : "bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                  )}
-                >
-                  {trDynamic(opt.labelKey, dictionary)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Separator */}
-          <hr className="border-gray-200 dark:border-gray-700" />
-
-          {/* Expandable toggle */}
-          <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="si-expandable"
-                checked={expandable}
-                onChange={(e) => setExpandable(e.target.checked)}
-              />
-              <Label
-                htmlFor="si-expandable"
-                className="text-sm font-medium cursor-pointer"
-              >
-                {tr("dashboard.settings.expandable", dictionary)}
-              </Label>
-            </div>
-          </div>
-
-          {/* Icon settings row: checkbox + icon picker + color picker */}
-          <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="si-show-icon"
-                checked={showIcon}
-                onChange={(e) => setShowIcon(e.target.checked)}
-              />
-              <Label
-                htmlFor="si-show-icon"
-                className="text-sm font-medium cursor-pointer"
-              >
-                {tr("dashboard.settings.icon", dictionary)}
-              </Label>
-            </div>
-            <div
-              className={`flex items-center gap-2 ${showIcon ? "" : "opacity-40 pointer-events-none"}`}
-            >
-              <IconPickerDropdown
-                value={icon}
-                onChange={setIcon}
-                title={tr("dashboard.settings.selectIcon", dictionary)}
-                searchPlaceholder={tr(
-                  "dashboard.settings.searchIcons",
-                  dictionary
-                )}
-                emptyMessage={tr("dashboard.settings.noIconsFound", dictionary)}
-              />
-              <AdvancedColorPicker
-                value={iconColor}
-                onChange={setIconColor}
-                title={tr("dashboard.settings.selectColor", dictionary)}
-              />
-            </div>
-          </div>
-
-          {/* Background color settings row */}
-          <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="si-show-bg-color"
-                checked={showBgColor}
-                onChange={(e) => setShowBgColor(e.target.checked)}
-              />
-              <Label
-                htmlFor="si-show-bg-color"
-                className="text-sm font-medium cursor-pointer"
-              >
-                {tr("dashboard.settings.backgroundColor", dictionary)}
-              </Label>
-            </div>
-            <div
-              className={`flex items-center gap-2 ${showBgColor ? "" : "opacity-40 pointer-events-none"}`}
-            >
-              <AdvancedColorPicker
-                value={bgColor}
-                onChange={setBgColor}
-                title={tr("dashboard.settings.selectColor", dictionary)}
-              />
-            </div>
-          </div>
-
-          {/* Primary value color */}
-          <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="si-show-value-color"
-                checked={showValueColor}
-                onChange={(e) => setShowValueColor(e.target.checked)}
-              />
-              <Label
-                htmlFor="si-show-value-color"
-                className="text-sm font-medium cursor-pointer"
-              >
-                {tr("dashboard.settings.valueColor", dictionary)}
-              </Label>
-            </div>
-            <div
-              className={`flex items-center gap-2 ${showValueColor ? "" : "opacity-40 pointer-events-none"}`}
-            >
-              <AdvancedColorPicker
-                value={valueColor}
-                onChange={setValueColor}
-                presets={TEXT_PRESETS}
-                title={tr("dashboard.settings.selectColor", dictionary)}
-              />
-            </div>
-          </div>
-
-          {/* Secondary text color (title/description) */}
-          <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="si-show-secondary-color"
-                checked={showSecondaryColor}
-                onChange={(e) => setShowSecondaryColor(e.target.checked)}
-              />
-              <Label
-                htmlFor="si-show-secondary-color"
-                className="text-sm font-medium cursor-pointer"
-              >
-                {tr("dashboard.settings.secondaryTextColor", dictionary)}
-              </Label>
-            </div>
-            <div
-              className={`flex items-center gap-2 ${showSecondaryColor ? "" : "opacity-40 pointer-events-none"}`}
-            >
-              <AdvancedColorPicker
-                value={secondaryColor}
-                onChange={setSecondaryColor}
-                presets={TEXT_PRESETS}
-                title={tr("dashboard.settings.selectColor", dictionary)}
-              />
-            </div>
-          </div>
-
-          {/* Go to (navigation) settings row */}
-          <div className="flex items-center justify-between gap-2 rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-700">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="si-show-go-to"
-                checked={showGoTo}
-                onChange={(e) => setShowGoTo(e.target.checked)}
-              />
-              <Label
-                htmlFor="si-show-go-to"
-                className="text-sm font-medium cursor-pointer"
-              >
-                {tr("dashboard.settings.goTo", dictionary)}
-              </Label>
-            </div>
-            <div
-              className={`flex-1 ${showGoTo ? "" : "opacity-40 pointer-events-none"}`}
-            >
-              <TextInput
-                id="si-go-to-url"
-                type="text"
-                sizing="sm"
-                value={goToUrl}
-                onChange={(e) => setGoToUrl(e.target.value)}
-                placeholder={tr(
-                  "dashboard.settings.goToUrlPlaceholder",
-                  dictionary
-                )}
-                color={getFlowbiteColor(getHandlebarsStatus(goToUrl))}
-              />
-            </div>
-          </div>
-          {/* Value Color Rules */}
+        // One setting per row: the layout as a choice, then each optional
+        // part with its switch and, at the end, what sets it.
+        <>
+          <ChoiceField label={tr("dashboard.settings.cardLayout", dictionary)}>
+            <SegmentedControl
+              kind="radio"
+              size="sm"
+              fill
+              label={tr("dashboard.settings.cardLayout", dictionary)}
+              value={cardVariant}
+              onChange={setCardVariant}
+              className={SETTINGS_WELL_CLASS}
+              options={VARIANT_OPTIONS.map((opt) => ({
+                key: opt.value,
+                label: trDynamic(opt.labelKey, dictionary),
+              }))}
+            />
+          </ChoiceField>
+          <OptionRow
+            label={tr("dashboard.settings.expandable", dictionary)}
+            checked={expandable}
+            onCheckedChange={setExpandable}
+          />
+          <OptionRow
+            label={tr("dashboard.settings.icon", dictionary)}
+            checked={showIcon}
+            onCheckedChange={setShowIcon}
+          >
+            <IconPickerDropdown
+              value={icon}
+              onChange={setIcon}
+              title={tr("dashboard.settings.selectIcon", dictionary)}
+              searchPlaceholder={tr(
+                "dashboard.settings.searchIcons",
+                dictionary
+              )}
+              emptyMessage={tr("dashboard.settings.noIconsFound", dictionary)}
+            />
+            <AdvancedColorPicker
+              value={iconColor}
+              onChange={setIconColor}
+              className={SWATCH_CLASS}
+              title={tr("dashboard.settings.selectColor", dictionary)}
+            />
+          </OptionRow>
+          <OptionRow
+            label={tr("dashboard.settings.backgroundColor", dictionary)}
+            checked={showBgColor}
+            onCheckedChange={setShowBgColor}
+          >
+            <AdvancedColorPicker
+              value={bgColor}
+              onChange={setBgColor}
+              className={SWATCH_CLASS}
+              title={tr("dashboard.settings.selectColor", dictionary)}
+            />
+          </OptionRow>
+          <OptionRow
+            label={tr("dashboard.settings.valueColor", dictionary)}
+            checked={showValueColor}
+            onCheckedChange={setShowValueColor}
+          >
+            <AdvancedColorPicker
+              value={valueColor}
+              onChange={setValueColor}
+              presets={TEXT_PRESETS}
+              className={SWATCH_CLASS}
+              title={tr("dashboard.settings.selectColor", dictionary)}
+            />
+          </OptionRow>
+          <OptionRow
+            label={tr("dashboard.settings.secondaryTextColor", dictionary)}
+            checked={showSecondaryColor}
+            onCheckedChange={setShowSecondaryColor}
+          >
+            <AdvancedColorPicker
+              value={secondaryColor}
+              onChange={setSecondaryColor}
+              presets={TEXT_PRESETS}
+              className={SWATCH_CLASS}
+              title={tr("dashboard.settings.selectColor", dictionary)}
+            />
+          </OptionRow>
+          <OptionRow
+            label={tr("dashboard.settings.goTo", dictionary)}
+            checked={showGoTo}
+            onCheckedChange={setShowGoTo}
+            grow
+          >
+            <TextInput
+              id="si-go-to-url"
+              type="text"
+              sizing="sm"
+              className="min-w-0 flex-1"
+              aria-label={tr("dashboard.settings.goToUrl", dictionary)}
+              value={goToUrl}
+              onChange={(e) => setGoToUrl(e.target.value)}
+              placeholder={tr(
+                "dashboard.settings.goToUrlPlaceholder",
+                dictionary
+              )}
+              {...hbValidationProps(goToUrl)}
+            />
+          </OptionRow>
           <ValueColorRulesEditor
             rules={valueColorRules.rules}
             dictionary={dictionary}
@@ -333,7 +249,7 @@ export function DashletSettings(
             onUpdate={valueColorRules.updateRule}
             onToggleTarget={valueColorRules.toggleTarget}
           />
-        </div>
+        </>
       }
     />
   );

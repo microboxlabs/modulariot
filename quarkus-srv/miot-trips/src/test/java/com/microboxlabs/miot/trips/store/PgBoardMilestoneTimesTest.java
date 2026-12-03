@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.microboxlabs.miot.core.db.PgTransactions;
 import com.microboxlabs.miot.core.db.Transactions;
 import com.microboxlabs.miot.trips.domain.BoardRow;
+import com.microboxlabs.miot.trips.dto.BoardView;
 import com.microboxlabs.miot.trips.dto.StageRequest;
 import com.microboxlabs.miot.trips.dto.StageView;
 import com.microboxlabs.miot.trips.dto.TripRequest;
@@ -165,6 +166,22 @@ class PgBoardMilestoneTimesTest {
             started(trip, "unloading", 310);
             same(310, row(trip).arrivedAt());
         }
+    }
+
+    @Test
+    void theCardCarriesTheUnloadingStagesPlannedStart() {
+        UUID none = trip();
+        assertNull(row(none).unloadingPlannedStart());
+
+        UUID planned = trip();
+        Pg.query(pool, "UPDATE miot_trips.stage SET planned_start = $2 WHERE id = $1",
+                Tuple.of(stageId(planned, "unloading"), T0.plusMinutes(240)));
+        same(240, row(planned).unloadingPlannedStart());
+        same(240, BoardView.Card.of(row(planned), "in_transit").unloadingPlannedStart());
+
+        Pg.query(pool, "UPDATE miot_trips.stage SET status = 'completed' WHERE id = $1",
+                Tuple.of(stageId(planned, "unloading")));
+        assertNull(row(planned).unloadingPlannedStart(), "a completed unloading has no ETA");
     }
 
     /**

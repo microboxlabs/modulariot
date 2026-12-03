@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Button, Label, Dropdown, DropdownItem } from "flowbite-react";
-import { HiPlus, HiTrash, HiChevronDown } from "react-icons/hi2";
-import { twMerge } from "tailwind-merge";
+import { Dropdown, DropdownItem } from "flowbite-react";
+import { HiTrash, HiChevronDown } from "react-icons/hi2";
+import { SegmentedControl } from "@/features/common/components/segmented-control";
+import { SETTINGS_WELL_CLASS, SettingsList } from "./settings-layout";
 import { AdvancedColorPicker } from "@/features/common/components/advanced-color-picker";
 import type { PresetColor } from "@/features/common/components/advanced-color-picker";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -357,7 +358,7 @@ export interface ColorRuleSetterProps<
   onToggleTarget: (id: string, target: TTarget) => void;
   /** Optional custom label for the section */
   label?: string;
-  /** Whether to show the separator line at the top */
+  /** Ignored: the drawer's sections already separate the rules. Kept for callers. */
   showSeparator?: boolean;
 }
 
@@ -381,23 +382,14 @@ function CompareModeToggle({
   onUpdate,
 }: Readonly<CompareModeToggleProps>) {
   return (
-    <div className="flex h-7 shrink-0 items-center overflow-hidden rounded-md border border-gray-200 dark:border-gray-600">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          onClick={() => onUpdate(ruleId, "compareMode", opt.value)}
-          className={twMerge(
-            "h-7 cursor-pointer px-1.5 text-[10px] font-medium transition-colors",
-            currentMode === opt.value
-              ? "bg-primary-600 text-white"
-              : "bg-white text-gray-600 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
-          )}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      kind="radio"
+      size="sm"
+      value={currentMode}
+      onChange={(mode) => onUpdate(ruleId, "compareMode", mode)}
+      className={SETTINGS_WELL_CLASS}
+      options={options.map((opt) => ({ key: opt.value, label: opt.label }))}
+    />
   );
 }
 
@@ -453,24 +445,15 @@ function TargetToggle<TTarget extends string>({
   onToggleTarget,
 }: Readonly<TargetToggleProps<TTarget>>) {
   if (options.length === 0) return null;
+  // Several targets can be on at once: the same selector, as toggles.
   return (
-    <div className="flex h-7 shrink-0 items-center overflow-hidden rounded-md border border-gray-200 dark:border-gray-600">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          onClick={() => onToggleTarget(ruleId, opt.value)}
-          className={twMerge(
-            "h-7 cursor-pointer px-1.5 text-[10px] font-medium transition-colors",
-            targets.includes(opt.value)
-              ? "bg-primary-600 text-white"
-              : "bg-white text-gray-600 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
-          )}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      size="sm"
+      selected={targets}
+      onChange={(target) => onToggleTarget(ruleId, target)}
+      className={SETTINGS_WELL_CLASS}
+      options={options.map((opt) => ({ key: opt.value, label: opt.label }))}
+    />
   );
 }
 
@@ -492,7 +475,6 @@ export function ColorRuleSetter<
   onUpdate,
   onToggleTarget,
   label,
-  showSeparator = true,
 }: Readonly<ColorRuleSetterProps<TTarget, TCompareField>>) {
   const compareModeOptions = [
     {
@@ -513,19 +495,19 @@ export function ColorRuleSetter<
     return found?.label ?? compareFieldOptions[0]?.label ?? "";
   };
 
+  // As the drawer's other lists: a counted header, one rule per row and a
+  // dashed add (the sections already separate it from what comes before).
   return (
-    <>
-      {showSeparator && <hr className="border-gray-200 dark:border-gray-700" />}
-      <div className="space-y-3">
-        <Label className="text-sm font-medium">
-          {label ?? tr("dashboard.settings.valueColorRules", dictionary)}
-        </Label>
-
-        <div className="space-y-2">
+    <SettingsList
+      title={label ?? tr("dashboard.settings.valueColorRules", dictionary)}
+      count={rules.length}
+      addLabel={tr("dashboard.settings.addRule", dictionary)}
+      onAdd={onAdd}
+    >
           {rules.map((rule) => (
-            <div
+            <li
               key={rule._id}
-              className="flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1.5 dark:border-gray-600 dark:bg-gray-700/50"
+              className="flex items-center gap-1 p-1.5"
             >
               {enableCompareMode && (
                 <CompareModeToggle
@@ -603,21 +585,8 @@ export function ColorRuleSetter<
               >
                 <HiTrash className="h-4 w-4" />
               </button>
-            </div>
+            </li>
           ))}
-        </div>
-
-        <Button
-          color="light"
-          size="xs"
-          onClick={onAdd}
-          onMouseDown={stopPropagation}
-          className="no-drag"
-        >
-          <HiPlus className="mr-1 h-3 w-3" />
-          {tr("dashboard.settings.addRule", dictionary)}
-        </Button>
-      </div>
-    </>
+    </SettingsList>
   );
 }

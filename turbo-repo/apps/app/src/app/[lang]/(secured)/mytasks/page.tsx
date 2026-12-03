@@ -1,4 +1,3 @@
-import { I18nRecord, ParamsWithLang } from "@/features/i18n/i18n.service.types";
 import { getDictionary } from "@/features/i18n/i18n.service";
 import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { FaBook } from "react-icons/fa";
@@ -21,7 +20,14 @@ export default async function MyTasksPage(params: {
   return (
     <RouteGuard path="/mytasks">
       <div className="h-full flex flex-col overflow-hidden">
-        
+        <SectionHeader
+          path={[
+            "tasks",
+            status === "finished" ? "completed_tasks" : "pending_tasks",
+          ]}
+          rootIcon={<FaBook />}
+          breadcrumbDict={dict.layout.secured.sidebar}
+        />
         <div className="max-w-screen-2xl mx-auto w-full flex-1 overflow-hidden">
           <MyTasks dict={dict} status={status} lang={lang} />
         </div>

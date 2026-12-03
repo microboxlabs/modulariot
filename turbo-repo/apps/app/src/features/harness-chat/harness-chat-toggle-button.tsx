@@ -26,7 +26,7 @@ export default function HarnessChatToggleButton({
   // returning null off a media query); the query gates only the key
   // listener, which renders nothing either way.
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
-  // `dict` is the loose I18nRecord SecuredNavbar already threads to its
+  // `dict` is the loose I18nRecord SecuredHeader already threads to its
   // other children (SpotlightSearch, OrgSwitcher…) — same convention here,
   // not the typed harness-chat-i18n-context, since this button is a sibling
   // of HarnessChat in the tree, not a descendant of its provider.

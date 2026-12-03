@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { twMerge } from "tailwind-merge";
 import {
   useHeaderBreadcrumbAddonOutlet,
   useHeaderPageActionsOutlet,
@@ -12,7 +13,7 @@ import {
  *   1. Page-based   — injected per route via <HeaderPageActions> (count badges,
  *                     view switchers, page-scoped buttons…). Empty on most
  *                     pages. Rendered by <HeaderPageActionsOutlet>, left of
- *                     the search.
+ *                     the search; below lg, in the header's second row.
  *   2. System-based — harness toggle, notifications, day/night toggle.
  *   3. User-based   — the user menu.
  *
@@ -32,34 +33,43 @@ function Divider({ className = "" }: Readonly<{ className?: string }>) {
   );
 }
 
-/**
- * Portal target for page-based actions. Desktop only: below lg,
- * SectionHeader renders the same actions inline in the page instead, so the
- * header doesn't overflow. Collapses when no page has injected anything.
- */
-export function HeaderPageActionsOutlet() {
+/** Portal target for page-based actions. Empty when no page has injected any. */
+export function HeaderPageActionsOutlet({
+  className,
+}: Readonly<{ className?: string }>) {
   const setOutlet = useHeaderPageActionsOutlet();
   return (
-    <>
-      <div
-        ref={setOutlet}
-        data-testid="header-page-actions"
-        className="peer hidden shrink-0 items-center gap-1 lg:flex lg:empty:hidden"
-      />
-      {/* Separates page controls from the search; hidden with the outlet. */}
-      <Divider className="hidden lg:peer-[:not(:empty)]:block" />
-    </>
+    <div
+      ref={setOutlet}
+      data-header-slot
+      data-testid="header-page-actions"
+      className={twMerge(
+        "peer flex shrink-0 items-center gap-1 empty:hidden",
+        className
+      )}
+    />
   );
 }
 
+/** Follows the outlet and separates it from the search; hidden with it. */
+export function HeaderPageActionsDivider() {
+  return <Divider className="hidden peer-[:not(:empty)]:block" />;
+}
+
 /** Slot right after the breadcrumb for page counters (<HeaderBreadcrumbAddon>). */
-export function HeaderBreadcrumbAddonOutlet() {
+export function HeaderBreadcrumbAddonOutlet({
+  className,
+}: Readonly<{ className?: string }>) {
   const setOutlet = useHeaderBreadcrumbAddonOutlet();
   return (
     <div
       ref={setOutlet}
+      data-header-slot
       data-testid="header-breadcrumb-addon"
-      className="ml-3 flex shrink-0 items-center gap-1 empty:hidden"
+      className={twMerge(
+        "flex shrink-0 items-center gap-2 empty:hidden",
+        className
+      )}
     />
   );
 }
@@ -74,7 +84,7 @@ export function HeaderActions({
       {systemActions && (
         <div
           data-testid="header-system-actions"
-          className="flex items-center gap-1"
+          className="flex items-center gap-2"
         >
           {systemActions}
         </div>

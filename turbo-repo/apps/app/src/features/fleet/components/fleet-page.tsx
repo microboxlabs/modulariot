@@ -52,8 +52,6 @@ const STATUSES: AssetStatus[] = ["IN_TRIP", "AVAILABLE", "NO_SIGNAL"];
 interface FleetPageProps {
   /** `pages.fleet` subtree. */
   readonly dict: I18nRecord;
-  /** The whole dictionary, for the section header's filter bar. */
-  readonly rootDict: I18nRecord;
   readonly lang: string;
 }
 
@@ -79,7 +77,7 @@ function useDebounced(value: string, delay = 300): string {
 }
 
 /** Fleet: every asset the organization sees, filled from its integrations. */
-export default function FleetPage({ dict, lang, rootDict }: FleetPageProps) {
+export default function FleetPage({ dict, lang }: FleetPageProps) {
   const d = dict ?? {};
   const { access, accessError, can } = useMyAccess();
   const allowed = can(VIEW);

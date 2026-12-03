@@ -3,12 +3,17 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type PropsWithChildren,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import {
+  Breadcrumb,
+  type BreadcrumbProps,
+} from "@/features/common/components/Breadcrumb/Breadcrumb";
 
 /**
  * Lets any page inject its own "page-based" controls into the unified header's
@@ -27,6 +32,12 @@ interface HeaderPageActionsContextValue {
   /** Second outlet, right after the breadcrumb (page counters, status). */
   breadcrumbOutlet: HTMLElement | null;
   setBreadcrumbOutlet: (el: HTMLElement | null) => void;
+  /** Slot that replaces the route breadcrumb when a page defines its own. */
+  crumbOutlet: HTMLElement | null;
+  setCrumbOutlet: (el: HTMLElement | null) => void;
+  /** How many mounted <HeaderBreadcrumb>s currently override the route one. */
+  crumbOverrides: number;
+  setCrumbOverrides: (update: (n: number) => number) => void;
 }
 
 const HeaderPageActionsContext =
@@ -40,9 +51,21 @@ export function HeaderPageActionsProvider({
     null
   );
 
+  const [crumbOutlet, setCrumbOutlet] = useState<HTMLElement | null>(null);
+  const [crumbOverrides, setCrumbOverrides] = useState(0);
+
   const value = useMemo<HeaderPageActionsContextValue>(
-    () => ({ outlet, setOutlet, breadcrumbOutlet, setBreadcrumbOutlet }),
-    [outlet, breadcrumbOutlet]
+    () => ({
+      outlet,
+      setOutlet,
+      breadcrumbOutlet,
+      setBreadcrumbOutlet,
+      crumbOutlet,
+      setCrumbOutlet,
+      crumbOverrides,
+      setCrumbOverrides,
+    }),
+    [outlet, breadcrumbOutlet, crumbOutlet, crumbOverrides]
   );
 
   return (
@@ -68,15 +91,6 @@ function useHeaderPageActionsContext(): HeaderPageActionsContextValue {
  */
 export function useHeaderPageActionsOutlet(): (el: HTMLElement | null) => void {
   return useHeaderPageActionsContext().setOutlet;
-}
-
-/**
- * True when a header outlet is mounted to receive page actions. Lets callers
- * (SectionHeader) fall back to rendering actions inline when there is no
- * unified header, e.g. outside the secured layout or in tests.
- */
-export function useHasHeaderPageActionsOutlet(): boolean {
-  return Boolean(useContext(HeaderPageActionsContext)?.outlet);
 }
 
 /**
@@ -108,4 +122,43 @@ export function HeaderBreadcrumbAddon({
   const { breadcrumbOutlet } = useHeaderPageActionsContext();
   if (!breadcrumbOutlet) return null;
   return createPortal(children, breadcrumbOutlet);
+}
+
+/** Header side: where a page-defined breadcrumb lands, and whether one exists. */
+export function useHeaderCrumbSlot(): {
+  setOutlet: (el: HTMLElement | null) => void;
+  overridden: boolean;
+} {
+  const ctx = useHeaderPageActionsContext();
+  return { setOutlet: ctx.setCrumbOutlet, overridden: ctx.crumbOverrides > 0 };
+}
+
+/**
+ * True inside the unified header's layout. Asks for the provider, not the
+ * mounted slot: the slot only exists after the first client render, and until
+ * then (server HTML included) pages would flash their in-page strip.
+ */
+export function useHasHeaderCrumbSlot(): boolean {
+  return useContext(HeaderPageActionsContext) !== null;
+}
+
+/**
+ * Rendered by a page to define the header breadcrumb's levels. It takes the
+ * levels, not an element, so every trail is the same component. While mounted
+ * it replaces the route-derived breadcrumb; when the page unmounts the route
+ * one returns.
+ */
+export function HeaderBreadcrumb(props: Readonly<BreadcrumbProps>) {
+  const { crumbOutlet, setCrumbOverrides } = useHeaderPageActionsContext();
+  useEffect(() => {
+    setCrumbOverrides((n) => n + 1);
+    return () => setCrumbOverrides((n) => n - 1);
+  }, [setCrumbOverrides]);
+  if (!crumbOutlet) return null;
+  return createPortal(<Breadcrumb {...props} />, crumbOutlet);
+}
+
+/** True when the header has its slot after the breadcrumb (page counters). */
+export function useHasHeaderBreadcrumbAddon(): boolean {
+  return Boolean(useContext(HeaderPageActionsContext)?.breadcrumbOutlet);
 }

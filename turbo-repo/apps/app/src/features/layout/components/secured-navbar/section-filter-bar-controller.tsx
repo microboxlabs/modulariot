@@ -31,7 +31,7 @@ export function SectionFilterBar({ dict }: { readonly dict: I18nRecord }) {
   return (
     // Bottom row of the unified header — inherits the header's background;
     // the header's own border-b closes it off.
-    <div className="w-full shrink-0 border-b border-gray-200 px-2 py-2 dark:border-gray-700">
+    <div className="flex min-h-12 w-full shrink-0 flex-col justify-center border-b border-gray-200 px-2 py-2 dark:border-gray-700">
       <ParametrizedFilterBar dict={dict} navegation_params={navParams} />
     </div>
   );

@@ -5,10 +5,8 @@ import ClientMapStarter from "@/features/geographic-view/components/client-map-s
 import { GeographicProfileProvider } from "@/features/geographic-view/profiles/geographic-profile-context";
 
 export default function GeographicViewShell({
-  lang,
   dict,
 }: Readonly<{
-  lang: string;
   dict: I18nRecord;
 }>) {
   return (

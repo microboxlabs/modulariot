@@ -149,7 +149,6 @@ function PreviewInner({ dict, messages }: Readonly<PreviewProps>) {
                 path={["breadcrumb.tasks", "breadcrumb.shipping"]}
                 rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
                 dict={base}
-                disableLinks
               />
             }
             search={<SearchField />}

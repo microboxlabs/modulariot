@@ -6,5 +6,6 @@ export {
   HeaderPageActionsProvider,
   HeaderPageActions,
   HeaderBreadcrumbAddon,
+  HeaderBreadcrumb,
   useHeaderPageActionsOutlet,
 } from "./header-page-actions-context";

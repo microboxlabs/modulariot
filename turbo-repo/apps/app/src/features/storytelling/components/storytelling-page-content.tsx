@@ -20,8 +20,6 @@ import { StoryRenameDialog } from "./story-rename-dialog";
 interface StorytellingPageContentProps {
   /** `storytelling` dict namespace — its own `breadcrumb` subtree included. */
   readonly dict: I18nRecord;
-  /** Root dictionary — SectionHeader's bottom filter bar translates from it. */
-  readonly rootDict: I18nRecord;
 }
 
 type ListState =
@@ -31,7 +29,6 @@ type ListState =
 
 export default function StorytellingPageContent({
   dict,
-  rootDict,
 }: StorytellingPageContentProps) {
   const { lang } = useParams<{ lang: string }>();
   const searchParams = useSearchParams();
@@ -246,7 +243,6 @@ export default function StorytellingPageContent({
 
   return (
     <div className="flex h-full w-full flex-col">
-
       <div className="mx-auto flex w-full max-w-screen-2xl min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-6 dark:bg-gray-900">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

@@ -524,8 +524,8 @@ export default function SpotlightSearch({
     <>
       {/* ── Header trigger ───────────────────────────────────────────── */}
       {/* Input-style while there's room; a square button (same footprint as
-          the header's other h-10 controls) once the container narrows. */}
-      <div className="@container flex w-full min-w-10 justify-end">
+          the header's other h-9 controls) once the container narrows. */}
+      <div className="@container flex w-full min-w-9 justify-end">
         <button
           type="button"
           onClick={open}
@@ -542,7 +542,7 @@ export default function SpotlightSearch({
           onClick={open}
           title={tr("spotlight.placeholder", dict)}
           aria-label={tr("spotlight.placeholder", dict)}
-          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-gray-100 text-gray-500 transition-colors hover:border-gray-300 @[11rem]:hidden dark:bg-gray-900 dark:text-gray-400 dark:hover:border-gray-600"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-gray-100 text-gray-500 transition-colors hover:border-gray-300 @[11rem]:hidden dark:bg-gray-900 dark:text-gray-400 dark:hover:border-gray-600"
         >
           <HiSearch className="h-5 w-5" />
         </button>

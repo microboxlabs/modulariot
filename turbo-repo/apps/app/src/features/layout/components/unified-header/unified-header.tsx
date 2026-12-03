@@ -2,11 +2,16 @@
 
 import type { ReactNode, Ref } from "react";
 import { twMerge } from "tailwind-merge";
+import { useViewportBelow } from "../../hooks/use-viewport-below";
 import {
   HeaderActions,
   HeaderBreadcrumbAddonOutlet,
+  HeaderPageActionsDivider,
   HeaderPageActionsOutlet,
 } from "./header-actions";
+
+/** Tailwind's lg. */
+const LG = 1024;
 
 /**
  * The unified page + system header.
@@ -14,12 +19,19 @@ import {
  *   ┌──────────────────────────────────────────────────────────────────────┐
  *   │ [Breadcrumbs]        [page]  [Search bar]  [ system | user ]         │  top row
  *   ├──────────────────────────────────────────────────────────────────────┤
- *   │ [ filter badges … ]                                                   │  filter row
+ *   │ [counters]                                            [page controls] │  below lg
  *   └──────────────────────────────────────────────────────────────────────┘
  *
- * The filter row is a child of this component (not a sibling): pages get one
- * header element that owns both the breadcrumb/action row and the route's
- * filter bar.
+ * What gives way as the header narrows, first to last:
+ *
+ *   1. The search field, down to a square button.
+ *   2. Below lg, the page's counters and controls move to a second row of
+ *      their own, which only exists on pages that have any.
+ *   3. Below md, the breadcrumb's upper levels go into a "…" menu, and the
+ *      theme toggle is hidden; below sm, the organization switcher too.
+ *   4. The current page's name is cut with "…".
+ *
+ * The menu, the search button, the notifications and the user menu always show.
  */
 interface UnifiedHeaderProps {
   /**
@@ -35,7 +47,6 @@ interface UnifiedHeaderProps {
   systemActions?: ReactNode;
   /** Right, last group: the user menu. */
   userActions?: ReactNode;
-  /** Bottom row: route-scoped filter badges. Omitted when the route has none. */
   className?: string;
   ref?: Ref<HTMLElement>;
 }
@@ -49,6 +60,7 @@ export function UnifiedHeader({
   className,
   ref,
 }: Readonly<UnifiedHeaderProps>) {
+  const isNarrow = useViewportBelow(LG);
   return (
     <header
       ref={ref}
@@ -69,22 +81,31 @@ export function UnifiedHeader({
           </div>
         )}
 
-        <div className="flex min-w-0 flex-1 items-center gap-3 px-4">
-          {/* Left — breadcrumbs, pinned to the far left */}
-          <div className="flex min-w-0 flex-1 items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          {/* Left — breadcrumbs, pinned to the far left. Takes the width of
+              its content first; the search gets what is left over. */}
+          <div className="flex min-w-0 shrink grow basis-auto items-center">
             {breadcrumb}
-            <HeaderBreadcrumbAddonOutlet />
+            {!isNarrow && <HeaderBreadcrumbAddonOutlet className="ml-1" />}
           </div>
 
           {/* Page-based actions, just left of the search */}
-          <HeaderPageActionsOutlet />
-
-          {search && (
-            <div className="w-full min-w-10 max-w-sm shrink">{search}</div>
+          {!isNarrow && (
+            <>
+              <HeaderPageActionsOutlet />
+              <HeaderPageActionsDivider />
+            </>
           )}
 
-          {/* Right — system actions + user menu, pinned to the far right */}
-          <div className="flex shrink-0 items-center justify-end">
+          {search && (
+            <div className="max-w-sm min-w-9 shrink-0 grow-[999] basis-0">
+              {search}
+            </div>
+          )}
+
+          {/* Right — system actions + user menu, pinned to the far right.
+              -ml-1 trims the row's gap-3 to the 8px used inside the group. */}
+          <div className="-ml-1 flex shrink-0 items-center justify-end">
             <HeaderActions
               systemActions={systemActions}
               userActions={userActions}
@@ -92,6 +113,17 @@ export function UnifiedHeader({
           </div>
         </div>
       </div>
+
+      {/* Second row, below lg: the page's own counters and controls */}
+      {isNarrow && (
+        <div
+          data-testid="header-page-row"
+          className="hidden min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-t border-gray-200 px-3 py-1.5 has-[[data-header-slot]:not(:empty)]:flex sm:px-4 dark:border-gray-700"
+        >
+          <HeaderBreadcrumbAddonOutlet />
+          <HeaderPageActionsOutlet className="ml-auto max-w-full shrink flex-wrap justify-end" />
+        </div>
+      )}
     </header>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { HiArrowLeft } from "react-icons/hi";
+import { HiOutlineMap } from "react-icons/hi";
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import type { Milestone } from "../monitors/monitors-api";
 import { LANE_VIEW } from "../board/board-api";
 import { useTripSheet, type TripSheet as Sheet } from "./sheet-api";
@@ -23,18 +24,16 @@ function Bento({
   d,
   general,
   lang,
-  aside,
 }: Readonly<{
   sheet: Sheet;
   d: I18nRecord;
   general: I18nRecord;
   lang: string;
-  aside: React.ReactNode;
 }>) {
   const [open, setOpen] = useState<Milestone | null>(null);
   return (
     <>
-      <SheetHead sheet={sheet} d={d} onMilestone={setOpen} aside={aside} />
+      <SheetHead sheet={sheet} d={d} onMilestone={setOpen} />
       <div className="grid h-fit grid-cols-1 gap-2 bg-gray-50 p-2 lg:grid-cols-5 dark:bg-gray-900">
         <div className="col-span-1 flex flex-col gap-2 lg:col-span-3">
           <Tile className="flex-1">
@@ -115,22 +114,27 @@ export default function TripSheet({
   const { data, error, isLoading } = useTripSheet(tripId);
   const live = useBoardEvents();
   const view = data ? LANE_VIEW[data.card.lane] : undefined;
-  const aside = (
-    <div className="flex items-center gap-3 px-2">
-      <LiveBadge connected={live} d={d} />
-      {view && (
-        <Link
-          href={`/${lang}/trips/${view}`}
-          className="flex items-center gap-1 text-sm text-primary-700 hover:underline dark:text-primary-400"
-        >
-          <HiArrowLeft className="h-4 w-4" />
-          {trDynamic(`breadcrumb.${view}`, d)}
-        </Link>
-      )}
-    </div>
-  );
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
+      <SectionHeader
+        path={[
+          { label: tr("breadcrumb.trips", d), href: `/${lang}/trips/planning` },
+          ...(view
+            ? [
+                {
+                  label: trDynamic(`breadcrumb.${view}`, d),
+                  href: `/${lang}/trips/${view}`,
+                },
+              ]
+            : []),
+          { label: data?.card.codes.join(" · ") || tripId.slice(0, 8) },
+        ]}
+        rootIcon={<HiOutlineMap />}
+        breadcrumbLoading={isLoading && !data}
+        badge={
+          <LiveBadge connected={live} d={d} className={headerCountClass} />
+        }
+      />
       <div className="h-screen w-full overflow-auto bg-gray-50 dark:bg-gray-900">
         {error && (
           <p className="m-2 rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
@@ -141,15 +145,7 @@ export default function TripSheet({
         {isLoading && !data && (
           <p className="p-4 text-sm text-gray-500">{tr("loading", d)}</p>
         )}
-        {data && (
-          <Bento
-            sheet={data}
-            d={d}
-            general={general}
-            lang={lang}
-            aside={aside}
-          />
-        )}
+        {data && <Bento sheet={data} d={d} general={general} lang={lang} />}
       </div>
     </div>
   );

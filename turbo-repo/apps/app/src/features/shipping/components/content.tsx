@@ -1,5 +1,6 @@
 "use client";
 
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import { Pagination } from "flowbite-react";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -193,7 +194,7 @@ export default function PageContent({
     <div className="w-full h-full flex flex-col overflow-hidden">
       <HeaderBreadcrumbAddon>
         {activeView === "kanban" && (
-          <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2.5 py-[3px] text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+          <span className={headerCountClass}>
             {tr("taskCounter.activeCount", dictionary.base, {
               count: totalVisible.toString(),
             })}

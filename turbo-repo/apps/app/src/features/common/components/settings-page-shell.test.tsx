@@ -22,23 +22,23 @@ describe("SettingsPageShell", () => {
     ).toHaveTextContent("Dashboards");
   });
 
-  it("takes a breadcrumb of its own, for a page deeper than its route", () => {
+  it("takes levels of its own, for a page deeper than its route", () => {
     render(
       <SettingsPageShell
         breadcrumbDict={{}}
         lang="en"
-        path={["dashboardServer"]}
+        path={[{ label: "Dashboards" }, { label: "Daily" }]}
         icon={HiOutlineFolder}
         title="Ops"
         description="3 items"
-        breadcrumb={<nav aria-label="Folder path">Dashboards › Ops</nav>}
+        breadcrumbLabel="Folder path"
       >
         <p>content</p>
       </SettingsPageShell>
     );
     expect(
       screen.getByRole("navigation", { name: "Folder path" })
-    ).toBeVisible();
+    ).toHaveTextContent("Daily");
     expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Ops" })).toBeVisible();
   });

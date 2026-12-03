@@ -1,7 +1,7 @@
 import { Card } from "flowbite-react";
 import { HiClipboardList } from "react-icons/hi";
 import DriverUserIcon from "@/features/icons/driver-user";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { defaultLocale } from "@/features/i18n/tr.service";
 import { getDictionary } from "@/features/i18n/i18n.service";
 
@@ -9,11 +9,10 @@ export async function ErrorTripView({ lang }: { lang: string }) {
   const [dict, dictionary] = await getDictionary(lang ?? defaultLocale);
   return (
     <div className="px-4 pt-6">
-      <Breadcrumb
-        path={["tasks", "shipping", "details"]}
-        lang={lang}
-        rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-        dict={dictionary}
+      <SectionHeader
+        path={["tasks", "shipping"]}
+        rootIcon={<HiClipboardList />}
+        breadcrumbDict={dictionary.layout.secured.sidebar}
       />
       <div className="flex-1 flex flex-col items-center gap-6">
         <Card className="gap-6 w-fit items-center justify-center">

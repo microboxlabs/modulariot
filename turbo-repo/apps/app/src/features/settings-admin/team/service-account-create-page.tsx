@@ -58,9 +58,9 @@ export default function ServiceAccountCreatePage({
   return (
     <DetailShell
       breadcrumbDict={dict?.breadcrumb as I18nRecord}
-      lang={lang}
       backHref={keysPath}
       backLabel={tr("backToKeys", d)}
+      current={tr("accountCreateTitle", d)}
     >
       {((!catalog && !error) || (!access && !accessError)) && (
         <Spinner className="mx-auto" />

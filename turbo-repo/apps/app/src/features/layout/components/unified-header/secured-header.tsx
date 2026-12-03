@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HiHome, HiMenuAlt1, HiX } from "react-icons/hi";
@@ -19,14 +19,15 @@ import type { SecuredNavBarProps } from "../secured-navbar/secured-navbar.types"
 import SpotlightSearch from "../secured-navbar/spotlight-search/spotlight-search";
 import OrgSwitcher from "../secured-navbar/org-switcher/org-switcher";
 import UserDropdown from "../user-dropdown/user-dropdown";
-import { SectionFilterBar } from "../secured-navbar/section-filter-bar-controller";
 import { SystemActions } from "./system-actions";
 import { UnifiedHeader } from "./unified-header";
+import { useHeaderCrumbSlot } from "./header-page-actions-context";
 
 /**
  * Breadcrumb trail for the current route, derived from the nav model so it
  * matches the sidebar's own labels: [section, page]. Routes the model doesn't
- * know fall back to their last path segments.
+ * know show only the name of their first segment (the rest can be ids or link
+ * tokens), or "Home" when it has none.
  */
 function useRouteCrumbs(dict: I18nRecord) {
   const pathname = pathNameWithoutLanguage(usePathname());
@@ -47,8 +48,9 @@ function useRouteCrumbs(dict: I18nRecord) {
         };
       }
     }
-    const segments = pathname.split("/").filter(Boolean).slice(-2);
-    return { icon: undefined, path: segments.length ? segments : ["home"] };
+    const [section = "home"] = pathname.split("/").filter(Boolean);
+    const key = section in sidebarDict ? section : "home";
+    return { icon: undefined, path: [trDynamic(key, sidebarDict)] };
   }, [pathname, dict]);
 }
 
@@ -80,9 +82,9 @@ function useHeaderHeightVar() {
 
 /**
  * The unified header wired for the secured layout: owl square (hamburger below
- * lg), route breadcrumb, spotlight search, and the page / system / user action
- * groups, with the route's filter bar as its bottom row. Replaces
- * SecuredNavbar. Pages still own their SectionHeader (page buttons) beneath it.
+ * lg), breadcrumb, spotlight search, and the page / system / user action
+ * groups. Pages fill it through SectionHeader; the route's filter bar sits
+ * below it, in SecuredLayout.
  */
 export function SecuredHeader({
   messages,
@@ -95,6 +97,7 @@ export function SecuredHeader({
   const crumbs = useRouteCrumbs(dict);
   const Icon = crumbs.icon ?? HiHome;
   const headerRef = useHeaderHeightVar();
+  const crumbSlot = useHeaderCrumbSlot();
 
   return (
     <UnifiedHeader
@@ -128,12 +131,17 @@ export function SecuredHeader({
         </>
       }
       breadcrumb={
-        <Breadcrumb
-          path={crumbs.path}
-          rootIcon={<Icon className="mr-2 h-4 w-4" />}
-          dict={{}}
-          disableLinks
-        />
+        <>
+          {/* A page can define its own trail with <HeaderBreadcrumb>; the
+              route-derived one shows only while none does. */}
+          <div ref={crumbSlot.setOutlet} className="contents" />
+          {!crumbSlot.overridden && (
+            <Breadcrumb
+              path={crumbs.path.map((label) => ({ label }))}
+              rootIcon={<Icon />}
+            />
+          )}
+        </>
       }
       search={
         isSeachEnabled ? (

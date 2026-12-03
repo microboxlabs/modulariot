@@ -30,7 +30,7 @@ export default async function NotFound(params: ParamsWithLang) {
       <SimpleLayout params={{ lang }}>
         <div
           data-testid="content"
-          className="mt-16 mb-6 flex items-center justify-center flex-col gap-6 h-full"
+          className="mt-14 mb-6 flex items-center justify-center flex-col gap-6 h-full"
         >
           <Image
             src={notFoundImage}

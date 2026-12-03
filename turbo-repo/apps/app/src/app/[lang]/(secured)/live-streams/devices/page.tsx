@@ -23,7 +23,7 @@ export default async function AllDevicesPage({ params }: ParamsWithLang) {
 
   return (
     <div className="h-full w-full flex flex-col">
-      <div className="flex-1 p-5 pt-0 overflow-hidden max-w-screen-2xl mx-auto w-full">
+      <div className="flex-1 p-5 overflow-hidden max-w-screen-2xl mx-auto w-full">
         <AllDevicesView devices={MOCK_DEVICES} lang={lang} dict={dict.liveStreams} />
       </div>
     </div>

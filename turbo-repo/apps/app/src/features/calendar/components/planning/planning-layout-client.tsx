@@ -1,7 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useParams } from "next/navigation";
+import { HiCalendar } from "react-icons/hi";
 import { twMerge } from "tailwind-merge";
+import { useCalendars } from "@/features/common/providers/client-api.provider";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import type { I18nDictionary } from "@/features/i18n/i18n.service.types";
 import {
   PlanningSelectionProvider,
@@ -15,6 +19,27 @@ interface PlanningLayoutClientProps {
   readonly header: ReactNode;
   readonly calendar: ReactNode;
   readonly calendarId?: string;
+}
+
+/** "Calendario / <the calendar's name>", with the calendar list as the way back. */
+function PlanningBreadcrumb({
+  dict,
+  calendarId,
+}: Readonly<Pick<PlanningLayoutClientProps, "dict" | "calendarId">>) {
+  const { lang } = useParams<{ lang: string }>();
+  const { calendars, isLoading } = useCalendars();
+  const { sidebar } = dict.layout.secured;
+  const name = calendars.find((c) => c.id === calendarId)?.name;
+  return (
+    <SectionHeader
+      path={[
+        { label: sidebar.calendar, href: `/${lang}/calendar` },
+        { label: name ?? sidebar.planning },
+      ]}
+      rootIcon={<HiCalendar />}
+      breadcrumbLoading={Boolean(calendarId) && isLoading}
+    />
+  );
 }
 
 /**
@@ -67,6 +92,7 @@ export function PlanningLayoutClient({
 }: PlanningLayoutClientProps) {
   return (
     <PlanningSelectionProvider calendarId={calendarId} dict={dict}>
+      <PlanningBreadcrumb dict={dict} calendarId={calendarId} />
       {/* Inside the selection provider: the search feeds its matches into that
           context's highlight channel, and both the header and the grid read it. */}
       <CalendarSearchProvider>

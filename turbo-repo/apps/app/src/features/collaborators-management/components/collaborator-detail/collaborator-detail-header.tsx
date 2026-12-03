@@ -3,7 +3,9 @@
 import type { Collaborator } from "../../types/collaborators.types";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
-import { ClientBreadcrumb } from "@/features/common/components/Breadcrumb/ClientBreadcrumb";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
+import { headerIconButtonClass } from "@/features/layout/components/unified-header/header-icon-button";
+import { useParams } from "next/navigation";
 import { 
   HiClipboardList, 
   HiOutlineChevronLeft, 
@@ -12,6 +14,9 @@ import {
   HiOutlineStar,
   HiOutlineExclamationCircle,
 } from "react-icons/hi";
+
+/** Previous/next person, in the main header beside its other icon buttons. */
+const NAV_BUTTON = `${headerIconButtonClass} disabled:cursor-not-allowed disabled:opacity-40`;
 
 const statusStyles: Record<string, string> = {
   activo: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
@@ -39,6 +44,7 @@ export default function CollaboratorDetailHeader({
   previous,
   next,
 }: CollaboratorDetailHeaderProps) {
+  const { lang } = useParams<{ lang: string }>();
   const initials = collaborator.name
     .split(" ")
     .map((n) => n[0])
@@ -47,15 +53,40 @@ export default function CollaboratorDetailHeader({
     .toUpperCase();
 
   return (
-    <div className="bg-white dark:bg-gray-800 p-4 flex flex-col gap-3 border-b border-gray-200 dark:border-gray-700 w-full">
-      <ClientBreadcrumb
+    <>
+      <SectionHeader
         path={[
-          { label: "breadcrumb.collaboratorsManagement", href: "/collaborators-management" },
-          collaborator.name,
+          {
+            label: tr("breadcrumb.collaboratorsManagement", dict),
+            href: `/${lang}/collaborators-management`,
+          },
+          { label: collaborator.name },
         ]}
-        rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-        dict={dict}
+        rootIcon={<HiClipboardList />}
+        rightContent={
+          <>
+            <button
+              type="button"
+              onClick={previous.onPrevious}
+              className={NAV_BUTTON}
+              aria-label={tr("detail.previous", dict)}
+              disabled={!previous.hasPrevious}
+            >
+              <HiOutlineChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={next.onNext}
+              className={NAV_BUTTON}
+              aria-label={tr("detail.next", dict)}
+              disabled={!next.hasNext}
+            >
+              <HiOutlineChevronRight className="h-5 w-5" />
+            </button>
+          </>
+        }
       />
+      <div className="bg-white dark:bg-gray-800 p-4 flex flex-col gap-3 border-b border-gray-200 dark:border-gray-700 w-full">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-4 flex-1 min-w-0">
           <div className="flex items-center justify-center w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 shrink-0">
@@ -135,28 +166,8 @@ export default function CollaboratorDetailHeader({
             </span>
           ))}
         </div>
-        {/* Right: Navigation buttons */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={previous.onPrevious}
-            className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            aria-label={tr("detail.previous", dict)}
-            disabled={!previous.hasPrevious}
-          >
-            <HiOutlineChevronLeft className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-          </button>
-          <button
-            type="button"
-            onClick={next.onNext}
-            className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            aria-label={tr("detail.next", dict)}
-            disabled={!next.hasNext}
-          >
-            <HiOutlineChevronRight className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-          </button>
-        </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

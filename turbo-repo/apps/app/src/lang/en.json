@@ -9926,6 +9926,7 @@
     }
   },
   "shareLink": {
+    "title": "Shared link",
     "readOnly": "Read only",
     "loadFailed": "Could not open the link.",
     "notFound": {

@@ -12,7 +12,7 @@ export default async function GeographicViewPage({ params }: ParamsWithLang) {
 
   return (
     <RouteGuard path="/geographic-view">
-      <GeographicViewShell lang={lang} dict={dict as I18nRecord} />
+      <GeographicViewShell dict={dict as I18nRecord} />
     </RouteGuard>
   );
 }

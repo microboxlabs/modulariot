@@ -1,5 +1,6 @@
 "use client";
 
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import { useSearchParams } from "next/navigation";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -24,7 +25,6 @@ export default function TripsBoard({
   view: BoardViewKey;
   lang: string;
   d: I18nRecord;
-  general: I18nRecord;
 }>) {
   const searchParams = useSearchParams();
   const { data, error, isLoading } = useTripsBoard(view, searchParams);
@@ -37,9 +37,9 @@ export default function TripsBoard({
     <div className="flex h-full w-full flex-col overflow-hidden">
       <HeaderBreadcrumbAddon>
         <div className="flex items-center gap-2">
-          <LiveBadge connected={live} d={d} />
+          <LiveBadge connected={live} d={d} className={headerCountClass} />
           {data && (
-            <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2.5 py-[3px] text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+            <span className={headerCountClass}>
               {tr("count", d, { count: String(total) })}
             </span>
           )}

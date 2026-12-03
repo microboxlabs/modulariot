@@ -1,8 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { Badge, Breadcrumb, BreadcrumbItem } from "flowbite-react";
+import { Badge } from "flowbite-react";
 import { BsStars } from "react-icons/bs";
 import { HiOutlineTruck } from "react-icons/hi";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -13,6 +12,7 @@ import {
   offlineAge,
   type SignalState,
 } from "@/features/geographic-view/utils/signal-state";
+import type { Crumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import type { AssetStatus, DocumentStatus, FieldSource } from "../fleet-api";
 import { formatDay } from "../fleet-api";
@@ -44,11 +44,6 @@ const SOURCE_COLOR: Record<FieldSource, string> = {
   NONE: "gray",
 };
 
-export interface Crumb {
-  readonly label: string;
-  readonly href?: string;
-}
-
 /** The app's section header, with the fleet breadcrumb and the page actions on the right. */
 export function FleetHeader({
   crumbs,
@@ -59,27 +54,8 @@ export function FleetHeader({
 }) {
   return (
     <SectionHeader
-      leftContent={
-        <Breadcrumb aria-label="breadcrumb">
-          {crumbs.map((crumb, i) => (
-            <BreadcrumbItem
-              key={`${i}-${crumb.label}`}
-              icon={i === 0 ? HiOutlineTruck : undefined}
-            >
-              {crumb.href ? (
-                <Link
-                  href={crumb.href}
-                  className="hover:text-gray-900 dark:hover:text-white"
-                >
-                  {crumb.label}
-                </Link>
-              ) : (
-                crumb.label
-              )}
-            </BreadcrumbItem>
-          ))}
-        </Breadcrumb>
-      }
+      path={crumbs}
+      rootIcon={<HiOutlineTruck />}
       rightContent={actions}
     />
   );

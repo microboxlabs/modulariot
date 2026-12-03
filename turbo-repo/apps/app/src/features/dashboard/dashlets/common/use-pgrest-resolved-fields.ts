@@ -1,5 +1,5 @@
 import {
-  parseTemplateRows,
+  parseTemplateData,
   createTemplateContext,
   resolveTemplateFields,
 } from "@microboxlabs/miot-dashboard-ui/templates";
@@ -85,14 +85,13 @@ export function usePgrestResolvedFields({
   const loading = dataMode === "planner" ? plannerLoading : pgrestLoading;
   const fetchError = dataMode === "planner" ? plannerError : pgrestError;
 
-  const staticRows = useMemo(
-    () => (dataMode === "static" ? parseTemplateRows(staticData) : []),
+  const parsedStatic = useMemo(
+    () => parseTemplateData(dataMode === "static" ? staticData : undefined),
     [dataMode, staticData]
   );
-  // Every row reaches the templates as `rows`; `row` stays the first one.
   const allRows: Record<string, unknown>[] =
-    dataMode === "static" ? staticRows : rows;
-  const firstRow = allRows[0];
+    dataMode === "static" ? parsedStatic.rows : rows;
+  const firstRow = dataMode === "static" ? parsedStatic.row : rows[0];
   const resolved = useMemo(
     () =>
       resolveTemplateFields(

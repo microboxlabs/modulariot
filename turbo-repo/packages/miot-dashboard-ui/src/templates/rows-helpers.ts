@@ -22,9 +22,12 @@ function argsOf(args: readonly unknown[]): unknown[] {
   return args.slice(0, -1);
 }
 
-function asText(value: unknown): string {
-  if (isBlank(value) || typeof value === "object") return "";
-  return String(value as string | number | boolean);
+function asText(value: unknown): string | undefined {
+  return typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+    ? String(value)
+    : undefined;
 }
 
 function rowsOf(value: unknown): Row[] {
@@ -49,57 +52,61 @@ function isBlank(value: unknown): boolean {
 function numbersOf(rows: unknown, column: unknown): number[] {
   return rowsOf(rows)
     .map((row) => cell(row, column))
-    .filter((value) => !isBlank(value) && typeof value !== "object")
+    .filter(
+      (value) =>
+        typeof value === "number" ||
+        (typeof value === "string" && value.trim() !== ""),
+    )
     .map(Number)
     .filter(Number.isFinite);
 }
 
-/** A number as text, without float noise (0.1 + 0.2 is "0.3"). */
-function show(n: number): string {
-  return String(Number.parseFloat(n.toPrecision(12)));
-}
-
 export function sumHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
-  return show(numbersOf(rows, column).reduce((total, n) => total + n, 0));
+  return String(numbersOf(rows, column).reduce((total, n) => total + n, 0));
 }
 
 export function avgHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
   const numbers = numbersOf(rows, column);
   if (numbers.length === 0) return FALLBACK;
-  return show(numbers.reduce((total, n) => total + n, 0) / numbers.length);
+  return String(numbers.reduce((total, n) => total + n, 0) / numbers.length);
 }
 
 export function minHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
   const numbers = numbersOf(rows, column);
-  return numbers.length === 0 ? FALLBACK : show(Math.min(...numbers));
+  return numbers.length === 0
+    ? FALLBACK
+    : String(numbers.reduce((minimum, n) => Math.min(minimum, n)));
 }
 
 export function maxHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
   const numbers = numbersOf(rows, column);
-  return numbers.length === 0 ? FALLBACK : show(Math.max(...numbers));
+  return numbers.length === 0
+    ? FALLBACK
+    : String(numbers.reduce((maximum, n) => Math.max(maximum, n)));
 }
 
 /** The number of rows; with a column, of rows where it is not blank. */
 export function countHelper(...args: unknown[]): string {
-  const [rows, column] = argsOf(args);
+  const [rows, ...columns] = argsOf(args);
   const all = rowsOf(rows);
-  if (column === undefined) return String(all.length);
-  return String(all.filter((row) => !isBlank(cell(row, column))).length);
+  if (columns.length === 0) return String(all.length);
+  return String(all.filter((row) => !isBlank(cell(row, columns[0]))).length);
 }
 
 /** The value column of the first row whose match column equals the value. */
 export function pickHelper(...args: unknown[]): string {
   const [rows, matchColumn, matchValue, valueColumn] = argsOf(args);
+  const matchText = asText(matchValue);
+  if (matchText === undefined) return FALLBACK;
   const row = rowsOf(rows).find(
-    (candidate) => asText(cell(candidate, matchColumn)) === asText(matchValue),
+    (candidate) => asText(cell(candidate, matchColumn)) === matchText,
   );
-  const value = row ? cell(row, valueColumn) : undefined;
-  if (isBlank(value) || typeof value === "object") return FALLBACK;
-  return String(value as string | number | boolean);
+  const value = row ? asText(cell(row, valueColumn)) : undefined;
+  return value || FALLBACK;
 }
 
 export const rowsHelpers = {

@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Widget } from "@microboxlabs/miot-dashboard-contract/document";
 import {
   createTemplateContext,
-  parseTemplateRows,
+  parseTemplateData,
   type createTemplateEngine,
 } from "../templates";
 import { useDashboardFilters } from "./filter-context";
@@ -31,9 +31,9 @@ export function useWidgetTemplateFields(
     mode === "planner" && typeof config.plannerVariableName === "string"
       ? results.get(config.plannerVariableName)
       : undefined;
-  const staticRows = useMemo(
+  const staticData = useMemo(
     () =>
-      parseTemplateRows(
+      parseTemplateData(
         typeof config.staticData === "string" ? config.staticData : undefined,
       ),
     [config.staticData],
@@ -56,11 +56,10 @@ export function useWidgetTemplateFields(
       status = "loading";
     else if (!result || result.error) status = "error";
   }
-  // `row` is the first row; `rows` all of them (`{{sum rows "total"}}`).
-  const rows = (mode === "planner" ? result?.rows : staticRows) ?? [];
   const context = createTemplateContext({
-    row: rows[0],
-    rows,
+    ...(mode === "planner"
+      ? { row: result?.rows[0], rows: result?.rows ?? [] }
+      : staticData),
     filters: activeFilters,
     dataProvider: Array.isArray(config.dataProvider)
       ? config.dataProvider.filter(isProvider)

@@ -9,6 +9,7 @@ import { StackedDataFields } from "./data-fields";
 const dictionary = es as unknown as I18nRecord;
 
 const ROWS = JSON.stringify([
+  null,
   { estado: "Entregado", total: 10 },
   { estado: "Fallido", total: 2 },
 ]);
@@ -47,9 +48,17 @@ describe("StackedDataFields", () => {
     fireEvent.click(category);
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent)
-    ).toEqual(["estado", "total"]);
+    ).toEqual(["Seleccionar...", "estado", "total"]);
+    expect(
+      screen.getByRole("button", { name: "Seleccionar..." })
+    ).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "estado" }));
     expect(category.textContent).toBe("estado");
+
+    const value = screen.getByRole("button", { name: "Columna de Valor" });
+    fireEvent.click(value);
+    fireEvent.click(screen.getByRole("button", { name: "total" }));
+    expect(value.textContent).toBe("total");
 
     // The category colors then offer the data's categories.
     fireEvent.click(screen.getByRole("button", { name: /Agregar color/ }));

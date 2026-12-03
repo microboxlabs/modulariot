@@ -6,7 +6,7 @@ import { usePgrestResolvedFields } from "./use-pgrest-resolved-fields";
 import { usePgrestRows } from "./use-pgrest-rows";
 import { usePlannerData } from "./use-planner-data";
 import {
-  parseTemplateRows,
+  parseTemplateData,
   createTemplateContext,
 } from "@microboxlabs/miot-dashboard-ui/templates";
 import { resolveFilterParams } from "./resolve-filter-params";
@@ -134,22 +134,22 @@ export function useHybridPgrestContext(
   const loading = dataMode === "planner" ? plannerLoading : pgrestLoading;
   const fetchError = dataMode === "planner" ? plannerError : pgrestError;
 
-  const staticRows = useMemo(
-    () => (dataMode === "static" ? parseTemplateRows(config.staticData) : []),
+  const staticData = useMemo(
+    () => parseTemplateData(dataMode === "static" ? config.staticData : undefined),
     [dataMode, config.staticData]
   );
-  // Every row reaches the templates as `rows`; `row` stays the first one.
   const allRows: Record<string, unknown>[] =
-    dataMode === "static" ? staticRows : rows;
+    dataMode === "static" ? staticData.rows : rows;
+  const firstRow = dataMode === "static" ? staticData.row : rows[0];
   const templateContext = useMemo(
     () =>
       createTemplateContext({
-        row: allRows[0],
+        row: firstRow,
         rows: allRows,
         filters: activeFilters,
         dataProvider,
       }),
-    [allRows, activeFilters, dataProvider]
+    [firstRow, allRows, activeFilters, dataProvider]
   );
 
   return { templateContext, loading, fetchError };

@@ -16,7 +16,7 @@ export const ROW_FUNCTIONS = [
  * `{{pickRow rows "total" "value" "total"}}`.
  */
 export function rowFunctionSnippet(fn: string, column: string): HbSnippet {
-  const col = column || "column";
+  const col = (column || "column").replaceAll('"', '\\"');
   const head = `{{${fn} rows "`;
   const select: [number, number] = [head.length, head.length + col.length];
   if (fn === "countRows") return { text: "{{countRows rows}}" };

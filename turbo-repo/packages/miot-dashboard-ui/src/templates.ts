@@ -1,6 +1,7 @@
 export {
   parseTemplateRow,
   parseTemplateRows,
+  parseTemplateData,
   createTemplateContext,
   resolveTemplateFields,
 } from "./templates/data-context";

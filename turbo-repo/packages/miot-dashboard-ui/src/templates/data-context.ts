@@ -1,44 +1,44 @@
 import { buildDataProviderContext } from "./engine";
 
+function isTemplateRow(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseTemplateEntries(json?: string): unknown[] {
+  if (!json) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    return [];
+  }
+}
+
 /** Static templates use one object, or the first object in an array of rows. */
 export function parseTemplateRow(
   json?: string,
 ): Record<string, unknown> | undefined {
-  if (!json) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(json);
-    const row: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
-    if (row && typeof row === "object" && !Array.isArray(row)) {
-      return row as Record<string, unknown>;
-    }
-  } catch {
-    // Invalid static data is absent; never log dashboard contents.
-  }
-  return undefined;
+  const [row] = parseTemplateEntries(json);
+  return isTemplateRow(row) ? row : undefined;
 }
 
-/** Static templates' rows: every object of an array, or the one object. */
 export function parseTemplateRows(json?: string): Record<string, unknown>[] {
-  if (!json) return [];
-  try {
-    const parsed: unknown = JSON.parse(json);
-    const rows: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
-    // As parseTemplateRow: only when the first item is a row.
-    if (parseTemplateRow(json) === undefined) return [];
-    return rows.filter(
-      (row): row is Record<string, unknown> =>
-        row !== null && typeof row === "object" && !Array.isArray(row),
-    );
-  } catch {
-    // Invalid static data is absent; never log dashboard contents.
-  }
-  return [];
+  return parseTemplateData(json).rows;
+}
+
+export function parseTemplateData(json?: string) {
+  const entries = parseTemplateEntries(json);
+  const first = entries[0];
+  return {
+    row: isTemplateRow(first) ? first : undefined,
+    rows: entries.filter(isTemplateRow),
+  };
 }
 
 /**
  * Reserved namespaces cannot be replaced by fields in a query/static row.
  * `row` is the first row; `rows`, when given, all of them (for the row
- * helpers: `{{sum rows "total"}}`, `{{pick rows "estado" "x" "total"}}`).
+ * helpers: `{{sumRows rows "total"}}`, `{{pickRow rows "estado" "x" "total"}}`).
  */
 export function createTemplateContext({
   row,

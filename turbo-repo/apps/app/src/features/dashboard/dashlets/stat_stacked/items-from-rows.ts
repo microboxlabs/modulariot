@@ -25,9 +25,17 @@ export function itemsFromRows(
   const totals = new Map<string, number>();
   for (const row of rows) {
     const label = row[labelColumn];
-    if (label === null || label === undefined || label === "") continue;
-    const name = String(label as string | number | boolean);
-    const value = Number(row[valueColumn]);
+    if (
+      label === "" ||
+      (typeof label !== "string" &&
+        typeof label !== "number" &&
+        typeof label !== "boolean")
+    ) continue;
+    const name = String(label);
+    const cell = row[valueColumn];
+    const value = typeof cell === "string" || typeof cell === "number"
+      ? Number(cell)
+      : 0;
     totals.set(
       name,
       (totals.get(name) ?? 0) + (Number.isFinite(value) ? value : 0)

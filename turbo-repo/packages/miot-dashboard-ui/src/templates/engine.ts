@@ -13,6 +13,21 @@ export type CompiledTemplate = (context: Record<string, unknown>) => string;
 const URL_COMPONENT_HELPER = "encodeDashboardUrlComponent";
 type MustacheStatement = Parameters<Handlebars.Visitor["MustacheStatement"]>[0];
 
+function encodeUrlComponent(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => encodeUrlComponent(item)).join("%2C");
+  }
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint"
+  ) {
+    return encodeURIComponent(String(value));
+  }
+  return "";
+}
+
 class UrlTemplateVisitor extends Handlebars.Visitor {
   override MustacheStatement(statement: MustacheStatement): void {
     const { path, params, hash, loc } = statement;
@@ -52,10 +67,7 @@ export function createTemplateEngine(options: TemplateEngineOptions = {}) {
         allowProtoPropertiesByDefault: false,
         helpers:
           mode === "url"
-            ? {
-                [URL_COMPONENT_HELPER]: (value: unknown) =>
-                  encodeURIComponent(String(value ?? "")),
-              }
+            ? { [URL_COMPONENT_HELPER]: encodeUrlComponent }
             : undefined,
       });
   };

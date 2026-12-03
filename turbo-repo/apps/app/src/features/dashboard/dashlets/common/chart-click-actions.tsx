@@ -139,7 +139,7 @@ export function useChartClickActions({
         x={menu.x}
         y={menu.y}
         label={menuLabel}
-        items={menu.items.map(toMenuItem)}
+        items={menu.items.map((item, index) => toMenuItem(item, index))}
         onClose={closeMenu}
       />
     ),

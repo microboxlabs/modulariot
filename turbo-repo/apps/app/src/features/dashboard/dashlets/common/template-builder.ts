@@ -88,7 +88,8 @@ function quote(text: string): string {
   // Handlebars can read the closing quote after a backslash as part of the literal.
   if (text.endsWith("\\")) return `(rowLiteral ${quote(JSON.stringify(text))})`;
   if (text.includes('"') && !text.includes("'")) return `'${text}'`;
-  return `"${text.replaceAll('"', String.raw`\"`)}"`;
+  const escaped = text.replaceAll('"', String.raw`\"`);
+  return `"${escaped}"`;
 }
 
 function condText(c: TemplateCondition): string {
@@ -265,7 +266,7 @@ function readCombined(
   }
   if (call.name !== "allOf" && call.name !== "anyOf") return null;
   const conditions = call.params.map(readCond);
-  if (conditions.some((c) => c === null)) return null;
+  if (conditions.includes(null)) return null;
   return {
     conditions: conditions as TemplateCondition[],
     match: call.name === "anyOf" ? "any" : "all",

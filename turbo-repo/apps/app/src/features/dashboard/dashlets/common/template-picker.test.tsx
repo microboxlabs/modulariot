@@ -179,6 +179,28 @@ describe("TemplatePicker", () => {
     ).toBeTruthy();
   });
 
+  it("preserves the remaining condition field when an earlier row is removed", () => {
+    render(
+      <Field
+        initial={
+          '{{countRows rows where=(allOf (cond "estado" "eq" "Fallido") (cond "total" "gt" "8"))}}'
+        }
+      />
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Elegir el valor desde los datos" })
+    );
+    const options = { name: "Valor a comparar" };
+    const [, remaining] = screen.getAllByRole("textbox", options);
+    const [removeFirst] = screen.getAllByRole("button", {
+      name: "Quitar condición",
+    });
+    fireEvent.click(removeFirst!);
+
+    expect(screen.getByRole("textbox", options)).toBe(remaining);
+    expect(screen.getByText("1")).toBeTruthy();
+  });
+
   it("reopens on the field's expression and adds to free text", () => {
     render(<Field initial="Total: " />);
     fireEvent.click(

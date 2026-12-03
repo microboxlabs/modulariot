@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 import {
   HiOutlineCalculator,
@@ -69,6 +69,11 @@ interface TemplatePickerPanelProps {
   onInsert: (template: string) => void;
 }
 
+type PickerCondition = TemplateCondition & { id: number };
+type PickerChoice = Omit<TemplateChoice, "conditions"> & {
+  conditions: PickerCondition[];
+};
+
 /**
  * What the value is: a column, a calculation over every row, or one row's
  * value found by another column; then its format. Shows the result on the
@@ -82,10 +87,18 @@ function TemplatePickerPanel({
 }: Readonly<TemplatePickerPanelProps>) {
   const t = (key: string) => trDynamic(`${KEY}.${key}`, dictionary);
   const parsed = useMemo(() => parseTemplate(value), [value]);
-  const [choice, setChoice] = useState<TemplateChoice>(
-    () => parsed ?? { ...EMPTY_CHOICE, column: knownColumns[0] ?? "" }
-  );
-  const set = (patch: Partial<TemplateChoice>) =>
+  const [choice, setChoice] = useState<PickerChoice>(() => {
+    const initial = parsed ?? { ...EMPTY_CHOICE, column: knownColumns[0] ?? "" };
+    return {
+      ...initial,
+      conditions: initial.conditions.map((condition, id) => ({
+        ...condition,
+        id,
+      })),
+    };
+  });
+  const nextConditionId = useRef(choice.conditions.length);
+  const set = (patch: Partial<PickerChoice>) =>
     setChoice((prev) => ({ ...prev, ...patch }));
 
   const source = useSettingsRowsSource();
@@ -95,6 +108,19 @@ function TemplatePickerPanel({
     { value: "", label: t("chooseColumn"), disabled: true },
     ...columns.map((c) => ({ value: c, label: c })),
   ];
+  const newCondition = (): PickerCondition => ({
+    id: nextConditionId.current++,
+    column: columns[0] ?? "",
+    op: "eq",
+    value: "",
+  });
+  const addCondition = () => {
+    const condition = newCondition();
+    setChoice((prev) => ({
+      ...prev,
+      conditions: [...prev.conditions, condition],
+    }));
+  };
 
   const complete = isCompleteChoice(choice);
   const template = complete ? buildTemplate(choice) : "";
@@ -151,7 +177,7 @@ function TemplatePickerPanel({
           onChange={(mode) =>
             set(
               mode === "lookup" && choice.conditions.length === 0
-                ? { mode, conditions: [newCondition(columns)] }
+                ? { mode, conditions: [newCondition()] }
                 : { mode }
             )
           }
@@ -206,7 +232,7 @@ function TemplatePickerPanel({
             <ConditionList
               choice={choice}
               onChange={set}
-              columns={columns}
+              onAdd={addCondition}
               columnOptions={columnOptions}
               rows={rows}
               t={t}
@@ -226,7 +252,7 @@ function TemplatePickerPanel({
             <ConditionList
               choice={choice}
               onChange={set}
-              columns={columns}
+              onAdd={addCondition}
               columnOptions={columnOptions}
               rows={rows}
               t={t}
@@ -298,16 +324,10 @@ const OP_SYMBOLS: Partial<Record<RowCompareOp, string>> = {
   lte: "≤",
 };
 
-type Condition = TemplateCondition;
-
-function newCondition(columns: readonly string[]): Condition {
-  return { column: columns[0] ?? "", op: "eq", value: "" };
-}
-
 interface ConditionListProps {
-  choice: TemplateChoice;
-  onChange: (patch: Partial<TemplateChoice>) => void;
-  columns: readonly string[];
+  choice: PickerChoice;
+  onChange: (patch: Partial<PickerChoice>) => void;
+  onAdd: () => void;
   columnOptions: { value: string; label: string }[];
   rows: readonly Record<string, unknown>[];
   t: (key: string) => string;
@@ -321,18 +341,18 @@ interface ConditionListProps {
 function ConditionList({
   choice,
   onChange,
-  columns,
+  onAdd,
   columnOptions,
   rows,
   t,
 }: Readonly<ConditionListProps>) {
   const { conditions } = choice;
-  const replace = (index: number, next: Condition) =>
+  const replace = (id: number, next: TemplateCondition) =>
     onChange({
-      conditions: conditions.map((c, i) => (i === index ? next : c)),
+      conditions: conditions.map((c) => (c.id === id ? { ...next, id } : c)),
     });
-  const remove = (index: number) =>
-    onChange({ conditions: conditions.filter((_, i) => i !== index) });
+  const remove = (id: number) =>
+    onChange({ conditions: conditions.filter((c) => c.id !== id) });
   return (
     <div className="space-y-2">
       {conditions.length > 1 && (
@@ -354,23 +374,20 @@ function ConditionList({
         title={t("onlyRowsWhere")}
         count={conditions.length}
         addLabel={t("addCondition")}
-        onAdd={() =>
-          onChange({ conditions: [...conditions, newCondition(columns)] })
-        }
+        onAdd={onAdd}
       >
-        {conditions.map((condition, index) => (
-          // Conditions have no identity beyond their place in the list.
-          <li key={index} className="flex items-center gap-1.5 p-2">
+        {conditions.map((condition) => (
+          <li key={condition.id} className="flex items-center gap-1.5 p-2">
             <ConditionFields
               {...condition}
-              onChange={(next) => replace(index, next)}
+              onChange={(next) => replace(condition.id, next)}
               columnOptions={columnOptions}
               rows={rows}
               t={t}
               labeled={false}
             />
             <DeleteItemButton
-              onClick={() => remove(index)}
+              onClick={() => remove(condition.id)}
               ariaLabel={t("removeCondition")}
             />
           </li>
@@ -380,10 +397,10 @@ function ConditionList({
   );
 }
 
-interface ConditionFieldsProps extends Condition {
+interface ConditionFieldsProps extends TemplateCondition {
   /** "Donde" over the fields; off in a list, whose header names them. */
   labeled?: boolean;
-  onChange: (condition: Condition) => void;
+  onChange: (condition: TemplateCondition) => void;
   columnOptions: { value: string; label: string }[];
   rows: readonly Record<string, unknown>[];
   t: (key: string) => string;
@@ -404,7 +421,7 @@ function ConditionFields({
   t,
   labeled = true,
 }: Readonly<ConditionFieldsProps>) {
-  const update = (patch: Partial<Condition>) =>
+  const update = (patch: Partial<TemplateCondition>) =>
     onChange({ column, op, value, ...patch });
   const values = categoriesIn(rows, column);
   return (

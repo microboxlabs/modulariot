@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { StrictMode } from "react";
+import { startTransition, StrictMode, Suspense, useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ChartEngineView, type ChartPointEvent } from "./chart-engine";
@@ -141,4 +141,62 @@ it("forwards point events to the latest handler and unsubscribes on dispose", ()
   expect(second).toHaveBeenCalledWith(event);
   view.unmount();
   expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+it("keeps the displayed point handler during a suspended update", () => {
+  let emit: (event: ChartPointEvent) => void = () => {};
+  const engine = {
+    ...makeEngine(),
+    onPoint(listener: typeof emit) {
+      emit = listener;
+      return () => {};
+    },
+  };
+  const create = () => engine;
+  const current = vi.fn();
+  const pending = vi.fn();
+  const suspend = vi.fn(() => {
+    throw new Promise<never>(() => {});
+  });
+  function Pending() {
+    suspend();
+    return null;
+  }
+  function Fixture() {
+    const [updating, setUpdating] = useState(false);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => startTransition(() => setUpdating(true))}
+        >
+          Update chart
+        </button>
+        <Suspense fallback={null}>
+          <ChartEngineView
+            createEngine={create}
+            option={updating ? "pending rows" : "current rows"}
+            ariaLabel=""
+            onPoint={updating ? pending : current}
+          />
+          {updating && <Pending />}
+        </Suspense>
+      </>
+    );
+  }
+
+  render(<Fixture />);
+  fireEvent.click(screen.getByRole("button", { name: "Update chart" }));
+  expect(suspend).toHaveBeenCalled();
+  const event: ChartPointEvent = {
+    kind: "click",
+    rowIndex: 0,
+    clientX: 1,
+    clientY: 1,
+    newTab: false,
+  };
+  emit(event);
+  expect(engine.update).toHaveBeenCalledExactlyOnceWith("current rows");
+  expect(current).toHaveBeenCalledWith(event);
+  expect(pending).not.toHaveBeenCalled();
 });

@@ -62,6 +62,22 @@ describe("resolvePointActions", () => {
     const empty: RowAction = { ...detail, link: "  " };
     expect(resolvePointActions([unsafe, empty], click(), rows, {})).toEqual([]);
   });
+
+  it("encodes interpolated URL components and keeps dashboard filters available", () => {
+    const action: RowAction = {
+      ...detail,
+      link: "/cases/{{row.estado}}?filter={{filter.desde}}&column={{row.filter}}&total={{multiply row.total 2}}#chart",
+    };
+    const [item] = resolvePointActions(
+      [action],
+      click({ rowIndex: 0 }),
+      [{ estado: "A/B #1", filter: "A&B", total: "12" }],
+      { desde: "x+y" }
+    );
+    expect(item?.href).toBe(
+      "/cases/A%2FB%20%231?filter=x%2By&column=A%26B&total=24#chart"
+    );
+  });
 });
 
 describe("useChartClickActions", () => {
@@ -120,6 +136,7 @@ describe("useChartClickActions", () => {
 
   it("lists every action on right-click in the app's context menu", () => {
     const assign = vi.fn();
+    const preventDefault = vi.fn();
     vi.stubGlobal("location", { assign });
     const { result } = renderHook(() =>
       useChartClickActions({
@@ -130,7 +147,10 @@ describe("useChartClickActions", () => {
       })
     );
     expect(result.current.menu).toBeNull();
-    act(() => result.current.onPoint?.(click({ kind: "contextmenu" })));
+    act(() =>
+      result.current.onPoint?.(click({ kind: "contextmenu", preventDefault }))
+    );
+    expect(preventDefault).toHaveBeenCalledOnce();
     render(<>{result.current.menu}</>);
     const menu = screen.getByRole("menu", { name: "Más" });
     const entries = within(menu).getAllByRole("menuitem");
@@ -139,6 +159,21 @@ describe("useChartClickActions", () => {
     expect(assign).toHaveBeenCalledWith(
       "/app/es/dashboards/detalle?estado=Rechazada&desde="
     );
+  });
+
+  it("leaves the native context menu available if no link is usable", () => {
+    const preventDefault = vi.fn();
+    const { result } = renderHook(() =>
+      useChartClickActions({
+        actions: [{ ...detail, link: "{{row.missing}}" }],
+        rows,
+        filters: {},
+        menuLabel: "Más",
+      })
+    );
+    result.current.onPoint?.(click({ kind: "contextmenu", preventDefault }));
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(result.current.menu).toBeNull();
   });
 });
 

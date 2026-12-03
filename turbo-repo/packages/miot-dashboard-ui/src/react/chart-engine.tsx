@@ -15,6 +15,8 @@ export interface ChartPointEvent {
   readonly clientY: number;
   /** Ctrl, Cmd or Shift was held: open in a new tab. */
   readonly newTab: boolean;
+  /** Suppress the browser menu when an action menu opens. */
+  readonly preventDefault?: () => void;
 }
 
 export interface ChartEngine<Option> {
@@ -44,9 +46,7 @@ export function ChartEngineView<Option>({
 }: Readonly<ChartEngineViewProps<Option>>) {
   const elementRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ChartEngine<Option> | null>(null);
-  // The latest handler, so a new callback never recreates the engine.
-  const onPointRef = useRef(onPoint);
-  onPointRef.current = onPoint;
+  const onPointRef = useRef<typeof onPoint>(undefined);
   useEffect(() => {
     const element = elementRef.current;
     if (!element) return;
@@ -77,6 +77,10 @@ export function ChartEngineView<Option>({
   useEffect(() => {
     engineRef.current?.update(option);
   }, [createEngine, option]);
+  // An interrupted render must keep the handler for the rows still on screen.
+  useEffect(() => {
+    onPointRef.current = onPoint;
+  }, [onPoint]);
   return (
     <>
       <div

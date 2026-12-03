@@ -10,18 +10,53 @@ export interface TemplateEngineOptions {
 }
 export type CompiledTemplate = (context: Record<string, unknown>) => string;
 
+const URL_COMPONENT_HELPER = "encodeDashboardUrlComponent";
+type MustacheStatement = Parameters<Handlebars.Visitor["MustacheStatement"]>[0];
+
+class UrlTemplateVisitor extends Handlebars.Visitor {
+  override MustacheStatement(statement: MustacheStatement): void {
+    const { path, params, hash, loc } = statement;
+    const value =
+      params.length || hash
+        ? { type: "SubExpression" as const, path, params, hash, loc }
+        : path;
+    statement.path = {
+      type: "PathExpression",
+      original: URL_COMPONENT_HELPER,
+      parts: [URL_COMPONENT_HELPER],
+      data: false,
+      depth: 0,
+      loc,
+    };
+    statement.params = [value];
+    statement.hash = { type: "Hash", pairs: [], loc };
+  }
+}
+
 /** A host-owned helper registry. Does not modify the shared Handlebars instance. */
 export function createTemplateEngine(options: TemplateEngineOptions = {}) {
   const runtime = Handlebars.create();
   registerTemplateHelpers(runtime);
   if (options.helpers) runtime.registerHelper(options.helpers);
-  const compile = (template: string, noEscape = false): CompiledTemplate => {
+  const compile = (
+    template: string,
+    mode: "html" | "text" | "url" = "html",
+  ): CompiledTemplate => {
     // compile is lazy; parse validates once and reuses the parsed syntax tree.
-    const compiled = runtime.compile(runtime.parse(template), { noEscape });
+    const program = runtime.parse(template);
+    if (mode === "url") new UrlTemplateVisitor().accept(program);
+    const compiled = runtime.compile(program, { noEscape: mode !== "html" });
     return (context) =>
       compiled(context, {
         allowProtoMethodsByDefault: false,
         allowProtoPropertiesByDefault: false,
+        helpers:
+          mode === "url"
+            ? {
+                [URL_COMPONENT_HELPER]: (value: unknown) =>
+                  encodeURIComponent(String(value ?? "")),
+              }
+            : undefined,
       });
   };
   const compileTemplates = (fields: readonly TemplateField[]) => {
@@ -64,7 +99,14 @@ export function createTemplateEngine(options: TemplateEngineOptions = {}) {
     compileTemplates,
     resolveTemplate,
     resolveField,
-    compileTextTemplate: (template: string) => compile(template, true),
+    resolveUrl(template: string, context: Record<string, unknown>): string {
+      try {
+        return compile(template, "url")(context);
+      } catch {
+        return "";
+      }
+    },
+    compileTextTemplate: (template: string) => compile(template, "text"),
   };
 }
 

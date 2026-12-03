@@ -90,7 +90,10 @@ function TemplatePickerPanel({
   const source = useSettingsRowsSource();
   const { rows, loading } = useSourceRows(source ?? NO_SOURCE);
   const columns = rows.length > 0 ? columnsIn(rows) : [...knownColumns];
-  const columnOptions = columns.map((c) => ({ value: c, label: c }));
+  const columnOptions = [
+    { value: "", label: t("chooseColumn"), disabled: true },
+    ...columns.map((c) => ({ value: c, label: c })),
+  ];
 
   const complete = isCompleteChoice(choice);
   const template = complete ? buildTemplate(choice) : "";
@@ -113,7 +116,6 @@ function TemplatePickerPanel({
       ariaLabel={label}
       value={current}
       onChange={onChange}
-      placeholder={t("chooseColumn")}
       options={columnOptions}
     />
   );
@@ -417,7 +419,6 @@ function ConditionFields({
           ariaLabel={t("whereColumn")}
           value={column}
           onChange={(next) => update({ column: next, value: "" })}
-          placeholder={t("chooseColumn")}
           options={columnOptions}
         />
         <SettingsSelect

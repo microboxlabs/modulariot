@@ -31,7 +31,6 @@ export function createDashboardChartEngine(element: HTMLDivElement): ChartEngine
       const handle = (kind: ChartPointEvent["kind"]) => (params: ECElementEvent) => {
         if (params.componentType !== "series") return;
         const native = params.event?.event as MouseEvent | undefined;
-        if (kind === "contextmenu") native?.preventDefault();
         listener({
           kind,
           rowIndex: pointRowIndex(params),
@@ -41,6 +40,10 @@ export function createDashboardChartEngine(element: HTMLDivElement): ChartEngine
           clientX: native?.clientX ?? 0,
           clientY: native?.clientY ?? 0,
           newTab: Boolean(native && (native.metaKey || native.ctrlKey || native.shiftKey)),
+          preventDefault:
+            kind === "contextmenu" && native
+              ? () => native.preventDefault()
+              : undefined,
         });
       };
       const onClick = handle("click");

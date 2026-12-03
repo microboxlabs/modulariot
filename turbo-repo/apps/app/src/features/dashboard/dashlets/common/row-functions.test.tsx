@@ -23,6 +23,13 @@ describe("rowFunctionSnippet", () => {
       '{{pickRow rows "estado" "value" "estado"}}'
     );
   });
+
+  it("escapes double quotes and selects the escaped column name", () => {
+    const { text, select } = rowFunctionSnippet("sumRows", 'Precio "USD"');
+    const escaped = String.raw`Precio \"USD\"`;
+    expect(text).toBe(`{{sumRows rows "${escaped}"}}`);
+    expect(text.slice(...select!)).toBe(escaped);
+  });
 });
 
 function Field() {

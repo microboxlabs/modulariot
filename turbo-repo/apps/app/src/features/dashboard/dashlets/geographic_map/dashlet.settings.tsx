@@ -555,15 +555,15 @@ function PgrestLayerSection({
           onChange={(dataSourceId) =>
             onChange({ ...item, dataSourceId, pgrestFunctionName: "" })
           }
-          placeholder={
-            activeProviders.length === 0
-              ? tr("dashboard.settings.noActiveProviders", dictionary)
-              : tr("dashboard.settings.selectProvider", dictionary)
-          }
-          options={activeProviders.map((ds) => ({
-            value: ds.id,
-            label: ds.name,
-          }))}
+          options={[
+            {
+              value: "",
+              label: activeProviders.length === 0
+                ? tr("dashboard.settings.noActiveProviders", dictionary)
+                : tr("dashboard.settings.selectProvider", dictionary),
+            },
+            ...activeProviders.map((ds) => ({ value: ds.id, label: ds.name })),
+          ]}
         />
       </div>
       <div>

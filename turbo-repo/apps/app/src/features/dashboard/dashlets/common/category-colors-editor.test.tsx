@@ -106,13 +106,47 @@ describe("CategoryColorsEditor", () => {
     expect(screen.getByText("Anulado · no está en los datos")).toBeTruthy();
   });
 
-  it("falls back to typing the name when the data has no categories", () => {
+  it("shows the loading label before remote categories arrive", () => {
+    remote.loading = true;
+    render(<Harness source={{ ...staticSource([]), dataMode: "pgrest" }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Agregar color/ }));
+    expect(
+      screen.getByRole("button", {
+        name: "Categoría",
+        description: es.dashboard.settings.loadingCategories,
+      })
+    ).toBeTruthy();
+  });
+
+  it("saves the exact category name, including spaces from the data", () => {
+    render(<Harness source={staticSource([{ estado: " En ruta " }])} />);
+    fireEvent.click(screen.getByRole("button", { name: /Agregar color/ }));
+    expect(Object.keys(saved ?? {})).toEqual([" En ruta "]);
+  });
+
+  it("accepts typed names and omits names that are only whitespace", () => {
     render(<Harness source={staticSource([])} />);
     fireEvent.click(screen.getByRole("button", { name: /Agregar color/ }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Categoría" }), {
+    const field = screen.getByRole("textbox", { name: "Categoría" });
+    fireEvent.change(field, { target: { value: " " } });
+    expect(saved).toBeUndefined();
+    fireEvent.change(field, {
       target: { value: " Fallido " },
     });
-    expect(Object.keys(saved ?? {})).toEqual(["Fallido"]);
+    expect(Object.keys(saved ?? {})).toEqual([" Fallido "]);
+  });
+
+  it("marks duplicate category names entered manually", () => {
+    render(
+      <Harness initial={{ Fallido: "#000000" }} source={staticSource([])} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Agregar color/ }));
+    const [, second] = screen.getAllByRole("textbox", { name: "Categoría" });
+    fireEvent.change(second!, { target: { value: "Fallido" } });
+    expect(second?.getAttribute("aria-invalid")).toBe("true");
+    expect(saved).toEqual({ Fallido: "#000000" });
+    fireEvent.change(second!, { target: { value: "Entregado" } });
+    expect(second?.hasAttribute("aria-invalid")).toBe(false);
   });
 
   it("removes a row", () => {

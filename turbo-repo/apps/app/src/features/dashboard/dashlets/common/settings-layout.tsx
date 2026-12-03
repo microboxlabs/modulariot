@@ -66,11 +66,18 @@ export function SettingsSections({
 /** One setting: its name on the left, its control on the right. */
 export function FieldRow({
   label,
+  htmlFor,
   children,
-}: Readonly<{ label: string; children: ReactNode }>) {
+}: Readonly<{ label: string; htmlFor?: string; children: ReactNode }>) {
   return (
     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
-      <span className={SETTINGS_LABEL_CLASS}>{label}</span>
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className={SETTINGS_LABEL_CLASS}>
+          {label}
+        </label>
+      ) : (
+        <span className={SETTINGS_LABEL_CLASS}>{label}</span>
+      )}
       {children}
     </div>
   );
@@ -138,31 +145,32 @@ export function OptionRow({
 }>) {
   return (
     <div className="flex min-h-8 items-center gap-2">
-      <ToggleSwitch
-        checked={checked}
-        onChange={onCheckedChange}
-        sizing="sm"
-        label=""
-      />
-      <span
-        className={twMerge(
-          "text-xs text-gray-700 dark:text-gray-300",
-          grow ? "shrink-0" : "min-w-0 flex-1"
-        )}
-      >
-        <span className="block truncate">{label}</span>
+      <div className={grow ? "shrink-0" : "min-w-0 flex-1"}>
+        <ToggleSwitch
+          checked={checked}
+          onChange={onCheckedChange}
+          sizing="sm"
+          label={label}
+          className="max-w-full"
+          theme={{
+            root: {
+              label: "ml-2 min-w-0 truncate text-xs font-normal text-gray-700 dark:text-gray-300",
+            },
+          }}
+        />
         {description && (
-          <span className="block text-gray-500 dark:text-gray-400">
+          <p className="ml-13 text-xs text-gray-500 dark:text-gray-400">
             {description}
-          </span>
+          </p>
         )}
-      </span>
+      </div>
       {children && (
         <div
+          inert={!checked}
           className={twMerge(
             "flex items-center justify-end gap-2",
             grow && "min-w-0 flex-1",
-            !checked && "pointer-events-none opacity-40"
+            !checked && "opacity-40"
           )}
         >
           {children}
@@ -203,11 +211,9 @@ export function SettingsList({
   return (
     <section
       aria-label={heading}
-      // No overflow-hidden: a field's menu opens past the list's edge. The
-      // header and add button round their own corners instead.
       className="rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800/50"
     >
-      <h4 className="flex items-center gap-1.5 rounded-t-[7px] border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+      <h4 className="flex items-center gap-1.5 rounded-t-lg border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
         {heading}
         {help && <span className="flex font-normal normal-case">{help}</span>}
       </h4>
@@ -221,7 +227,7 @@ export function SettingsList({
         <button
           type="button"
           onClick={onAdd}
-          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-b-[7px] border-t border-dashed border-gray-300 py-2 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-white"
+          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-b-lg border-t border-dashed border-gray-300 py-2 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-white"
         >
           <HiPlus className="h-3.5 w-3.5" />
           {addLabel}

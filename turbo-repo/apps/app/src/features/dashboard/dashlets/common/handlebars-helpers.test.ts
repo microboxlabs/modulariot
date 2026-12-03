@@ -96,6 +96,9 @@ describe("getHandlebarsStatus", () => {
     expect(
       getHandlebarsStatus('{{pickRow rows "estado" "Envío pendiente" "total"}}')
     ).toBe("valid");
+    expect(
+      getHandlebarsStatus(String.raw`{{pickRow rows "estado" "Envío \"A\" $10.." "total"}}`)
+    ).toBe("valid");
   });
 
   it('returns "invalid" for disallowed characters outside quotes', () => {

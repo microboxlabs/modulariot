@@ -34,7 +34,8 @@ public class PlatformTestProfile implements QuarkusTestProfile {
         Map<String, String> overrides = new HashMap<>();
 
         overrides.put("miot.auth.rs256-issuer", TestTokenFactory.ISSUER);
-        overrides.put("miot.auth.rs256-audience", TestTokenFactory.WEB_AUDIENCE);
+        overrides.put("miot.auth.rs256-audience",
+                TestTokenFactory.WEB_AUDIENCE + ", " + TestTokenFactory.SECOND_WEB_AUDIENCE);
         overrides.put("miot.auth.jwks-url",
                 "http://localhost:${quarkus.http.test-port:8081}/_test/oidc/jwks");
         overrides.put("miot.auth.hs256-issuer", TestTokenFactory.ISSUER);
@@ -58,6 +59,8 @@ public class PlatformTestProfile implements QuarkusTestProfile {
         overrides.put("quarkus.http.auth.permission.public.policy", "permit");
         overrides.put("quarkus.http.auth.permission.branding.paths", "/branding/*");
         overrides.put("quarkus.http.auth.permission.branding.policy", "permit");
+        overrides.put("quarkus.http.auth.permission.product-offers.paths", "/api/v1/products/*");
+        overrides.put("quarkus.http.auth.permission.product-offers.policy", "permit");
 
         overrides.put("quarkus.datasource.db-kind", "postgresql");
         overrides.put("quarkus.flyway.migrate-at-start", "true");

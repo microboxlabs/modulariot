@@ -64,6 +64,10 @@ public class PgBoardStore implements BoardStore {
               WHERE s.tenant_code = t.tenant_code AND s.subject_type = 'trip' AND s.subject_id = t.id
                 AND s.status = 'completed' AND s.version_of IS NULL AND s.is_active
               ORDER BY s.seq DESC LIMIT 1) AS last_stage,
+            (SELECT s.planned_start FROM miot_trips.stage s
+              WHERE s.tenant_code = t.tenant_code AND s.subject_type = 'trip' AND s.subject_id = t.id
+                AND s.stage_type = 'unloading' AND s.status = 'pending' AND s.version_of IS NULL AND s.is_active
+              ORDER BY s.seq LIMIT 1) AS unloading_planned_start,
             (SELECT jsonb_object_agg(m.milestone, m.status)::text FROM miot_trips.trip_milestone m
               WHERE m.trip_id = t.id) AS milestones,
             ARRAY(SELECT DISTINCT a->>'value' FROM miot_trips.trip_transition x, jsonb_array_elements(x.actions) a
@@ -433,7 +437,7 @@ public class PgBoardStore implements BoardStore {
                 r.getString("destination"), r.getString("truck"), r.getString("trailer"), r.getString("driver"),
                 r.getString("second_driver"), r.getString("carrier"), r.getString("monitor_key"),
                 Boolean.TRUE.equals(r.getBoolean("regularized")), r.getString("cancel_reason"),
-                time(r, "updated_at"), deliveries(r));
+                time(r, "updated_at"), deliveries(r), time(r, "unloading_planned_start"));
     }
 
     private static BoardRow.Deliveries deliveries(Row r) {

@@ -95,7 +95,7 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
         config.categoryColors
       );
     }
-    if (isStatic || !firstRow) {
+    if (isStatic) {
       return items.map((item) => ({
         label: item.label,
         value: Number(item.value) || 0,

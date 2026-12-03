@@ -73,9 +73,12 @@ function asNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function asText(value: unknown): string {
-  if (isBlank(value) || typeof value === "object") return "";
-  return String(value as string | number | boolean);
+function asText(value: unknown): string | undefined {
+  return typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+    ? String(value)
+    : undefined;
 }
 
 /** Whether a cell passes `cell op value` (eq when the op is unknown). */
@@ -85,7 +88,9 @@ export function compareCell(
   value: unknown,
 ): boolean {
   if (op === "contains") {
-    return asText(cell).toLowerCase().includes(asText(value).toLowerCase());
+    return (asText(cell) ?? "")
+      .toLowerCase()
+      .includes((asText(value) ?? "").toLowerCase());
   }
   const a = asNumber(cell);
   const b = asNumber(value);
@@ -94,7 +99,7 @@ export function compareCell(
   const order =
     a !== null && b !== null
       ? a - b
-      : asText(cell).localeCompare(asText(value));
+      : (asText(cell) ?? "").localeCompare(asText(value) ?? "");
   switch (op) {
     case "ne":
       return order !== 0;
@@ -159,11 +164,11 @@ export function condHelper(...args: unknown[]): RowCondition {
   const [column, op, value] = argsOf(args);
   return {
     kind: "cond",
-    column: asText(column),
+    column: asText(column) ?? "",
     op: (ROW_COMPARE_OPS as readonly unknown[]).includes(op)
       ? (op as RowCompareOp)
       : "eq",
-    value: asText(value),
+    value: asText(value) ?? "",
   };
 }
 
@@ -203,20 +208,18 @@ function isBlank(value: unknown): boolean {
 function numbersOf(rows: readonly Row[], column: unknown): number[] {
   return rows
     .map((row) => cell(row, column))
-    .filter((value) => !isBlank(value) && typeof value !== "object")
+    .filter(
+      (value) =>
+        typeof value === "number" ||
+        (typeof value === "string" && value.trim() !== ""),
+    )
     .map(Number)
     .filter(Number.isFinite);
 }
 
-/** A number as text, without float noise (0.1 + 0.2 is "0.3"). */
-function show(n: number): string {
-  return String(Number.parseFloat(n.toPrecision(12)));
-}
-
 export function sumHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
-  const kept = rowsWhere(rows, args);
-  return show(numbersOf(kept, column).reduce((total, n) => total + n, 0));
+  return String(numbersOf(rowsWhere(rows, args), column).reduce((total, n) => total + n, 0));
 }
 
 export function avgHelper(...args: unknown[]): string {
@@ -224,29 +227,33 @@ export function avgHelper(...args: unknown[]): string {
   const kept = rowsWhere(rows, args);
   const numbers = numbersOf(kept, column);
   if (numbers.length === 0) return FALLBACK;
-  return show(numbers.reduce((total, n) => total + n, 0) / numbers.length);
+  return String(numbers.reduce((total, n) => total + n, 0) / numbers.length);
 }
 
 export function minHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
-  const kept = rowsWhere(rows, args);
-  const numbers = numbersOf(kept, column);
-  return numbers.length === 0 ? FALLBACK : show(Math.min(...numbers));
+  const numbers = numbersOf(rowsWhere(rows, args), column);
+  if (numbers.length === 0) return FALLBACK;
+  return String(
+    numbers.reduce((minimum, n) => Math.min(minimum, n), Number.POSITIVE_INFINITY),
+  );
 }
 
 export function maxHelper(...args: unknown[]): string {
   const [rows, column] = argsOf(args);
-  const kept = rowsWhere(rows, args);
-  const numbers = numbersOf(kept, column);
-  return numbers.length === 0 ? FALLBACK : show(Math.max(...numbers));
+  const numbers = numbersOf(rowsWhere(rows, args), column);
+  if (numbers.length === 0) return FALLBACK;
+  return String(
+    numbers.reduce((maximum, n) => Math.max(maximum, n), Number.NEGATIVE_INFINITY),
+  );
 }
 
 /** The number of rows; with a column, of rows where it is not blank. */
 export function countHelper(...args: unknown[]): string {
-  const [rows, column] = argsOf(args);
+  const [rows, ...columns] = argsOf(args);
   const all = rowsWhere(rows, args);
-  if (column === undefined) return String(all.length);
-  return String(all.filter((row) => !isBlank(cell(row, column))).length);
+  if (columns.length === 0) return String(all.length);
+  return String(all.filter((row) => !isBlank(cell(row, columns[0]))).length);
 }
 
 /**
@@ -263,10 +270,12 @@ export function pickHelper(...args: unknown[]): string {
     return shown(row ? cell(row, valueColumn) : undefined);
   }
   const [rows, matchColumn, matchValue, valueColumn] = params;
+  const matchText = asText(matchValue);
+  if (matchText === undefined) return FALLBACK;
   const { op } = hashOf(args);
   const row = rowsOf(rows).find((candidate) =>
     op === undefined
-      ? asText(cell(candidate, matchColumn)) === asText(matchValue)
+      ? asText(cell(candidate, matchColumn)) === matchText
       : compareCell(cell(candidate, matchColumn), op, matchValue),
   );
   return shown(row ? cell(row, valueColumn) : undefined);
@@ -274,8 +283,7 @@ export function pickHelper(...args: unknown[]): string {
 
 /** A cell as the template shows it. */
 function shown(value: unknown): string {
-  if (isBlank(value) || typeof value === "object") return FALLBACK;
-  return String(value as string | number | boolean);
+  return asText(value) || FALLBACK;
 }
 
 export const rowsHelpers = {

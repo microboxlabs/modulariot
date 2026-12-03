@@ -1,0 +1,252 @@
+# Zonar / GPSTrackIt
+
+El driver de Zonar recibe las lecturas del webhook de GPSTrackIt y publica cada una como una trama GPS de ModularIoT. Formato: `zonar.v1`.
+
+## Endpoints
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| `POST` | `https://ingest.streamhub.cl/v1/zonar/readings` | Recibe una lectura y la publica |
+| `POST` | `https://ingest.streamhub.cl/v1/zonar/validate` | Devuelve la trama que produce una lectura, sin publicarla |
+| `GET` | `https://ingest.streamhub.cl/v1/drivers` | Lista los drivers y sus rutas |
+| `GET` | `https://ingest.streamhub.cl/v1/zonar/openapi` | Documento OpenAPI de los endpoints de Zonar |
+| `GET` | `https://ingest.streamhub.cl/v1/zonar/docs` | Swagger UI del documento OpenAPI |
+
+Envía una lectura por solicitud, con `Content-Type: application/json`.
+
+## Contrato
+
+El documento OpenAPI define el payload que acepta el driver y las respuestas. Para probar una solicitud, abre [Swagger UI](https://ingest.streamhub.cl/v1/zonar/docs), pulsa **Authorize** e ingresa el token o la API key.
+
+<iframe src="https://ingest.streamhub.cl/v1/zonar/docs" title="Contrato OpenAPI de Zonar" style={{ width: '100%', height: '900px', border: '1px solid #e5e7eb', borderRadius: '8px' }} />
+
+## Autenticación
+
+Envía uno de estos valores en `Authorization: Bearer <valor>`:
+
+| Credencial | Requisito |
+| --- | --- |
+| Token M2M de Auth0 | Emitido para la API GPS de ModularIoT, con el scope `asset:track:write` |
+| API key de ModularIoT (`miot_sk_...`) | La cuenta de servicio de la key tiene el rol de emisor GPS |
+
+Las posiciones quedan en la organización dueña del token o de la key.
+
+## Ejemplo de entrada
+
+```json
+{
+  "entityName": "DeviceReading",
+  "entityId": "200000002",
+  "event": "created",
+  "payload": {
+    "Latitude": "4.234567890",
+    "Longitude": "-74.234567890",
+    "deviceLabel": "VEH-002",
+    "deviceId": "200000002",
+    "unitId": "860000000000002",
+    "speed": 37,
+    "heading": 36,
+    "hDop": 0.8,
+    "ignitionStatus": "on",
+    "eventName": "Drive",
+    "serverTime": 1700000057351,
+    "unitTime": "1700000019000",
+    "rowId": 170000013573,
+    "engineHours": 3000000,
+    "engineOdometer": 9000.0,
+    "speedLimit": 60.0,
+    "deviceData": {
+      "ingestVersion": "1.0.4",
+      "tripID": "00000001-0000-0000-0000-000000000002",
+      "speedLimitStatus": { "success": true, "source": "cache", "message": "speed limit found" },
+      "engineHourInfo": { "previousReadingHours": 2999940, "currentReadingHours": 3000000 }
+    },
+    "address": {
+      "address": "Av. Ejemplo",
+      "formatted": "Av. Ejemplo, Bogota, Colombia",
+      "country": "CO"
+    }
+  }
+}
+```
+
+Antes de enviar este ejemplo, cambia `unitTime` por la hora actual en milisegundos epoch. Una lectura de más de 7 días se rechaza con `timestamp_too_old`.
+
+Solo se publica `entityName: DeviceReading` con `event: created`. Cualquier otro evento recibe `200` con `"status": "ignored"`.
+
+Las claves se comparan sin distinguir mayúsculas: `Latitude` y `latitude` son el mismo campo. Se rechazan dos claves que solo difieren en mayúsculas. Los números pueden ir como número JSON o como texto: `"123"` y `123` producen la misma trama.
+
+## Trama resultante
+
+`/v1/zonar/validate` devuelve esta trama para el ejemplo anterior. `/v1/zonar/readings` publica la misma.
+
+```json
+{
+  "asset_id": "VEH-002",
+  "timestamp": "2023-11-14T22:13:39Z",
+  "gps": {
+    "latitude": 4.23456789,
+    "longitude": -74.23456789,
+    "speed": 37.0,
+    "heading": 36.0,
+    "accuracy": { "hdop": 0.8 }
+  },
+  "telecom": { "imei": "860000000000002" },
+  "sensors": {
+    "odometer": { "total_distance": 9000.0 },
+    "engine_status": true
+  },
+  "metrics": {
+    "schema": "miot.metrics@1.0",
+    "device_ts": "2023-11-14T22:13:39Z",
+    "items": [
+      { "k": "x.ingest.driver", "v": { "name": "zonar", "format": "zonar.v1", "version": "0.5.58" }, "src": "oem" },
+      { "k": "x.ext.device_id", "v": "200000002", "src": "oem" },
+      { "k": "x.ext.entity_id", "v": "200000002", "src": "oem" },
+      {
+        "k": "x.ext.engine_hours",
+        "v": 3000000.0,
+        "src": "oem",
+        "meta": { "previous_reading_hours": 2999940.0, "current_reading_hours": 3000000.0 }
+      }
+    ],
+    "capabilities": { "ingest.driver": "zonar", "ingest.format": "zonar.v1", "ingest.driver_version": "0.5.58" }
+  },
+  "events": [
+    { "event_type": "Drive", "timestamp": "2023-11-14T22:13:39Z" },
+    {
+      "event_type": "context.speed_limit",
+      "timestamp": "2023-11-14T22:13:39Z",
+      "threshold_exceeded": false,
+      "data": { "limit_kph": 60.0, "lookup": { "success": true, "source": "cache", "message": "speed limit found" } }
+    },
+    {
+      "event_type": "context.address",
+      "timestamp": "2023-11-14T22:13:39Z",
+      "data": { "address": "Av. Ejemplo", "country": "CO", "formatted": "Av. Ejemplo, Bogota, Colombia" }
+    },
+    {
+      "event_type": "ingest.provider_received",
+      "timestamp": "2023-11-14T22:14:17.351Z",
+      "data": { "received_at": "2023-11-14T22:14:17.351Z", "delay_ms": 38351 }
+    },
+    {
+      "event_type": "trip.info",
+      "timestamp": "2023-11-14T22:13:39Z",
+      "data": { "trip_id": "00000001-0000-0000-0000-000000000002" }
+    }
+  ]
+}
+```
+
+El ejemplo omite los campos vacíos de la trama y el `ts` de cada métrica, que es la hora de la lectura. Las horas corresponden al `unitTime` y `serverTime` del ejemplo. Si cambias `unitTime` por la hora actual, cambian `timestamp`, `device_ts`, la hora de cada evento y `delay_ms`.
+
+## Correspondencia de campos
+
+### Posición y estado
+
+| Campo de Zonar (`payload.`) | Campo de la trama | Notas |
+| --- | --- | --- |
+| `deviceLabel` | `asset_id` | Configurable: `deviceLabel`, `deviceId` o `unitId` |
+| `unitTime` | `timestamp` | Milisegundos epoch, obligatorio |
+| `Latitude` | `gps.latitude` | Obligatorio |
+| `Longitude` | `gps.longitude` | Obligatorio |
+| `speed` | `gps.speed` | km/h, obligatorio |
+| `heading` | `gps.heading` | Grados |
+| `hDop` | `gps.accuracy.hdop` | Sin unidad. No se convierte a metros. |
+| `unitId` | `telecom.imei` | Solo si tiene 15 dígitos |
+| `ignitionStatus` | `sensors.engine_status` | `on` → `true`, `off` → `false` |
+| `engineOdometer` | `sensors.odometer.total_distance` | |
+| `deviceData.accumulatedDistance` | `sensors.odometer.trip_distance` | En la unidad de Zonar, pendiente de confirmar |
+| `driverId` | `driver_info.driver_id` | `0`, `null` o `""` significa sin conductor |
+| `driverName` | `driver_info.name` | `null` o `""` significa sin nombre |
+| `eventName` | `events[0].event_type` | Con la misma hora de la trama |
+| `rowId` | id de solicitud `zn:<rowId>` | Obligatorio |
+
+El id de solicitud identifica la lectura. Si Zonar reintenta una lectura, el reintento llega con el mismo id.
+
+### Telemetría
+
+Estos campos van en `metrics`, con el esquema [`miot.metrics@1.0`](/es/integration/metrics-ingestion/miot-metrics-schema).
+
+| Campo de Zonar | Métrica | Notas |
+| --- | --- | --- |
+| — | `x.ingest.driver` | Driver, formato y versión. Ver [marca de origen](/es/integration/drivers/event-catalog#marca-de-origen). |
+| `payload.deviceId` | `x.ext.device_id` | Texto |
+| `entityId` | `x.ext.entity_id` | Texto, del nivel superior del webhook |
+| `payload.engineHours` | `x.ext.engine_hours` | Valor de Zonar sin convertir. `meta` lleva `deviceData.engineHourInfo`. |
+| `payload.ecuVin` | `vehicle.vin` | VIN leído de la ECU |
+
+`engineHours` se publicará como `engine.total_runtime`, en horas, cuando Zonar confirme su unidad.
+
+### Eventos
+
+Además de `eventName`, la trama lleva estos eventos del [catálogo de eventos](/es/integration/drivers/event-catalog). Un evento sin datos en la lectura no se emite.
+
+| Campos de Zonar | Evento |
+| --- | --- |
+| `speedLimit`, `deviceData.speedLimitStatus` | `context.speed_limit` |
+| `address.*`, `deviceData.addressStatus` | `context.address` |
+| `serverTime` | `ingest.provider_received` |
+| `deviceData.tripID`, `deviceData.LastTripStartTime`, `deviceData.notificationType`, `deviceData.accumulatedDistance` | `trip.info` |
+| `deviceData.detail.*` | `trip.travel_state` |
+| `deviceData.LastIgnitionOn`, `deviceData.LastIgnitionOff` | `ignition.history` |
+| `deviceData.idleStatus` | `idle.status` |
+| `deviceData.LinkedMode`, `deviceData.LinkedUnitId` | `unit.link` |
+
+Los valores de `deviceData.detail` describen una lectura anterior. Van solo en `trip.travel_state` y nunca reemplazan la hora, el evento ni el id de la lectura.
+
+### Campos que no se usan
+
+`deviceData.ingestVersion` y `deviceData.previousReadingRowId`. Un valor de `deviceData` o `address` con el tipo equivocado se omite y la lectura se publica igual.
+
+## Límites
+
+| Control | Límite |
+| --- | --- |
+| Latitud | Entre -90 y 90 |
+| Longitud | Entre -180 y 180 |
+| Posición | Se rechaza `0, 0` |
+| `speed` | Obligatorio |
+| `unitTime` | Desde hace 7 días hasta 5 minutos adelante |
+| Id de solicitud | `zn:` más `rowId`, máximo 32 caracteres |
+
+Se rechaza un `Latitude`, `Longitude`, `speed` o `unitTime` ausente, vacío o no numérico. Nunca se lee como 0.
+
+## Respuestas
+
+| Código | `status` | Significado |
+| --- | --- | --- |
+| `200` | `accepted` | La trama se publicó. La respuesta llega después de que el broker la guardó. |
+| `200` | `ignored` | El evento no es una lectura nueva |
+| `400` | `rejected` | La lectura no pasó un control. Ver los códigos más abajo. |
+| `401` | `unauthorized` | Falta el token o la API key, o no es válido |
+| `403` | `forbidden` | El token no tiene el scope `asset:track:write` |
+| `503` | `unavailable` | No se pudo publicar o verificar la API key. Reintenta después de los segundos de `Retry-After`. |
+
+Un `400` indica el campo con su ruta en tu JSON, tal como lo enviaste:
+
+```json
+{
+  "status": "rejected",
+  "reason": "missing_field",
+  "field": "payload.speed",
+  "code": "missing_field:payload.speed",
+  "message": "The field is required"
+}
+```
+
+## Códigos de rechazo
+
+| `reason` | Causa |
+| --- | --- |
+| `format.unparseable` | El cuerpo no es un objeto JSON |
+| `format.duplicate_key` | Una clave aparece dos veces, o dos veces con distintas mayúsculas |
+| `format.invalid_type` | Un valor del nivel superior de `payload` tiene el tipo equivocado, como `"abc"` o `""` en un número |
+| `missing_field` | Falta un campo obligatorio o es `null` |
+| `out_of_range` | Latitud o longitud fuera de rango, o `speed`, `heading`, `hDop` o `engineOdometer` demasiado grande |
+| `zero_position` | Latitud y longitud son 0 |
+| `timestamp_too_old` | `unitTime` tiene más de 7 días |
+| `timestamp_in_future` | `unitTime` está más de 5 minutos adelante |
+| `request_id_too_long` | `zn:` más `rowId` supera 32 caracteres |
+| `invalid_frame` | La trama no pasó la validación del modelo canónico |

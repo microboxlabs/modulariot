@@ -1,0 +1,43 @@
+{
+  "entityName": "DeviceReading",
+  "entityId": "200000004",
+  "event": "created",
+  "payload": {
+    "Latitude": 4.456789012,
+    "Longitude": -74.456789012,
+    "deviceLabel": "VEH-004",
+    "deviceId": "200000004",
+    "unitId": "8B00000R",
+    "hDop": 0.8,
+    "speed": 31,
+    "heading": 220.74,
+    "ignitionStatus": "on",
+    "eventName": "Drive",
+    "serverTime": 1700000096193,
+    "unitTime": 1700000079000,
+    "rowId": 170000139643,
+    "driverName": "",
+    "engineHours": 800000,
+    "engineOdometer": 1500.0,
+    "deviceData": {
+      "ingestVersion": "1.0.4",
+      "LinkedMode": 1,
+      "LinkedUnitId": 200000003,
+      "notificationType": "TripInfo",
+      "tripID": "00000001-0000-0000-0000-000000000004",
+      "accumulatedDistance": 36000,
+      "LastIgnitionOn": 1699993000000,
+      "LastIgnitionOff": 1699930000000,
+      "idleStatus": "Moving",
+      "previousReadingRowId": 170000133666,
+      "speedLimitStatus": { "success": true, "source": "cache", "message": "speed limit found" },
+      "engineHourInfo": { "previousReadingHours": 799940, "currentReadingHours": 800000 }
+    },
+    "address": {
+      "address": "Av. Ejemplo Norte",
+      "formatted": "Av. Ejemplo Norte, Bogota, Colombia",
+      "country": "CO"
+    },
+    "speedLimit": 60.0
+  }
+}

@@ -64,3 +64,12 @@ export function legendSideWidth(labels: string[], containerWidth = 0): number {
       : LEGEND_SIDE_MAX;
   return Math.min(max, Math.max(LEGEND_SIDE_MIN, wanted));
 }
+
+export function sideLegendTextStyle(width: number) {
+  return width > 0
+    ? {
+        width: Math.max(1, width - LEGEND_ITEM_CHROME),
+        overflow: "truncate" as const,
+      }
+    : undefined;
+}

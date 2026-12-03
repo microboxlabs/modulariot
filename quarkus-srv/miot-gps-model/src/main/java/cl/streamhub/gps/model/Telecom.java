@@ -1,6 +1,7 @@
 package cl.streamhub.gps.model;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -91,6 +92,16 @@ public class Telecom {
     @JsonProperty("gps_provider")
     private String gpsProvider;
 
+    @Schema(
+        description = "IMEI (International Mobile Equipment Identity) of the tracking device. "
+            + "Identifies the device itself; ICCID and IMSI identify the SIM card.",
+        examples = {"863719062160560"},
+        required = false, //
+        extensions = {@Extension(name = "x-order", value = "10", parseValue = true)} //
+    )
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String imei;
+
     public String getIccid() {
         return iccid;
     }
@@ -161,6 +172,14 @@ public class Telecom {
 
     public void setGpsProvider(String gpsProvider) {
         this.gpsProvider = gpsProvider;
+    }
+
+    public String getImei() {
+        return imei;
+    }
+
+    public void setImei(String imei) {
+        this.imei = imei;
     }
 
 

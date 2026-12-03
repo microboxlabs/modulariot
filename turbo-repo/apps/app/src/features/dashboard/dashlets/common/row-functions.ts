@@ -22,7 +22,7 @@ function argText(arg: TemplateFunctionArg, column: string): string {
  */
 export function rowFunctionSnippet(fn: string, column: string): HbSnippet {
   const spec = ROW_SPECS.find((s) => s.name === fn);
-  const col = column || "column";
+  const col = (column || "column").replaceAll('"', String.raw`\"`);
   if (!spec) return { text: `{{${fn}}}` };
   const args = spec.args.filter((arg) => !arg.optional);
   const head = `{{${fn} `;

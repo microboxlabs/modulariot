@@ -11,30 +11,30 @@ const OPTIONS = [
 ];
 
 describe("SettingsSelect", () => {
-  it("shows the chosen option, or the placeholder while there is none", () => {
+  it("exposes the chosen value and uses the empty choice when the saved value is missing", () => {
+    const options = [{ value: "", label: "Elegir" }, ...OPTIONS];
     const { rerender } = render(
       <SettingsSelect
         ariaLabel="Columna"
         value="b"
-        options={OPTIONS}
+        options={options}
         onChange={() => undefined}
       />
     );
-    expect(screen.getByRole("button", { name: "Columna" }).textContent).toBe(
-      "Beta"
-    );
+    expect(
+      screen.getByRole("button", { name: "Columna" })
+    ).toHaveAccessibleDescription("Beta");
     rerender(
       <SettingsSelect
         ariaLabel="Columna"
-        value=""
-        placeholder="Elegir"
-        options={OPTIONS}
+        value="missing"
+        options={options}
         onChange={() => undefined}
       />
     );
-    expect(screen.getByRole("button", { name: "Columna" }).textContent).toBe(
-      "Elegir"
-    );
+    expect(
+      screen.getByRole("button", { name: "Columna" })
+    ).toHaveAccessibleDescription("Elegir");
   });
 
   it("opens a menu of the options and picks one", () => {
@@ -55,9 +55,31 @@ describe("SettingsSelect", () => {
       "Gamma",
     ]);
     expect(items[2]!.querySelector("button")!.disabled).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Alfa", current: true })
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Beta", current: false })
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Beta" }));
     expect(onChange).toHaveBeenCalledWith("b");
     expect(screen.queryByRole("menuitem")).toBeNull();
+  });
+
+  it("closes without a change when reselecting the current option", () => {
+    const onChange = vi.fn();
+    render(
+      <SettingsSelect
+        ariaLabel="Proveedor"
+        value="a"
+        options={OPTIONS}
+        onChange={onChange}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Proveedor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alfa" }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("can be named by a label", () => {

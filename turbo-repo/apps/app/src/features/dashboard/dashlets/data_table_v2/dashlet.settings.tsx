@@ -225,34 +225,32 @@ export function DashletSettings({
     <div>
       <SettingsSections>
           <ExpandableSection title={tr("dashboard.settings.sectionGeneral", dictionary)}>
-            <div className="space-y-3">
-              <SettingsTextField
-                id="dt2-title"
-                label={tr("common.title", dictionary)}
-                value={s.title}
-                onChange={s.setTitle}
-              />
-              <SettingsToggleRow
-                label={tr("dashboard.settings.showRowCount", dictionary)}
-                checked={s.showRowCount}
-                onChange={s.setShowRowCount}
-              />
-              <SettingsToggleRow
-                label={tr("dashboard.settings.showColumnDividers", dictionary)}
-                checked={showColumnDividers}
-                onChange={setShowColumnDividers}
-              />
-              <SettingsToggleRow
-                label={tr("dashboard.settings.showExport", dictionary)}
-                checked={showExport}
-                onChange={setShowExport}
-              />
-              <SettingsToggleRow
-                label={tr("dashboard.settings.striped", dictionary)}
-                checked={striped}
-                onChange={setStriped}
-              />
-            </div>
+            <SettingsTextField
+              id="dt2-title"
+              label={tr("common.title", dictionary)}
+              value={s.title}
+              onChange={s.setTitle}
+            />
+            <SettingsToggleRow
+              label={tr("dashboard.settings.showRowCount", dictionary)}
+              checked={s.showRowCount}
+              onChange={s.setShowRowCount}
+            />
+            <SettingsToggleRow
+              label={tr("dashboard.settings.showColumnDividers", dictionary)}
+              checked={showColumnDividers}
+              onChange={setShowColumnDividers}
+            />
+            <SettingsToggleRow
+              label={tr("dashboard.settings.showExport", dictionary)}
+              checked={showExport}
+              onChange={setShowExport}
+            />
+            <SettingsToggleRow
+              label={tr("dashboard.settings.striped", dictionary)}
+              checked={striped}
+              onChange={setStriped}
+            />
           </ExpandableSection>
 
           <ExpandableSection title={tr("dashboard.settings.sectionUtilities", dictionary)}>

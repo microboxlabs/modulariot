@@ -28,6 +28,17 @@ describe("itemsFromRows", () => {
     expect(items).toHaveLength(3);
   });
 
+  it("skips JSON labels and ignores JSON values", () => {
+    const data = [
+      { estado: { toString: null }, total: 10 },
+      { estado: "Entregado", total: { toString: null } },
+      { estado: "Entregado", total: "5" },
+    ];
+    expect(itemsFromRows(data, "estado", "total")).toMatchObject([
+      { label: "Entregado", value: 5 },
+    ]);
+  });
+
   it("keeps each category's color whatever the row order", () => {
     const colorOf = (data: typeof rows) =>
       Object.fromEntries(

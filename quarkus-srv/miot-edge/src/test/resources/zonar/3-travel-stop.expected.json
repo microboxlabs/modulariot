@@ -1,0 +1,105 @@
+{
+  "requestId" : "zn:170000032050",
+  "timestamp" : 1.7000001E9,
+  "clientId" : "client-a",
+  "payload" : {
+    "timestamp" : 1.7000000205E9,
+    "gps" : {
+      "latitude" : 4.345678901,
+      "longitude" : -74.345678901,
+      "altitude" : 0.0,
+      "speed" : 3.0,
+      "satellites" : 0,
+      "heading" : 159.0
+    },
+    "telecom" : {
+      "imei" : "860000000000003"
+    },
+    "sensors" : {
+      "odometer" : {
+        "total_distance" : 10000.0
+      },
+      "engine_status" : false
+    },
+    "metrics" : {
+      "schema" : "miot.metrics@1.0",
+      "items" : [ {
+        "k" : "x.ingest.driver",
+        "v" : {
+          "name" : "zonar",
+          "format" : "zonar.v1",
+          "version" : "test"
+        },
+        "ts" : 1.7000000205E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.device_id",
+        "v" : "200000003",
+        "ts" : 1.7000000205E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.entity_id",
+        "v" : "200000003",
+        "ts" : 1.7000000205E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.engine_hours",
+        "v" : 3000000.0,
+        "ts" : 1.7000000205E9,
+        "src" : "oem",
+        "meta" : {
+          "previous_reading_hours" : 2999999.0,
+          "current_reading_hours" : 3000000.0
+        }
+      } ],
+      "capabilities" : {
+        "ingest.driver" : "zonar",
+        "ingest.format" : "zonar.v1",
+        "ingest.driver_version" : "test"
+      },
+      "device_ts" : 1.7000000205E9
+    },
+    "events" : [ {
+      "timestamp" : 1.7000000205E9,
+      "event_type" : "Travel Stop"
+    }, {
+      "timestamp" : 1.7000000205E9,
+      "data" : {
+        "address" : "Cra. Ejemplo #000-00",
+        "city" : "Bogota",
+        "country" : "CO",
+        "formatted" : "Cra. Ejemplo #000-00, Bogota, Colombia"
+      },
+      "event_type" : "context.address"
+    }, {
+      "timestamp" : 1.700000058864E9,
+      "data" : {
+        "received_at" : "2023-11-14T22:14:18.864Z",
+        "delay_ms" : 38364
+      },
+      "event_type" : "ingest.provider_received"
+    }, {
+      "timestamp" : 1.7000000205E9,
+      "data" : {
+        "trip_id" : "00000001-0000-0000-0000-000000000003",
+        "started_at" : "2023-11-14T22:13:40.500Z"
+      },
+      "event_type" : "trip.info"
+    }, {
+      "timestamp" : 1.7000000205E9,
+      "data" : {
+        "trip_id" : "00000001-0000-0000-0000-000000000003",
+        "last_event" : "SemiStopped",
+        "last_event_at" : "2023-11-14T22:12:26Z",
+        "last_event_speed_kph" : 3.0,
+        "no_motion_since" : "2023-11-14T22:12:26Z",
+        "completed" : false,
+        "reading_event" : "Drive",
+        "reading_at" : "2023-11-14T22:13:33Z",
+        "reading_row_id" : "170000033024"
+      },
+      "event_type" : "trip.travel_state"
+    } ],
+    "asset_id" : "VEH-003"
+  }
+}

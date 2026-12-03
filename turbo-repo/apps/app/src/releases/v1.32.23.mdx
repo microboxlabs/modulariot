@@ -1,0 +1,36 @@
+# 🔔 Release Notes v1.32.23 — ModularIoT
+
+### Fecha: 02/12/2026
+
+**Objetivo**: Incorporar suscripciones pagadas para Trama con cobros a través de Mercado Pago. El cambio corresponde a una integración OSS del milestone MIOT-0.6.23.
+
+## 🚀 Evolutivos
+
+- **📍 Suscripciones, ofertas y códigos de descuento para Trama**
+  - **Punto clave**: Se incorporaron suscripciones pagadas; las organizaciones sin un plan reciben el estado `NONE` y no hay un nivel gratuito.
+  - **Detalle técnico**: Los cobros se gestionan mediante Mercado Pago detrás de una interfaz `BillingProvider`. Integración OSS del milestone MIOT-0.6.23.
+
+## 📊 Beneficios
+
+- Permite gestionar suscripciones pagadas para el producto Trama.
+- Habilita cobros a través de Mercado Pago.
+- La interfaz `BillingProvider` desacopla la facturación de un proveedor específico.
+- El estado `NONE` identifica a las organizaciones que no tienen un plan.
+- La ausencia de un nivel gratuito deja explícito el modelo de suscripción.
+
+## 🧾 Versiones del stack
+
+- Stack: `miot-stack@v0.6.23`
+- App: `app@v0.6.23` (con cambios)
+- Docs: `docs@v0.6.23` (con cambios)
+- Web: `web@v0.6.23` (con cambios)
+- Modulith: `modulith@v0.5.60` (con cambios)
+- Harness: `harness@v0.1.16` (sin cambios)
+
+Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el recurso de lanzamiento `stack-manifest.json`.
+
+## 📌 Conclusión
+
+Esta versión incorpora al alcance OSS de MIOT-0.6.23 la facturación de suscripciones de Trama mediante Mercado Pago, con un estado explícito para las organizaciones sin plan.
+
+La interfaz de proveedor de facturación establece una separación clara entre la gestión de suscripciones y el procesamiento de pagos.

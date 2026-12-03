@@ -10,7 +10,12 @@ import {
   getChartColors as getColors,
   type ChartColorPalette as ColorPalette,
 } from "../core/chart-palettes";
-import { legendPlacement, type ChartLegendPlacement } from "./legend";
+import {
+  legendPlacement,
+  legendSideWidth,
+  sideLegendTextStyle,
+  type ChartLegendPlacement,
+} from "./legend";
 import { categoryColorMap } from "./category-colors";
 
 export type ChartType = "line" | "bar" | "pie" | "gauge" | "scatter";
@@ -189,27 +194,13 @@ function buildCartesianOption(
   };
 }
 
-/** The pie's center, moved away from the side its legend takes. */
-function pieCenter(config: LegacyChartOptions): [string, string] {
-  if (!config.showLegend) return ["50%", "50%"];
-  switch (config.legendPosition ?? "bottom") {
-    case "top":
-      return ["50%", "55%"];
-    case "left":
-      return ["60%", "50%"];
-    case "right":
-      return ["40%", "50%"];
-    default:
-      return ["50%", "45%"];
-  }
-}
-
 function buildPieOption(
   config: LegacyChartOptions,
   rows: Record<string, string>[],
   colors: string[],
   darkMode: boolean,
   colorForValue: (value: number) => string | undefined,
+  containerWidth: number,
   noDataLabel?: string,
 ): EChartsOption {
   const textColor = darkMode ? DARK_TEXT : LIGHT_TEXT;
@@ -226,7 +217,7 @@ function buildPieOption(
   >((acc, r, rowIndex) => {
     const v = Number.parseFloat(r[valueSeries.columnKey] ?? "");
     if (Number.isFinite(v)) {
-      acc.push({ name: r[config.xAxisColumn] ?? "", value: v, rowIndex });
+      acc.push({ name: String(r[config.xAxisColumn] ?? ""), value: v, rowIndex });
     }
     return acc;
   }, []);
@@ -243,19 +234,32 @@ function buildPieOption(
     if (color) slice.itemStyle = { color };
   }
 
+  const position = config.showLegend
+    ? (config.legendPosition ?? "bottom")
+    : undefined;
+  const sideLegend =
+    position === "left" || position === "right" ? position : undefined;
+  const sideWidth = sideLegend
+    ? legendSideWidth(data.map(({ name }) => name), containerWidth)
+    : 0;
+  let centerY = "50%";
+  if (position === "top") centerY = "55%";
+  if (position === "bottom") centerY = "45%";
+
   return {
     color: colors,
     tooltip: buildTooltip(config, rows, darkMode),
     legend: {
       show: config.showLegend,
-      textStyle: { color: textColor },
+      textStyle: { color: textColor, ...sideLegendTextStyle(sideWidth) },
       ...legendPlacement(config),
     },
     series: [
       {
         type: "pie",
         radius: ["30%", "65%"],
-        center: pieCenter(config),
+        center: ["50%", centerY],
+        ...(sideLegend ? { [sideLegend]: sideWidth } : {}),
         data,
         label: { color: textColor },
       },
@@ -321,6 +325,7 @@ export function buildLegacyChartOption(
         colors,
         darkMode,
         colorForValue,
+        containerWidth,
         noDataLabel,
       );
     case "gauge":

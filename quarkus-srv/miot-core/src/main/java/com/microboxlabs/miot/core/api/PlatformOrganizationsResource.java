@@ -2,6 +2,7 @@ package com.microboxlabs.miot.core.api;
 
 import com.microboxlabs.miot.core.iam.model.IamProjectionChange;
 import com.microboxlabs.miot.core.iam.NativeMembershipMigration;
+import com.microboxlabs.miot.core.iam.SelfServiceOrganizations;
 import com.microboxlabs.miot.core.api.dto.CreateRootOrganizationRequest;
 import com.microboxlabs.miot.core.api.dto.OrganizationDto;
 import com.microboxlabs.miot.core.api.dto.OrganizationRoleDto;
@@ -9,7 +10,9 @@ import com.microboxlabs.miot.core.api.dto.SetOrganizationRoleRequest;
 import com.microboxlabs.miot.core.auth.PlatformAuthorizer;
 import com.microboxlabs.miot.core.auth0.Auth0Management;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.model.OrganizationSlugs;
 import com.microboxlabs.miot.core.permission.OrganizationRoleService;
+import com.microboxlabs.miot.core.product.ProductPlans;
 import com.microboxlabs.miot.core.tax.ActiveTaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator.InvalidTaxIdException;
@@ -45,7 +48,6 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 @SecurityRequirement(name = "oidc")
 public class PlatformOrganizationsResource {
 
-    static final String SLUG = "[a-z0-9][a-z0-9-]{1,98}[a-z0-9]";
     /** One organization in the platform-wide list. {@code parentSlug} is null for a top-level organization. */
     public record PlatformOrganizationView(String slug, String name, String displayName, String tenantClientId,
             String taxId, String parentSlug) {
@@ -60,16 +62,18 @@ public class PlatformOrganizationsResource {
     private final TaxIdValidator taxIdValidator;
     private final Auth0Management auth0;
     private final NativeMembershipMigration migration;
+    private final ProductPlans plans;
 
     @Inject
     public PlatformOrganizationsResource(PlatformAuthorizer authorizer, OrganizationRoleService roles,
             @ActiveTaxIdValidator TaxIdValidator taxIdValidator, Auth0Management auth0,
-            NativeMembershipMigration migration) {
+            NativeMembershipMigration migration, ProductPlans plans) {
         this.authorizer = authorizer;
         this.roles = roles;
         this.taxIdValidator = taxIdValidator;
         this.auth0 = auth0;
         this.migration = migration;
+        this.plans = plans;
     }
 
     /**
@@ -113,8 +117,8 @@ public class PlatformOrganizationsResource {
     }
 
     private static Uni<Void> requireUnused(Organization organization) {
-        return Organization.findBySlug(organization.slug).flatMap(existing -> {
-            if (existing != null) {
+        return Organization.slugTaken(organization.slug).flatMap(taken -> {
+            if (Boolean.TRUE.equals(taken)) {
                 return conflict("Slug already in use: " + organization.slug);
             }
             if (organization.tenantClientId == null) {
@@ -159,6 +163,17 @@ public class PlatformOrganizationsResource {
                 .flatMap(actor -> roles.replaceAsPlatform(slug, roleCode, request, actor));
     }
 
+    @PUT
+    @Path("/{slug}/products/{product}/plan")
+    @Operation(summary = "Set a top-level organization's plan of a product",
+            description = "Body {offer, source, validUntil}. 400 bad values, 404 unknown organization, product or"
+                    + " offer, 409 a sub-account.")
+    public Uni<Response> setProductPlan(@PathParam("slug") String slug, @PathParam("product") String product,
+            ProductPlans.SetPlanRequest body) {
+        return authorizer.requirePlatformOwner()
+                .flatMap(actor -> ProductResponses.ok(() -> plans.set(slug, product, body, actor)));
+    }
+
     @POST
     @Path("/native-migration")
     @Consumes(MediaType.WILDCARD)
@@ -187,8 +202,11 @@ public class PlatformOrganizationsResource {
         if (body == null) {
             throw new BadRequestException("Request body is required");
         }
-        if (body.slug() == null || !body.slug().trim().matches(SLUG)) {
-            throw new BadRequestException("slug must be 3-100 chars: lowercase letters, digits and hyphens");
+        String slug;
+        try {
+            slug = OrganizationSlugs.valid(body.slug());
+        } catch (OrganizationSlugs.Refused e) {
+            throw new BadRequestException(e.getMessage());
         }
         if (isBlank(body.name())) {
             throw new BadRequestException("name is required");
@@ -200,8 +218,11 @@ public class PlatformOrganizationsResource {
         if (!isBlank(body.tenantClientId()) && body.tenantClientId().trim().startsWith("_")) {
             throw new BadRequestException("tenantClientId may not start with _");
         }
+        if (!isBlank(body.tenantClientId()) && SelfServiceOrganizations.generated(body.tenantClientId().trim())) {
+            throw new BadRequestException("tenantClientId may not start with " + SelfServiceOrganizations.TENANT_PREFIX);
+        }
         Organization organization = new Organization();
-        organization.slug = body.slug().trim();
+        organization.slug = slug;
         organization.name = body.name().trim();
         organization.displayName = isBlank(body.displayName()) ? organization.name : body.displayName().trim();
         organization.tenantClientId = isBlank(body.tenantClientId()) ? null : body.tenantClientId().trim();

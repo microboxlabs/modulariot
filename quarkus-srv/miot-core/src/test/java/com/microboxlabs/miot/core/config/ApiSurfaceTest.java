@@ -1,8 +1,10 @@
 package com.microboxlabs.miot.core.config;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ApiSurfaceTest {
@@ -30,5 +32,15 @@ class ApiSurfaceTest {
         String absolute = ApiSurface.managementPath("/worker", "/ops");
         assertTrue(ApiSurface.served("/ops/metrics", absolute));
         assertFalse(ApiSurface.served("/worker/ops/metrics", absolute));
+    }
+
+    @Test
+    void standaloneRoutesFollowTheHttpRoot() {
+        List<StandaloneRoutes> edge = List.of(() -> List.of("/v1/zonar"));
+        assertEquals(List.of("/v1/zonar"), StandaloneRoutes.under("/", edge));
+        List<String> rooted = StandaloneRoutes.under("/worker", edge);
+        assertEquals(List.of("/worker/v1/zonar"), rooted);
+        assertTrue(StandaloneRoutes.matches("/worker/v1/zonar/validate", rooted.getFirst()));
+        assertFalse(StandaloneRoutes.matches("/v1/zonar/validate", rooted.getFirst()));
     }
 }

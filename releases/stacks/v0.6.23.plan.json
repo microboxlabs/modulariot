@@ -1,0 +1,91 @@
+{
+  "stack_version": "0.6.23",
+  "stack_tag": "miot-stack@v0.6.23",
+  "milestone": "MIOT-0.6.23",
+  "pull_requests": [
+    {
+      "number": 2777,
+      "title": "feat(core): Trama subscriptions, offers and discount codes (Mercado Pago)",
+      "source_issues": [
+        {
+          "number": 2779,
+          "title": "feat(core): Trama subscriptions, offers and discount codes (Mercado Pago)"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    "quarkus-srv/miot-cli/src/main/resources/application.properties",
+    "quarkus-srv/miot-core/docs/product-plans.md",
+    "quarkus-srv/miot-core/docs/product-usage.md",
+    "quarkus-srv/miot-core/pom.xml",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/BillingWebhookResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/OrgBillingResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/OrgProductPlanResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/PlatformOrganizationsResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/PlatformProductBillingResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/ProductOffersResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/ProductResponses.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/auth/TenantRequestFilter.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingCharge.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingNotice.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingNotices.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingProvider.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingProviderException.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/IntroPriceEnd.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/PromoCode.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/PromoCodes.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/Subscriptions.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/mercadopago/MercadoPagoApi.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/mercadopago/MercadoPagoProvider.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductOffer.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductOffers.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductPlan.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductPlans.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductRefused.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductSubscription.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductTrial.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductTrials.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/TramaTiers.java",
+    "quarkus-srv/miot-core/src/main/resources/application.properties",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.25__create_product_subscriptions.sql",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/auth/PlatformTestProfile.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/BillingTestProfile.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/MercadoPagoAmountsTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/ProductBillingApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/product/ProductPlanApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/product/ProductPlanMigrationTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/product/TramaTiersTest.java"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.23",
+      "tag": "app@v0.6.23"
+    },
+    "docs": {
+      "changed": true,
+      "changed_since": "docs@v0.6.22",
+      "version": "0.6.23",
+      "tag": "docs@v0.6.23"
+    },
+    "web": {
+      "changed": true,
+      "changed_since": "web@v0.6.22",
+      "version": "0.6.23",
+      "tag": "web@v0.6.23"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.59",
+      "version": "0.5.60",
+      "tag": "modulith@v0.5.60"
+    },
+    "harness": {
+      "changed": false,
+      "changed_since": "harness@v0.1.16",
+      "version": "0.1.16",
+      "tag": "harness@v0.1.16"
+    }
+  }
+}

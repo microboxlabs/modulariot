@@ -29,6 +29,19 @@ Write a custom driver when:
 - Handle optional fields
 - Document unmapped fields
 
+Ubica cada campo del proveedor según este orden:
+
+| Dato del proveedor | Dónde va |
+| --- | --- |
+| Tiene un campo en la trama (`gps`, `telecom`, `sensors`, `driver_info`) | Ese campo |
+| Tiene una clave de métrica canónica | `metrics`, con la clave canónica y su unidad |
+| Un id del proveedor o un valor con unidad sin confirmar | `metrics`, como `x.ext.<campo>`, con el valor tal como llega |
+| Contexto de la lectura (dirección, límite de velocidad, viaje, encendido) | `events`, con un tipo del [catálogo de eventos](/es/integration/drivers/event-catalog) |
+
+Agrega un tipo al catálogo de eventos antes de que un driver lo emita. Cada trama debe llevar la métrica `x.ingest.driver` con el nombre del driver, el formato de entrada y la versión. Ver [marca de origen](/es/integration/drivers/event-catalog#marca-de-origen).
+
+Rechaza una lectura cuando falta un valor que la trama necesita, como la posición, la hora o la velocidad. Nunca lo completes con 0.
+
 ### 4. Validation Rules
 - Required field checks
 - Value range validation

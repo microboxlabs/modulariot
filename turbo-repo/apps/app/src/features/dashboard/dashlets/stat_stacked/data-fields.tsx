@@ -42,7 +42,7 @@ export function StackedDataFields({
   const { rows, loading } = useSourceRows(source);
   const columns = useMemo(() => {
     // Keep a saved column listed even while the data lacks it.
-    const found = columnsIn(rows);
+    const found = columnsIn(rows).filter((column) => column !== "");
     const saved = [labelColumn, valueColumn].filter(
       (column) => column && !found.includes(column)
     );
@@ -55,14 +55,17 @@ export function StackedDataFields({
     () => categoriesIn(rows, labelColumn),
     [rows, labelColumn]
   );
-  const placeholder = loading
-    ? t("loadingColumns")
-    : tr(
-        columns.length === 0
-          ? "dashboard.dashlets.chart.noColumnsDetected"
-          : "dashboard.dashlets.chart.selectPlaceholder",
-        dictionary
-      );
+  const columnPlaceholder = columns.length === 0
+    ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
+    : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary);
+  const options = [
+    {
+      value: "",
+      label: loading ? t("loadingColumns") : columnPlaceholder,
+      disabled: true,
+    },
+    ...columns,
+  ];
 
   return (
     <>
@@ -71,8 +74,7 @@ export function StackedDataFields({
           ariaLabel={t("categoryColumn")}
           value={labelColumn}
           onChange={onLabelColumnChange}
-          placeholder={placeholder}
-          options={columns}
+          options={options}
         />
       </FieldRow>
       <FieldRow label={t("fieldValue")}>
@@ -80,8 +82,7 @@ export function StackedDataFields({
           ariaLabel={t("valueColumn")}
           value={valueColumn}
           onChange={onValueColumnChange}
-          placeholder={placeholder}
-          options={columns}
+          options={options}
         />
       </FieldRow>
       <CategoryColorsList

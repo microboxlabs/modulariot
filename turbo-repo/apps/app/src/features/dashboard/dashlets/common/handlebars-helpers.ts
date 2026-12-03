@@ -30,12 +30,16 @@ export function findHandlebarsExpressions(text: string): string[] {
  */
 function isValidInner(inner: string): boolean {
   let quote: string | null = null;
-  for (const ch of inner) {
+  for (let index = 0; index < inner.length; index++) {
+    const ch = inner[index];
     if (quote) {
-      if (ch === quote) quote = null;
+      if (ch === quote && inner[index - 1] !== "\\") quote = null;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
-    } else if (!ALLOWED_INNER_CHARS.has(ch)) {
+    } else if (
+      !ALLOWED_INNER_CHARS.has(ch) ||
+      (ch === "." && inner[index + 1] === ".")
+    ) {
       return false;
     }
   }
@@ -52,7 +56,6 @@ export function getHandlebarsStatus(text: string): HandlebarsStatus {
       !inner ||
       inner.endsWith(".") ||
       inner.startsWith(".") ||
-      inner.includes("..") ||
       !isValidInner(inner)
     ) {
       return "invalid";

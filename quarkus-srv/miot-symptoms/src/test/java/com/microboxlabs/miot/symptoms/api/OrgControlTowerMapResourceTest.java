@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 class OrgControlTowerMapResourceTest {
 
     private static final String ORG = "org-a";
+    private String clientId = "client-a";
     private static final Duration WAIT = Duration.ofSeconds(5);
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -158,12 +159,12 @@ class OrgControlTowerMapResourceTest {
         org.setOrganizationId(ORG);
         org.setUserEmail("member@example.com");
         TenantContext tenant = new TenantContext();
-        tenant.setClientId("client-a");
-        ControlTowerMapService map = new ControlTowerMapService(clientId -> {
-            tokensAskedFor.add(clientId);
+        tenant.setClientId(clientId);
+        ControlTowerMapService map = new ControlTowerMapService(tenantCode -> {
+            tokensAskedFor.add(tenantCode);
             return Uni.createFrom().item(new IssuedToken("t", Instant.now().plusSeconds(3600)));
         }, url, () -> rpc);
-        tenant.setEffectiveClientIds(List.of("client-a", "client-child"));
+        tenant.setEffectiveClientIds(List.of(clientId, "client-child"));
         TripWindows tripWindows = new TripWindows((tenantCode, trip, asset) -> moduleTrips.getOrDefault(
                 trip + "/" + asset, Optional.empty()), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         return new OrgControlTowerMapResource(tenant, org, new Roles(permissions), null,
@@ -317,6 +318,20 @@ class OrgControlTowerMapResourceTest {
         assertEquals(200, call(resource.positions(ORG)).getStatus());
         assertEquals(200, call(resource.summary(ORG)).getStatus());
         assertEquals(List.of("client-a", "client-a", "client-a"), tokensAskedFor);
+    }
+
+    @Test
+    void aSelfServiceOrganizationGetsEmptyAnswersWithoutAToken() {
+        clientId = "org-3f2a9c1e-8b7d-4e6f-a1b2-c3d4e5f60718";
+        OrgControlTowerMapResource own = resource(Optional.of("http://pgrest.test"));
+
+        Response positions = call(own.positions(ORG));
+        assertEquals(200, positions.getStatus());
+        assertTrue(((JsonNode) positions.getEntity()).isEmpty());
+        assertEquals(200, call(own.summary(ORG)).getStatus());
+        assertEquals(200, call(own.conditions(ORG, null, null, null)).getStatus());
+        assertEquals(List.of(), tokensAskedFor);
+        assertEquals(List.of(), gpsCalls);
     }
 
     private static EngineCase openCase(long id, int level) {

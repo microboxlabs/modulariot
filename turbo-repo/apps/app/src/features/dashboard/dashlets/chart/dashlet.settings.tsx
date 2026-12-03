@@ -24,12 +24,10 @@ import { useActiveProviders } from "../common/use-active-providers";
 import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
-import { useChartColorSettings, ChartColorRulesEditor } from "./value-color-rules";
+import { useChartColorSettings } from "./value-color-rules";
 import { SettingsSelect } from "../common/settings-select";
-import {
-  CategoryColorsEditor,
-  useCategoryColors,
-} from "../common/category-colors-editor";
+import { useCategoryColors } from "../common/category-colors-editor";
+import { ChartColorsSection } from "../common/chart-colors-section";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
@@ -184,13 +182,15 @@ export function DashletSettings({
     title, chartType, xAxisColumn, series, xAxisLabel, yAxisLabel, showLegend,
     customColors, smooth, stacked, horizontal, showBarLabels, xAxisDateFormat,
     tooltipTemplate, colorRulesJson: JSON.stringify(colorRules.rules),
-    categoryColors: categoryColors.saveValue,
+    categoryColors: categoryColors.items,
     dataMode, rowsJson, pgFn: pg.pgrestFunctionName, pgParams: pg.pgrestParams,
     pgMethod: pg.pgrestHttpMethod, dataSourceId, plannerVariableName,
     refreshValue: refresh.value,
   });
 
   const handleSave = () => {
+    const isPie = chartType === "pie";
+    if (isPie && categoryColors.duplicateNames.size > 0) return;
     let parsedRows = config.rows ?? [];
     if (dataMode === "static") {
       if (rowsError) return;
@@ -208,10 +208,9 @@ export function DashletSettings({
       title, chartType, xAxisColumn,
       series: series.filter((s) => s.columnKey).map(({ _id: _, ...rest }) => rest),
       xAxisLabel, yAxisLabel, showLegend,
-      colorPalette: "custom",
-      // A pie's slices take category colors, not the series' color.
-      customColors: chartType === "pie" ? [] : customColors,
-      categoryColors: categoryColors.saveValue,
+      colorPalette: isPie ? config.colorPalette : "custom",
+      customColors,
+      categoryColors: isPie ? categoryColors.saveValue : config.categoryColors,
       smooth, stacked, horizontal, showBarLabels,
       xAxisDateFormat: xAxisDateFormat === "none" ? undefined : xAxisDateFormat,
       tooltipTemplate: tooltipTemplate || undefined,
@@ -263,12 +262,15 @@ export function DashletSettings({
               id="ch-x-col"
               value={xAxisColumn}
               onChange={setXAxisColumn}
-              placeholder={
-                detectedColumns.length === 0
-                  ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
-                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)
-              }
-              options={columnOptions}
+              options={[
+                {
+                  value: "",
+                  label: detectedColumns.length === 0
+                    ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
+                    : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary),
+                },
+                ...columnOptions,
+              ]}
             />
           </div>
         )}
@@ -293,8 +295,10 @@ export function DashletSettings({
                   ariaLabel={tr("dashboard.settings.seriesColumn", dictionary)}
                   value={s.columnKey}
                   onChange={(columnKey) => updateSeries(s._id, { columnKey })}
-                  placeholder={tr("dashboard.settings.seriesColumn", dictionary)}
-                  options={columnOptions}
+                  options={[
+                    { value: "", label: tr("dashboard.settings.seriesColumn", dictionary) },
+                    ...columnOptions,
+                  ]}
                 />
                 <HbInlineInput
                   value={s.label}
@@ -394,32 +398,13 @@ export function DashletSettings({
       </ExpandableSection>
 
       {/* ── Colors & Rules ────────────────────────────────────────── */}
-      <ExpandableSection title={tr("dashboard.settings.sectionColors", dictionary)} defaultOpen={false}>
-        {chartType === "pie" && (
-          <CategoryColorsEditor
-            state={categoryColors}
-            source={{
-              dataMode,
-              column: xAxisColumn,
-              rowsJson,
-              pgrestFunctionName: pg.pgrestFunctionName,
-              pgrestHttpMethod: pg.pgrestHttpMethod,
-              pgrestParams: pg.pgrestParams,
-              dataSourceId,
-              plannerVariableName,
-            }}
-            dictionary={dictionary}
-          />
-        )}
-        <ChartColorRulesEditor
-          rules={colorRules.rules}
-          dictionary={dictionary}
-          onAdd={colorRules.addRule}
-          onRemove={colorRules.removeRule}
-          onUpdate={colorRules.updateRule}
-          onToggleTarget={colorRules.toggleTarget}
-        />
-      </ExpandableSection>
+      <ChartColorsSection
+        isPie={chartType === "pie"}
+        categoryColors={categoryColors}
+        colorRules={colorRules}
+        source={{ ...pg, dataMode, column: xAxisColumn, rowsJson, dataSourceId, plannerVariableName }}
+        dictionary={dictionary}
+      />
 
       {/* ── Tooltip ───────────────────────────────────────────────── */}
       <ExpandableSection title={tr("dashboard.settings.sectionTooltip", dictionary)} defaultOpen={false}>

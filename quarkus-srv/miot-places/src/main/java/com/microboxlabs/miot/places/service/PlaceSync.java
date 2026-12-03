@@ -17,11 +17,8 @@ public interface PlaceSync {
     /** The place was created or edited; {@code place} is how it was saved. */
     void saved(String tenantCode, String externalCode, Place place);
 
-    /**
-     * The source place was deleted, or no longer holds the code (a route's code changed). Its ID proves ownership
-     * of the GPS row; a missing row or one owned by someone else is left alone.
-     */
-    void deleted(String tenantCode, String externalCode, Place place);
+    /** Removes the deleted place's GPS row. Pass {@code includeUnmarked} only if no other place holds the GPS key. */
+    void deleted(String tenantCode, String externalCode, Place place, boolean includeUnmarked);
 
     /**
      * Whether a call that returns means StreamHub has it: only then is the place marked synced. While false nothing
@@ -40,7 +37,7 @@ public interface PlaceSync {
             }
 
             @Override
-            public void deleted(String tenantCode, String externalCode, Place place) {
+            public void deleted(String tenantCode, String externalCode, Place place, boolean includeUnmarked) {
                 // nothing to remove
             }
 

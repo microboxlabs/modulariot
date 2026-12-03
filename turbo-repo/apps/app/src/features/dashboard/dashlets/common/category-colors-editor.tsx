@@ -162,7 +162,7 @@ export function CategoryColorsList({
 }: Readonly<CategoryColorsListProps>) {
   const t = (key: string) => tr(`dashboard.settings.${key}`, dictionary);
   const taken = new Set(state.items.map((item) => item.name));
-  const free = categories.filter((name) => !taken.has(name));
+  const firstAvailable = categories.find((name) => !taken.has(name));
 
   return (
     <SettingsList
@@ -175,8 +175,7 @@ export function CategoryColorsList({
       }
       count={state.items.length}
       addLabel={t("addCategoryColor")}
-      // A new row starts on the next category without a color.
-      onAdd={() => state.add(free[0])}
+      onAdd={() => state.add(firstAvailable)}
     >
       {state.items.map((item) => {
         const errorId = state.duplicateNames.has(item.name)

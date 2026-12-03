@@ -1,7 +1,7 @@
 function hashName(name: string): number {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < name.length; i++) {
-    hash ^= name.charCodeAt(i);
+  for (const character of name) {
+    hash ^= character.codePointAt(0) ?? 0;
     hash = Math.imul(hash, 0x01000193);
   }
   // Mix the FNV-1a bits before reducing the hash to a small palette index.

@@ -24,12 +24,10 @@ import { useActiveProviders } from "../common/use-active-providers";
 import { type SimpleDataMode } from "../common/use-simple-pgrest-settings";
 import { usePlannerContext } from "../../context/planner-context";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
-import { useChartColorSettings, ChartColorRulesEditor } from "./value-color-rules";
+import { useChartColorSettings } from "./value-color-rules";
 import { SettingsSelect } from "../common/settings-select";
-import {
-  CategoryColorsEditor,
-  useCategoryColors,
-} from "../common/category-colors-editor";
+import { useCategoryColors } from "../common/category-colors-editor";
+import { ChartColorsSection } from "../common/chart-colors-section";
 import { useWidgetRefreshSettings } from "../common/use-widget-refresh-settings";
 import { SettingsShell, buildStandardTabs } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
@@ -400,32 +398,13 @@ export function DashletSettings({
       </ExpandableSection>
 
       {/* ── Colors & Rules ────────────────────────────────────────── */}
-      <ExpandableSection title={tr("dashboard.settings.sectionColors", dictionary)} defaultOpen={false}>
-        {chartType === "pie" && (
-          <CategoryColorsEditor
-            state={categoryColors}
-            source={{
-              dataMode,
-              column: xAxisColumn,
-              rowsJson,
-              pgrestFunctionName: pg.pgrestFunctionName,
-              pgrestHttpMethod: pg.pgrestHttpMethod,
-              pgrestParams: pg.pgrestParams,
-              dataSourceId,
-              plannerVariableName,
-            }}
-            dictionary={dictionary}
-          />
-        )}
-        <ChartColorRulesEditor
-          rules={colorRules.rules}
-          dictionary={dictionary}
-          onAdd={colorRules.addRule}
-          onRemove={colorRules.removeRule}
-          onUpdate={colorRules.updateRule}
-          onToggleTarget={colorRules.toggleTarget}
-        />
-      </ExpandableSection>
+      <ChartColorsSection
+        isPie={chartType === "pie"}
+        categoryColors={categoryColors}
+        colorRules={colorRules}
+        source={{ ...pg, dataMode, column: xAxisColumn, rowsJson, dataSourceId, plannerVariableName }}
+        dictionary={dictionary}
+      />
 
       {/* ── Tooltip ───────────────────────────────────────────────── */}
       <ExpandableSection title={tr("dashboard.settings.sectionTooltip", dictionary)} defaultOpen={false}>

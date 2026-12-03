@@ -19,6 +19,12 @@ describe("categoryColorMap", () => {
     expect(onlyC.get("c")).toBe(both.get("c"));
   });
 
+  it("hashes supplementary Unicode characters as single code points", () => {
+    const colors = categoryColorMap(["🚚", "🚛"], palette);
+    expect(colors.get("🚚")).toBe(palette[0]);
+    expect(colors.get("🚛")).toBe(palette[2]);
+  });
+
   it("uses a fixed color by name before the palette", () => {
     const map = categoryColorMap(["Abierto", "Cerrado"], palette, {
       Cerrado: "#00ff00",

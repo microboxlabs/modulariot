@@ -10,7 +10,8 @@ import java.util.Set;
  * raised, and what a card shows. {@code departedAt} and {@code arrivedAt} are the confirmed milestones, else the
  * start of the first stage en route and at destination. {@code label} is the tenant's service status. A finished trip
  * has no hot row, so its truck and driver are the resource ids of its last assignments and the card resolves them.
- * {@code deliveries} says how far each load got in its delivery.
+ * {@code deliveries} says how far each load got in its delivery. {@code unloadingPlannedStart} is the planned start
+ * of the trip's unloading stage while that stage is pending.
  */
 public record BoardRow(
         String tripId,
@@ -37,7 +38,8 @@ public record BoardRow(
         boolean regularized,
         String cancelReason,
         OffsetDateTime updatedAt,
-        Deliveries deliveries) {
+        Deliveries deliveries,
+        OffsetDateTime unloadingPlannedStart) {
 
     /**
      * {@code levels}: per load (each mandate, or each delivery of a trip without mandates) the last confirmed step,
@@ -65,6 +67,19 @@ public record BoardRow(
         deliveries = deliveries == null ? Deliveries.NONE : deliveries;
     }
 
+    /** A trip without a planned unloading start. */
+    @SuppressWarnings("java:S107") // The board's row, as above.
+    public BoardRow(String tripId, String status, OffsetDateTime plannedStart, OffsetDateTime plannedArrival,
+            OffsetDateTime departedAt, OffsetDateTime arrivedAt, OffsetDateTime actualEnd, String currentStage,
+            String lastStage, Map<String, String> milestones, Set<String> alerts, List<String> codes, String label,
+            String origin, String destination, String truck, String trailer, String driver, String secondDriver,
+            String carrier, String monitorKey, boolean regularized, String cancelReason, OffsetDateTime updatedAt,
+            Deliveries deliveries) {
+        this(tripId, status, plannedStart, plannedArrival, departedAt, arrivedAt, actualEnd, currentStage, lastStage,
+                milestones, alerts, codes, label, origin, destination, truck, trailer, driver, secondDriver, carrier,
+                monitorKey, regularized, cancelReason, updatedAt, deliveries, null);
+    }
+
     /** A trip without deliveries. */
     @SuppressWarnings("java:S107") // The board's row, as above.
     public BoardRow(String tripId, String status, OffsetDateTime plannedStart, OffsetDateTime plannedArrival,
@@ -84,6 +99,7 @@ public record BoardRow(
     public BoardRow withResources(String truck, String trailer, String driver, String secondDriver, String carrier) {
         return new BoardRow(tripId, status, plannedStart, plannedArrival, departedAt, arrivedAt, actualEnd,
                 currentStage, lastStage, milestones, alerts, codes, label, origin, destination, truck, trailer, driver,
-                secondDriver, carrier, monitorKey, regularized, cancelReason, updatedAt, deliveries);
+                secondDriver, carrier, monitorKey, regularized, cancelReason, updatedAt, deliveries,
+                unloadingPlannedStart);
     }
 }

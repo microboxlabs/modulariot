@@ -291,9 +291,9 @@ function SeriesItem({
             fill
             label={t("fieldAxis")}
             value={axis}
-            onChange={(next) =>
-              update({ yAxisIndex: next === "right" ? 1 : 0 })
-            }
+            onChange={(next) => {
+              if (next !== axis) update({ yAxisIndex: next === "right" ? 1 : 0 });
+            }}
             className={WELL_CLASS}
             options={[
               { key: "left", label: t("axisLeft") },

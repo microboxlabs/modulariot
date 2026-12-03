@@ -15,7 +15,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 
 /**
  * Authorizes platform-scope requests — the ones that are not about a single
@@ -113,7 +112,7 @@ public class PlatformAuthorizer {
                 PlatformRoleDefinition.OWNER.roleCode(), normalize(email)));
     }
 
-    /** The caller's email, or null when the token carries no {@code email} claim. */
+    /** The email the caller's token proves ({@link VerifiedEmail}), or null. */
     public String callerEmail() {
         return resolveEmail();
     }
@@ -130,14 +129,7 @@ public class PlatformAuthorizer {
     }
 
     private String resolveEmail() {
-        if (securityIdentity != null && !securityIdentity.isAnonymous()
-                && securityIdentity.getPrincipal() instanceof JsonWebToken jwt) {
-            String email = jwt.getClaim("email");
-            if (email != null && !email.isBlank()) {
-                return email;
-            }
-        }
-        return null;
+        return VerifiedEmail.of(securityIdentity);
     }
 
     static Set<String> normalizeOwners(List<String> configured) {

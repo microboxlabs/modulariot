@@ -126,7 +126,7 @@ export function PgrestSettingsSection({
           />
         </FieldRow>
       )}
-      <FieldRow label={t("fieldFunction")}>
+      <FieldRow label={t("fieldFunction")} htmlFor="pgrest-fn">
         <div className="min-w-0">
           <PgrestFunctionAutocomplete
             id="pgrest-fn"

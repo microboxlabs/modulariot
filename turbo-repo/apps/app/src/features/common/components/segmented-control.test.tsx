@@ -166,7 +166,7 @@ describe("SegmentedControl", () => {
   it("lets several options be on at once with `selected`", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(
+    const { rerender } = render(
       <SegmentedControl
         options={options}
         selected={["a"]}
@@ -183,5 +183,20 @@ describe("SegmentedControl", () => {
     );
     await user.click(screen.getByRole("button", { name: "Beta" }));
     expect(onChange).toHaveBeenCalledWith("b");
+    rerender(
+      <SegmentedControl
+        options={options}
+        selected={["a", "b"]}
+        onChange={onChange}
+      />
+    );
+    expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Beta" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
   });
 });

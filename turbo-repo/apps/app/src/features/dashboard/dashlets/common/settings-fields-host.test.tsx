@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsSelectField } from "./settings-fields";
+import { HelpTooltip, SettingsSelectField } from "./settings-fields";
 
 vi.mock("../../context/dashboard-context", () => ({
   useOptionalDashboard: () => ({
@@ -9,6 +10,21 @@ vi.mock("../../context/dashboard-context", () => ({
   }),
 }));
 afterEach(cleanup);
+
+it("makes the help tooltip keyboard reachable without submitting the form", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  render(
+    <form onSubmit={onSubmit}>
+      <HelpTooltip label="Template help" content="Use a Handlebars template." />
+    </form>
+  );
+
+  await user.tab();
+  expect(screen.getByRole("button", { name: "Template help" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(onSubmit).not.toHaveBeenCalled();
+});
 
 describe("host data source settings", () => {
   it.each(["pgrest", "dynamic"])(

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.microboxlabs.miot.core.gps.GpsTokenSource;
+import com.microboxlabs.miot.core.iam.SelfServiceOrganizations;
 import com.microboxlabs.miot.core.iam.ServiceAccountTokenIssuer.IssuedToken;
 import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 import io.smallrye.mutiny.Uni;
@@ -87,12 +88,12 @@ public class ControlTowerMapService {
 
     /** Last position of each of the organization's assets, on a trip or not. */
     public Uni<JsonNode> positions(String clientId) {
-        return call(clientId, "positions",
+        return call(clientId, "positions", JsonNodeFactory.instance.arrayNode(),
                 (rpc, bearer) -> rpc.positions(bearer, true).map(r -> data(r, JsonNodeFactory.instance.arrayNode())));
     }
 
     public Uni<JsonNode> summary(String clientId) {
-        return call(clientId, "summary",
+        return call(clientId, "summary", JsonNodeFactory.instance.objectNode(),
                 (rpc, bearer) -> rpc.summary(bearer).map(r -> data(r, JsonNodeFactory.instance.objectNode())));
     }
 
@@ -109,7 +110,7 @@ public class ControlTowerMapService {
         }
         String start = hasFrom ? date(from) : null;
         String end = hasTo ? date(to) : null;
-        return call(clientId, "conditions " + start + " " + end, (rpc, bearer) -> rpc.conditions(bearer, start, end)
+        return call(clientId, "conditions " + start + " " + end, JsonNodeFactory.instance.objectNode(), (rpc, bearer) -> rpc.conditions(bearer, start, end)
                 .map(r -> data(r, JsonNodeFactory.instance.objectNode())));
     }
 
@@ -125,7 +126,8 @@ public class ControlTowerMapService {
     public Uni<JsonNode> symptoms(String clientId, Map<String, String> filters) {
         Map<String, String> sent = symptomFilters(filters);
         Map<String, String> query = new LinkedHashMap<>(sent);
-        return call(clientId, "symptoms " + cacheKey(sent), (rpc, bearer) -> rpc.symptoms(bearer, query)
+        return call(clientId, "symptoms " + cacheKey(sent), emptyPage(), (rpc, bearer) -> rpc.symptoms(bearer,
+                query)
                 .map(ControlTowerMapService::whole));
     }
 
@@ -194,7 +196,12 @@ public class ControlTowerMapService {
         throw new IllegalArgumentException("Unknown filter: " + name);
     }
 
-    private Uni<JsonNode> call(String clientId, String name, BiFunction<GpsRpcApi, String, Uni<JsonNode>> rpc) {
+    /** {@code empty} answers for an organization without an Auth0 application: it has no GPS data. */
+    private Uni<JsonNode> call(String clientId, String name, JsonNode empty,
+            BiFunction<GpsRpcApi, String, Uni<JsonNode>> rpc) {
+        if (SelfServiceOrganizations.generated(clientId)) {
+            return Uni.createFrom().item(empty);
+        }
         if (url.isEmpty()) {
             return Uni.createFrom().failure(new UnavailableException("GPS data is not configured"));
         }
@@ -245,6 +252,12 @@ public class ControlTowerMapService {
         }
         JsonNode data = response.data();
         return data == null || data.isNull() ? empty : data;
+    }
+
+    private static JsonNode emptyPage() {
+        ObjectNode page = JsonNodeFactory.instance.objectNode().put("total_rows", 0);
+        page.putArray("data");
+        return page;
     }
 
     /** The whole answer of a function that puts totals beside {@code data}. */

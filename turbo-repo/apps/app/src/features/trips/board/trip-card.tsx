@@ -49,6 +49,12 @@ function Times({
           shortTime(card.arrivedAt ?? card.plannedArrival, lang),
         ],
       ];
+  if (!finished && card.unloadingPlannedStart) {
+    rows.push([
+      "card.unloadingEta",
+      shortTime(card.unloadingPlannedStart, lang),
+    ]);
+  }
   return (
     <dl className="grid grid-cols-2 gap-x-2 text-xs">
       {rows.map(([key, value]) => (

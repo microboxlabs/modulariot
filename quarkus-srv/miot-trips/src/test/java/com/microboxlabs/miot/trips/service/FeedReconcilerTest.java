@@ -120,6 +120,26 @@ class FeedReconcilerTest {
     }
 
     @Test
+    void anEmptyStagePlannedStartsKeepsTheHash() throws Exception {
+        OffsetDateTime t0 = OffsetDateTime.parse("2026-11-20T08:00:00-03:00");
+        FeedServiceRequest.Resources resources = new FeedServiceRequest.Resources("ABC-123", null,
+                List.of("10000001"));
+        Map<String, FeedServiceRequest.MilestoneReport> reports = Map.of("validation",
+                new FeedServiceRequest.MilestoneReport(t0.plusHours(1), Map.of("doc", "ok")),
+                "presentation", new FeedServiceRequest.MilestoneReport(null, Map.of()));
+        FeedServiceRequest empty = new FeedServiceRequest("service", "test reference", "ORIGIN", "DESTINATION",
+                t0.plusHours(2), t0.plusHours(8), t0.plusHours(2), null, null, resources, null, reports, 90,
+                List.of(), null, null, null, Map.of());
+        assertEquals(LEGACY_HASH, reconciler.hash(empty));
+        assertFalse(new ObjectMapper().findAndRegisterModules().writeValueAsString(empty)
+                .contains("stagePlannedStarts"));
+        FeedServiceRequest planned = new FeedServiceRequest("service", "test reference", "ORIGIN", "DESTINATION",
+                t0.plusHours(2), t0.plusHours(8), t0.plusHours(2), null, null, resources, null, reports, 90,
+                List.of(), null, null, null, Map.of("unloading", t0.plusHours(6)));
+        assertNotEquals(LEGACY_HASH, reconciler.hash(planned));
+    }
+
+    @Test
     void feedCorrectionsAreReadAndWrittenThroughTheProfile() {
         FeedProfileService profiles = new FeedProfileService(feeds, audit);
         List<FeedProfile.StagePlan> plan = feeds.profile.stages();

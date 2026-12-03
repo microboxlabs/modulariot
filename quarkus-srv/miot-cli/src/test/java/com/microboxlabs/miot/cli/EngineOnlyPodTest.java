@@ -64,6 +64,7 @@ class EngineOnlyPodTest {
                     Map.entry("miot.component.conversational.enabled", "false"),
                     Map.entry("miot.component.trips.enabled", "false"),
                     Map.entry("miot.component.places.enabled", "false"),
+                    Map.entry("miot.component.edge.enabled", "false"),
                     Map.entry("miot.component.symptoms.enabled", "true"),
                     Map.entry("miot.api.enabled", "false"),
                     Map.entry("quarkus.http.root-path", "/worker"),

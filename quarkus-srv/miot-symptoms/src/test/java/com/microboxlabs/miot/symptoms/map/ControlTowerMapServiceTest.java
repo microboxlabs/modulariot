@@ -121,6 +121,19 @@ class ControlTowerMapServiceTest {
     }
 
     @Test
+    void aSelfServiceOrganizationHasNoGpsDataAndNeedsNoToken() {
+        String tenant = "org-3f2a9c1e-8b7d-4e6f-a1b2-c3d4e5f60718";
+        assertTrue(await(map.positions(tenant)).isArray());
+        assertTrue(await(map.positions(tenant)).isEmpty());
+        assertTrue(await(map.summary(tenant)).isEmpty());
+        assertTrue(await(map.conditions(tenant, null, null)).isEmpty());
+        assertEquals(0, await(map.filteredConditions(tenant, java.util.Map.of())).path("Stable").asLong());
+
+        assertEquals(List.of(), tokensAskedFor);
+        assertEquals(List.of(), rpc.calls);
+    }
+
+    @Test
     void conditionsPassTheRangeOnlyWhenBothDatesAreGiven() {
         await(map.conditions("client-a", "2026-10-01T00:00:00Z", "2026-10-07"));
         await(map.conditions("client-a", "", null));

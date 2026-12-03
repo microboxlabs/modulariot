@@ -67,6 +67,8 @@ class DomainMembershipTest {
     @Test
     void anUnverifiedEmailOrAnotherDomainDoesNotJoin() throws SQLException {
         signedIn(USER, false).when().get(ACCESS).then().statusCode(403);
+        given().header("Authorization", "Bearer " + TestTokenFactory.signWebTokenAs("google-oauth2|1", USER, false))
+                .when().get(ACCESS).then().statusCode(403);
         signedIn("someone@elsewhere.test", true).when().get(ACCESS).then().statusCode(403);
         assertEquals("none", membership());
     }

@@ -13,6 +13,7 @@ import {
   LEGEND_ROW_HEIGHT,
   legendPlacement,
   legendSideWidth,
+  sideLegendTextStyle,
   type ChartLegendPlacement,
 } from "./legend";
 export type ChartFamily = "cartesian" | "pie" | "gauge";
@@ -206,7 +207,7 @@ function buildCartesianOption(
     tooltip: buildTooltip(config, rows, darkMode, "axis"),
     legend: {
       show: config.showLegend,
-      textStyle: { color: textColor },
+      textStyle: { color: textColor, ...sideLegendTextStyle(sideLegendWidth) },
       ...legendPlacement(config),
     },
     grid: {

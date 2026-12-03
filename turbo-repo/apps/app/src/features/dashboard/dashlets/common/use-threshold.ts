@@ -22,16 +22,22 @@ export interface ThresholdOptions {
 
 /**
  * Convenience hook for Pattern A dashlets that use useDashletPgrest.
- * Builds the template context from firstRow and evaluates thresholds.
+ * Builds the template context from the rows and evaluates thresholds.
  */
 export function useRowThreshold(
   thresholds: ThresholdConfig | undefined,
   firstRow: Record<string, unknown> | undefined,
-  options?: ThresholdOptions
+  options?: ThresholdOptions,
+  /** Every row, as `rows` (`{{sumRows rows "total"}}` as the evaluated field). */
+  rows?: Record<string, unknown>[]
 ): ThresholdResult {
   const templateContext = useMemo(
-    () => (firstRow ? { ...firstRow, row: firstRow } : {}),
-    [firstRow]
+    () => ({
+      ...firstRow,
+      ...(firstRow ? { row: firstRow } : {}),
+      ...(rows ? { rows } : {}),
+    }),
+    [firstRow, rows]
   );
   return useThreshold(thresholds, templateContext, options);
 }

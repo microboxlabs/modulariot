@@ -90,6 +90,22 @@ describe("getHandlebarsStatus", () => {
       getHandlebarsStatus('{{datePart row.created_at "year"}}')
     ).toBe("valid");
   });
+
+  it('returns "valid" for row helpers with any text in quotes', () => {
+    expect(getHandlebarsStatus('{{sumRows rows "total"}}')).toBe("valid");
+    expect(
+      getHandlebarsStatus('{{pickRow rows "estado" "Envío pendiente" "total"}}')
+    ).toBe("valid");
+    expect(
+      getHandlebarsStatus(String.raw`{{pickRow rows "estado" "Envío \"A\" $10.." "total"}}`)
+    ).toBe("valid");
+  });
+
+  it('returns "invalid" for disallowed characters outside quotes', () => {
+    expect(getHandlebarsStatus('{{pickRow rows "a" "b" tot$al}}')).toBe(
+      "invalid"
+    );
+  });
 });
 
 describe("getFlowbiteColor", () => {

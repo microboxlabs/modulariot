@@ -1,4 +1,5 @@
 import type Handlebars from "handlebars";
+import { rowsHelpers } from "./rows-helpers";
 
 // ============================================================================
 // Constants
@@ -244,6 +245,7 @@ export const dashboardHelpers = {
   formatDate: formatDateHelper,
   datePart: datePartHelper,
   timeAgo: timeAgoHelper,
+  ...rowsHelpers,
 };
 
 /** Register built-ins only on the explicitly supplied host runtime. */

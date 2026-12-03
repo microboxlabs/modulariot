@@ -7,16 +7,25 @@ import { useDropdown } from "./use-dropdown";
 // Types
 // ============================================================================
 
+/** What picking a namespace's suggestion inserts, in place of `{{prefix.key}}`. */
+export interface HbSnippet {
+  text: string;
+  /** The part of `text` left selected, to type over (e.g. a column name). */
+  select?: [number, number];
+}
+
 export interface HbNamespace {
   /** Handlebars prefix — e.g. "row", "filter" */
   prefix: string;
   suggestions: string[];
+  /** Suggestions that insert a whole expression, e.g. `{{sumRows rows "x"}}`. */
+  snippet?: (key: string) => HbSnippet;
 }
 
 /** Item shown in the autocomplete dropdown */
 export type HbDropdownItem =
   | { kind: "namespace"; prefix: string; count: number }
-  | { kind: "suggestion"; prefix: string; key: string };
+  | { kind: "suggestion"; prefix: string; key: string; label?: string };
 
 interface UseHbAutocompleteOptions {
   value: string;
@@ -106,7 +115,12 @@ export function useHbAutocomplete({
     const matched = lower
       ? ns.suggestions.filter((s) => s.toLowerCase().includes(lower))
       : ns.suggestions;
-    return matched.map((key) => ({ kind: "suggestion" as const, prefix: detection.prefix, key }));
+    return matched.map((key) => ({
+      kind: "suggestion" as const,
+      prefix: detection.prefix,
+      key,
+      label: ns.snippet?.(key).text,
+    }));
   }, [detection, namespaces]);
 
   const hasNoSuggestions = detection.mode !== "closed" && filtered.length === 0;
@@ -134,23 +148,29 @@ export function useHbAutocomplete({
           }
         }, 0);
       } else {
-        // Insert full "{{prefix.key}}" token and close
-        const inserted = `{{${item.prefix}.${item.key}}}`;
+        // Insert the full "{{prefix.key}}" token (or the namespace's own
+        // expression) and close
+        const snippet = namespaces
+          .find((ns) => ns.prefix === item.prefix)
+          ?.snippet?.(item.key);
+        const inserted = snippet?.text ?? `{{${item.prefix}.${item.key}}}`;
         const newValue = `${before.slice(0, openIdx)}${inserted}${after}`;
-        const newCursor = openIdx + inserted.length;
+        const [from, to] = snippet?.select ?? [inserted.length, inserted.length];
+        const selStart = openIdx + from;
+        const selEnd = openIdx + to;
         onChange(newValue);
-        setCursorPos(newCursor);
+        setCursorPos(selEnd);
         setIsOpen(false);
         setTimeout(() => {
           const el = inputRef.current;
           if (el) {
             el.focus();
-            el.setSelectionRange(newCursor, newCursor);
+            el.setSelectionRange(selStart, selEnd);
           }
         }, 0);
       }
     },
-    [value, cursorPos, onChange]
+    [value, cursorPos, onChange, namespaces]
   );
 
   const close = useCallback(() => setIsOpen(false), []);

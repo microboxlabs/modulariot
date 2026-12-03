@@ -24,9 +24,24 @@ export function findHandlebarsExpressions(text: string): string[] {
   return results;
 }
 
+/**
+ * Outside quotes, only the allowed characters; inside a quoted argument
+ * (`{{pickRow rows "estado" "Envío" "total"}}`) any text, accents included.
+ */
 function isValidInner(inner: string): boolean {
-  for (const ch of inner) {
-    if (!ALLOWED_INNER_CHARS.has(ch)) return false;
+  let quote: string | null = null;
+  for (let index = 0; index < inner.length; index++) {
+    const ch = inner[index];
+    if (quote) {
+      if (ch === quote && inner[index - 1] !== "\\") quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (
+      !ALLOWED_INNER_CHARS.has(ch) ||
+      (ch === "." && inner[index + 1] === ".")
+    ) {
+      return false;
+    }
   }
   return true;
 }
@@ -41,7 +56,6 @@ export function getHandlebarsStatus(text: string): HandlebarsStatus {
       !inner ||
       inner.endsWith(".") ||
       inner.startsWith(".") ||
-      inner.includes("..") ||
       !isValidInner(inner)
     ) {
       return "invalid";

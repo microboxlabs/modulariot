@@ -134,6 +134,7 @@ export function createChartRegistry(options: Readonly<ChartRegistryOptions>) {
       () =>
         createTemplateContext({
           row: rows[0],
+          rows,
           filters: activeFilters,
           dataProvider: config.dataProvider,
         }),

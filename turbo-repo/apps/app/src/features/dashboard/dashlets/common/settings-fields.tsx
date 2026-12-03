@@ -15,6 +15,7 @@ import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { hbValidationProps } from "./handlebars-helpers";
 import { useHbAutocomplete, type HbNamespace } from "./use-hb-autocomplete";
+import { rowFunctionSnippet, ROW_FUNCTIONS } from "./row-functions";
 import { DropdownList } from "./dropdown-list";
 import { SettingsSelect } from "./settings-select";
 import { filterSettings, normalizeSearch, useSettingsSearch } from "./settings-search";
@@ -438,13 +439,25 @@ function HbAutoInput({
   );
 }
 
-/** The `{{` autocomplete's groups: the first row's columns and the filters. */
+/**
+ * The `{{` autocomplete's groups: the first row's columns (`row`), functions
+ * over every row (`rows`: `{{sumRows rows "total"}}`…) and the filters.
+ */
 function buildHbNamespaces(
   schemaSuggestions?: string[],
   filterSuggestions?: string[]
 ): HbNamespace[] {
   const ns: HbNamespace[] = [];
-  if (schemaSuggestions?.length) ns.push({ prefix: "row", suggestions: schemaSuggestions });
+  if (schemaSuggestions?.length) {
+    ns.push(
+      { prefix: "row", suggestions: schemaSuggestions },
+      {
+        prefix: "rows",
+        suggestions: [...ROW_FUNCTIONS],
+        snippet: (fn) => rowFunctionSnippet(fn, schemaSuggestions[0] ?? ""),
+      }
+    );
+  }
   if (filterSuggestions?.length) ns.push({ prefix: "filter", suggestions: filterSuggestions });
   return ns;
 }
@@ -468,7 +481,7 @@ function HbAutocompleteDropdown({ ac, schemaSampleRow, dictionary }: Readonly<{
       renderItem={(item) =>
         item.kind === "namespace"
           ? <HbNamespaceItem prefix={item.prefix} count={item.count} />
-          : <HbSuggestionItem prefix={item.prefix} col={item.key} sampleValue={item.prefix === "row" ? schemaSampleRow?.[item.key] : undefined} />
+          : <HbSuggestionItem prefix={item.prefix} col={item.key} label={item.label} sampleValue={item.prefix === "row" ? schemaSampleRow?.[item.key] : undefined} />
       }
     />
   );
@@ -491,7 +504,11 @@ function HbNamespaceItem({ prefix, count }: Readonly<{ prefix: string; count: nu
 }
 
 // Suggestion item — shows {{prefix.col}} with optional sample value on the right
-function HbSuggestionItem({ prefix, col, sampleValue }: Readonly<{ prefix: string; col: string; sampleValue?: string }>) {
+function HbSuggestionItem({ prefix, col, label, sampleValue }: Readonly<{ prefix: string; col: string; label?: string; sampleValue?: string }>) {
+  if (label) {
+    // A whole expression, e.g. {{sumRows rows "total"}}
+    return <span className="font-mono text-xs">{label}</span>;
+  }
   return (
     <span className="flex w-full items-center justify-between gap-3">
       <span className="font-mono text-xs">

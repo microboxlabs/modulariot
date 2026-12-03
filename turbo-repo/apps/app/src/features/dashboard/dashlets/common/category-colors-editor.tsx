@@ -37,16 +37,6 @@ function toItems(saved?: Record<string, string>): CategoryColorItem[] {
   }));
 }
 
-/** The saved form: name → color, blank names dropped; undefined when empty. */
-function toRecord(
-  items: readonly CategoryColorItem[]
-): Record<string, string> | undefined {
-  const entries = items
-    .map((item) => [item.name.trim(), item.color] as const)
-    .filter(([name]) => name !== "");
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
-}
-
 /**
  * A pie's fixed colors by category name (`categoryColors` in its config):
  * the list being edited and what to save.
@@ -71,7 +61,15 @@ export function useCategoryColors(saved?: Record<string, string>) {
   const remove = (id: string) =>
     setItems((prev) => prev.filter((item) => item._id !== id));
 
-  return { items, add, update, remove, saveValue: toRecord(items) };
+  const colors = new Map<string, string>();
+  const duplicateNames = new Set<string>();
+  for (const { name, color } of items) {
+    if (name.trim() === "") continue;
+    if (colors.has(name)) duplicateNames.add(name);
+    else colors.set(name, color);
+  }
+  const saveValue = colors.size > 0 ? Object.fromEntries(colors) : undefined;
+  return { items, add, update, remove, duplicateNames, saveValue };
 }
 
 type CategoryColors = ReturnType<typeof useCategoryColors>;
@@ -87,6 +85,7 @@ interface CategoryNameFieldProps {
   /** Categories in the data that no other row has taken. */
   options: readonly string[];
   loading: boolean;
+  errorId?: string;
   onChange: (name: string) => void;
   t: (key: string) => string;
 }
@@ -99,6 +98,7 @@ function CategoryNameField({
   value,
   options,
   loading,
+  errorId,
   onChange,
   t,
 }: Readonly<CategoryNameFieldProps>) {
@@ -110,6 +110,8 @@ function CategoryNameField({
         className="min-w-0 flex-1"
         placeholder={t("typeCategory")}
         aria-label={label}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -122,8 +124,14 @@ function CategoryNameField({
       ariaLabel={label}
       value={value}
       onChange={onChange}
-      placeholder={loading ? t("loadingCategories") : t("chooseCategory")}
       options={[
+        ...(value === ""
+          ? [{
+              value: "",
+              label: t(loading ? "loadingCategories" : "chooseCategory"),
+              disabled: true,
+            }]
+          : []),
         ...(missing
           ? [{ value, label: `${value} · ${t("categoryNotInData")}` }]
           : []),
@@ -170,29 +178,42 @@ export function CategoryColorsList({
       // A new row starts on the next category without a color.
       onAdd={() => state.add(free[0])}
     >
-      {state.items.map((item) => (
-        <li key={item._id} className="flex items-center gap-2 p-2">
-          <CategoryNameField
-            value={item.name}
-            options={categories.filter(
-              (name) => name === item.name || !taken.has(name)
+      {state.items.map((item) => {
+        const errorId = state.duplicateNames.has(item.name)
+          ? `${item._id}-duplicate`
+          : undefined;
+        return (
+          <li key={item._id} className="space-y-1 p-2">
+            <div className="flex items-center gap-2">
+              <CategoryNameField
+                value={item.name}
+                options={categories.filter(
+                  (name) => name === item.name || !taken.has(name)
+                )}
+                loading={loading}
+                errorId={errorId}
+                onChange={(name) => state.update(item._id, { name })}
+                t={t}
+              />
+              <AdvancedColorPicker
+                value={item.color.replace(/^#/, "")}
+                onChange={(c) => state.update(item._id, { color: `#${c}` })}
+                className={SETTINGS_SWATCH_CLASS}
+                title={item.name || t("categoryName")}
+              />
+              <DeleteItemButton
+                onClick={() => state.remove(item._id)}
+                ariaLabel={t("removeCategoryColor")}
+              />
+            </div>
+            {errorId && (
+              <p id={errorId} role="alert" className="text-xs text-red-600 dark:text-red-400">
+                {t("duplicateCategoryColor")}
+              </p>
             )}
-            loading={loading}
-            onChange={(name) => state.update(item._id, { name })}
-            t={t}
-          />
-          <AdvancedColorPicker
-            value={item.color.replace(/^#/, "")}
-            onChange={(c) => state.update(item._id, { color: `#${c}` })}
-            className={SETTINGS_SWATCH_CLASS}
-            title={item.name || t("categoryName")}
-          />
-          <DeleteItemButton
-            onClick={() => state.remove(item._id)}
-            ariaLabel={t("removeCategoryColor")}
-          />
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </SettingsList>
   );
 }

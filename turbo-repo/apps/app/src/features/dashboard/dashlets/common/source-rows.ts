@@ -48,7 +48,7 @@ export function columnsIn(rows: readonly Record<string, unknown>[]): string[] {
 /** Where a dashlet's rows come from, as currently set in its settings. */
 export interface RowsSource {
   dataMode: string;
-  /** The static rows' JSON (an array of rows, or one row). */
+  /** The static rows' JSON array. */
   rowsJson: string;
   pgrestFunctionName: string;
   pgrestHttpMethod: PgrestHttpMethod;

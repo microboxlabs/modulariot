@@ -184,13 +184,15 @@ export function DashletSettings({
     title, chartType, xAxisColumn, series, xAxisLabel, yAxisLabel, showLegend,
     customColors, smooth, stacked, horizontal, showBarLabels, xAxisDateFormat,
     tooltipTemplate, colorRulesJson: JSON.stringify(colorRules.rules),
-    categoryColors: categoryColors.saveValue,
+    categoryColors: categoryColors.items,
     dataMode, rowsJson, pgFn: pg.pgrestFunctionName, pgParams: pg.pgrestParams,
     pgMethod: pg.pgrestHttpMethod, dataSourceId, plannerVariableName,
     refreshValue: refresh.value,
   });
 
   const handleSave = () => {
+    const isPie = chartType === "pie";
+    if (isPie && categoryColors.duplicateNames.size > 0) return;
     let parsedRows = config.rows ?? [];
     if (dataMode === "static") {
       if (rowsError) return;
@@ -208,10 +210,9 @@ export function DashletSettings({
       title, chartType, xAxisColumn,
       series: series.filter((s) => s.columnKey).map(({ _id: _, ...rest }) => rest),
       xAxisLabel, yAxisLabel, showLegend,
-      colorPalette: "custom",
-      // A pie's slices take category colors, not the series' color.
-      customColors: chartType === "pie" ? [] : customColors,
-      categoryColors: categoryColors.saveValue,
+      colorPalette: isPie ? config.colorPalette : "custom",
+      customColors,
+      categoryColors: isPie ? categoryColors.saveValue : config.categoryColors,
       smooth, stacked, horizontal, showBarLabels,
       xAxisDateFormat: xAxisDateFormat === "none" ? undefined : xAxisDateFormat,
       tooltipTemplate: tooltipTemplate || undefined,

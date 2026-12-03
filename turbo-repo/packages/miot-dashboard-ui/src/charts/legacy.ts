@@ -217,7 +217,7 @@ function buildPieOption(
   >((acc, r, rowIndex) => {
     const v = Number.parseFloat(r[valueSeries.columnKey] ?? "");
     if (Number.isFinite(v)) {
-      acc.push({ name: r[config.xAxisColumn] ?? "", value: v, rowIndex });
+      acc.push({ name: String(r[config.xAxisColumn] ?? ""), value: v, rowIndex });
     }
     return acc;
   }, []);

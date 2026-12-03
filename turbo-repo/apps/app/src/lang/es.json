@@ -6755,6 +6755,7 @@
       "categoryColors": "Colores por categoría",
       "categoryColorsHelp": "Elige una categoría de los datos del gráfico y fija su color, para que no cambie aunque cambie el orden de las filas.\n\nLas categorías sin color fijo toman uno de la paleta según su nombre, siempre el mismo.\n\nSi una **regla de color** coincide con el valor, la regla gana.",
       "categoryName": "Categoría",
+      "duplicateCategoryColor": "Esta categoría ya tiene un color.",
       "addCategoryColor": "Agregar color",
       "removeCategoryColor": "Quitar color",
       "chooseCategory": "Elegir categoría",

@@ -15,6 +15,7 @@ import SseListener from "@/features/sse/components/sse-listener/sse-listener";
 import { RuntimeConfigProvider } from "@/features/runtime-config/runtime-config-context";
 import { KioskShell } from "./kiosk-shell";
 import { NoOrganizationGate } from "@/features/settings-admin/team/no-organization-gate";
+import { getDomainBranding } from "@/features/branding/domain-branding.service";
 import { isEcmConfigured } from "@/features/common/providers/alfresco-api/ecm-config";
 import { SectionFilterBar } from "./secured-navbar/section-filter-bar-controller";
 import { ScopedCallSessionProvider } from "@/features/symptoms/components/map-view/prototype/call-center/call-session";
@@ -38,6 +39,7 @@ export default async function SecuredLayout({
   if (!session?.user) {
     redirect(`/${lang}/sign-in`);
   }
+  const branding = await getDomainBranding();
   // When false/unset, SpotlightSearch isn't rendered at all below, which
   // also removes its Cmd+K listener — there's no client-side toggle to
   // bypass. Also gates the harness-chat toggle in SecuredHeader.
@@ -58,6 +60,8 @@ export default async function SecuredLayout({
               <SecuredHeader
                 messages={navBarMessages}
                 dict={dictionary as I18nRecord}
+                initialOrgLogo={branding?.logoUrl}
+                initialOrgLogoDark={branding?.logoUrlDark}
                 isSeachEnabled={isSeachEnabled}
                 isHarnessSettingsEnabled={isHarnessSettingsEnabled}
                 isDashboardServerEnabled={isDashboardServerEnabled}

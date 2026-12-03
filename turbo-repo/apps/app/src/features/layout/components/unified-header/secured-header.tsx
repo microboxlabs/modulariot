@@ -9,7 +9,7 @@ import { twMerge } from "tailwind-merge";
 import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import { useSidebarContext } from "@/features/sidebar/context/sidebar-context";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
-import { trDynamic } from "@/features/i18n/tr.service";
+import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { visiblePages } from "@/features/layout/models/pages";
 import {
   isSegmentPrefix,
@@ -19,6 +19,7 @@ import type { SecuredNavBarProps } from "../secured-navbar/secured-navbar.types"
 import SpotlightSearch from "../secured-navbar/spotlight-search/spotlight-search";
 import OrgSwitcher from "../secured-navbar/org-switcher/org-switcher";
 import UserDropdown from "../user-dropdown/user-dropdown";
+import { OrgLogo } from "./org-logo";
 import { SystemActions } from "./system-actions";
 import { UnifiedHeader } from "./unified-header";
 import { useHeaderCrumbSlot } from "./header-page-actions-context";
@@ -92,6 +93,8 @@ export function SecuredHeader({
   isSeachEnabled = true,
   isHarnessSettingsEnabled = false,
   isDashboardServerEnabled = false,
+  initialOrgLogo,
+  initialOrgLogoDark,
 }: Readonly<SecuredNavBarProps & { dict: I18nRecord }>) {
   const { mobile } = useSidebarContext();
   const crumbs = useRouteCrumbs(dict);
@@ -132,6 +135,11 @@ export function SecuredHeader({
       }
       breadcrumb={
         <>
+          <OrgLogo
+            initialLogo={initialOrgLogo}
+            initialLogoDark={initialOrgLogoDark}
+            alt={tr("common.organizationLogoAlt", dict)}
+          />
           {/* A page can define its own trail with <HeaderBreadcrumb>; the
               route-derived one shows only while none does. */}
           <div ref={crumbSlot.setOutlet} className="contents" />

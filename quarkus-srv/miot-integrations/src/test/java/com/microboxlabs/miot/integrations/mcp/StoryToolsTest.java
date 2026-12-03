@@ -60,6 +60,7 @@ class StoryToolsTest {
         JwtClaims claims = new JwtClaims();
         claims.setSubject("auth0|" + email);
         claims.setClaim("email", email);
+        claims.setClaim("email_verified", true);
         QuarkusSecurityIdentity identity = QuarkusSecurityIdentity.builder()
                 .setPrincipal(new DefaultJWTCallerPrincipal(claims))
                 .build();

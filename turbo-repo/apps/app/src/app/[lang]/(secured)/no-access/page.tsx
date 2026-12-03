@@ -8,6 +8,9 @@ import { currentPermissions } from "@/features/auth/access/server-access";
 import { firstAllowedPage } from "@/features/auth/access/landing";
 import { homePath } from "@/features/common/providers/alfresco-api/ecm-config";
 import HomeAltIcon from "@/features/icons/home-alt";
+import { resolveTenantScope } from "@/app/api/utils/tenant-scope";
+import { EMAIL_UNVERIFIED } from "@/features/auth/access/email-unverified";
+import { EmailNotVerified } from "@/features/auth/components/email-not-verified/email-not-verified";
 
 /**
  * Shown instead of a page the caller may not open. Not gated, so it never redirects. With no module at all, it says
@@ -16,6 +19,16 @@ import HomeAltIcon from "@/features/icons/home-alt";
 export default async function NoAccessPage({ params }: ParamsWithLang) {
   const { lang } = await params;
   const [dict] = await getDictionary(lang);
+  const scope = await resolveTenantScope();
+  if (!scope.resolved && scope.code === EMAIL_UNVERIFIED) {
+    return (
+      <EmailNotVerified
+        title={dict("pages.userSettings.team.emailNotVerifiedTitle")}
+        body={dict("pages.userSettings.team.emailNotVerifiedBody")}
+        signInAgain={dict("pages.userSettings.team.signInAgain")}
+      />
+    );
+  }
   const session = await auth();
   const home = firstAllowedPage(
     await currentPermissions(),

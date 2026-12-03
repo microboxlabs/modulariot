@@ -31,7 +31,50 @@ The organization's own M2M client holding no role of a module gets that module's
 
 ## Signing in
 
-Sign-in proves who the user is; there is no sign-up. A user with no organization sees a "no access yet" page listing their pending invitations. Every sign-in updates `last_seen_at`, at most every 5 minutes.
+Sign-in proves who the user is. Accounts are created in Auth0 Universal Login, not here. A user with no organization sees a "no access yet" page listing their pending invitations, or creates their own organization (see [Self-service organizations](#self-service-organizations)). Every sign-in updates `last_seen_at`, at most every 5 minutes.
+
+`miot.auth.rs256-audience` (`AUTH0_RS256_AUDIENCE`) takes one audience or several, separated by commas. A user token must carry one of them.
+
+## Self-service organizations
+
+`POST /api/v1/me/organizations` with `{"slug": "...", "name": "..."}` creates a top-level organization for the caller. It creates the caller's user if missing, then, in one transaction, the organization, an `OWNER` membership and the audit event `organization.created`. It returns `201` with the same fields as an item of `GET /api/v1/me/scopes`.
+
+| Rule | Value |
+|---|---|
+| Caller | A user token with `email` and `email_verified = true`. API keys and M2M tokens are refused. |
+| Organizations per person | One active self-service organization. Organizations created by a platform owner do not count. |
+| Tenant code | `org-<random UUID>`. It never changes. No Auth0 application is created, so the organization has no GPS data and its GPS secret cannot be read. Machines use API keys. |
+| Slug | 3 to 100 lowercase letters, digits and hyphens; not reserved; not used by any organization, active or deleted |
+| Reserved slugs | `admin`, `api`, `app`, `assets`, `auth`, `billing`, `docs`, `help`, `login`, `me`, `microboxlabs`, `modulariot`, `platform`, `public`, `settings`, `signup`, `static`, `status`, `support`, `trama`, `www` |
+| Rate limit | 5 calls per person per 10 minutes, counted by each instance on its own (`miot.iam.self-service-orgs.rate-limit`, `miot.iam.self-service-orgs.rate-window`) |
+
+The organization records `origin = SELF_SERVICE` and `created_by_user_id`. Other organizations have `origin = PLATFORM`.
+
+In a self-service organization and its sub-accounts, only a platform owner can set or change a tax id, on creation or by `PATCH`. Anyone else gets `403` with code `tax_id_requires_platform_review`. Sub-account slugs follow the same reserved list.
+
+Errors carry `{"error": "...", "code": "..."}`:
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `slug_invalid` | The slug does not match the format |
+| 400 | `slug_reserved` | The slug is reserved |
+| 400 | `name_invalid` | The name is missing or longer than 255 characters |
+| 403 | `user_token_required` | An API key, an M2M token, or a token without `email` |
+| 403 | `email_unverified` | `email_verified` is not `true` |
+| 403 | `user_disabled` | The user is disabled |
+| 409 | `slug_taken` | Another organization, active or deleted, has the slug |
+| 409 | `self_service_organization_exists` | The caller already created an organization |
+| 429 | `rate_limited` | Too many calls |
+
+### Verified email
+
+A user is identified by the token's `email` claim. When the token's `sub` starts with one of the configured prefixes, the claim counts only if `email_verified` is `true`. Otherwise the token proves no email: no membership, no platform owner role, no invitations. Other subjects (federated and enterprise connections) keep their email whatever `email_verified` says. API keys and M2M tokens are not affected.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `miot.auth.verified-email-required-subject-prefixes` | `auth0\|` | Comma-separated subject prefixes that need a verified email. `auth0\|` is the identity provider's username-and-password database. An empty value turns the rule off. |
+
+A caller refused by this rule gets 403 with `{"error": "Email not verified", "code": "email_unverified"}` on `GET /api/v1/me/scopes`, on `/api/v1/orgs/{org}/…` and on `/api/v1/me/invitations`. The app then shows a page that asks the person to confirm the address from the email they received and to sign in again.
 
 ## Invitations
 
@@ -73,7 +116,7 @@ The email is written from a Handlebars template, one per language (`es`, `en`). 
 | Rename, change tax id, change modules, create a sub-account | `org:update` (Owner, Admin) |
 | Delete | `org:delete` (Owner) |
 
-Sub-accounts get no Alfresco group. Creating a top-level organization is for platform owners.
+Sub-accounts get no Alfresco group. Platform owners create top-level organizations, and a person with a verified email can create one for themselves. A slug used by a deleted organization cannot be reused: every creation path returns 409.
 
 ## Rules for changing members
 
@@ -177,7 +220,7 @@ The token is reused until a minute before it expires. Needs a build with `miot.c
 
 ## Auth0 applications and GPS
 
-Each top-level organization stores its data under an Auth0 machine-to-machine client id (`tenant_client_id`). Sub-accounts use their parent's. One top-level organization per client id.
+Each top-level organization stores its data under an Auth0 machine-to-machine client id (`tenant_client_id`). Sub-accounts use their parent's. One top-level organization per client id. Self-service organizations use a generated `org-<uuid>` code and have no Auth0 application. A platform owner cannot pass a `tenantClientId` that starts with `org-`.
 
 **New organization.** `POST /api/v1/platform/orgs` without `tenantClientId` creates an M2M application named `<prefix><slug>` and grants it the GPS API. If saving the organization fails, the application is deleted.
 
@@ -257,9 +300,14 @@ To keep the Alfresco group in step afterwards (BPM pooled tasks, document permis
 | `GET /api/v1/orgs/{org}/team/custom-roles` | `members:read` | Custom roles, with permissions and holder counts |
 | `POST /api/v1/orgs/{org}/team/custom-roles`, `PUT`, `DELETE .../{roleId}` | Owner or Admin | Create (`{label: {es, en}, description: {es, en}, permissions: []}`), replace, delete. `DELETE` returns `{key, removedBindings, holders}`. 400 unknown permission, 403 not allowed, 409 name taken |
 | `/api/v1/orgs/{org}/team/service-accounts[/{id}[/roles\|/keys[/{keyId}]]]` | `apikeys:manage` | Service accounts, their roles and keys |
+| `POST /api/v1/me/organizations` | signed in, verified email | Create the caller's own organization |
 | `POST /api/v1/platform/orgs` | platform owner | Create a top-level organization |
 | `GET`, `PUT /api/v1/platform/orgs/{slug}/roles/{roleCode}` | platform owner | Give a new organization its first owner |
 | `POST /api/v1/platform/orgs/native-migration` | platform owner | Move the organizations left on Alfresco membership now |
 | `GET /api/v1/platform/orgs/{slug}/alfresco-projection` | platform owner | The latest 100 projection changes |
+| `GET /api/v1/orgs/{org}/products/{product}/plan` | member | The organization's product plan. See [Product plans](product-plans.md) |
+| `PUT /api/v1/platform/orgs/{slug}/products/{product}/plan` | platform owner | Set a top-level organization's product plan |
+| `POST /api/v1/orgs/{org}/products/trama/usage` | member, signed in as a person | Report Trama usage counters. See [Product usage](product-usage.md) |
+| `GET /api/v1/platform/products/trama/usage` | platform owner | Read the usage counters of every organization |
 
 Every change writes `miot_iam.iam_audit_event`.

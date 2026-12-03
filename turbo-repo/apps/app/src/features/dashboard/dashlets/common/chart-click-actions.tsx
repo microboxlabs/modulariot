@@ -24,7 +24,7 @@ import {
   ContextMenu,
   type ContextMenuItem,
 } from "@/features/common/components/context-menu";
-import { resolveHandlebarsField } from "./use-handlebars-templates";
+import { resolveHandlebarsUrl } from "./use-handlebars-templates";
 
 /** An action that can run: it has a link that resolved to a safe URL. */
 function isUsable(item: ResolvedContextItem): boolean {
@@ -45,8 +45,8 @@ export function resolvePointActions(
   const row =
     (event.rowIndex === undefined ? undefined : rows[event.rowIndex]) ?? {};
   const context = {
-    filter: filters,
     ...row,
+    filter: filters,
     row,
     point: {
       name: event.name ?? "",
@@ -57,7 +57,7 @@ export function resolvePointActions(
   return actions
     .map((action) => ({
       action,
-      href: resolveHandlebarsField(action.link, context).trim(),
+      href: resolveHandlebarsUrl(action.link, context).trim(),
     }))
     .filter(isUsable);
 }
@@ -117,8 +117,10 @@ export function useChartClickActions({
       const all = actions ?? [];
       const items = resolvePointActions(all, event, rows, filters);
       if (event.kind === "contextmenu") {
-        if (items.length > 0)
+        if (items.length > 0) {
+          event.preventDefault?.();
           setMenu({ x: event.clientX, y: event.clientY, items });
+        }
         return;
       }
       const primary = items[0];
@@ -137,7 +139,7 @@ export function useChartClickActions({
         x={menu.x}
         y={menu.y}
         label={menuLabel}
-        items={menu.items.map(toMenuItem)}
+        items={menu.items.map((item, index) => toMenuItem(item, index))}
         onClose={closeMenu}
       />
     ),

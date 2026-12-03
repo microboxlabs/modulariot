@@ -6,6 +6,7 @@ import com.microboxlabs.miot.core.api.dto.OrganizationDto;
 import com.microboxlabs.miot.core.api.dto.PatchOrganizationRequest;
 import com.microboxlabs.miot.core.auth.WriteAuthorizer;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.model.OrganizationSlugs;
 import com.microboxlabs.miot.core.tax.ActiveTaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator;
 import com.microboxlabs.miot.core.tax.TaxIdValidator.InvalidTaxIdException;
@@ -83,7 +84,9 @@ public class OrgAdminResource {
                                 return Uni.createFrom().failure(refusal);
                             }
                             return writeAuthorizer.require(parent, CoreAccessCatalog.ORG_UPDATE)
+                                    .flatMap(ignored -> assertSlugAllowed(parent, newSlug))
                                     .flatMap(ignored -> assertSlugAvailable(newSlug))
+                                    .flatMap(ignored -> writeAuthorizer.requireTaxIdWrite(parent))
                                     .flatMap(ignored -> assertTaxIdAvailable(normalizedTaxId))
                                     .flatMap(ignored -> persistNewChild(
                                             parent, newSlug, newName, newDisplayName,
@@ -129,6 +132,9 @@ public class OrgAdminResource {
                                         "Organization not found: " + slug));
                             }
                             return writeAuthorizer.require(org, CoreAccessCatalog.ORG_UPDATE)
+                                    .flatMap(ignored -> taxIdChanges(org, normalizedTaxId)
+                                            ? writeAuthorizer.requireTaxIdWrite(org)
+                                            : Uni.createFrom().voidItem())
                                     .flatMap(ignored -> assertUpdatedTaxIdAvailable(org, normalizedTaxId))
                                     .map(ignored -> applyPatch(org, body, normalizedTaxId))
                                     .flatMap(updated -> updated.<Organization>persist());
@@ -174,12 +180,18 @@ public class OrgAdminResource {
         return child.<Organization>persistAndFlush();
     }
 
+    private static Uni<Void> assertSlugAllowed(Organization parent, String slug) {
+        return Organization.SELF_SERVICE.equals(parent.origin) && OrganizationSlugs.RESERVED.contains(slug)
+                ? Uni.createFrom().failure(new BadRequestException("slug is reserved: " + slug))
+                : Uni.createFrom().voidItem();
+    }
+
     private Uni<Void> assertSlugAvailable(String slug) {
-        return Organization.findBySlug(slug)
-                .flatMap(existing -> existing == null
-                        ? Uni.createFrom().voidItem()
-                        : Uni.createFrom().failure(new WebApplicationException(
-                                "Slug already in use: " + slug, Response.Status.CONFLICT)));
+        return Organization.slugTaken(slug)
+                .flatMap(taken -> Boolean.TRUE.equals(taken)
+                        ? Uni.createFrom().failure(new WebApplicationException(
+                                "Slug already in use: " + slug, Response.Status.CONFLICT))
+                        : Uni.createFrom().voidItem());
     }
 
     @SuppressWarnings("java:S3252") // PanacheEntityBase.find(Class, ...) is not available in Reactive Panache here.
@@ -198,7 +210,7 @@ public class OrgAdminResource {
         if (body.slug() == null || body.slug().isBlank()) {
             throw new BadRequestException("slug is required");
         }
-        if (!body.slug().matches("[a-z0-9][a-z0-9-]{1,98}[a-z0-9]")) {
+        if (!body.slug().trim().matches(OrganizationSlugs.PATTERN)) {
             throw new BadRequestException(
                     "slug must be 3-100 chars: lowercase letters, digits and hyphens");
         }
@@ -230,11 +242,12 @@ public class OrgAdminResource {
         }
     }
 
+    private static boolean taxIdChanges(Organization org, String normalizedTaxId) {
+        return normalizedTaxId != null && !normalizedTaxId.equals(org.taxId);
+    }
+
     private Uni<Void> assertUpdatedTaxIdAvailable(Organization org, String normalizedTaxId) {
-        if (normalizedTaxId == null || normalizedTaxId.equals(org.taxId)) {
-            return Uni.createFrom().voidItem();
-        }
-        return assertTaxIdAvailable(normalizedTaxId);
+        return taxIdChanges(org, normalizedTaxId) ? assertTaxIdAvailable(normalizedTaxId) : Uni.createFrom().voidItem();
     }
 
     private static Organization applyPatch(Organization org,

@@ -103,18 +103,33 @@ it("places the legend on its side and makes room for it", () => {
   expect(top.grid).toMatchObject({ top: 64 });
 
   const right = buildMixedChartOption(
-    { ...config, legendPosition: "right", legendAlign: "start" },
+    {
+      ...config,
+      legendPosition: "right",
+      legendAlign: "start",
+      representations: [
+        {
+          type: "bar",
+          columnKey: "cost",
+          label: "A long legend label for a narrow chart",
+        },
+      ],
+    },
     rows,
+    false,
+    undefined,
+    240,
   );
   expect(right.legend).toMatchObject({
     right: 0,
     top: "top",
     orient: "vertical",
+    textStyle: { width: 40, overflow: "truncate" },
   });
-  expect((right.grid as { right: number }).right).toBeGreaterThan(8);
+  expect(right.grid).toMatchObject({ right: 88 });
 });
 
-it("centers the pie away from its legend", () => {
+it("reserves a separate area for a side legend on a narrow pie chart", () => {
   const option = buildMixedChartOption(
     {
       ...config,
@@ -122,14 +137,18 @@ it("centers the pie away from its legend", () => {
       legendPosition: "left",
       legendAlign: "center",
     },
-    [{ name: "A", cost: "5" }],
+    [{ name: "A long legend label for a narrow chart", cost: "5" }],
+    false,
+    undefined,
+    240,
   );
   expect(option.legend).toMatchObject({
     left: 0,
     top: "middle",
     orient: "vertical",
+    textStyle: { width: 40, overflow: "truncate" },
   });
   expect(option.series).toMatchObject([
-    { type: "pie", center: ["60%", "50%"] },
+    { type: "pie", left: 80, center: ["50%", "50%"] },
   ]);
 });

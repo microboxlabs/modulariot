@@ -5,12 +5,12 @@ import type { EChartsOption } from "echarts";
 import {
   filterChartRowsByDateRange,
   type ChartDateRange,
+  type RowAction,
 } from "@microboxlabs/miot-dashboard-ui/core";
 import {
   ChartCard,
   ChartEngineView,
 } from "@microboxlabs/miot-dashboard-ui/react";
-import type { RowAction } from "@microboxlabs/miot-dashboard-ui/core";
 import { createDashboardChartEngine } from "./chart-engine";
 import { useChartClickActions } from "./chart-click-actions";
 import type { PgrestParam, PgrestHttpMethod } from "./pgrest-types";

@@ -104,6 +104,9 @@ The gateway sets `X-Request-Id` and `X-Request-Timestamp` on every request and r
 |-------|------|------|-------------|
 | `horizontal` | number | meters | Estimated horizontal error. Send the real device value |
 | `vertical` | number | meters | Estimated vertical error |
+| `hdop` | number | — | Horizontal dilution of precision (HDOP) reported by the receiver. Under 2 is excellent; over 10 is poor. |
+
+Send only the values the device reports. A missing field stays empty; it is not filled with 0. Do not convert HDOP to meters.
 
 ### Metrics Object (miot.metrics@1.0)
 
@@ -298,6 +301,7 @@ For GPS devices or providers that pre-compute discrete asset events (harsh braki
 | `threshold_exceeded` | boolean | No | `true` if the event exceeded the provider's configured threshold. |
 | `description` | string | No | Free-text description from the provider. |
 | `additional_info` | object | No | Event metadata (see below). |
+| `data` | object | No | Event fields defined by its `event_type`. Drivers use it with the types in the [event catalog](/en/integration/drivers/event-catalog). |
 
 #### `event_type` catalog
 
@@ -308,6 +312,8 @@ For GPS devices or providers that pre-compute discrete asset events (harsh braki
 | `hard_turn` | Sharp cornering / aggressive lateral maneuver detected by the provider from the gyroscope or lateral acceleration. |
 | `speeding` | Over-speed relative to the configured limit. |
 | `impact` | Impact / collision detected by the provider from a g-force spike. |
+
+> Drivers also emit the types in the [event catalog](/en/integration/drivers/event-catalog), such as `context.speed_limit` or `trip.info`, with their `data` object.
 
 > The `event_type` field is a free-form string: the values above are the convention supported by the symptoms pipeline. Other values are accepted and persisted, but will not trigger downstream rules.
 

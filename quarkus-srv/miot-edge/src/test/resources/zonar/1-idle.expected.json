@@ -1,0 +1,107 @@
+{
+  "requestId" : "zn:170000005659",
+  "timestamp" : 1.7000001E9,
+  "clientId" : "client-a",
+  "payload" : {
+    "timestamp" : 1.700000023E9,
+    "gps" : {
+      "latitude" : 4.123456789,
+      "longitude" : -74.123456789,
+      "altitude" : 0.0,
+      "speed" : 0.0,
+      "satellites" : 0,
+      "heading" : 141.0
+    },
+    "telecom" : {
+      "imei" : "860000000000001"
+    },
+    "sensors" : {
+      "odometer" : {
+        "total_distance" : 15000.0
+      },
+      "engine_status" : true
+    },
+    "metrics" : {
+      "schema" : "miot.metrics@1.0",
+      "items" : [ {
+        "k" : "x.ingest.driver",
+        "v" : {
+          "name" : "zonar",
+          "format" : "zonar.v1",
+          "version" : "test"
+        },
+        "ts" : 1.700000023E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.device_id",
+        "v" : "200000001",
+        "ts" : 1.700000023E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.entity_id",
+        "v" : "200000001",
+        "ts" : 1.700000023E9,
+        "src" : "oem"
+      }, {
+        "k" : "x.ext.engine_hours",
+        "v" : 5000000.0,
+        "ts" : 1.700000023E9,
+        "src" : "oem",
+        "meta" : {
+          "previous_reading_hours" : 5000000.0,
+          "current_reading_hours" : 5000001.0
+        }
+      } ],
+      "capabilities" : {
+        "ingest.driver" : "zonar",
+        "ingest.format" : "zonar.v1",
+        "ingest.driver_version" : "test"
+      },
+      "device_ts" : 1.700000023E9
+    },
+    "events" : [ {
+      "timestamp" : 1.700000023E9,
+      "event_type" : "Idle"
+    }, {
+      "timestamp" : 1.700000023E9,
+      "data" : {
+        "lookup" : {
+          "success" : true,
+          "source" : "none",
+          "message" : "topfly"
+        }
+      },
+      "event_type" : "context.speed_limit"
+    }, {
+      "timestamp" : 1.700000023E9,
+      "data" : {
+        "address" : "Calle Ejemplo #00-00",
+        "city" : "Bogota",
+        "state" : "Bogota",
+        "zip" : "110000",
+        "country" : "CO",
+        "formatted" : "Calle Ejemplo #00-00, Bogota, Colombia",
+        "lookup" : {
+          "success" : true,
+          "source" : "google",
+          "message" : "address resolved"
+        }
+      },
+      "event_type" : "context.address"
+    }, {
+      "timestamp" : 1.70000005659E9,
+      "data" : {
+        "received_at" : "2023-11-14T22:14:16.590Z",
+        "delay_ms" : 33590
+      },
+      "event_type" : "ingest.provider_received"
+    }, {
+      "timestamp" : 1.700000023E9,
+      "data" : {
+        "trip_id" : "00000001-0000-0000-0000-000000000001"
+      },
+      "event_type" : "trip.info"
+    } ],
+    "asset_id" : "VEH-001"
+  }
+}

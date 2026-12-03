@@ -240,9 +240,7 @@ public class PlaceService {
     }
 
     /**
-     * Copies one place and marks it synced; false when it stays pending, as everything does while {@link PlaceSync}
-     * does not really copy. Every deletion is attempted, including an old owner of a reused code: the GPS delete
-     * matches its source UUID and cannot remove the new owner's row.
+     * Copies one place and marks it synced. A reused GPS key requires the old place's UUID on the row to remove it.
      */
     private boolean copy(Place p, boolean deleted) {
         if (!sync.copies()) {
@@ -252,7 +250,8 @@ public class PlaceService {
             if (!deleted) {
                 sync.saved(p.tenantCode(), p.externalCode(), p);
             } else {
-                sync.deleted(p.tenantCode(), p.externalCode(), p);
+                boolean includeUnmarked = !PlaceStore.SYNCED_KINDS.contains(p.kind()) || currentGpsOwner(p).isEmpty();
+                sync.deleted(p.tenantCode(), p.externalCode(), p, includeUnmarked);
             }
             if (!PlaceStore.SYNCED_KINDS.contains(p.kind())) {
                 return false;
@@ -276,12 +275,16 @@ public class PlaceService {
         if (!PlaceStore.SYNCED_KINDS.contains(previous.kind())) {
             return;
         }
-        store.findByCode(previous.tenantCode(), previous.externalCode())
-                .filter(owner -> !previous.id().equals(owner.id()))
-                .filter(owner -> PlaceStore.SYNCED_KINDS.contains(owner.kind()))
-                .filter(owner -> previous.externalCode().equals(owner.externalCode()))
+        currentGpsOwner(previous)
                 .flatMap(owner -> store.find(previous.tenantCode(), owner.id()))
                 .ifPresent(store::markPending);
+    }
+
+    private Optional<PlaceStore.CodeOwner> currentGpsOwner(Place previous) {
+        return store.findByCode(previous.tenantCode(), previous.externalCode())
+                .filter(owner -> !previous.id().equals(owner.id()))
+                .filter(owner -> PlaceStore.SYNCED_KINDS.contains(owner.kind()))
+                .filter(owner -> previous.externalCode().equals(owner.externalCode()));
     }
 
     /** The versions of a geofence or route, oldest first. */

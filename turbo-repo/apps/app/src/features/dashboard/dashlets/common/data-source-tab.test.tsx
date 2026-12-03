@@ -14,7 +14,7 @@ vi.mock("../../context/dashboard-context", () => ({
   useDashboard: () => ({ filters: [], hostAccess: dashboard.hostAccess }),
 }));
 vi.mock("./pgrest-function-autocomplete", () => ({
-  PgrestFunctionAutocomplete: () => <input aria-label="function" />,
+  PgrestFunctionAutocomplete: ({ id }: { id: string }) => <input id={id} />,
 }));
 
 const dictionary = es as unknown as I18nRecord;
@@ -85,7 +85,7 @@ describe("PgrestDataTab", () => {
   it("lays the query out as rows and the parameters as a list", () => {
     const pg = renderTab();
     expect(screen.getByText("Consulta")).toBeTruthy();
-    expect(screen.getByText("Función")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Función" })).toBeVisible();
     expect(screen.getByText("Parámetros (1)")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "GET" }));
     expect(pg.setPgrestHttpMethod).toHaveBeenCalledWith("GET");

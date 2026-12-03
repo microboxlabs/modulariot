@@ -11,10 +11,18 @@ describe("categoryColorMap", () => {
     expect(two).toEqual(one);
   });
 
-  it("gives different names different colors while the palette lasts", () => {
-    const names = ["a", "b", "c", "d", "e", "f"];
-    const colors = new Set(categoryColorMap(names, palette).values());
-    expect(colors.size).toBe(palette.length);
+  it("keeps a category's color when a category with the same palette index is removed", () => {
+    const both = categoryColorMap(["a", "c"], palette);
+    const onlyC = categoryColorMap(["c"], palette);
+    expect(both.get("a")).toBe(palette[3]);
+    expect(both.get("c")).toBe(both.get("a"));
+    expect(onlyC.get("c")).toBe(both.get("c"));
+  });
+
+  it("hashes supplementary Unicode characters as single code points", () => {
+    const colors = categoryColorMap(["🚚", "🚛"], palette);
+    expect(colors.get("🚚")).toBe(palette[0]);
+    expect(colors.get("🚛")).toBe(palette[2]);
   });
 
   it("uses a fixed color by name before the palette", () => {
@@ -68,6 +76,7 @@ describe("pie slice colors", () => {
 
   it("keeps each category's color when rows are reordered or missing", () => {
     const first = colorsOf(day1);
+    expect(new Set(Object.values(first)).size).toBe(day1.length);
     const reordered = colorsOf([day1[2]!, day1[0]!, day1[1]!]);
     const missing = colorsOf([day1[0]!, day1[2]!]);
     expect(reordered).toEqual(first);

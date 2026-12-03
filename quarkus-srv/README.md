@@ -11,6 +11,7 @@ miot-fleet/           Fleet component (fleet directory)
 miot-tracking/        Asset tracking (GPS ingestion via Pulsar)
 miot-symptoms/        Symptoms dispatcher (CDC → RouteTable → process_symptoms_* / webhook)
 miot-gateway/         Routing gateway (body-aware traffic forking, canary splits) → README
+miot-edge/            Ingest edge: provider drivers (Zonar) that publish GPS frames to Pulsar, no database
 miot-integrations/    External API connections, credential profiles, auth resolution
 miot-cli/             Application entrypoint
 ```
@@ -37,6 +38,7 @@ miot-cli/             Application entrypoint
 # Start specific components
 ./start.sh fleet            # fleet only
 ./start.sh gateway          # gateway only (no DB required)
+MIOT_DB_ACTIVE=false MIOT_API_ENABLED=false ./start.sh edge   # ingest edge only, no database
 ./start.sh integrations     # integration connections and credential profiles
 ./start.sh symptoms         # symptoms dispatcher (RouteTable + Pulsar; GPS optional for readiness)
 
@@ -64,6 +66,7 @@ miot.component.tracking.enabled=true
 miot.component.symptoms.enabled=true
 miot.component.gateway.enabled=true
 miot.component.integrations.enabled=true
+miot.component.edge.enabled=true
 ```
 
 Override at runtime via env vars:
@@ -79,6 +82,23 @@ MIOT_COMPONENT_INTEGRATIONS_ENABLED=true
 ```
 
 Only the schemas for enabled DB-backed components are created by Flyway. Starting with `./start.sh integrations` creates `miot_core` and `miot_integrations`. The gateway component requires no database.
+
+## Ingest edge pod
+
+The edge runs as its own Deployment with the same image. It needs no database. The edge beans are chosen at build time: build the image with `-Dmiot.component.edge.enabled=true` (CI does). `MIOT_COMPONENT_EDGE_ENABLED` then turns on the routes and the `edge-frames` channel.
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `MIOT_COMPONENT_ALL_ENABLED` | `false` | |
+| `MIOT_COMPONENT_EDGE_ENABLED` | `true` | Edge routes, `edge-frames` producer |
+| `MIOT_API_ENABLED` | `false` | Paths outside `/q/` and the edge answer 404 |
+| `MIOT_DB_ACTIVE` | `false` | No Hibernate or GPS datasource; readiness skips the database. No connection is opened. |
+| `AUTH0_HS256_SECRET`, `AUTH0_HS256_ISSUER`, `AUTH0_HS256_AUDIENCE` | as the API pod | Verifies M2M tokens. Without the secret the pod is not ready. |
+| `MIOT_EDGE_IAM_BASE_URL` | modulith base URL | API keys are exchanged at `{url}/api/v1/iam/token`. Unset: API keys are refused. |
+| `MIOT_EDGE_PULSAR_SERVICE_URL` | Pulsar URL | Default `PULSAR_URL`. The pod does not start without the broker. |
+| `MIOT_EDGE_PULSAR_TOPIC` | `persistent://streamhub/tracking/asset-positions` | Default shown |
+| `MIOT_EDGE_ZONAR_ASSET_ID_FIELD` | `deviceLabel` | Or `deviceId`, `unitId` |
+| `HOSTNAME` | unique per pod | Producer name `edge-frames-$HOSTNAME` |
 
 ## Database
 
@@ -153,6 +173,9 @@ Endpoints are grouped by component tag (Asset Tracking, Integration Connections,
 | Integrations | `POST /api/v1/orgs/{organizationId}/integrations/connections` | Create an integration connection |
 | Integrations | `GET /api/v1/orgs/{organizationId}/integrations/credential-profiles` | List credential profiles |
 | Integrations | `POST /api/v1/orgs/{organizationId}/integrations/credential-profiles` | Create a credential profile |
+| Edge | `POST /v1/zonar/readings` | Zonar reading → GPS frame on Pulsar |
+| Edge | `POST /v1/zonar/validate` | The frame a Zonar reading becomes, not published |
+| Edge | `GET /v1/drivers` | Ingest drivers |
 | Gateway | `POST /{path}` | APISIX mirror receiver (any path) |
 | Gateway | `GET /internal/fork/rules` | List fork rules and filter sizes |
 | Gateway | `POST /internal/fork/rules/{id}/filter` | Add routing keys to in-memory filter |

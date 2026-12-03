@@ -4,6 +4,7 @@ import com.microboxlabs.miot.core.auth0.Auth0Management;
 import com.microboxlabs.miot.core.gps.GpsAccessCatalog;
 import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
 import com.microboxlabs.miot.core.iam.OrgPermission;
+import com.microboxlabs.miot.core.iam.SelfServiceOrganizations;
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.model.Organization;
 import io.quarkus.hibernate.reactive.panache.Panache;
@@ -124,6 +125,9 @@ public class OrgGpsResource {
         return IamResponses.ok(() -> organization(slug).flatMap(org -> {
             if (org.parent != null) {
                 throw new IllegalStateException("The secret belongs to the parent organization");
+            }
+            if (SelfServiceOrganizations.generated(org.tenantClientId)) {
+                throw new IllegalStateException("The organization has no Auth0 application");
             }
             return Panache.withTransaction(() -> IamAuditEvent
                             .of(org.id, actor, action, org.tenantClientId, Map.of()).persist())

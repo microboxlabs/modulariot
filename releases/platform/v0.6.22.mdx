@@ -1,0 +1,72 @@
+# 🔔 Release Notes v0.6.22 — ModularIoT
+
+### Fecha: 01/12/2026
+
+**Objetivo**: Esta versión amplía la gestión de planes y uso de Trama, mejora la experiencia de dashboards y los flujos de viajes, y agrega capacidades de ingesta para Zonar/GPSTrackIt. También consolida el modelo GPS y corrige problemas de compatibilidad de esquemas y autenticación.
+
+## 🚀 Evolutivos
+
+- **📍 Planes de producto y uso de Trama por organización**
+  - **Implementación**: Cada organización principal puede tener un plan por producto, con nivel, límites, funcionalidades y vencimiento opcional. Los miembros pueden consultar el plan; las subcuentas heredan el de su organización y los planes vencidos o ausentes usan FREE.
+  - **Detalle técnico**: Se incorporan contadores de uso por organización para que los responsables de la plataforma puedan definir límites por nivel.
+- **📍 Ingesta de telemetría Zonar/GPSTrackIt**
+  - **Implementación**: Un nuevo servicio de ingesta recibe lecturas `DeviceReading` y las convierte al formato canónico de seguimiento. Incluye datos del dispositivo y del viaje, telemetría ampliada y eventos con contexto como dirección, límite de velocidad y estado del viaje.
+  - **Detalle técnico**: Las lecturas se publican en el topic `asset-positions`; los contratos OpenAPI y Swagger UI están disponibles para el driver y documentados en el sitio.
+- **📍 Explorador y permisos de dashboards**
+  - **Implementación**: La página de dashboards permite explorar en vista de lista o tarjetas, organizar carpetas, buscar y filtrar, ordenar, marcar favoritos y consultar elementos recientes. La configuración guiada permite definir etiquetas, acceso y el primer dashlet.
+  - **Detalle técnico**: Los permisos de carpetas y dashboards contemplan visibilidad restringida, equipos y control por quien creó el dashboard; los propietarios de la organización conservan la administración global.
+- **📍 Componentes de búsqueda y etiquetas**
+  - **Implementación**: El autocompletado de búsqueda puede mostrar resultados en lista y se agrega un selector de etiquetas con sugerencias y acciones para crear, renombrar y eliminar.
+  - **Detalle técnico**: La libreta de contactos reutiliza el selector de etiquetas; también se incorporan componentes compartidos de encabezado, navegación y selección para las páginas de dashboards y configuración.
+- **📍 Planificación de hitos de viajes**
+  - **Implementación**: Los viajes admiten hora planificada por hito, inicio de monitoreo desde el feed y correcciones de horas confirmadas cuando el perfil permite correcciones.
+  - **Detalle técnico**: Síntomas consulta el avance del viaje desde la vista `miot_trips.trip_progress`.
+- **📍 Modelo GPS canónico en Maven Central**
+  - **Implementación**: `miot-gps-model` se publica como dependencia pública y canónica, sin cambiar el paquete Java `cl.streamhub.gps.model`.
+  - **Detalle técnico**: El publicador admite `gps.accuracy.hdop` y `events[].data` del modelo actualizado.
+
+## 🔧 Integraciones
+
+- **🔌 Publicación y dependencias de servicios**
+  - **Alcance**: Se actualiza a la versión 0.12.0 el plugin de publicación de Maven Central para interpretar la respuesta actual del servicio, y se elimina de `quarkus-lastsignal` una dependencia GPS sin uso.
+- **🔌 Política de privacidad de Trama**
+  - **Alcance**: La política de privacidad incorpora una sección para la aplicación Trama Desktop y actualiza su fecha de revisión al 1 de diciembre de 2026.
+
+## 🐛 Correcciones
+
+- **🐛 Compatibilidad del esquema GPS con Pulsar**
+  - **Impacto**: El esquema del productor no era compatible con el esquema registrado para `asset-positions` bajo la estrategia FULL, lo que impedía iniciar el publicador.
+  - **Solución**: Los campos GPS afectados se mantienen como `double` primitivos, evitando que el esquema los declare como anulables.
+- **🐛 Primera solicitud con API key en un pod de ingesta**
+  - **Impacto**: La primera solicitud autenticada con una clave `miot_sk_` podía responder con error 500.
+  - **Solución**: Se corrige el flujo de validación que fallaba durante el intercambio inicial de la clave.
+- **🐛 Certificación de pull requests**
+  - **Impacto**: La certificación podía detenerse por conflictos o iniciar rondas de revisión independientes adicionales.
+  - **Solución**: Ante conflictos, se integra la rama base en la rama de trabajo y se limita la revisión independiente a una ronda por pull request.
+
+## 📊 Beneficios
+
+- 🚀 **Planes más claros**: Las organizaciones pueden consultar niveles, límites y funcionalidades aplicables a sus productos.
+- 📈 **Control de uso**: Los contadores por organización apoyan la definición de límites de Trama.
+- 🔌 **Más interoperabilidad**: Los datos de Zonar/GPSTrackIt se integran al formato canónico de seguimiento.
+- 🗂️ **Dashboards más fáciles de administrar**: Carpetas, búsqueda, favoritos, actividad reciente y permisos reúnen las tareas de exploración y acceso.
+- 🧭 **Seguimiento de viajes más flexible**: Los feeds pueden aportar planificación, iniciar monitoreo y corregir confirmaciones.
+- 🛠️ **Menos fricción para integradores**: El modelo GPS canónico está disponible en Maven Central y los contratos del driver son accesibles desde la documentación.
+- ✅ **Mayor confiabilidad operativa**: Se corrigen la compatibilidad del esquema GPS y el primer acceso con API key en nuevos pods.
+
+## 🧾 Versiones del stack
+
+- Stack: `miot-stack@v0.6.22`
+- App: `app@v0.6.22` (actualizada)
+- Docs: `docs@v0.6.22` (actualizada)
+- Web: `web@v0.6.22` (actualizada)
+- Modulith: `modulith@v0.5.59` (actualizado)
+- Harness: `harness@v0.1.16` (sin cambios)
+
+Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el asset `stack-manifest.json` de la release.
+
+## 📌 Conclusión
+
+La versión 0.6.22 fortalece capacidades centrales de ModularIoT: gestión de planes y uso, integración de telemetría de campo, organización de dashboards y planificación de viajes. La publicación del modelo GPS canónico y la documentación pública facilitan la conexión de servicios y proveedores con la plataforma.
+
+Las correcciones de esquema y autenticación mejoran la confiabilidad de los flujos de ingesta, mientras que los cambios en certificación reducen interrupciones en el ciclo de revisión. En conjunto, estos avances preparan una base más consistente y extensible para las siguientes integraciones y mejoras de producto.

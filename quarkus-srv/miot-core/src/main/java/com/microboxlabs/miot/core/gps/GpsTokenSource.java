@@ -3,6 +3,7 @@ package com.microboxlabs.miot.core.gps;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microboxlabs.miot.core.auth0.Auth0Management;
+import com.microboxlabs.miot.core.iam.SelfServiceOrganizations;
 import com.microboxlabs.miot.core.iam.ServiceAccountTokenIssuer.IssuedToken;
 import com.microboxlabs.miot.core.model.Organization;
 import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
@@ -93,7 +94,7 @@ public class GpsTokenSource {
             return Uni.createFrom().failure(
                     new IllegalStateException("The organization's Auth0 application cannot be used here"));
         }
-        if (clientId == null || clientId.isBlank()) {
+        if (clientId == null || clientId.isBlank() || SelfServiceOrganizations.generated(clientId)) {
             return Uni.createFrom().failure(new IllegalStateException("The organization has no Auth0 application"));
         }
         return auth0.secret(clientId)

@@ -1,13 +1,16 @@
 "use client";
 
-import { ExpandableSection } from "../common/settings-fields";
+import {
+  ExpandableSection,
+  SettingsTextareaField,
+  SettingsTextField,
+} from "../common/settings-fields";
 import { SettingsSections } from "../common/settings-layout";
 import { useState, useEffect } from "react";
 import { Label } from "flowbite-react";
 import type { DashletSettingsProps } from "../types";
 import type { DashletConfig, FlexLayout } from "./dashlet";
 import { defaultConfig } from "./dashlet";
-import { SettingsTextField, SettingsTextareaField } from "../common/settings-fields";
 import { SettingsShell } from "../common/settings-shell";
 import { useSettingsDirty } from "../common/use-settings-dirty";
 import { tr, trDynamic } from "@/features/i18n/tr.service";

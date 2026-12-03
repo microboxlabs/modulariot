@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useMemo } from "react";
 import { TextInput } from "flowbite-react";
+import { twMerge } from "tailwind-merge";
 import { useDropdown } from "./use-dropdown";
 import { DropdownList } from "./dropdown-list";
 
@@ -12,6 +13,10 @@ interface SuggestionInputProps {
   placeholder?: string;
   sizing?: "sm" | "md";
   color?: "gray" | "success" | "failure";
+  /** The field's name, when no label names it. */
+  ariaLabel?: string;
+  /** Layout of the field (e.g. `min-w-0 flex-1`). */
+  className?: string;
 }
 
 export function SuggestionInput({
@@ -21,6 +26,8 @@ export function SuggestionInput({
   placeholder,
   sizing = "sm",
   color = "gray",
+  ariaLabel,
+  className,
 }: Readonly<SuggestionInputProps>) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -77,7 +84,7 @@ export function SuggestionInput({
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className={twMerge("relative", className)}>
       <TextInput
         ref={inputRef}
         sizing={sizing}
@@ -86,6 +93,7 @@ export function SuggestionInput({
         onFocus={handleFocus}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
+        aria-label={ariaLabel}
         autoComplete="off"
         color={color}
       />

@@ -1,5 +1,5 @@
 import type Handlebars from "handlebars";
-import { rowsHelpers } from "./rows-helpers";
+import { rowExpressionHelpers, rowsHelpers } from "./rows-helpers";
 
 // ============================================================================
 // Constants
@@ -235,7 +235,7 @@ export function timeAgoHelper(value: unknown): string {
   return `${diffY}y ${suffix}`;
 }
 
-export const dashboardHelpers = {
+const valueHelpers = {
   formatNumber: formatNumberHelper,
   extractNumber: extractNumberHelper,
   toFixed: toFixedHelper,
@@ -248,7 +248,27 @@ export const dashboardHelpers = {
   ...rowsHelpers,
 };
 
+export const dashboardHelpers = { ...valueHelpers, ...rowExpressionHelpers };
+
+type LookupOptions = Omit<Handlebars.HelperOptions, "fn"> & {
+  fn?: Handlebars.TemplateDelegate;
+  lookupProperty: (context: unknown, name: string) => unknown;
+};
+
 /** Register built-ins only on the explicitly supplied host runtime. */
 export function registerTemplateHelpers(runtime: typeof Handlebars): void {
-  runtime.registerHelper(dashboardHelpers);
+  runtime.registerHelper(valueHelpers);
+  const renderBlock = runtime.helpers.blockHelperMissing;
+  for (const [name, helper] of Object.entries(rowExpressionHelpers)) {
+    runtime.registerHelper(name, function (this: unknown, ...args: unknown[]) {
+      const options = args.at(-1) as LookupOptions;
+      if (args.length > 1 || Object.keys(options.hash).length > 0) {
+        return helper(...args);
+      }
+      const value = this == null ? undefined : options.lookupProperty(this, name);
+      return options.fn && renderBlock
+        ? renderBlock.call(this, value, options)
+        : value;
+    });
+  }
 }

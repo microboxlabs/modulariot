@@ -1,7 +1,9 @@
 "use client";
 
 import type { ComponentProps, FC, ReactNode } from "react";
+import { SettingsRowsSourceProvider } from "./settings-rows-source";
 import { SETTINGS_FIELDS_SURFACE_CLASS } from "./settings-layout";
+import type { RowsSource } from "./source-rows";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   HiOutlineChartBar,
@@ -78,6 +80,11 @@ export interface SettingsShellProps {
   isDirty?: boolean;
   /** className applied to the scrollable content area (default: "p-4") */
   contentClassName?: string;
+  /**
+   * Where the dashlet's rows come from, as being edited: lets its template
+   * fields' ƒ picker offer the data's values and preview the result.
+   */
+  rowsSource?: RowsSource;
 }
 
 // ============================================================================
@@ -133,6 +140,7 @@ export function SettingsShell({
   widgetId,
   isDirty = false,
   contentClassName,
+  rowsSource,
 }: Readonly<SettingsShellProps>) {
   return (
     <SettingsDrawer
@@ -144,15 +152,17 @@ export function SettingsShell({
       dictionary={dictionary}
     >
       <DirtyStateBridge isDirty={isDirty} />
-      <SettingsShellContent
-        onSave={onSave}
-        dictionary={dictionary}
-        tabs={tabs}
-        footer={footer}
-        contentClassName={contentClassName}
-      >
-        {children}
-      </SettingsShellContent>
+      <SettingsRowsSourceProvider source={rowsSource}>
+        <SettingsShellContent
+          onSave={onSave}
+          dictionary={dictionary}
+          tabs={tabs}
+          footer={footer}
+          contentClassName={contentClassName}
+        >
+          {children}
+        </SettingsShellContent>
+      </SettingsRowsSourceProvider>
     </SettingsDrawer>
   );
 }

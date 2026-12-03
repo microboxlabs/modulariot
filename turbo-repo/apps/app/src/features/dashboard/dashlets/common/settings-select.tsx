@@ -8,6 +8,8 @@ import { twMerge } from "tailwind-merge";
 export interface SettingsSelectOption<V extends string = string> {
   value: V;
   label: ReactNode;
+  /** Shown in the closed field instead of `label` (e.g. "≥" for "≥ mayor o igual"). */
+  shortLabel?: ReactNode;
   disabled?: boolean;
 }
 
@@ -62,7 +64,9 @@ export function SettingsSelect<V extends string>({
   const valueId = useId();
   const current = options.find((option) => option.value === value);
   const shownLabel =
-    current?.label ?? options.find((option) => option.value === "")?.label;
+    current?.shortLabel ??
+    current?.label ??
+    options.find((option) => option.value === "")?.label;
   return (
     <div className={twMerge("min-w-0", className)}>
       <Dropdown

@@ -590,6 +590,15 @@ export function DashletSettings({
       title={dashletName}
       widgetId={widgetId}
       isDirty={isDirty}
+      rowsSource={{
+        dataMode,
+        rowsJson,
+        pgrestFunctionName: pg.pgrestFunctionName,
+        pgrestHttpMethod: pg.pgrestHttpMethod,
+        pgrestParams: pg.pgrestParams,
+        dataSourceId,
+        plannerVariableName,
+      }}
     />
   );
 }

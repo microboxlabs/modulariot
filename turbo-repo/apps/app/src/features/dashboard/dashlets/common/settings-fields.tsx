@@ -18,6 +18,7 @@ import { useHbAutocomplete, type HbNamespace } from "./use-hb-autocomplete";
 import { rowFunctionSnippet, ROW_FUNCTIONS } from "./row-functions";
 import { DropdownList } from "./dropdown-list";
 import { SettingsSelect } from "./settings-select";
+import { TemplatePicker } from "./template-picker";
 import { filterSettings, normalizeSearch, useSettingsSearch } from "./settings-search";
 
 const LABEL_CLS = "text-xs font-normal text-gray-500 dark:text-gray-400";
@@ -433,7 +434,17 @@ function HbAutoInput({
         sizing="sm"
         {...hbValidationProps(value)}
         autoComplete="off"
+        // Room for the ƒ button over its right end.
+        className={schemaSuggestions?.length ? "[&_input]:pr-8" : undefined}
       />
+      {/* Builds the value from the data instead of typing it. */}
+      {schemaSuggestions?.length ? (
+        <TemplatePicker
+          value={value}
+          onChange={onChange}
+          columns={schemaSuggestions}
+        />
+      ) : null}
       <HbAutocompleteDropdown ac={ac} schemaSampleRow={schemaSampleRow} dictionary={dictionary} />
     </div>
   );

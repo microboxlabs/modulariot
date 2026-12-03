@@ -254,12 +254,15 @@ export function DashletSettings({
               id="ch-x-col"
               value={xAxisColumn}
               onChange={setXAxisColumn}
-              placeholder={
-                detectedColumns.length === 0
-                  ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
-                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)
-              }
-              options={columnOptions}
+              options={[
+                {
+                  value: "",
+                  label: detectedColumns.length === 0
+                    ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
+                    : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary),
+                },
+                ...columnOptions,
+              ]}
             />
           </div>
         )}
@@ -284,8 +287,10 @@ export function DashletSettings({
                   ariaLabel={tr("dashboard.settings.seriesColumn", dictionary)}
                   value={s.columnKey}
                   onChange={(columnKey) => updateSeries(s._id, { columnKey })}
-                  placeholder={tr("dashboard.settings.seriesColumn", dictionary)}
-                  options={columnOptions}
+                  options={[
+                    { value: "", label: tr("dashboard.settings.seriesColumn", dictionary) },
+                    ...columnOptions,
+                  ]}
                 />
                 <HbInlineInput
                   value={s.label}

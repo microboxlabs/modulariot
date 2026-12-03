@@ -275,11 +275,10 @@ function SeriesItem({
           ariaLabel={t("fieldColumn")}
           value={rep.columnKey}
           onChange={(columnKey) => update({ columnKey })}
-          placeholder={t("seriesNoColumn")}
-          options={columnOptions.map((column) => ({
-            value: column,
-            label: column,
-          }))}
+          options={[
+            { value: "", label: t("seriesNoColumn") },
+            ...columnOptions.map((column) => ({ value: column, label: column })),
+          ]}
         />
       </FieldRow>
 

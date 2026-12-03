@@ -399,12 +399,15 @@ export function DashletSettings({
               id="cv2-x-col"
               value={xAxisColumn}
               onChange={setXAxisColumn}
-              placeholder={
-                detectedColumns.length === 0
-                  ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
-                  : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary)
-              }
-              options={columnOptions}
+              options={[
+                {
+                  value: "",
+                  label: detectedColumns.length === 0
+                    ? tr("dashboard.dashlets.chart.noColumnsDetected", dictionary)
+                    : tr("dashboard.dashlets.chart.selectPlaceholder", dictionary),
+                },
+                ...columnOptions,
+              ]}
             />
           </div>
         )}

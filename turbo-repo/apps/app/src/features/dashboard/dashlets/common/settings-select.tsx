@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Dropdown, DropdownItem } from "flowbite-react";
 import { HiCheck, HiChevronDown } from "react-icons/hi2";
 import { twMerge } from "tailwind-merge";
@@ -15,8 +15,6 @@ interface SettingsSelectProps<V extends string> {
   value: V;
   options: readonly SettingsSelectOption<V>[];
   onChange: (value: V) => void;
-  /** Shown, dimmed, while the value is none of the options. */
-  placeholder?: ReactNode;
   /** For a `<Label htmlFor>`; else name the field with `ariaLabel`. */
   id?: string;
   ariaLabel?: string;
@@ -51,23 +49,20 @@ function UnselectedMark({ className }: Readonly<{ className?: string }>) {
   );
 }
 
-/**
- * The dashlet settings' select: a field that opens a Flowbite Dropdown below
- * it (the app's menu, not the browser's), listing the options with a check on
- * the chosen one. Arrow keys and typing a letter move through the list.
- */
 export function SettingsSelect<V extends string>({
   value,
   options,
   onChange,
-  placeholder,
   id,
   ariaLabel,
   className,
   size = "sm",
   disabled = false,
 }: Readonly<SettingsSelectProps<V>>) {
+  const valueId = useId();
   const current = options.find((option) => option.value === value);
+  const shownLabel =
+    current?.label ?? options.find((option) => option.value === "")?.label;
   return (
     <div className={twMerge("min-w-0", className)}>
       <Dropdown
@@ -80,15 +75,17 @@ export function SettingsSelect<V extends string>({
             type="button"
             id={id}
             aria-label={ariaLabel}
+            aria-describedby={valueId}
             className={twMerge(TRIGGER_CLASS, SIZE_CLASS[size])}
           >
             <span
+              id={valueId}
               className={twMerge(
                 "truncate",
                 !current && "text-gray-400 dark:text-gray-500"
               )}
             >
-              {current?.label ?? placeholder}
+              {shownLabel}
             </span>
             <HiChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-500 dark:text-gray-400" />
           </button>
@@ -100,8 +97,9 @@ export function SettingsSelect<V extends string>({
             <DropdownItem
               key={option.value}
               disabled={option.disabled}
+              aria-current={selected || undefined}
               icon={selected ? SelectedMark : UnselectedMark}
-              onClick={() => onChange(option.value)}
+              onClick={selected ? undefined : () => onChange(option.value)}
               className={twMerge(
                 "py-1.5 pr-3 pl-2 text-xs disabled:cursor-not-allowed disabled:opacity-50",
                 selected && "font-medium text-gray-900 dark:text-white"

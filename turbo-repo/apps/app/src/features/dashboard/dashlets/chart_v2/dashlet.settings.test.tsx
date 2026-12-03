@@ -76,3 +76,19 @@ it("enables the second axis for an explicitly selected series", () => {
     1, 0,
   ]);
 });
+
+it("clears the X axis column and a series column from their menus", () => {
+  const onSave = renderSettings();
+  fireEvent.click(screen.getByRole("button", { name: "Columna Eje X" }));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: dictionary.dashboard.dashlets.chart.selectPlaceholder,
+    })
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "Columna" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Sin columna" }));
+  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+  const saved = onSave.mock.calls[0]?.[0];
+  expect(saved?.xAxisColumn).toBe("");
+  expect(saved?.representations).toEqual([config.representations?.[1]]);
+});

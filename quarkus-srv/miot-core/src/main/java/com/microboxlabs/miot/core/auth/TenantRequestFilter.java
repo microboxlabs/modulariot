@@ -28,6 +28,9 @@ public class TenantRequestFilter implements ContainerRequestFilter {
     private static final Logger LOG = Logger.getLogger(TenantRequestFilter.class);
     private static final String CLIENT_ID_HEADER = "X-Client-Id";
 
+    /** The public price lists (ProductOffersResource) need no tenant. */
+    static final String PUBLIC_PRODUCTS = "/api/v1/products/";
+
     @Inject
     TenantContext tenantContext;
 
@@ -40,7 +43,7 @@ public class TenantRequestFilter implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext requestContext) {
         String path = requestContext.getUriInfo().getPath();
-        if (!path.startsWith("/api/")) {
+        if (!path.startsWith("/api/") || path.startsWith(PUBLIC_PRODUCTS)) {
             return;
         }
 

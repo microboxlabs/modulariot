@@ -114,19 +114,22 @@ export function PgrestSettingsSection({
               onDataSourceIdChange(id);
               pg.setPgrestFunctionName("");
             }}
-            placeholder={
-              activeProviders?.length === 0
-                ? t("noActiveProviders")
-                : t("selectProvider")
-            }
-            options={(activeProviders ?? []).map((ds) => ({
-              value: ds.id,
-              label: ds.name,
-            }))}
+            options={[
+              {
+                value: "",
+                label: activeProviders?.length === 0
+                  ? t("noActiveProviders")
+                  : t("selectProvider"),
+              },
+              ...(activeProviders ?? []).map((ds) => ({
+                value: ds.id,
+                label: ds.name,
+              })),
+            ]}
           />
         </FieldRow>
       )}
-      <FieldRow label={t("fieldFunction")}>
+      <FieldRow label={t("fieldFunction")} htmlFor="pgrest-fn">
         <div className="min-w-0">
           <PgrestFunctionAutocomplete
             id="pgrest-fn"

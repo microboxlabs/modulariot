@@ -36,4 +36,18 @@ class GpsTest {
         assertEquals(0.0, json.readTree(northJson).get("heading").doubleValue());
         assertEquals(0.0, json.readValue(northJson, Gps.class).headingOrNull());
     }
+
+    @Test
+    void accuracyCarriesOnlyTheValuesTheReceiverReports() throws Exception {
+        String frame = """
+                {"requestId":"r-1","clientId":"c-1","timestamp":"2026-11-05T12:00:00Z",
+                 "payload":{"asset_id":"TEST01","timestamp":"2026-11-05T12:00:00Z",
+                            "gps":{"latitude":-33.45,"longitude":-70.66,"accuracy":{"hdop":0.8}}}}
+                """;
+        AssetTrackingData data = EnvelopedMessage.fromJson(frame).getPayload();
+
+        org.junit.jupiter.api.Assertions.assertEquals(0.8, data.getGps().getAccuracy().getHdop());
+        org.junit.jupiter.api.Assertions.assertNull(data.getGps().getAccuracy().getHorizontal());
+        org.junit.jupiter.api.Assertions.assertTrue(data.toJson().contains("\"accuracy\":{\"hdop\":0.8}"));
+    }
 }

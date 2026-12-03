@@ -4,14 +4,18 @@ import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
 import com.microboxlabs.miot.core.api.dto.OrganizationScopeDto;
 import com.microboxlabs.miot.core.auth.PlatformAuthorizer;
 import com.microboxlabs.miot.core.auth.PlatformScope;
+import com.microboxlabs.miot.core.auth.VerifiedEmail;
 import com.microboxlabs.miot.core.iam.AccessEvaluator;
 import com.microboxlabs.miot.core.iam.Caller;
+import com.microboxlabs.miot.core.iam.DomainMembership;
+import com.microboxlabs.miot.core.iam.TokenRoles;
 import com.microboxlabs.miot.core.iam.IamDirectory;
 import com.microboxlabs.miot.core.iam.model.IamUser;
 import com.microboxlabs.miot.core.model.Organization;
 import com.microboxlabs.miot.core.model.OrganizationModule;
 import com.microboxlabs.miot.core.permission.OrganizationRoleService;
 import io.quarkus.hibernate.reactive.panache.Panache;
+import io.quarkus.panache.common.Parameters;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
@@ -20,11 +24,14 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -39,10 +46,8 @@ import org.jboss.logging.Logger;
  * to filter pgrest queries by {@code cust_account}.
  *
  * <p>The caller is identified by the {@code email} claim on the JWT, or by
- * an {@code X-Dev-User-Email} header in dev. For every active organization
- * whose {@code alfresco_group_id} is set, this resource calls
- * {@link IAlfrescoMembershipClient#isMember(String, String)} and includes the
- * org in the response only when the caller is a member.
+ * an {@code X-Dev-User-Email} header in dev. {@link AccessEvaluator} decides
+ * each organization the caller may belong to.
  *
  * <p>For parent orgs, {@code effectiveTaxIds} is the union of all active child
  * orgs' tax ids (so a GAMA admin can see every sub-account's data). For child
@@ -80,15 +85,46 @@ public class MeResource {
                     + "including the effective tax ids and enabled product modules. "
                     + "Used by the Next.js app to inject cust_account filters into pgrest queries.")
     public Uni<List<OrganizationScopeDto>> scopes(@Context HttpHeaders headers) {
+        if (VerifiedEmail.withheld(securityIdentity)) {
+            return Uni.createFrom().failure(new WebApplicationException(VerifiedEmail.refusal()));
+        }
         String email = resolveEmail(headers);
         if (email == null) {
             return Uni.createFrom().item(List.of());
         }
-        return platform.isPlatformOwner(email).flatMap(owner -> Panache.withSession(() ->
-                Organization.listAllActive().flatMap(orgs -> Boolean.TRUE.equals(owner)
-                        ? platformOwnerScopes(orgs, email)
-                        : buildScopesForCaller(orgs, email))));
+        return platform.isPlatformOwner(email).flatMap(owner -> Panache.withSession(() -> Boolean.TRUE.equals(owner)
+                ? Organization.listAllActive().flatMap(orgs -> platformOwnerScopes(orgs, email))
+                : candidates(email).flatMap(orgs -> buildScopesForCaller(orgs, email))));
     }
+
+    /**
+     * The active organizations the caller may belong to, by id: those where the person has a membership or a binding,
+     * the one owning their email domain, the ones mapping a role id of their token, and the sub-accounts of each.
+     * {@link AccessEvaluator} then decides each one, so organizations unrelated to the caller cost no query.
+     */
+    @SuppressWarnings("java:S3252") // Reactive Panache generates find per entity.
+    private Uni<List<Organization>> candidates(String email) {
+        String domain = DomainMembership.domainOf(email);
+        Set<String> tokenIds = TokenRoles.fromIdentity(securityIdentity);
+        Parameters params = Parameters.with("domain", domain == null ? "" : domain)
+                .and("ids", tokenIds == null || tokenIds.isEmpty() ? List.of("") : List.copyOf(tokenIds));
+        return IamUser.findByEmail(email).flatMap(user -> Organization.find(CANDIDATES, params
+                        .and("user", user == null ? NO_USER : user.id)
+                        .and("principal", user == null ? "" : user.id.toString()))
+                .list());
+    }
+
+    private static final UUID NO_USER = new UUID(0, 0);
+
+    private static final String ROOTS = "(select m.organizationId from IamMembership m where m.userId = :user)"
+            + " or %1$s in (select b.organizationId from IamRoleBinding b"
+            + " where b.principalKind = 'USER' and b.principalId = :principal)"
+            + " or %1$s in (select d.organizationId from IamMemberDomain d where d.domain = :domain)"
+            + " or %1$s in (select t.organizationId from IamTokenRole t where t.externalId in :ids)";
+
+    private static final String CANDIDATES = "select o from Organization o left join fetch o.parent p"
+            + " where o.active = true and (o.id in " + ROOTS.formatted("o.id") + " or p.id in "
+            + ROOTS.formatted("p.id") + ") order by o.id";
 
     /** A platform owner is Owner of every organization: the same queries whatever the number of organizations. */
     private Uni<List<OrganizationScopeDto>> platformOwnerScopes(List<Organization> orgs, String email) {
@@ -132,9 +168,6 @@ public class MeResource {
             PlatformScope.SLUG, PlatformScope.DISPLAY_NAME, null, PlatformScope.ROLE, false, List.of(), List.of());
 
     private Uni<List<OrganizationScopeDto>> buildScopesForCaller(List<Organization> orgs, String email) {
-        // Sequential chain: Phase 1 uses the stub client so this is effectively free.
-        // A real Alfresco client with getGroupsForPerson will replace this per-org
-        // membership check with a single lookup + in-memory filter.
         Uni<List<OrganizationScopeDto>> acc = Uni.createFrom().item(new ArrayList<>());
         for (Organization org : orgs) {
             acc = acc.flatMap(list -> buildScopeIfMember(org, email)
@@ -211,14 +244,9 @@ public class MeResource {
     }
 
     private String resolveEmail(HttpHeaders headers) {
-        if (securityIdentity != null && !securityIdentity.isAnonymous()) {
-            var principal = securityIdentity.getPrincipal();
-            if (principal instanceof JsonWebToken jwt) {
-                String email = jwt.getClaim("email");
-                if (email != null && !email.isBlank()) {
-                    return email;
-                }
-            }
+        String email = VerifiedEmail.of(securityIdentity);
+        if (email != null) {
+            return email;
         }
         // Dev fallback — matches OrganizationRequestFilter.resolveEmail()
         if (IamIdentityAugmentor.devHeaderAllowed()) {

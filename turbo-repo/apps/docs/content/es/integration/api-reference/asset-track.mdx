@@ -104,6 +104,9 @@ El gateway asigna `X-Request-Id` y `X-Request-Timestamp` a cada solicitud; si la
 |-------|------|--------|-------------|
 | `horizontal` | number | metros | Error horizontal estimado. Envíe el valor real del equipo |
 | `vertical` | number | metros | Error vertical estimado |
+| `hdop` | number | — | Dilución horizontal de precisión (HDOP) que informa el receptor. Menor a 2 es excelente; mayor a 10 es mala. |
+
+Envíe solo los valores que informa el equipo. Un campo ausente queda vacío; no se completa con 0. No convierta HDOP a metros.
 
 ### Objeto Metrics (miot.metrics@1.0)
 
@@ -298,6 +301,7 @@ Para dispositivos GPS o proveedores que pre-calculan eventos discretos del activ
 | `threshold_exceeded` | boolean | No | `true` si el evento superó el umbral configurado por el proveedor. |
 | `description` | string | No | Texto libre del proveedor sobre el evento. |
 | `additional_info` | object | No | Metadatos del evento (ver abajo). |
+| `data` | object | No | Campos del evento según su `event_type`. Los drivers lo usan con los tipos del [catálogo de eventos](/es/integration/drivers/event-catalog). |
 
 #### Catálogo de `event_type`
 
@@ -308,6 +312,8 @@ Para dispositivos GPS o proveedores que pre-calculan eventos discretos del activ
 | `hard_turn` | Giro cerrado / maniobra lateral agresiva detectada por el proveedor a partir del giroscopio o de la aceleración lateral. |
 | `speeding` | Exceso de velocidad sobre el límite configurado. |
 | `impact` | Impacto / colisión detectada por el proveedor a partir de un pico de fuerza g. |
+
+> Los drivers emiten además los tipos del [catálogo de eventos](/es/integration/drivers/event-catalog), como `context.speed_limit` o `trip.info`, con su objeto `data`.
 
 > El campo `event_type` es un string libre: los valores anteriores son la convención soportada por el pipeline de síntomas. Otros valores se aceptan y se persisten, pero no activan reglas aguas abajo.
 

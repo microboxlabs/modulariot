@@ -42,12 +42,16 @@ class OrgPlacesResourceTest {
     private final OrgPlacesResource resource = resource();
 
     private OrgPlacesResource resource() {
+        return resource("acme-client");
+    }
+
+    private OrgPlacesResource resource(String tenantCode) {
         OrganizationContext org = new OrganizationContext();
         org.setOrganizationId(ORG);
         org.setUserEmail("ana@example.com");
         TenantContext tenant = new TenantContext();
-        tenant.setClientId("acme-client");
-        tenant.setTenantCode("acme-client");
+        tenant.setClientId(tenantCode);
+        tenant.setTenantCode(tenantCode);
         GeofenceOrganizationScope scope = new GeofenceOrganizationScope() {
             @Override
             public Uni<Boolean> allows(String organizationId) {
@@ -81,6 +85,20 @@ class OrgPlacesResourceTest {
                 .getEntity();
         assertEquals(List.of("Rotonda"), listed.stream().map(PlaceView::name).toList());
         assertEquals("1.0.0", view.currentVersion());
+    }
+
+    @Test
+    void aSelfServiceTenantCodeListsNothingAndSavesUnderItself() throws Exception {
+        String tenant = "org-3f2a9c1e-8b7d-4e6f-a1b2-c3d4e5f60718";
+        OrgPlacesResource own = resource(tenant);
+        call(resource.create(ORG, circle("Ajena")));
+
+        Response listed = call(own.list(ORG, "geofence", null, null, null, null));
+        assertEquals(200, listed.getStatus());
+        assertEquals(List.of(), listed.getEntity());
+
+        PlaceView created = (PlaceView) call(own.create(ORG, circle("Propia"))).getEntity();
+        assertEquals(tenant, store.find(tenant, java.util.UUID.fromString(created.id())).orElseThrow().tenantCode());
     }
 
     @Test

@@ -1,0 +1,128 @@
+package com.microboxlabs.miot.core.api;
+
+import com.microboxlabs.miot.core.billing.PromoCodes;
+import com.microboxlabs.miot.core.billing.Subscriptions;
+import com.microboxlabs.miot.core.iam.Caller;
+import com.microboxlabs.miot.core.iam.CoreAccessCatalog;
+import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
+import com.microboxlabs.miot.core.iam.OrgPermission;
+import com.microboxlabs.miot.core.product.ProductRefused;
+import com.microboxlabs.miot.core.product.ProductTrials;
+import io.quarkus.security.Authenticated;
+import io.quarkus.security.PermissionsAllowed;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.smallrye.mutiny.Uni;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import java.util.List;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+
+/**
+ * An organization's subscription to a product. Only holders of {@code billing:manage} (the organization's owners)
+ * use these endpoints. Errors carry {@code {"error", "code"}}.
+ */
+@Path("/api/v1/orgs/{organizationId}/products/{product}")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+@Tag(name = "Product Billing", description = "Subscriptions, trials and discount codes")
+@SecurityRequirement(name = "oidc")
+@Authenticated
+public class OrgBillingResource {
+
+    private static final String ORG = "organizationId";
+    private static final String PRODUCT = "product";
+
+    /** {@code offer} is optional: without it the code is checked against any of its offers. */
+    public record PromoCheckRequest(String code, String offer) {
+    }
+
+    private final Subscriptions subscriptions;
+    private final ProductTrials trials;
+    private final PromoCodes promos;
+    private final SecurityIdentity identity;
+    private final List<String> clientIdClaims;
+
+    @Inject
+    public OrgBillingResource(Subscriptions subscriptions, ProductTrials trials, PromoCodes promos,
+            SecurityIdentity identity,
+            @ConfigProperty(name = "miot.auth.client-id-claims", defaultValue = "aud,azp") List<String> clientIdClaims) {
+        this.subscriptions = subscriptions;
+        this.trials = trials;
+        this.promos = promos;
+        this.identity = identity;
+        this.clientIdClaims = clientIdClaims;
+    }
+
+    @POST
+    @Path("/checkout")
+    @Operation(operationId = "checkoutProduct", summary = "Start paying an offer; answers the provider's payment URL",
+            description = "Body {offer, period, promoCode, payerEmail}. 503 billing_unavailable without provider"
+                    + " credentials.")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> checkout(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail,
+            Subscriptions.CheckoutRequest body) {
+        return ProductResponses.ok(() -> subscriptions.checkout(organizationId, product, body, user(devEmail)));
+    }
+
+    @GET
+    @Path("/subscription")
+    @Operation(operationId = "getProductSubscription", summary = "The live subscription, else the latest one")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> subscription(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product) {
+        return ProductResponses.ok(() -> subscriptions.current(organizationId, product));
+    }
+
+    @POST
+    @Path("/subscription/cancel")
+    @Consumes(MediaType.WILDCARD)
+    @Operation(operationId = "cancelProductSubscription",
+            summary = "Cancel the subscription; access stays until the end of the paid period")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> cancel(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail) {
+        return ProductResponses.ok(() -> subscriptions.cancel(organizationId, product, user(devEmail)));
+    }
+
+    @POST
+    @Path("/trial")
+    @Consumes(MediaType.WILDCARD)
+    @Operation(operationId = "startProductTrial", summary = "Start the organization's one free trial",
+            description = "Answers the plan in force. 409 trial_disabled, trial_used or trial_not_eligible.")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> trial(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail) {
+        return ProductResponses.respond(() -> trials.start(organizationId, product, user(devEmail)),
+                Response.Status.CREATED);
+    }
+
+    @POST
+    @Path("/promo-codes/check")
+    @Operation(operationId = "checkPromoCode", summary = "Check a discount code before paying",
+            description = "422 promo_code_invalid for any code that cannot be used; 429 too_many_attempts.")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> checkPromo(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            PromoCheckRequest body) {
+        return ProductResponses.ok(() -> promos.check(organizationId, product, body == null ? null : body.code(),
+                body == null ? null : body.offer()));
+    }
+
+    private String user(String devEmail) {
+        Caller caller = IamIdentityAugmentor.callerOf(identity, devEmail, clientIdClaims);
+        if (!caller.isUser() || caller.email() == null) {
+            throw new ProductRefused(403, "user_token_required", "A person's token is required");
+        }
+        return caller.email();
+    }
+}

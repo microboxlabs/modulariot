@@ -1,0 +1,81 @@
+# 🔔 Release Notes v1.32.22 — ModularIoT
+
+### Fecha: 01/12/2026
+
+**Objetivo**: Esta versión amplía la gestión de planes, uso y tableros por organización, e incorpora mejoras en la ingestión de telemetría y los viajes. Los cambios OSS se presentan como integraciones del milestone **MIOT-0.6.22**.
+
+## 🚀 Evolutivos
+
+- **📍 Ingesta de telemetría Zonar/GPSTrackIt** *(OSS: MIOT-0.6.22)*
+  - **Key point**: Se incorpora un driver para recibir lecturas Zonar y convertirlas al formato canónico; incluye datos del dispositivo, contexto de viaje y eventos del catálogo.
+  - **Technical detail**: Publica los frames en el tópico `asset-positions` y documenta el mapeo y el contrato del driver.
+
+- **📍 Planes y consumo por organización** *(OSS: MIOT-0.6.22)*
+  - **Key point**: Los planes de producto permiten definir nivel, límites y funcionalidades por organización; las subcuentas heredan el plan y los planes vencidos o ausentes recurren a FREE.
+  - **Technical detail**: Se agregan contadores de uso de Trama por organización para que los responsables de plataforma puedan establecer límites.
+
+- **📍 Explorador y permisos de tableros** *(OSS: MIOT-0.6.22)*
+  - **Key point**: La página de tableros ofrece carpetas, búsqueda, filtros, orden, favoritos, recientes y vistas de lista o tarjetas. La configuración permite definir etiquetas y acceso.
+  - **Technical detail**: Se incorporan permisos por carpeta y equipo; quien crea un tablero puede administrarlo dentro de sus capacidades, mientras los propietarios de la organización conservan la administración global.
+
+- **📍 Mejoras en viajes y componentes de interfaz** *(OSS: MIOT-0.6.22)*
+  - **Key point**: Los hitos de viaje admiten horas planificadas, inicio de monitoreo y correcciones de confirmaciones desde el feed. También se agregan modo de lista al autocompletado de búsqueda y un editor reutilizable de etiquetas.
+  - **Technical detail**: El avance del viaje se consulta desde la vista `miot_trips.trip_progress`.
+
+## 🔧 Integraciones
+
+- **🔌 Modelo GPS canónico y publicación en Maven Central** *(OSS: MIOT-0.6.22)*
+  - **Scope**: `miot-gps-model` se publica como `com.microboxlabs:miot-gps-model` para que servicios externos puedan consumir el modelo sin credenciales de un registro privado.
+
+- **🔌 Contrato público del driver Zonar** *(OSS: MIOT-0.6.22)*
+  - **Scope**: Se habilitan Swagger UI y el contrato OpenAPI del driver en la API de ingesta y en la documentación.
+
+- **🔌 Política de privacidad de Trama** *(OSS: MIOT-0.6.22)*
+  - **Scope**: Se añade a `/privacy` una sección para la aplicación de escritorio ModularIoT Trama y se actualiza la fecha de revisión.
+
+- **🔌 Publicación y dependencias de servicios** *(OSS: MIOT-0.6.22)*
+  - **Scope**: Se actualiza el plugin de publicación de Maven Central y se elimina una dependencia de GPS no utilizada.
+
+## 🐛 Correcciones
+
+- **🐛 Compatibilidad del esquema GPS con Pulsar** *(OSS: MIOT-0.6.22)*
+  - **Impacto**: Los campos GPS opcionales podían convertirse en valores anulables incompatibles con la estrategia FULL del tópico `asset-positions`.
+  - **Solución**: El modelo conserva `heading` y `accuracy` como `double` primitivos; el publicador se actualiza a la versión corregida del modelo.
+
+- **🐛 Persistencia de datos GPS y eventos** *(Release 1.32.22)*
+  - **Impacto**: El escritor de base de datos no guardaba los datos de eventos, la precisión GPS ni el VIN; además, un rumbo ausente podía interpretarse como norte.
+  - **Solución**: Se amplía la persistencia de esos datos y los rumbos ausentes se almacenan como `NULL`, no como `0`.
+
+- **🐛 Primera solicitud con API key en el edge** *(OSS: MIOT-0.6.22)*
+  - **Impacto**: La primera solicitud autenticada con una clave `miot_sk_` podía responder con error en un pod nuevo.
+  - **Solución**: Se corrige el problema de carga del validador durante el intercambio inicial de la clave.
+
+- **🐛 Flujo de certificación de pull requests** *(OSS: MIOT-0.6.22)*
+  - **Impacto**: La resolución de conflictos podía detener la certificación o iniciar rondas de revisión adicionales.
+  - **Solución**: Se establece integrar la rama base, nunca hacer rebase, y limitar las rondas independientes de revisión.
+
+## 📊 Beneficios
+
+- Más opciones para administrar tableros, permisos y visibilidad dentro de una organización.
+- Mayor control de planes y consumo de Trama por organización.
+- Ingesta Zonar con más contexto de telemetría y eventos disponibles para los servicios posteriores.
+- Mejor compatibilidad del modelo GPS entre productores, Pulsar y servicios consumidores.
+- Persistencia más completa y precisa de datos GPS, eventos y vehículos.
+- Más flexibilidad para planificar hitos y corregir datos de viajes desde feeds.
+
+## 🧾 Versiones del stack
+
+- **Stack**: `miot-stack@v0.6.22`
+- **App**: `app@v0.6.22` — actualizado.
+- **Docs**: `docs@v0.6.22` — actualizado.
+- **Web**: `web@v0.6.22` — actualizado.
+- **Modulith**: `modulith@v0.5.59` — actualizado.
+- **Harness**: `harness@v0.1.16` — sin cambios.
+
+Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el artefacto de release `stack-manifest.json`.
+
+## 📌 Conclusión
+
+Esta versión conecta mejor la ingestión de telemetría con el modelo GPS compartido y mejora la precisión de los datos que llegan a los servicios de persistencia y viajes. También incorpora herramientas más completas para administrar tableros y planes por organización.
+
+Las integraciones del milestone **MIOT-0.6.22** abarcan el driver Zonar, el contrato público de ingesta y la publicación del modelo GPS. En conjunto, estos cambios ofrecen una base más consistente para operar integraciones y gestionar el uso de la plataforma.

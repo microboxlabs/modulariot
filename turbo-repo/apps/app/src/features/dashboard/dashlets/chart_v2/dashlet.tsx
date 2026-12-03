@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import type { ChartDateRange as DateRange } from "@microboxlabs/miot-dashboard-ui/core";
 import {
   normalizeRowActions,
+  type ChartDateRange as DateRange,
   type RowAction,
 } from "@microboxlabs/miot-dashboard-ui/core";
 import type { DashletComponentProps, DashletLayoutDefaults } from "../types";
@@ -23,7 +23,7 @@ export type RepresentationType = "line" | "bar" | "scatter";
 export type XAxisDateFormat = "none" | "day" | "month" | "year";
 export type LegendPosition = "top" | "bottom" | "left" | "right";
 export type LegendAlign = "start" | "center" | "end";
-export type { ChartDateRange as DateRange } from "@microboxlabs/miot-dashboard-ui/core";
+export type { DateRange };
 
 export interface RepresentationConfig {
   columnKey: string;

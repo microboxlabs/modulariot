@@ -6,7 +6,7 @@
 
     <groupId>com.microboxlabs.miot</groupId>
     <artifactId>miot-parent</artifactId>
-    <version>0.5.58</version>
+    <version>0.5.60</version>
     <packaging>pom</packaging>
 
     <name>ModularIoT — Parent</name>
@@ -24,6 +24,7 @@
         <module>miot-places</module>
         <module>miot-trips</module>
         <module>miot-gateway</module>
+        <module>miot-edge</module>
         <module>miot-cli</module>
     </modules>
 
@@ -49,6 +50,8 @@
         <!-- 2.22 registers the relocated OTel 1.62 random holder for native images. -->
         <google-cloud-services.version>2.22.0</google-cloud-services.version>
         <pulsar.version>3.3.9</pulsar.version>
+        <!-- miot-gps-model is released on its own (publish-miot-gps-model.yaml); keep equal to its pom version. -->
+        <miot-gps-model.version>2.0.2</miot-gps-model.version>
         <skipITs>true</skipITs>
         <surefire-plugin.version>3.5.4</surefire-plugin.version>
     </properties>
@@ -190,8 +193,13 @@
             </dependency>
             <dependency>
                 <groupId>com.microboxlabs.miot</groupId>
-                <artifactId>miot-gps-model</artifactId>
+                <artifactId>miot-edge</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.microboxlabs.miot</groupId>
+                <artifactId>miot-gps-model</artifactId>
+                <version>${miot-gps-model.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

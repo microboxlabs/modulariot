@@ -1,0 +1,254 @@
+{
+  "stack_version": "0.6.24",
+  "stack_tag": "miot-stack@v0.6.24",
+  "milestone": "MIOT-0.6.24",
+  "pull_requests": [
+    {
+      "number": 2653,
+      "title": "fix(places): sync imported geofences by code and keep their properties on edit",
+      "source_issues": [
+        {
+          "number": 2784,
+          "title": "fix(places): sync imported geofences by code and keep their properties on edit"
+        }
+      ]
+    },
+    {
+      "number": 2744,
+      "title": "[app] Redesign the dashlet settings drawer for every dashlet",
+      "source_issues": [
+        {
+          "number": 2785,
+          "title": "[app] Redesign the dashlet settings drawer for every dashlet"
+        }
+      ]
+    },
+    {
+      "number": 2745,
+      "title": "[app] Chart v2 legend placement and click actions",
+      "source_issues": [
+        {
+          "number": 2786,
+          "title": "[app] Chart v2 legend placement and click actions"
+        }
+      ]
+    },
+    {
+      "number": 2746,
+      "title": "[app] One Flowbite Dropdown select for dashlet settings",
+      "source_issues": [
+        {
+          "number": 2787,
+          "title": "[app] One Flowbite Dropdown select for dashlet settings"
+        }
+      ]
+    },
+    {
+      "number": 2747,
+      "title": "[app] Pie slices keep their color by category name",
+      "source_issues": [
+        {
+          "number": 2788,
+          "title": "[app] Pie slices keep their color by category name"
+        }
+      ]
+    },
+    {
+      "number": 2748,
+      "title": "[app] Templates see every row, not only the first",
+      "source_issues": [
+        {
+          "number": 2789,
+          "title": "[app] Templates see every row, not only the first"
+        }
+      ]
+    },
+    {
+      "number": 2749,
+      "title": "[app] ƒ picker to build template values from the data",
+      "source_issues": [
+        {
+          "number": 2790,
+          "title": "[app] ƒ picker to build template values from the data"
+        }
+      ]
+    },
+    {
+      "number": 2783,
+      "title": "feat(trips): hora planificada por etapa en el feed y ETA de descarga en el kanban",
+      "source_issues": [
+        {
+          "number": 2782,
+          "title": "feat(trips): hora planificada por etapa en el feed y ETA de descarga en el kanban"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/events/JobEventBusTest.java",
+    "quarkus-srv/miot-places/README.md",
+    "quarkus-srv/miot-places/src/main/java/com/microboxlabs/miot/places/service/PlaceService.java",
+    "quarkus-srv/miot-places/src/main/java/com/microboxlabs/miot/places/service/PlaceSync.java",
+    "quarkus-srv/miot-places/src/main/java/com/microboxlabs/miot/places/service/StreamHubPlaceSync.java",
+    "quarkus-srv/miot-places/src/test/java/com/microboxlabs/miot/places/service/PlaceSyncTest.java",
+    "quarkus-srv/miot-places/src/test/java/com/microboxlabs/miot/places/service/PlacesSyncDatabaseTest.java",
+    "quarkus-srv/miot-places/src/test/java/com/microboxlabs/miot/places/service/StreamHubPlaceSyncTest.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/domain/BoardRow.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/dto/BoardView.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/dto/FeedServiceRequest.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/FeedReconciler.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/PgBoardStore.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/service/FeedReconcilerTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgBoardMilestoneTimesTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgFeedReconcilerTest.java",
+    "turbo-repo/apps/app/src/app/globals.css",
+    "turbo-repo/apps/app/src/features/common/components/context-menu.tsx",
+    "turbo-repo/apps/app/src/features/common/components/segmented-control.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/segmented-control.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-menu-items.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-panel.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/batch_import/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart/build-chart-option.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart/dashlet.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/click-actions-editor.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/click-actions-editor.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/dashlet.settings.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/dashlet.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/legend-field.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/legend-field.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/series-editor.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/chart_v2/series-editor.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/category-colors-editor.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/category-colors-editor.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/chart-click-actions.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/chart-click-actions.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/chart-colors-section.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/chart-dashlet.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/chart-engine.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/color-rule-row.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/color-rule-setter.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/data-provider-entries.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/data-source-tab.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/data-source-tab.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/handlebars-helpers.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/handlebars-helpers.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/hb-param-value-input.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/pgrest-data-tab.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/pgrest-settings-section.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/refresh-interval-select.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/row-functions.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/row-functions.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-drawer.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-drawer.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-fields-host.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-fields.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-layout.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-rows-source.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-search.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-sections.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-select.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-select.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-shell.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/settings-shell.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/simple-dashlet-settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/source-rows.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/suggestion-input.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/table-list-settings-shell.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/template-builder.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/template-builder.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/template-picker.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/template-picker.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/threshold-editor.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/use-dashlet-pgrest.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/use-handlebars-templates.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/use-hb-autocomplete.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/use-pgrest-resolved-fields.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/use-threshold-dashlet-data.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/use-threshold.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/container/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_list/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_table_v2/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/file_upload/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/flex_container/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/geographic_map/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/info_card/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/percentage_value/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/percentage_value/progress-bar-color-rules.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_circular/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_expandable/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_icon/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_sensitive/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_stacked/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_stacked/dashlet.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_stacked/data-fields.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_stacked/data-fields.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_stacked/items-from-rows.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_stacked/items-from-rows.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/stat_status/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/text_card/dashlet.settings.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/text_card/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/places/data/saved-places.test.ts",
+    "turbo-repo/apps/app/src/features/places/data/saved-places.ts",
+    "turbo-repo/apps/app/src/features/places/hooks/use-places-workspace.tsx",
+    "turbo-repo/apps/app/src/features/trips/board/board-api.ts",
+    "turbo-repo/apps/app/src/features/trips/board/board.test.tsx",
+    "turbo-repo/apps/app/src/features/trips/board/trip-card.tsx",
+    "turbo-repo/apps/app/src/features/trips/sheet/sheet-bento.test.tsx",
+    "turbo-repo/apps/app/src/lang/en.json",
+    "turbo-repo/apps/app/src/lang/es.json",
+    "turbo-repo/packages/miot-dashboard-ui/src/charts.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/charts/category-colors.test.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/charts/category-colors.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/charts/legacy.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/charts/legend.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/charts/mixed.test.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/charts/mixed.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/react.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/chart-engine.test.tsx",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/chart-engine.tsx",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/chart-registry.tsx",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/use-widget-template-fields.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/catalog.test.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/catalog.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/data-context.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/engine.test.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/engine.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/helpers.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/rows-helpers.test.ts",
+    "turbo-repo/packages/miot-dashboard-ui/src/templates/rows-helpers.ts"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.24",
+      "tag": "app@v0.6.24"
+    },
+    "docs": {
+      "changed": false,
+      "changed_since": "docs@v0.6.23",
+      "version": "0.6.23",
+      "tag": "docs@v0.6.23"
+    },
+    "web": {
+      "changed": false,
+      "changed_since": "web@v0.6.23",
+      "version": "0.6.23",
+      "tag": "web@v0.6.23"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.60",
+      "version": "0.5.61",
+      "tag": "modulith@v0.5.61"
+    },
+    "harness": {
+      "changed": false,
+      "changed_since": "harness@v0.1.16",
+      "version": "0.1.16",
+      "tag": "harness@v0.1.16"
+    }
+  }
+}

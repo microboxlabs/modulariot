@@ -16,6 +16,7 @@ import {
   sideLegendTextStyle,
   type ChartLegendPlacement,
 } from "./legend";
+import { categoryColorMap } from "./category-colors";
 
 export type ChartType = "line" | "bar" | "pie" | "gauge" | "scatter";
 export type ChartXAxisDateFormat = "none" | "day" | "month" | "year";
@@ -47,6 +48,11 @@ export interface LegacyChartOptions extends ChartLegendPlacement {
   showBarLabels?: boolean;
   xAxisDateFormat?: ChartXAxisDateFormat;
   tooltipTemplate?: string;
+  /**
+   * A pie's fixed slice colors, by category name. Other categories get a
+   * palette color chosen by their name, never by their row's position.
+   */
+  categoryColors?: Record<string, string>;
 }
 
 function buildCartesianOption(
@@ -211,17 +217,22 @@ function buildPieOption(
   >((acc, r, rowIndex) => {
     const v = Number.parseFloat(r[valueSeries.columnKey] ?? "");
     if (Number.isFinite(v)) {
-      const color = colorForValue(v);
-      acc.push({
-        name: r[config.xAxisColumn] ?? "",
-        value: v,
-        rowIndex,
-        ...(color ? { itemStyle: { color } } : {}),
-      });
+      acc.push({ name: String(r[config.xAxisColumn] ?? ""), value: v, rowIndex });
     }
     return acc;
   }, []);
   if (data.length === 0) return noDataOption(darkMode, noDataLabel);
+
+  // A value rule wins; otherwise the category's own color, by its name.
+  const byName = categoryColorMap(
+    data.map((d) => d.name),
+    colors,
+    config.categoryColors,
+  );
+  for (const slice of data) {
+    const color = colorForValue(slice.value) ?? byName.get(slice.name);
+    if (color) slice.itemStyle = { color };
+  }
 
   const position = config.showLegend
     ? (config.legendPosition ?? "bottom")

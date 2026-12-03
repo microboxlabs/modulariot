@@ -1,6 +1,7 @@
 import Handlebars from "handlebars";
 import {
   ROW_COMPARE_OPS,
+  rowLiteralHelper,
   type RowCompareOp,
 } from "@microboxlabs/miot-dashboard-ui/templates";
 
@@ -83,9 +84,11 @@ export const EMPTY_CHOICE: TemplateChoice = {
 
 const SIMPLE_NAME = /^[A-Za-z_]\w*$/;
 
-/** A string argument, quoted so it may hold the other quote. */
 function quote(text: string): string {
-  return text.includes('"') ? `'${text}'` : `"${text}"`;
+  // Handlebars can read the closing quote after a backslash as part of the literal.
+  if (text.endsWith("\\")) return `(rowLiteral ${quote(JSON.stringify(text))})`;
+  if (text.includes('"') && !text.includes("'")) return `'${text}'`;
+  return `"${text.replaceAll('"', String.raw`\"`)}"`;
 }
 
 function condText(c: TemplateCondition): string {
@@ -112,8 +115,7 @@ function calcText(choice: TemplateChoice): string {
 function lookupText(choice: TemplateChoice): string {
   const [only] = choice.conditions;
   if (choice.conditions.length === 1 && only) {
-    const op = only.op === "eq" ? "" : ` op="${only.op}"`;
-    return `pickRow rows ${quote(only.column)} ${quote(only.value)} ${quote(choice.valueColumn)}${op}`;
+    return `pickRow rows ${quote(only.column)} ${quote(only.value)} ${quote(choice.valueColumn)} op="${only.op}"`;
   }
   return `pickRow rows ${quote(choice.valueColumn)}${combinedWhere(choice)}`;
 }
@@ -122,6 +124,9 @@ function lookupText(choice: TemplateChoice): string {
 function innerOf(choice: TemplateChoice): { text: string; call: boolean } {
   switch (choice.mode) {
     case "column": {
+      if (/[\]\\\r\n\u2028\u2029]/.test(choice.column)) {
+        return { text: `lookup row ${quote(choice.column)}`, call: true };
+      }
       const name = SIMPLE_NAME.test(choice.column)
         ? choice.column
         : `[${choice.column}]`;
@@ -183,27 +188,42 @@ type Node = hbs.AST.Expression;
 
 interface Call {
   name: string;
+  parts: string[];
   params: Node[];
   hash: hbs.AST.Hash | undefined;
 }
 
 function stringOf(node: Node | undefined): string | undefined {
-  return node?.type === "StringLiteral"
-    ? (node as hbs.AST.StringLiteral).value
-    : undefined;
+  if (node?.type === "StringLiteral") {
+    return (node as hbs.AST.StringLiteral).value;
+  }
+  const call = subCallOf(node);
+  const parameter = call?.params[0];
+  if (call?.name === "rowLiteral" && parameter?.type === "StringLiteral") {
+    return rowLiteralHelper((parameter as hbs.AST.StringLiteral).value);
+  }
+  return undefined;
 }
 
-function isRows(node: Node | undefined): boolean {
+function isPath(node: Node | undefined, name: string): boolean {
   return (
     node?.type === "PathExpression" &&
-    (node as hbs.AST.PathExpression).original === "rows"
+    (node as hbs.AST.PathExpression).original === name
   );
 }
 
 /** A call's name and arguments (a mustache or a subexpression). */
-function callOf(node: hbs.AST.MustacheStatement | hbs.AST.SubExpression): Call {
+function callOf(
+  node: hbs.AST.MustacheStatement | hbs.AST.SubExpression
+): Call | null {
+  if (node.path.type !== "PathExpression") return null;
   const path = node.path as hbs.AST.PathExpression;
-  return { name: path.original, params: node.params, hash: node.hash };
+  return {
+    name: path.original,
+    parts: path.parts,
+    params: node.params,
+    hash: node.hash,
+  };
 }
 
 function subCallOf(node: Node | undefined): Call | null {
@@ -309,13 +329,21 @@ function readLookup(call: Call): Partial<TemplateChoice> | null {
 
 /** The value part of a choice, from an expression's head and arguments. */
 function readInner(call: Call): Partial<TemplateChoice> | null {
-  if (call.params.length === 0 && call.name.startsWith("row.")) {
-    return {
-      mode: "column",
-      column: call.name.slice(4).replace(/^\[(.*)\]$/, "$1"),
-    };
+  if (
+    call.params.length === 0 &&
+    call.parts.length === 2 &&
+    call.parts[0] === "row"
+  ) {
+    return { mode: "column", column: call.parts[1] };
   }
-  if (!isRows(call.params[0])) return null;
+  if (call.name === "lookup" && call.params.length === 2) {
+    const [row, key] = call.params;
+    const column = stringOf(key);
+    if (isPath(row, "row") && column !== undefined) {
+      return { mode: "column", column };
+    }
+  }
+  if (!isPath(call.params[0], "rows")) return null;
   if ((CALC_FUNCTIONS as readonly string[]).includes(call.name)) {
     return readCalc(call);
   }
@@ -347,8 +375,8 @@ function readFormat(
 
 function readValue(node: Node): Partial<TemplateChoice> | null {
   if (node.type === "PathExpression") {
-    const name = (node as hbs.AST.PathExpression).original;
-    return readInner({ name, params: [], hash: undefined });
+    const { original: name, parts } = node as hbs.AST.PathExpression;
+    return readInner({ name, parts, params: [], hash: undefined });
   }
   const call = subCallOf(node);
   return call ? readInner(call) : null;
@@ -359,9 +387,10 @@ function readValue(node: Node): Partial<TemplateChoice> | null {
  * picker writes; null for anything else (text around it, other functions).
  */
 export function parseTemplate(value: string): TemplateChoice | null {
+  const text = value.trim();
   let program: hbs.AST.Program;
   try {
-    program = Handlebars.parse(value.trim());
+    program = Handlebars.parse(text);
   } catch {
     return null;
   }
@@ -370,8 +399,16 @@ export function parseTemplate(value: string): TemplateChoice | null {
     return null;
   }
   const call = callOf(statement as hbs.AST.MustacheStatement);
+  if (!call) return null;
   const formatted = readFormat(call);
   const inner = formatted ? readValue(formatted.value) : readInner(call);
   if (!inner) return null;
-  return { ...EMPTY_CHOICE, ...inner, format: formatted?.format ?? "none" };
+  const choice = {
+    ...EMPTY_CHOICE,
+    ...inner,
+    format: formatted?.format ?? "none",
+  };
+  return isCompleteChoice(choice) && buildTemplate(choice) === text
+    ? choice
+    : null;
 }

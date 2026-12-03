@@ -78,7 +78,7 @@ describe("TemplatePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fallido" }));
     expect(screen.getByText("2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
-    expect(value).toBe('{{pickRow rows "estado" "Fallido" "total"}}');
+    expect(value).toBe('{{pickRow rows "estado" "Fallido" "total" op="eq"}}');
   });
 
   it("compares with another operator, typing the value", () => {
@@ -109,6 +109,7 @@ describe("TemplatePicker", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Calcular" }));
     pick("Columna", "total");
     fireEvent.click(screen.getByRole("button", { name: /Agregar condición/ }));
+    expect(screen.getByText("Completa la selección")).toBeTruthy();
     pick("Columna de la condición", "estado");
     pick("Comparación", "≠ distinto");
     fireEvent.change(

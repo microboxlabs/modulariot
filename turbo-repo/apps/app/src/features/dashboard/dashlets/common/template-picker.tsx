@@ -15,6 +15,7 @@ import {
   flip,
   offset,
   shift,
+  size,
   useClick,
   useDismiss,
   useFloating,
@@ -121,7 +122,7 @@ function TemplatePickerPanel({
   );
 
   return (
-    <div className="w-[28rem] text-left">
+    <div className="text-left">
       {/* What is being built, and what the chosen kind does */}
       <div className="flex items-center gap-2.5 border-b border-gray-200 px-3 py-2.5 dark:border-gray-600">
         <span
@@ -259,7 +260,7 @@ function TemplatePickerPanel({
                   : "truncate text-lg font-semibold text-gray-900 tabular-nums dark:text-white"
               }
             >
-              {previewText(preview, loading, source !== undefined, t)}
+              {previewText(preview, complete, loading, source !== undefined, t)}
             </span>
           </div>
           <code
@@ -462,11 +463,13 @@ function PickerRow({
 
 function previewText(
   preview: string | null,
+  complete: boolean,
   loading: boolean,
   hasSource: boolean,
   t: (key: string) => string
 ): string {
   if (preview !== null) return preview || "—";
+  if (!complete) return t("incomplete");
   if (loading) return t("loading");
   return hasSource ? t("noRows") : t("noSource");
 }
@@ -503,6 +506,15 @@ export function TemplatePicker({
       offset(12),
       flip({ fallbackPlacements: ["bottom-end", "top-end"], padding: 8 }),
       shift({ padding: 8 }),
+      size({
+        padding: 8,
+        apply({ availableWidth, availableHeight, elements }) {
+          Object.assign(elements.floating.style, {
+            maxWidth: `${Math.max(0, availableWidth)}px`,
+            maxHeight: `${Math.max(0, availableHeight)}px`,
+          });
+        },
+      }),
     ],
   });
   const { getReferenceProps, getFloatingProps } = useInteractions([
@@ -534,7 +546,7 @@ export function TemplatePicker({
               style={floatingStyles}
               // Above the drawer (z 800) and a step lighter than it; with the
               // drawer's field look, since it is rendered outside it.
-              className={`z-[900] rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-600 dark:bg-gray-700 ${SETTINGS_FIELDS_SURFACE_CLASS}`}
+              className={`z-[900] w-[28rem] overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-600 dark:bg-gray-700 ${SETTINGS_FIELDS_SURFACE_CLASS}`}
               {...getFloatingProps({
                 // Escape closes the panel, not the drawer under it.
                 onKeyDown: (event) => {

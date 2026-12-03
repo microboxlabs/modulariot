@@ -27,7 +27,7 @@ const CASES: [Partial<TemplateChoice>, string][] = [
       valueColumn: "total",
       conditions: [{ column: "estado", op: "eq", value: "Envío" }],
     },
-    '{{pickRow rows "estado" "Envío" "total"}}',
+    '{{pickRow rows "estado" "Envío" "total" op="eq"}}',
   ],
   [
     {
@@ -117,12 +117,63 @@ describe("template builder", () => {
     ).toBe("2");
   });
 
+  it.each(['Pago "local" en O\'Higgins', 'Pago "local" en O\'Higgins\\'])(
+    "reopens a property with brackets and the comparison value %s",
+    (category) => {
+      const { resolveField } = createTemplateEngine();
+      const column = "precio [USD]";
+      const row = { [column]: "250", estado: category };
+      const context = { row, rows: [row] };
+      const choices = [
+        choice({ column, format: "number" }),
+        choice({
+          mode: "lookup",
+          valueColumn: column,
+          conditions: [{ column: "estado", op: "eq", value: category }],
+        }),
+      ];
+      for (const selection of choices) {
+        const template = buildTemplate(selection);
+        expect(parseTemplate(template)).toEqual(selection);
+        expect(resolveField(template, context)).toBe("250");
+      }
+    }
+  );
+
+  it("uses the same equality for a lookup with one or several conditions", () => {
+    const { resolveField } = createTemplateEngine();
+    const rows = [
+      { clave: "01", resultado: "primero" },
+      { clave: "1", resultado: "segundo" },
+    ];
+    const context = { row: rows[0], rows };
+    const selection = choice({
+      mode: "lookup",
+      valueColumn: "resultado",
+      conditions: [{ column: "clave", op: "eq", value: "1" }],
+    });
+    expect(resolveField(buildTemplate(selection), context)).toBe("primero");
+    const combined = {
+      ...selection,
+      conditions: [...selection.conditions, ...selection.conditions],
+    };
+    expect(resolveField(buildTemplate(combined), context)).toBe("primero");
+    expect(
+      resolveField('{{pickRow rows "clave" "1" "resultado"}}', context)
+    ).toBe("segundo");
+  });
+
   it.each([
     "",
     "Total: {{row.total}}",
     "{{total}}",
     "{{divide row.a row.b}}",
     "{{sumRows rows}}",
+    '{{countRows rows "total"}}',
+    '{{formatNumber row.total prefix="$" decimals=2}}',
+    '{{pickRow rows "estado" "Fallido" "total"}}',
+    "{{row.nested.total}}",
+    "{{42}}",
     "{{#if row.a}}x{{/if}}",
     "{{broken",
   ])("leaves %s as a custom template", (template) => {

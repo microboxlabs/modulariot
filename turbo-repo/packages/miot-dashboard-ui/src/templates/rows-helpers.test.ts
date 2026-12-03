@@ -84,6 +84,25 @@ describe("row helpers", () => {
     );
   });
 
+  it("reads columns named like condition helpers when there are no arguments", () => {
+    const data = [{ cond: "estado", allOf: "todo", anyOf: "algo" }];
+    expect(render("{{cond}} {{allOf}} {{anyOf}}", data)).toBe("estado todo algo");
+    expect(render("{{#cond}}{{this}}{{/cond}}", data)).toBe("estado");
+  });
+
+  it("matches no rows for invalid conditions from the data", () => {
+    const data = [
+      {
+        total: 5,
+        invalidGroup: { kind: "all" },
+        invalidChild: { kind: "any", conditions: [null] },
+      },
+    ];
+    expect(render("{{countRows rows where=row.invalidGroup}}", data)).toBe("0");
+    expect(render("{{countRows rows where=row.invalidChild}}", data)).toBe("0");
+    expect(render('{{pickRow rows "total" where=(allOf row.invalidGroup)}}', data)).toBe("-");
+  });
+
   it("narrow the rows with a condition", () => {
     expect(
       render(

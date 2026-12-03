@@ -61,6 +61,10 @@ export const ROW_COMPARE_OPS: readonly RowCompareOp[] = [
   "contains",
 ];
 
+function isCompareOp(value: unknown): value is RowCompareOp {
+  return (ROW_COMPARE_OPS as readonly unknown[]).includes(value);
+}
+
 /** The named options (`where=… op=… value=…`) of a helper call. */
 function hashOf(args: readonly unknown[]): Record<string, unknown> {
   const options = args.at(-1) as { hash?: Record<string, unknown> } | undefined;
@@ -123,8 +127,20 @@ export type RowCondition =
 
 function isCondition(value: unknown): value is RowCondition {
   if (!value || typeof value !== "object") return false;
-  const kind = (value as { kind?: unknown }).kind;
-  return kind === "cond" || kind === "all" || kind === "any";
+  const condition = value as Record<string, unknown>;
+  if (condition.kind === "cond") {
+    return (
+      typeof condition.column === "string" &&
+      isCompareOp(condition.op) &&
+      typeof condition.value === "string"
+    );
+  }
+  return (
+    (condition.kind === "all" || condition.kind === "any") &&
+    Array.isArray(condition.conditions) &&
+    condition.conditions.length > 0 &&
+    condition.conditions.every(isCondition)
+  );
 }
 
 /** Whether a row passes a condition. */
@@ -146,9 +162,11 @@ function passes(row: Row, condition: RowCondition): boolean {
  * short `where="column" op="…" value="…"`; none keeps every row.
  */
 function filterOf(args: readonly unknown[]): ((row: Row) => boolean) | null {
-  const { where, op, value } = hashOf(args);
+  const hash = hashOf(args);
+  if (!Object.hasOwn(hash, "where")) return null;
+  const { where, op, value } = hash;
   if (isCondition(where)) return (row) => passes(row, where);
-  if (typeof where !== "string" || where === "") return null;
+  if (typeof where !== "string" || where === "") return () => false;
   return (row) => compareCell(cell(row, where), op, value);
 }
 
@@ -165,25 +183,39 @@ export function condHelper(...args: unknown[]): RowCondition {
   return {
     kind: "cond",
     column: asText(column) ?? "",
-    op: (ROW_COMPARE_OPS as readonly unknown[]).includes(op)
-      ? (op as RowCompareOp)
-      : "eq",
+    op: isCompareOp(op) ? op : "eq",
     value: asText(value) ?? "",
   };
 }
 
-function combine(kind: "all" | "any", args: readonly unknown[]): RowCondition {
-  return { kind, conditions: argsOf(args).filter(isCondition) };
+function combine(
+  kind: "all" | "any",
+  args: readonly unknown[],
+): RowCondition | undefined {
+  const conditions = argsOf(args);
+  if (!conditions.length || !conditions.every(isCondition)) return undefined;
+  return { kind, conditions };
 }
 
 /** Every condition must pass ("and"). */
-export function allOfHelper(...args: unknown[]): RowCondition {
+export function allOfHelper(...args: unknown[]): RowCondition | undefined {
   return combine("all", args);
 }
 
 /** At least one condition must pass ("or"). */
-export function anyOfHelper(...args: unknown[]): RowCondition {
+export function anyOfHelper(...args: unknown[]): RowCondition | undefined {
   return combine("any", args);
+}
+
+export function rowLiteralHelper(...args: unknown[]): string | undefined {
+  const [value] = args;
+  if (typeof value !== "string") return undefined;
+  try {
+    const decoded: unknown = JSON.parse(value);
+    return typeof decoded === "string" ? decoded : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function rowsOf(value: unknown): Row[] {
@@ -293,7 +325,11 @@ export const rowsHelpers = {
   maxRows: maxHelper,
   countRows: countHelper,
   pickRow: pickHelper,
+};
+
+export const rowExpressionHelpers = {
   cond: condHelper,
   allOf: allOfHelper,
   anyOf: anyOfHelper,
+  rowLiteral: rowLiteralHelper,
 };

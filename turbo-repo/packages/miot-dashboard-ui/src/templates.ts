@@ -43,6 +43,7 @@ export {
   condHelper,
   allOfHelper,
   anyOfHelper,
+  rowLiteralHelper,
   ROW_COMPARE_OPS,
   type RowCompareOp,
   type RowCondition,

@@ -86,6 +86,11 @@ export const TEMPLATE_FUNCTIONS: readonly TemplateFunctionSpec[] = [
     group: "condition",
     args: [{ name: "conditions", kind: "condition" }],
   },
+  {
+    name: "rowLiteral",
+    group: "condition",
+    args: [{ name: "jsonString", kind: "text" }],
+  },
   // Numbers
   {
     name: "formatNumber",

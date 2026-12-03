@@ -1,27 +1,32 @@
 # 🔔 Release Notes v0.6.24 — ModularIoT
 
-### Fecha: 03/12/2026
+**Fecha** 03/12/2026
 
-**Objetivo**: Publicar la versión 0.6.24 de la plataforma ModularIoT dentro del alcance del milestone OSS MIOT-0.6.24. Esta versión no incluye cambios de clientes.
+Esta versión actualiza los ajustes de los tableros, muestra la ETA de descarga y corrige la sincronización de las geocercas importadas.
 
-## 📊 Beneficios
+## Evolutivos
 
-- Mantiene alineada la identificación de la versión del stack y sus componentes.
-- Deja claro qué componentes cambiaron y cuáles permanecen en la versión anterior.
-- Facilita la trazabilidad de los artefactos asociados a esta versión.
-- Permite consultar los digests exactos de las imágenes desplegadas en el diálogo de información de build de la aplicación y en el asset `stack-manifest.json`.
+- **ETA de descarga.** El tablero de viajes muestra la hora estimada de descarga hasta que comienza la etapa. Las integraciones de viajes pueden enviar la hora planificada de inicio por etapa. [#2782](https://github.com/microboxlabs/modulariot/issues/2782)
+- **Ajustes de los elementos del tablero.** Los ajustes comparten secciones, ayuda y una búsqueda que recorre todas las pestañas. [#2785](https://github.com/microboxlabs/modulariot/issues/2785)
+- **Leyendas y acciones de gráficos.** En Chart v2 puedes elegir dónde aparece la leyenda y abrir enlaces con los datos del punto seleccionado. [#2786](https://github.com/microboxlabs/modulariot/issues/2786)
+- **Selectores de ajustes.** Los menús se abren debajo del campo y admiten navegación y búsqueda por teclado. [#2787](https://github.com/microboxlabs/modulariot/issues/2787)
+- **Plantillas con varias filas.** Las plantillas pueden sumar, contar y buscar en todas las filas. Las tarjetas de estadísticas apiladas pueden mostrar una categoría por fila. [#2789](https://github.com/microboxlabs/modulariot/issues/2789)
+- **Selector de funciones.** El botón ƒ permite elegir una columna, combinar condiciones, aplicar un formato y comprobar el resultado antes de guardar. [#2790](https://github.com/microboxlabs/modulariot/issues/2790)
 
-## 🧾 Versiones del stack
+## Correcciones
 
-- **Stack:** `miot-stack@v0.6.24`
-- **App:** `app@v0.6.24` — actualizado.
-- **Docs:** `docs@v0.6.23` — sin cambios.
-- **Web:** `web@v0.6.23` — sin cambios.
-- **Modulith:** `modulith@v0.5.61` — actualizado.
-- **Harness:** `harness@v0.1.16` — sin cambios.
+- **Colores de gráficos circulares.** Cada categoría conserva su color cuando cambia el orden de las filas o falta otra categoría. Puedes asignar un color fijo por nombre. [#2788](https://github.com/microboxlabs/modulariot/issues/2788)
+- **Geocercas importadas.** StreamHub recibe las ediciones y eliminaciones de lugares importados. Al editar un lugar, se conservan el tipo de zona, el horario y las demás propiedades importadas. [#2784](https://github.com/microboxlabs/modulariot/issues/2784)
 
-## 📌 Conclusión
+## Versiones del stack
 
-La versión 0.6.24 queda delimitada al milestone OSS de ModularIoT, con cambios identificados en App y Modulith. No se proporcionaron issues para detallar evolutivos, integraciones o correcciones.
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.24` |
+| App | `app@v0.6.24` |
+| Docs | `docs@v0.6.23` |
+| Web | `web@v0.6.23` |
+| Modulith | `modulith@v0.5.61` |
+| Harness | `harness@v0.1.16` |
 
-Para verificar las imágenes desplegadas, consulta los digests en el diálogo de información de build de la aplicación o en el asset `stack-manifest.json`.
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

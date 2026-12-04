@@ -13,6 +13,7 @@ export const isPlatformScope = (slug: string | null | undefined) =>
 /** The settings that exist in the platform scope; everything else needs a real organization. */
 export const PLATFORM_SCOPE_SETTINGS: readonly string[] = [
   "/users/settings/platform",
+  "/users/settings/products",
   "/users/settings/organizations",
   "/users/settings/symptoms",
   "/users/settings/communications",

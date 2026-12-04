@@ -16,7 +16,6 @@ import {
   HiOutlineTemplate,
   HiOutlineTruck,
   HiPlus,
-  HiOutlineTicket,
   HiServer,
 } from "react-icons/hi";
 import SettingsPageShell from "@/features/common/components/settings-page-shell";
@@ -47,7 +46,6 @@ import {
 } from "./geocoding-tenants-view";
 import { monthOf } from "@/features/metered-usage/usage-view";
 import DataSharingSection from "./data-sharing-section";
-import PromoCodesSection from "./promo-codes-section";
 import PlatformOwnersCard from "./platform-owners-card";
 import PlatformSectionList, {
   type PlatformSectionEntry,
@@ -99,8 +97,6 @@ export default function PlatformPageContent({
   const templatesDict = (dict?.mailTemplates as I18nRecord) ?? {};
   const planDict = (platformDict?.plan as I18nRecord) ?? {};
   const usageDict = (platformDict?.usage as I18nRecord) ?? {};
-  const productsDict = (platformDict?.products as I18nRecord) ?? {};
-  const promoCodesDict = (productsDict?.promoCodes as I18nRecord) ?? {};
   const breadcrumbDict = dict?.breadcrumb as I18nRecord;
 
   const { isPlatformOwner, isLoading } = useIsPlatformOwner();
@@ -136,7 +132,6 @@ export default function PlatformPageContent({
     ai: tr("groups.ai", platformDict),
     geocoding: tr("groups.geocoding", platformDict),
     telephony: tr("groups.telephony", platformDict),
-    products: tr("groups.products", platformDict),
   };
 
   const sections: readonly PlatformSectionEntry[] = [
@@ -224,13 +219,6 @@ export default function PlatformPageContent({
       icon: HiOutlineCreditCard,
       group: group.telephony,
     },
-    {
-      id: "promoCodes",
-      label: tr("menuTitle", promoCodesDict),
-      description: tr("menuHint", promoCodesDict),
-      icon: HiOutlineTicket,
-      group: group.products,
-    },
   ];
 
   const panels: Record<PlatformSection, ReactNode> = {
@@ -268,7 +256,6 @@ export default function PlatformPageContent({
     ),
     plan: <HarnessPlanSection dict={planDict} />,
     usage: <ModelUsageCard dict={usageDict} lang={lang} />,
-    promoCodes: <PromoCodesSection dict={productsDict} lang={lang} />,
   };
 
   return (

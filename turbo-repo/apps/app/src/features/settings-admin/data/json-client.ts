@@ -31,7 +31,7 @@ export class ApiError extends Error {
 export async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) {
-    throw new ApiError({ status: res.status, url });
+    throw new ApiError({ status: res.status, url, ...(await reason(res)) });
   }
   return (await res.json()) as T;
 }

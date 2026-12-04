@@ -1,0 +1,293 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Alert, Badge, Button } from "flowbite-react";
+import { HiOutlineTicket, HiPencil, HiX } from "react-icons/hi";
+import { toast } from "sonner";
+import CatalogTable from "@/features/common/components/catalog-table";
+import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
+import type { CatalogLayout } from "@/features/common/components/layout-toggle";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
+import { tr, trDynamic } from "@/features/i18n/tr.service";
+import CouponCodesDrawer from "./coupon-codes-drawer";
+import CouponFormModal from "./coupon-form-modal";
+import { refusalText, useCoupons, useOffers } from "./products-api";
+import {
+  couponValueText,
+  filterCoupons,
+  formatDate,
+  usesText,
+  type CouponFilters,
+} from "./products-view";
+import type { Coupon } from "./products.types";
+import { EmptyCard, Loading, StateBadge } from "./products-ui";
+
+interface PromotionsTabProps {
+  readonly product: string;
+  readonly filters: CouponFilters;
+  readonly layout: CatalogLayout;
+  /** The page's "new coupon" button was pressed. */
+  readonly creating: boolean;
+  readonly onCreatingDone: () => void;
+  /** `pages.userSettings.products` subtree. */
+  readonly dict: I18nRecord;
+  readonly lang: string;
+}
+
+/** The product's coupons; a coupon opens its codes and redemptions. */
+export default function PromotionsTab({
+  product,
+  filters,
+  layout,
+  creating,
+  onCreatingDone,
+  dict,
+  lang,
+}: PromotionsTabProps) {
+  const couponsDict = (dict?.coupons as I18nRecord) ?? {};
+  const { coupons, isLoading, error, create, update, deactivate, reload } =
+    useCoupons(product);
+  const { offers } = useOffers(product);
+  const [editing, setEditing] = useState<Coupon | null>(null);
+  const [deactivating, setDeactivating] = useState<Coupon | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const visible = useMemo(
+    () => filterCoupons(coupons, filters),
+    [coupons, filters]
+  );
+  const open = coupons.find((coupon) => coupon.id === openId) ?? null;
+  const filtered =
+    filters.state !== "" || filters.type !== "" || filters.text.trim() !== "";
+
+  const confirmDeactivate = async () => {
+    if (!deactivating) return;
+    setBusy(true);
+    try {
+      await deactivate(deactivating.id);
+      toast.success(
+        tr("deactivated", couponsDict, { name: deactivating.name })
+      );
+      setDeactivating(null);
+    } catch (err) {
+      toast.error(refusalText(err, tr("deactivateError", couponsDict)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const row: RowActions = {
+    onOpen: (coupon) => setOpenId(coupon.id),
+    onEdit: setEditing,
+    onDeactivate: setDeactivating,
+  };
+
+  return (
+    <>
+      {error && (
+        <Alert color="failure">
+          {refusalText(error, tr("loadError", couponsDict))}
+        </Alert>
+      )}
+      {isLoading && <Loading />}
+      {!isLoading && !error && visible.length === 0 && (
+        <EmptyCard>
+          {filtered ? tr("noMatches", couponsDict) : tr("empty", couponsDict)}
+        </EmptyCard>
+      )}
+      {visible.length > 0 && (
+        <CouponsList
+          coupons={visible}
+          layout={layout}
+          actions={row}
+          dict={couponsDict}
+          lang={lang}
+        />
+      )}
+
+      <CouponFormModal
+        show={creating || editing !== null}
+        editing={editing}
+        offers={offers}
+        onClose={() => {
+          setEditing(null);
+          onCreatingDone();
+        }}
+        onCreate={create}
+        onUpdate={update}
+        dict={couponsDict}
+      />
+      <ConfirmationModal
+        isOpen={deactivating !== null}
+        onClose={() => setDeactivating(null)}
+        onConfirm={() => void confirmDeactivate()}
+        title={tr("deactivateTitle", couponsDict, {
+          name: deactivating?.name ?? "",
+        })}
+        description={tr("deactivateBody", couponsDict)}
+        confirmLabel={tr("deactivate", couponsDict)}
+        isProcessing={busy}
+      />
+      <CouponCodesDrawer
+        product={product}
+        coupon={open}
+        onClose={() => setOpenId(null)}
+        onChanged={() => void reload()}
+        dict={dict}
+        lang={lang}
+      />
+    </>
+  );
+}
+
+interface RowActions {
+  readonly onOpen: (coupon: Coupon) => void;
+  readonly onEdit: (coupon: Coupon) => void;
+  readonly onDeactivate: (coupon: Coupon) => void;
+}
+
+function validity(coupon: Coupon, lang: string): string {
+  if (!coupon.validFrom && !coupon.validUntil) return "—";
+  return `${formatDate(coupon.validFrom, lang)} – ${formatDate(coupon.validUntil, lang)}`;
+}
+
+function CouponsList({
+  coupons,
+  layout,
+  actions,
+  dict,
+  lang,
+}: Readonly<{
+  coupons: readonly Coupon[];
+  layout: CatalogLayout;
+  actions: RowActions;
+  /** `products.coupons` subtree. */
+  dict: I18nRecord;
+  lang: string;
+}>) {
+  const value = (coupon: Coupon) =>
+    coupon.type === "COURTESY"
+      ? tr("courtesyValue", dict)
+      : couponValueText(coupon, lang, tr("amountOff", dict));
+  const state = (coupon: Coupon) => (
+    <StateBadge active={coupon.active}>
+      {trDynamic(`states.${coupon.active ? "active" : "inactive"}`, dict)}
+    </StateBadge>
+  );
+  const buttons = (coupon: Coupon) => (
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button size="xs" color="blue" onClick={() => actions.onOpen(coupon)}>
+        <HiOutlineTicket className="mr-1 h-3.5 w-3.5" />
+        {tr("open", dict)}
+      </Button>
+      <Button size="xs" color="light" onClick={() => actions.onEdit(coupon)}>
+        <HiPencil className="mr-1 h-3.5 w-3.5" />
+        {tr("edit", dict)}
+      </Button>
+      {coupon.active && (
+        <Button
+          size="xs"
+          color="light"
+          onClick={() => actions.onDeactivate(coupon)}
+        >
+          <HiX className="mr-1 h-3.5 w-3.5" />
+          {tr("deactivate", dict)}
+        </Button>
+      )}
+    </div>
+  );
+
+  if (layout === "list") {
+    return (
+      <CatalogTable
+        columns={[
+          tr("columns.name", dict),
+          tr("columns.type", dict),
+          tr("columns.value", dict),
+          tr("columns.months", dict),
+          tr("columns.offers", dict),
+          tr("columns.validity", dict),
+          tr("columns.uses", dict),
+          tr("columns.state", dict),
+          "",
+        ]}
+      >
+        {coupons.map((coupon) => (
+          <tr
+            key={coupon.id}
+            className="border-t border-gray-200 dark:border-gray-700"
+          >
+            <td className="px-4 py-2 font-medium text-gray-900 dark:text-white">
+              {coupon.name}
+            </td>
+            <td className="px-4 py-2">
+              {trDynamic(`types.${coupon.type}`, dict)}
+            </td>
+            <td className="px-4 py-2">{value(coupon)}</td>
+            <td className="px-4 py-2">{coupon.months}</td>
+            <td className="px-4 py-2">{coupon.offers.join(", ")}</td>
+            <td className="px-4 py-2">{validity(coupon, lang)}</td>
+            <td className="px-4 py-2">
+              {usesText(coupon.redemptions, coupon.maxRedemptions)}
+            </td>
+            <td className="px-4 py-2">{state(coupon)}</td>
+            <td className="px-4 py-2">{buttons(coupon)}</td>
+          </tr>
+        ))}
+      </CatalogTable>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+      {coupons.map((coupon) => (
+        <div
+          key={coupon.id}
+          className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-semibold text-gray-900 dark:text-white">
+                {coupon.name}
+              </h3>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {trDynamic(`types.${coupon.type}`, dict)} ·{" "}
+                {tr("months", dict, { months: String(coupon.months) })}
+              </p>
+            </div>
+            {state(coupon)}
+          </div>
+          <p className="text-xl font-semibold text-gray-900 dark:text-white">
+            {value(coupon)}
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {coupon.offers.map((offer) => (
+              <Badge key={offer} color="info">
+                {offer}
+              </Badge>
+            ))}
+          </div>
+          <dl className="grid grid-cols-2 gap-2 text-sm">
+            <div>
+              <dt className="text-xs text-gray-500 dark:text-gray-400">
+                {tr("columns.uses", dict)}
+              </dt>
+              <dd className="text-gray-900 dark:text-white">
+                {usesText(coupon.redemptions, coupon.maxRedemptions)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-gray-500 dark:text-gray-400">
+                {tr("columns.validity", dict)}
+              </dt>
+              <dd className="text-gray-900 dark:text-white">
+                {validity(coupon, lang)}
+              </dd>
+            </div>
+          </dl>
+          {buttons(coupon)}
+        </div>
+      ))}
+    </div>
+  );
+}

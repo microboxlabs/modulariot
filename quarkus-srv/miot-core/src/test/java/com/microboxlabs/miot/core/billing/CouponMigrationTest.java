@@ -123,15 +123,23 @@ class CouponMigrationTest {
     }
 
     @Test
-    void thePreviousVersionsDeactivationAndNewCodesStayOnTheirOwnCode() throws SQLException {
+    void codesCreatedByThePreviousVersionKeepTheirOwnRedemptions() throws SQLException {
         withMigratedCode(c -> {
+            exec(c, "INSERT INTO miot_core.promotion_code (coupon_id, code, max_redemptions)"
+                    + " VALUES (7, 'NEW-ONLY', 1)");
             exec(c, "INSERT INTO miot_core.promo_code (id, code, product, offers, intro_price, intro_months,"
-                    + " created_by) VALUES (8, 'OLD-ONLY', 'trama', '[\"PRO\"]', 450, 3, 'old@example.test')");
-            exec(c, "INSERT INTO miot_core.promotion_code (id, coupon_id, code, max_redemptions)"
-                    + " VALUES (8, 7, 'NEW-ONLY', 1)");
+                    + " created_by) VALUES (8, 'LEGACY-CREATED', 'trama', '[\"PRO\"]', 450, 3, 'old@example.test')");
             assertEquals(1, exec(c, "UPDATE miot_core.promo_code SET redemptions = redemptions + 1 WHERE id = 8"));
             assertEquals("0|2", one(c, "SELECT p.redemptions || '|' || c.redemptions FROM miot_core.promotion_code p"
-                    + " JOIN miot_core.coupon c ON c.id = p.coupon_id WHERE p.id = 8"));
+                    + " JOIN miot_core.coupon c ON c.id = p.coupon_id WHERE p.code = 'NEW-ONLY'"));
+            assertEquals("INTRO_PRICE|1|1", one(c, "SELECT c.type || '|' || p.redemptions || '|' || c.redemptions"
+                    + " FROM miot_core.promotion_code p JOIN miot_core.coupon c ON c.id = p.coupon_id"
+                    + " WHERE p.code = 'LEGACY-CREATED' AND p.legacy_code_id = 8"));
+            exec(c, "INSERT INTO miot_core.organizations (slug, name, tenant_client_id, active)"
+                    + " VALUES ('m-legacy-created', 'L', 'l', true)");
+            exec(c, subscription(UUID.randomUUID(), "m-legacy-created", "PENDING", "NULL").replace(", 7,", ", 8,"));
+            assertEquals("LEGACY-CREATED", one(c, "SELECT p.code FROM miot_core.promotion_redemption r"
+                    + " JOIN miot_core.promotion_code p ON p.id = r.promotion_code_id"));
 
             exec(c, "UPDATE miot_core.promo_code SET active = false, redemptions = 0 WHERE id = 7");
             assertEquals("false|2|2", one(c, "SELECT p.active || '|' || p.redemptions || '|' || q.redemptions"
@@ -189,6 +197,25 @@ class CouponMigrationTest {
                     + " WHERE id = '" + mixed + "'");
             assertEquals("0", one(c, "SELECT count(*) FROM miot_core.promotion_redemption"
                     + " WHERE subscription_id = '" + mixed + "'"));
+            assertEquals("2|2", counters(c));
+        });
+    }
+
+    @Test
+    void thePreviousVersionSeesPaidCheckoutsForAMigratedCoupon() throws SQLException {
+        withMigratedCode(c -> {
+            exec(c, "INSERT INTO miot_core.organizations (slug, name, tenant_client_id, active) VALUES"
+                    + " ('m-child-code', 'M', 'm', true)");
+            exec(c, "INSERT INTO miot_core.promotion_code (id, coupon_id, code) VALUES (8, 7, 'MIG-CHILD')");
+            UUID sub = UUID.randomUUID();
+            exec(c, subscription(sub, "m-child-code", "PENDING", "NULL")
+                    .replace("promo_code_id", "promotion_code_id").replace(", 7,", ", 8,"));
+            assertEquals("0", one(c, "SELECT count(*) FROM miot_core.product_subscription"
+                    + " WHERE promo_code_id IS NOT NULL"));
+
+            exec(c, "UPDATE miot_core.product_subscription SET status = 'ACTIVE', activated_at = now()");
+            assertEquals("7|8", one(c, "SELECT promo_code_id || '|' || promotion_code_id"
+                    + " FROM miot_core.product_subscription WHERE activated_at IS NOT NULL"));
             assertEquals("2|2", counters(c));
         });
     }

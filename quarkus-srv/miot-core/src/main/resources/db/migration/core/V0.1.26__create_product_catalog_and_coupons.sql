@@ -92,6 +92,7 @@ CREATE TABLE miot_core.coupon (
 CREATE TABLE miot_core.promotion_code (
     id               BIGSERIAL     PRIMARY KEY,
     coupon_id        BIGINT        NOT NULL REFERENCES miot_core.coupon (id),
+    legacy_code_id   BIGINT        UNIQUE REFERENCES miot_core.promo_code (id),
     code             VARCHAR(40)   NOT NULL,
     max_redemptions  INTEGER,
     redemptions      INTEGER       NOT NULL DEFAULT 0,
@@ -139,9 +140,9 @@ INSERT INTO miot_core.coupon (id, product, name, type, value, currency, months, 
 SELECT p.id, p.product, p.code, 'INTRO_PRICE', p.intro_price, 'CLP', p.intro_months, p.offers, p.valid_from,
        p.valid_until, p.max_redemptions, p.redemptions, p.active, p.created_by, p.created_at, p.created_at
   FROM miot_core.promo_code p;
-INSERT INTO miot_core.promotion_code (id, coupon_id, code, max_redemptions, redemptions, active, created_by,
+INSERT INTO miot_core.promotion_code (id, coupon_id, legacy_code_id, code, max_redemptions, redemptions, active, created_by,
                                       created_at, updated_at)
-SELECT p.id, p.id, p.code, p.max_redemptions, p.redemptions, p.active, p.created_by, p.created_at, p.created_at
+SELECT p.id, p.id, p.id, p.code, p.max_redemptions, p.redemptions, p.active, p.created_by, p.created_at, p.created_at
   FROM miot_core.promo_code p;
 SELECT setval(pg_get_serial_sequence('miot_core.coupon', 'id'),
               GREATEST((SELECT max(id) FROM miot_core.coupon), 1), (SELECT count(*) > 0 FROM miot_core.coupon));
@@ -161,6 +162,27 @@ SELECT DISTINCT ON (s.organization_id, s.promo_code_id)
  ORDER BY s.organization_id, s.promo_code_id, s.created_at DESC;
 
 -- Writes of the application version before V0.1.26, which keeps running during a rolling update.
+CREATE FUNCTION miot_core.promo_code_to_coupon() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    new_coupon_id BIGINT;
+BEGIN
+    INSERT INTO miot_core.coupon (product, name, type, value, currency, months, offers, valid_from, valid_until,
+                                  max_redemptions, redemptions, active, created_by, created_at, updated_at)
+    VALUES (NEW.product, NEW.code, 'INTRO_PRICE', NEW.intro_price, 'CLP', NEW.intro_months, NEW.offers, NEW.valid_from,
+            NEW.valid_until, NEW.max_redemptions, NEW.redemptions, NEW.active, NEW.created_by, NEW.created_at,
+            NEW.created_at)
+    RETURNING id INTO new_coupon_id;
+    INSERT INTO miot_core.promotion_code (coupon_id, legacy_code_id, code, max_redemptions, redemptions, active,
+                                          created_by, created_at, updated_at)
+    VALUES (new_coupon_id, NEW.id, NEW.code, NEW.max_redemptions, NEW.redemptions, NEW.active, NEW.created_by,
+            NEW.created_at, NEW.created_at);
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER trg_promo_code_to_coupon AFTER INSERT ON miot_core.promo_code
+    FOR EACH ROW EXECUTE FUNCTION miot_core.promo_code_to_coupon();
+
 -- A redemption taken or given back on promo_code is taken or given back on its promotion code and coupon. When
 -- either has none left, is inactive or out of its window, the promo_code update is skipped (0 rows). Deactivating
 -- a promo_code deactivates its promotion code; that update writes the loaded redemptions, which may be stale.
@@ -173,16 +195,13 @@ BEGIN
     IF NEW.active IS DISTINCT FROM OLD.active THEN
         NEW.redemptions := OLD.redemptions;
         UPDATE miot_core.promotion_code SET active = NEW.active, updated_at = now()
-         WHERE id = NEW.id AND code = NEW.code;
+         WHERE legacy_code_id = NEW.id;
         RETURN NEW;
     END IF;
     IF delta = 0 THEN
         RETURN NEW;
     END IF;
-    SELECT * INTO pcode FROM miot_core.promotion_code WHERE id = NEW.id AND code = NEW.code FOR UPDATE;
-    IF NOT FOUND THEN
-        RETURN NEW;
-    END IF;
+    SELECT * INTO STRICT pcode FROM miot_core.promotion_code WHERE legacy_code_id = NEW.id FOR UPDATE;
     SELECT * INTO cpn FROM miot_core.coupon WHERE id = pcode.coupon_id FOR UPDATE;
     IF pcode.redemptions + delta < 0 OR cpn.redemptions + delta < 0 THEN
         RETURN NULL;
@@ -230,19 +249,22 @@ $$;
 CREATE TRIGGER trg_product_offer_prices AFTER INSERT OR UPDATE OF monthly_price, annual_price
     ON miot_core.product_offer FOR EACH ROW EXECUTE FUNCTION miot_core.product_offer_prices_to_price();
 
--- A checkout of the previous version sets only promo_code_id: link its promotion code and record the redemption.
+-- The previous version checks paid subscriptions by promo_code_id and releases unpaid ones by that same id.
 CREATE FUNCTION miot_core.product_subscription_link_promo_code() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.promo_code_id IS NOT NULL AND NEW.promotion_code_id IS NULL THEN
-        NEW.promotion_code_id := (SELECT p.id FROM miot_core.promotion_code p
-                                    JOIN miot_core.promo_code q ON q.id = p.id AND q.code = p.code
-                                   WHERE p.id = NEW.promo_code_id);
+        NEW.promotion_code_id := (SELECT id FROM miot_core.promotion_code WHERE legacy_code_id = NEW.promo_code_id);
+    ELSIF TG_OP = 'UPDATE' AND NEW.promo_code_id IS NULL AND NEW.promotion_code_id IS NOT NULL
+            AND OLD.activated_at IS NULL AND NEW.activated_at IS NOT NULL THEN
+        NEW.promo_code_id := (SELECT original.legacy_code_id FROM miot_core.promotion_code redeemed
+                                JOIN miot_core.promotion_code original ON original.coupon_id = redeemed.coupon_id
+                               WHERE redeemed.id = NEW.promotion_code_id AND original.legacy_code_id IS NOT NULL);
     END IF;
     RETURN NEW;
 END
 $$;
 
-CREATE TRIGGER trg_product_subscription_link_promo_code BEFORE INSERT OR UPDATE OF promo_code_id
+CREATE TRIGGER trg_product_subscription_link_promo_code BEFORE INSERT OR UPDATE OF promo_code_id, activated_at
     ON miot_core.product_subscription FOR EACH ROW EXECUTE FUNCTION miot_core.product_subscription_link_promo_code();
 
 -- A redemption held by a checkout is recorded when the previous version creates it, and deleted when either version

@@ -95,7 +95,7 @@ class ProductContractPinTest {
     }
 
     @Test
-    void theCodeCheckCheckoutAndPlatformCodesAnswerTheSameJson() {
+    void theCodeCheckCheckoutAndPlatformCodesAnswerTheSameJson() throws SQLException {
         String created = given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL))
                 .contentType(ContentType.JSON)
                 .body(Map.of("code", "pin-intro", "offers", List.of("STARTER", "PRO"), "introPrice", 450,
@@ -117,8 +117,15 @@ class ProductContractPinTest {
         assertEquals("2099-01-01T00:00:00Z", promo.getString("validUntil"));
         assertEquals(true, promo.getBoolean("active"));
 
-        assertEquals("{\"code\":\"PIN-INTRO\",\"offers\":[\"STARTER\",\"PRO\"],\"introPrice\":450,\"introMonths\":3}",
-                check(Map.of("code", "pin-intro", "offer", "PRO")).then().statusCode(200).extract().asString());
+        var checkBody = Map.of("code", "pin-intro", "offer", "PRO");
+        String checkJson = "{\"code\":\"PIN-INTRO\",\"offers\":[\"STARTER\",\"PRO\"],\"introPrice\":450,\"introMonths\":3}";
+        assertEquals(checkJson, check(checkBody).then().statusCode(200).extract().asString());
+        try {
+            exec("UPDATE miot_core.product_offer SET purchasable = false WHERE product = 'trama' AND code = 'PRO'");
+            assertEquals(checkJson, check(checkBody).then().statusCode(200).extract().asString());
+        } finally {
+            exec("UPDATE miot_core.product_offer SET purchasable = true WHERE product = 'trama' AND code = 'PRO'");
+        }
 
         String refused = check(Map.of("code", "PIN-NOPE", "offer", "PRO")).then().statusCode(422).extract()
                 .asString();

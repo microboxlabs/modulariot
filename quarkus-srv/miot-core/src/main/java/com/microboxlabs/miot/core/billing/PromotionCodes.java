@@ -84,6 +84,7 @@ public class PromotionCodes {
                 .map(ProductPlans::topLevel)
                 .flatMap(org -> usable(org.id, product, code, offer, email))
                 .flatMap(u -> offer == null || u.coupon().type == Coupon.Type.COURTESY
+                        || u.coupon().type == Coupon.Type.INTRO_PRICE
                         ? Uni.createFrom().item(check(u, null))
                         : ProductOffers.require(product, offer)
                                 .flatMap(o -> ProductOffers.salePrice(o, Period.MONTHLY, provider.name())

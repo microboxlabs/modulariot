@@ -3,6 +3,7 @@ import {
   invalidPath,
   refusedUnlessOwner,
   validProduct,
+  validSlug,
   withQuery,
 } from "../../../../product-route";
 
@@ -17,7 +18,7 @@ export async function GET(request: Request, { params }: RouteParams) {
   );
   if (refused) return refused;
   const { product, slug } = await params;
-  if (!validProduct(product)) return invalidPath();
+  if (!validProduct(product) || !validSlug(slug)) return invalidPath();
   return forwardToQuarkus(
     withQuery(
       `/api/v1/platform/products/${product}/orgs/${encodeURIComponent(slug)}/usage`,

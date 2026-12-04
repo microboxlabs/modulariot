@@ -5,6 +5,7 @@ import {
   readJson,
   refusedUnlessOwner,
   validProduct,
+  validSlug,
 } from "@/app/api/admin/platform/products/product-route";
 
 /**
@@ -28,7 +29,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
   const refused = await refusedUnlessOwner(CONTEXT);
   if (refused) return refused;
   const { slug, product } = await params;
-  if (!validProduct(product)) return invalidPath();
+  if (!validProduct(product) || !validSlug(slug)) return invalidPath();
   return forwardToQuarkus(upstream(slug, product));
 }
 
@@ -36,7 +37,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
   const refused = await refusedUnlessOwner(CONTEXT);
   if (refused) return refused;
   const { slug, product } = await params;
-  if (!validProduct(product)) return invalidPath();
+  if (!validProduct(product) || !validSlug(slug)) return invalidPath();
   const parsed = await readJson(request);
   if (!parsed) return invalidJson();
   return forwardToQuarkus(upstream(slug, product), {

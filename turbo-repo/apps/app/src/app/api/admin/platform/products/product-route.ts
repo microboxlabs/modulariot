@@ -27,6 +27,11 @@ export function validUuid(id: string): boolean {
   return UUID.test(id);
 }
 
+/** Any non-empty slug except "." and "..", which would change the upstream path once encoded. */
+export function validSlug(slug: string): boolean {
+  return slug !== "" && slug !== "." && slug !== "..";
+}
+
 /** The upstream path with only the `allowed` query parameters of `request`, in that order. */
 export function withQuery(
   path: string,

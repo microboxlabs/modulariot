@@ -311,6 +311,16 @@ describe("subscribers proxy", () => {
     );
   });
 
+  it("refuses a slug that would move up the upstream path", async () => {
+    const response = await usage(
+      request,
+      route({ product: "trama", slug: ".." })
+    );
+
+    expect(response.status).toBe(400);
+    expect(forwardToQuarkus).not.toHaveBeenCalled();
+  });
+
   it("forwards a cancellation with its reason", async () => {
     const body = { reason: "Customer asked by e-mail" };
 
@@ -340,6 +350,16 @@ describe("organization product plan proxy", () => {
     expect(forwardToQuarkus).toHaveBeenCalledWith(
       "/api/v1/platform/orgs/acme%20sa/products/trama/plan"
     );
+  });
+
+  it("refuses a slug that would move up the upstream path", async () => {
+    const response = await getPlan(
+      request,
+      route({ slug: "..", product: "trama" })
+    );
+
+    expect(response.status).toBe(400);
+    expect(forwardToQuarkus).not.toHaveBeenCalled();
   });
 
   it("forwards a manual plan to the platform endpoint", async () => {

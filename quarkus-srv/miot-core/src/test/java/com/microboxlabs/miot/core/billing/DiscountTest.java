@@ -27,6 +27,13 @@ class DiscountTest {
                 "CLP"));
     }
 
+    @Test
+    void aPercentageRoundsExactlyAcrossTheSupportedPriceRange() {
+        Coupon half = coupon(Coupon.Type.PERCENT_OFF, 50L, null);
+        assertEquals(2, Discount.introAmount(half, 3, "CLP"));
+        assertEquals(4611686018427387904L, Discount.introAmount(half, Long.MAX_VALUE, "CLP"));
+    }
+
     private static Coupon coupon(Coupon.Type type, Long value, String currency) {
         Coupon c = new Coupon();
         c.type = type;

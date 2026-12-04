@@ -193,6 +193,9 @@ public class Subscriptions {
             throw ProductRefused.conflict("subscription_exists", "The organization already has a subscription");
         }
         if (sameCheckout(live, order, ctx)) {
+            if (ctx.known() != null && !ctx.known().matchesEmail(order.actor())) {
+                throw PromotionCodes.invalidCode();
+            }
             return Uni.createFrom().item(new CheckoutView(live.checkoutUrl));
         }
         if (live != null) {

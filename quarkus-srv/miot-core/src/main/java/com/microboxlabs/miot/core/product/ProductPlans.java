@@ -62,12 +62,15 @@ public class ProductPlans {
         Instant now = clock.instant();
         return ProductPlan.find(organizationId, product)
                 .flatMap(manual -> inForce(manual, now) ? Uni.createFrom().item(choose(manual, null, null, now))
-                        : ProductSubscription.findGranting(organizationId, product, now)
-                                .flatMap(sub -> sub != null ? Uni.createFrom().item(choose(null, sub, null, now))
-                                        : ProductTrial.find(organizationId, product)
-                                                .map(trial -> choose(null, null, trial, now))))
+                        : subscriptionOrTrial(organizationId, product, now))
                 .flatMap(choice -> choice.offer() == null ? Uni.createFrom().item(none(product))
                         : ProductOffer.byCode(product, choice.offer()).map(offer -> view(product, choice, offer)));
+    }
+
+    private static Uni<Choice> subscriptionOrTrial(Long organizationId, String product, Instant now) {
+        return ProductSubscription.findGranting(organizationId, product, now)
+                .flatMap(sub -> sub != null ? Uni.createFrom().item(choose(null, sub, null, now))
+                        : ProductTrial.find(organizationId, product).map(trial -> choose(null, null, trial, now)));
     }
 
     /** What the plan in force is made of; {@code offer} is null with {@code NONE}. */

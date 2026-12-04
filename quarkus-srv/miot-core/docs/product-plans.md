@@ -161,7 +161,13 @@ A `COURTESY` code is redeemed with `POST /api/v1/orgs/{org}/products/{product}/p
 
 An unknown, expired, used-up, inactive or restricted code answers the same 422 `promo_code_invalid`. Each organization gets 10 code checks per hour, counted by each instance on its own (`miot.billing.promo.rate-limit`, `miot.billing.promo.rate-window`). Checkouts and redemptions with a code count too.
 
-The `promo-codes` platform endpoints create and list `INTRO_PRICE` coupons with one code of the same text. Table `miot_core.promo_code` is no longer written; the previous application version reads it.
+The `promo-codes` platform endpoints create and list `INTRO_PRICE` coupons with one code of the same text.
+
+### Migration V0.1.26
+
+Stop all instances of the previous application version that use the database before running V0.1.26. Start the new version after the migration commits. The migration copies prices and redemption counts once. A rolling update allows the previous version to keep writing to the old tables after that copy.
+
+After the new version accepts writes, rolling back the application also requires reconciling the billing data created or changed since the migration.
 
 ## Platform endpoints
 

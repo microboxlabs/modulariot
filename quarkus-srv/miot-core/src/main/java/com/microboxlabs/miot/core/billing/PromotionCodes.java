@@ -33,6 +33,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * has a limited number of checks per window.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S3252") // Reactive Panache generates static methods per entity.
 public class PromotionCodes {
 
     public static final String INVALID_CODE = "promo_code_invalid";
@@ -142,13 +143,21 @@ public class PromotionCodes {
             Long organizationId, String email, Instant now) {
         return coupon != null && code.active && coupon.active && coupon.product.equals(product)
                 && (offer == null || Coupons.offers(coupon).contains(offer.trim().toUpperCase(Locale.ROOT)))
-                && (coupon.validFrom == null || !coupon.validFrom.isAfter(now))
-                && (coupon.validUntil == null || coupon.validUntil.isAfter(now))
-                && (code.expiresAt == null || code.expiresAt.isAfter(now))
-                && (coupon.maxRedemptions == null || coupon.redemptions < coupon.maxRedemptions)
-                && (code.maxRedemptions == null || code.redemptions < code.maxRedemptions)
+                && inWindow(coupon, code, now)
+                && belowLimit(coupon.redemptions, coupon.maxRedemptions)
+                && belowLimit(code.redemptions, code.maxRedemptions)
                 && (code.organizationId == null || code.organizationId.equals(organizationId))
-                && (code.email == null || (email != null && code.email.equalsIgnoreCase(email.trim())));
+                && code.matchesEmail(email);
+    }
+
+    private static boolean inWindow(Coupon coupon, PromotionCode code, Instant now) {
+        return (coupon.validFrom == null || !coupon.validFrom.isAfter(now))
+                && (coupon.validUntil == null || coupon.validUntil.isAfter(now))
+                && (code.expiresAt == null || code.expiresAt.isAfter(now));
+    }
+
+    private static boolean belowLimit(int redemptions, Integer maximum) {
+        return maximum == null || redemptions < maximum;
     }
 
     /**

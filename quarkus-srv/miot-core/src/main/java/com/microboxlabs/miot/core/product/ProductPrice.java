@@ -68,7 +68,7 @@ public class ProductPrice extends PanacheEntityBase {
                 offer).list();
     }
 
-    public static Uni<ProductPrice> active(String product, String offer, String currency,
+    public static Uni<ProductPrice> findActive(String product, String offer, String currency,
             ProductSubscription.Period period) {
         return find("product = ?1 and offer = ?2 and currency = ?3 and period = ?4 and active = true", product, offer,
                 currency, period).firstResult();

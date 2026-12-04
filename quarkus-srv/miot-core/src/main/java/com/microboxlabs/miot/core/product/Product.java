@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +45,10 @@ public class Product extends PanacheEntityBase {
 
     public static Uni<Product> byCode(String code) {
         return findById(code);
+    }
+
+    static Uni<Product> lockByCode(String code) {
+        return findById(code, LockModeType.PESSIMISTIC_WRITE);
     }
 
     public static Uni<List<Product>> listOrdered() {

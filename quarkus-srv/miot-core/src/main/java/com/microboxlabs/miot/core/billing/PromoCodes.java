@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
  * INTRO_PRICE coupon with one promotion code of the same text; the list shows the codes of INTRO_PRICE coupons.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S3252") // Reactive Panache generates static methods per entity.
 public class PromoCodes {
 
     public static final String AUDIT_CREATED = "promo-code.created";
@@ -60,7 +61,7 @@ public class PromoCodes {
                 .flatMap(p -> soldOffers(product, body.offers()))
                 .flatMap(offers -> PromotionCode.findByCode(code).flatMap(existing -> {
                     if (existing != null) {
-                        throw ProductRefused.conflict("promo_code_exists", "The code already exists");
+                        throw PromotionCode.codeExists();
                     }
                     Instant now = Instant.now();
                     Coupon coupon = new Coupon();
@@ -85,7 +86,7 @@ public class PromoCodes {
                                 .call(c -> audit(actor, AUDIT_CREATED, c, saved))
                                 .map(c -> view(c, saved));
                     });
-                })));
+                }))).onFailure(PromotionCode::duplicateCode).transform(e -> PromotionCode.codeExists());
     }
 
     public Uni<List<PromoView>> list(String product) {
@@ -104,10 +105,11 @@ public class PromoCodes {
 
     public Uni<PromoView> deactivate(String product, String code, String actor) {
         String normalized = PromotionCodes.normalize(code);
-        return Panache.withTransaction(() -> PromotionCode.findByCode(normalized)
+        return Panache.withTransaction(() -> PromotionCode.lockByCode(normalized)
                 .flatMap(row -> (row == null ? Uni.createFrom().<Coupon>nullItem()
                         : Coupon.<Coupon>findById(row.couponId)).flatMap(coupon -> {
-                            if (row == null || coupon == null || !coupon.product.equals(product)) {
+                            if (row == null || coupon == null || coupon.type != Coupon.Type.INTRO_PRICE
+                                    || !coupon.product.equals(product)) {
                                 throw ProductRefused.notFound("promo_code_not_found", "Unknown code");
                             }
                             row.active = false;
@@ -143,8 +145,10 @@ public class PromoCodes {
     }
 
     private static PromoView view(PromotionCode c, Coupon coupon) {
-        Instant until = coupon.validUntil == null ? c.expiresAt
-                : c.expiresAt == null || coupon.validUntil.isBefore(c.expiresAt) ? coupon.validUntil : c.expiresAt;
+        Instant until = c.expiresAt;
+        if (coupon.validUntil != null && (until == null || coupon.validUntil.isBefore(until))) {
+            until = coupon.validUntil;
+        }
         return new PromoView(c.code, coupon.product, Coupons.offers(coupon), coupon.value, coupon.months,
                 c.maxRedemptions, c.redemptions, coupon.validFrom, until, c.active && coupon.active, c.createdAt);
     }

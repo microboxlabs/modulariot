@@ -138,6 +138,15 @@ class PlatformSubscribersApiTest {
     }
 
     @Test
+    void theSummaryRoundsOncePerCurrency() throws SQLException {
+        exec("UPDATE miot_core.product_subscription s SET current_amount = 599900, period = 'ANNUAL', currency = 'NZD'"
+                + " FROM miot_core.organizations o WHERE s.organization_id = o.id AND o.slug IN ('"
+                + PAID + "', '" + GIFT + "')");
+        platform().when().get(PLATFORM + "/summary").then().statusCode(200)
+                .body("monthlyRecurring.find { it.currency == 'NZD' }.amount", is(99983));
+    }
+
+    @Test
     void thePlatformCancelsASubscriptionAtTheProviderAndOthersCannot() throws SQLException {
         for (String email : List.of(PlatformTestProfile.NON_OWNER_EMAIL, "owner" + DOMAIN)) {
             given().header("Authorization", bearer(email)).contentType(ContentType.JSON)

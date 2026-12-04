@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.List;
@@ -85,6 +86,10 @@ public class Coupon extends PanacheEntityBase {
 
     public static Uni<Coupon> ofProduct(String product, Long id) {
         return find("product = ?1 and id = ?2", product, id).firstResult();
+    }
+
+    static Uni<Coupon> lockOfProduct(String product, Long id) {
+        return find("product = ?1 and id = ?2", product, id).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
     }
 
     /** Takes one redemption when the coupon is active, in its window and not used up. Needs a transaction. */

@@ -44,10 +44,12 @@ public class ProductTrials {
     }
 
     public Uni<ProductPlans.PlanView> start(String slug, String product, String actor) {
-        if (!enabled) {
-            return Uni.createFrom().failure(ProductRefused.conflict("trial_disabled", "Trials are not offered"));
-        }
         return Panache.withTransaction(() -> ProductOffers.requireOnSale(product)
+                .invoke(p -> {
+                    if (!enabled) {
+                        throw ProductRefused.conflict("trial_disabled", "Trials are not offered");
+                    }
+                })
                 .flatMap(p -> ProductOffers.require(product, offer))
                 .flatMap(trialOffer -> ProductOffers.organization(slug)
                         .flatMap(ProductPlans::lockedTopLevel)

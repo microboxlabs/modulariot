@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -29,6 +30,7 @@ import java.util.stream.Collectors;
 
 /** Platform owners manage a product's coupons, their promotion codes, and read the redemptions. */
 @ApplicationScoped
+@SuppressWarnings("java:S3252") // Reactive Panache generates static methods per entity.
 public class Coupons {
 
     public static final String AUDIT_COUPON_CREATED = "coupon.created";
@@ -47,7 +49,11 @@ public class Coupons {
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int RANDOM_LENGTH = 10;
     private static final int MAX_NAME = 80;
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String PRODUCT = "product";
+    private static final String COUPON = "coupon";
+    private static final String EXPIRES_AT = "expiresAt";
+
+    private final SecureRandom random = new SecureRandom();
 
     /** {@code value} and {@code currency} as {@link Coupon} describes them. */
     public record CouponRequest(String name, String type, Long value, String currency, Integer months,
@@ -146,7 +152,7 @@ public class Coupons {
         Instant from = instant(body.validFrom(), "validFrom");
         Instant until = window(from, instant(body.validUntil(), "validUntil"));
         Integer max = maxRedemptions(body.maxRedemptions());
-        return Panache.withTransaction(() -> requireCoupon(product, id)
+        return Panache.withTransaction(() -> lockCoupon(product, id)
                 .flatMap(row -> offers(product, body.offers(), row.type != Coupon.Type.COURTESY).map(offers -> {
                     if (max != null && max < row.redemptions) {
                         throw ProductRefused.badRequest("maxRedemptions is below the " + row.redemptions
@@ -167,7 +173,7 @@ public class Coupons {
 
     /** Stops every code of the coupon from being redeemed again. Redemptions already taken stay. */
     public Uni<CouponView> deactivate(String product, Long id, String actor) {
-        return Panache.withTransaction(() -> requireCoupon(product, id).call(row -> {
+        return Panache.withTransaction(() -> lockCoupon(product, id).call(row -> {
             row.active = false;
             row.updatedBy = actor;
             row.updatedAt = Instant.now();
@@ -180,10 +186,10 @@ public class Coupons {
             Integer size) {
         int[] bounds = Page.bounds(page, size);
         StringBuilder where = new StringBuilder("couponId in (select c.id from Coupon c where c.product = :product)");
-        Parameters params = Parameters.with("product", product);
+        Parameters params = Parameters.with(PRODUCT, product);
         if (coupon != null) {
             where.append(" and couponId = :coupon");
-            params.and("coupon", coupon);
+            params.and(COUPON, coupon);
         }
         if (active != null) {
             where.append(" and active = :active");
@@ -207,25 +213,12 @@ public class Coupons {
         if (body == null || body.coupon() == null) {
             throw ProductRefused.badRequest("coupon is required");
         }
-        String given = PromotionCodes.normalize(body.code());
-        if (given != null && !PromotionCodes.CODE.matcher(given).matches()) {
-            throw ProductRefused.badRequest("code is 3 to 40 letters, digits, hyphens or underscores");
-        }
-        if (body.organization() != null && body.email() != null) {
-            throw ProductRefused.badRequest("Limit a code to an organization or to an e-mail, not both");
-        }
+        String given = validateCode(body);
         String email = email(body.email());
         Integer max = maxRedemptions(body.maxRedemptions());
-        Instant expires = instant(body.expiresAt(), "expiresAt");
+        Instant expires = instant(body.expiresAt(), EXPIRES_AT);
         return Panache.withTransaction(() -> requireActiveCoupon(product, body.coupon())
-                .flatMap(coupon -> restrictedTo(body.organization()).flatMap(org -> (given == null
-                        ? fresh(null, 1).map(codes -> codes.get(0))
-                        : PromotionCode.findByCode(given).map(existing -> {
-                            if (existing != null) {
-                                throw ProductRefused.conflict("promo_code_exists", "The code already exists");
-                            }
-                            return given;
-                        }))
+                .flatMap(coupon -> restrictedTo(body.organization()).flatMap(org -> availableCode(given)
                         .flatMap(code -> {
                             PromotionCode row = newCode(coupon, code, max, expires, actor);
                             row.organizationId = org == null ? null : org.id;
@@ -233,7 +226,32 @@ public class Coupons {
                             return row.<PromotionCode>persist().call(saved -> Panache.flush())
                                     .call(saved -> auditCode(actor, AUDIT_CODE_CREATED, saved, coupon));
                         })))
-                .flatMap(saved -> codeViews(List.of(saved)).map(views -> views.get(0))));
+                .flatMap(saved -> codeViews(List.of(saved)).map(List::getFirst)))
+                .onFailure(e -> given == null && PromotionCode.duplicateCode(e)).retry().atMost(2)
+                .onFailure(PromotionCode::duplicateCode).transform(e -> PromotionCode.codeExists());
+    }
+
+    private static String validateCode(CodeRequest body) {
+        String given = PromotionCodes.normalize(body.code());
+        if (given != null && !PromotionCodes.CODE.matcher(given).matches()) {
+            throw ProductRefused.badRequest("code is 3 to 40 letters, digits, hyphens or underscores");
+        }
+        if (body.organization() != null && body.email() != null) {
+            throw ProductRefused.badRequest("Limit a code to an organization or to an e-mail, not both");
+        }
+        return given;
+    }
+
+    private Uni<String> availableCode(String given) {
+        if (given == null) {
+            return fresh(null, 1).map(List::getFirst);
+        }
+        return PromotionCode.findByCode(given).map(existing -> {
+            if (existing != null) {
+                throw PromotionCode.codeExists();
+            }
+            return given;
+        });
     }
 
     public Uni<BatchView> generate(String product, BatchRequest body, String actor) {
@@ -247,27 +265,28 @@ public class Coupons {
         if (prefix != null && !PREFIX.matcher(prefix).matches()) {
             throw ProductRefused.badRequest("prefix is 1 to 20 letters and digits");
         }
-        Instant expires = instant(body.expiresAt(), "expiresAt");
+        Instant expires = instant(body.expiresAt(), EXPIRES_AT);
         return Panache.withTransaction(() -> requireActiveCoupon(product, body.coupon())
                 .flatMap(coupon -> fresh(prefix, body.count()).flatMap(codes -> {
                     List<PromotionCode> rows = codes.stream()
                             .map(code -> newCode(coupon, code, 1, expires, actor)).toList();
                     Map<String, Object> detail = new LinkedHashMap<>();
-                    detail.put("product", product);
-                    detail.put("coupon", coupon.id);
+                    detail.put(PRODUCT, product);
+                    detail.put(COUPON, coupon.id);
                     detail.put("count", rows.size());
-                    detail.put("expiresAt", expires == null ? null : expires.toString());
+                    detail.put(EXPIRES_AT, expires == null ? null : expires.toString());
                     return PromotionCode.persist(rows).call(v -> Panache.flush())
                             .call(v -> IamAuditEvent.of(null, actor, AUDIT_CODES_GENERATED, product + "/coupon/"
                                     + coupon.id, detail).persist())
                             .flatMap(v -> codeViews(rows))
                             .map(views -> new BatchView(ref(coupon), views));
-                })));
+                }))).onFailure(PromotionCode::duplicateCode).retry().atMost(2)
+                .onFailure(PromotionCode::duplicateCode).transform(e -> PromotionCode.codeExists());
     }
 
     public Uni<CodeView> deactivateCode(String product, String code, String actor) {
         String normalized = PromotionCodes.normalize(code);
-        return Panache.withTransaction(() -> PromotionCode.findByCode(normalized)
+        return Panache.withTransaction(() -> PromotionCode.lockByCode(normalized)
                 .flatMap(row -> (row == null ? Uni.createFrom().<Coupon>nullItem()
                         : Coupon.<Coupon>findById(row.couponId)).flatMap(coupon -> {
                             if (row == null || coupon == null || !coupon.product.equals(product)) {
@@ -286,10 +305,10 @@ public class Coupons {
             Integer page, Integer size) {
         int[] bounds = Page.bounds(page, size);
         StringBuilder where = new StringBuilder("couponId in (select c.id from Coupon c where c.product = :product)");
-        Parameters params = Parameters.with("product", product);
+        Parameters params = Parameters.with(PRODUCT, product);
         if (coupon != null) {
             where.append(" and couponId = :coupon");
-            params.and("coupon", coupon);
+            params.and(COUPON, coupon);
         }
         String q = PromotionCodes.normalize(text);
         if (q != null) {
@@ -312,12 +331,20 @@ public class Coupons {
 
     /** The coupon of the product, or 404 {@code coupon_not_found}. Needs a session. */
     static Uni<Coupon> requireCoupon(String product, Long id) {
-        return ProductOffers.requireProduct(product).flatMap(p -> Coupon.ofProduct(product, id)).map(row -> {
-            if (row == null) {
-                throw ProductRefused.notFound("coupon_not_found", "Unknown coupon: " + id);
-            }
-            return row;
-        });
+        return ProductOffers.requireProduct(product).flatMap(p -> Coupon.ofProduct(product, id))
+                .map(row -> requireCoupon(row, id));
+    }
+
+    private static Uni<Coupon> lockCoupon(String product, Long id) {
+        return ProductOffers.requireProduct(product).flatMap(p -> Coupon.lockOfProduct(product, id))
+                .map(row -> requireCoupon(row, id));
+    }
+
+    private static Coupon requireCoupon(Coupon row, Long id) {
+        if (row == null) {
+            throw ProductRefused.notFound("coupon_not_found", "Unknown coupon: " + id);
+        }
+        return row;
     }
 
     private static Uni<Coupon> requireActiveCoupon(String product, Long id) {
@@ -345,12 +372,12 @@ public class Coupons {
     }
 
     /** {@code count} codes not in use. Needs a session. */
-    private static Uni<List<String>> fresh(String prefix, int count) {
+    private Uni<List<String>> fresh(String prefix, int count) {
         return fresh(prefix, count, new HashSet<>());
     }
 
     /** Adds {@code count} codes not in use to {@code chosen}, and answers {@code chosen}. */
-    private static Uni<List<String>> fresh(String prefix, int count, Set<String> chosen) {
+    private Uni<List<String>> fresh(String prefix, int count, Set<String> chosen) {
         Set<String> wanted = new HashSet<>();
         while (wanted.size() < count) {
             String code = random(prefix);
@@ -366,10 +393,10 @@ public class Coupons {
         });
     }
 
-    private static String random(String prefix) {
+    private String random(String prefix) {
         StringBuilder out = new StringBuilder(prefix == null ? "" : prefix + "-");
         for (int i = 0; i < RANDOM_LENGTH; i++) {
-            out.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
+            out.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
         }
         return out.toString();
     }
@@ -412,7 +439,7 @@ public class Coupons {
 
     private static Uni<List<CodeView>> codeViews(List<PromotionCode> rows) {
         List<Long> couponIds = rows.stream().map(r -> r.couponId).distinct().toList();
-        List<Long> orgIds = rows.stream().map(r -> r.organizationId).filter(id -> id != null).distinct().toList();
+        List<Long> orgIds = rows.stream().map(r -> r.organizationId).filter(Objects::nonNull).distinct().toList();
         return coupons(couponIds).flatMap(coupons -> organizations(orgIds).map(orgs -> rows.stream()
                 .map(r -> new CodeView(r.id, r.code, ref(coupons.get(r.couponId)), r.maxRedemptions, r.redemptions,
                         r.organizationId == null ? null : orgRef(orgs.get(r.organizationId)), r.email, r.expiresAt, r.active, r.createdAt, r.createdBy))
@@ -469,7 +496,7 @@ public class Coupons {
 
     private static Uni<Void> audit(String actor, String action, Coupon c) {
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("product", c.product);
+        detail.put(PRODUCT, c.product);
         detail.put("name", c.name);
         detail.put("type", c.type.name());
         detail.put("value", c.value);
@@ -481,8 +508,8 @@ public class Coupons {
 
     static Uni<Void> auditCode(String actor, String action, PromotionCode code, Coupon coupon) {
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("product", coupon.product);
-        detail.put("coupon", coupon.id);
+        detail.put(PRODUCT, coupon.product);
+        detail.put(COUPON, coupon.id);
         detail.put("maxRedemptions", code.maxRedemptions);
         detail.put("organizationId", code.organizationId);
         detail.put("restrictedToEmail", code.email != null);
@@ -498,22 +525,14 @@ public class Coupons {
     }
 
     private static Long value(Coupon.Type type, Long value) {
-        switch (type) {
-            case COURTESY -> {
-                if (value != null) {
-                    throw ProductRefused.badRequest("A COURTESY coupon has no value");
-                }
-            }
-            case PERCENT_OFF -> {
-                if (value == null || value < 1 || value > 99) {
-                    throw ProductRefused.badRequest("A PERCENT_OFF value is 1 to 99; use COURTESY for free access");
-                }
-            }
-            default -> {
-                if (value == null || value <= 0) {
-                    throw ProductRefused.badRequest("value must be a positive whole amount");
-                }
-            }
+        String error = switch (type) {
+            case COURTESY -> value == null ? null : "A COURTESY coupon has no value";
+            case PERCENT_OFF -> value != null && value >= 1 && value <= 99 ? null
+                    : "A PERCENT_OFF value is 1 to 99; use COURTESY for free access";
+            case INTRO_PRICE, AMOUNT_OFF -> value != null && value > 0 ? null : "value must be a positive whole amount";
+        };
+        if (error != null) {
+            throw ProductRefused.badRequest(error);
         }
         return value;
     }

@@ -12,6 +12,9 @@ import com.microboxlabs.miot.core.product.ProductTrial;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -32,7 +36,10 @@ import java.util.stream.Collectors;
  * resolved by {@link ProductPlans#choose}, the rule the organization's own plan endpoint follows.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S3252") // Reactive Panache generates static methods per entity.
 public class Subscribers {
+
+    private static final BigDecimal MONTHS_PER_YEAR = BigDecimal.valueOf(12);
 
     public record PlanRef(ProductPlans.Status status, ProductPlans.OfferRef offer, String source,
             Instant validUntil) {
@@ -48,7 +55,7 @@ public class Subscribers {
             SubscriptionRef subscription) {
     }
 
-    public record Amount(String currency, long amount) {
+    public record Amount(String currency, BigInteger amount) {
     }
 
     public record CouponRedemptions(Long couponId, String name, Coupon.Type type, int redemptions) {
@@ -113,14 +120,17 @@ public class Subscribers {
                 TreeMap::new, Collectors.counting()));
         List<ProductSubscription> active = s.subscriptions().stream()
                 .filter(sub -> sub.status == ProductSubscription.Status.ACTIVE).toList();
-        Map<String, Long> recurring = new TreeMap<>();
+        Map<String, BigDecimal> annualized = new TreeMap<>();
         for (ProductSubscription sub : active) {
-            long monthly = sub.period == Period.ANNUAL ? Math.round(sub.currentAmount / 12.0) : sub.currentAmount;
-            recurring.merge(sub.currency, monthly, Long::sum);
+            BigDecimal amount = BigDecimal.valueOf(sub.currentAmount);
+            annualized.merge(sub.currency, sub.period == Period.ANNUAL ? amount : amount.multiply(MONTHS_PER_YEAR),
+                    BigDecimal::add);
         }
+        List<Amount> recurring = annualized.entrySet().stream().map(e -> new Amount(e.getKey(),
+                e.getValue().divide(MONTHS_PER_YEAR, 0, RoundingMode.HALF_UP).toBigIntegerExact())).toList();
         return new SummaryView(product, withPlan.size(), byOffer, bySource, active.size(),
-                recurring.entrySet().stream().map(e -> new Amount(e.getKey(), e.getValue())).toList(),
-                coupons.stream().map(c -> new CouponRedemptions(c.id, c.name, c.type, c.redemptions)).toList());
+                recurring, coupons.stream().map(c -> new CouponRedemptions(c.id, c.name, c.type, c.redemptions))
+                        .toList());
     }
 
     /** Every organization with a plan, subscription or trial of the product. Needs a session. */
@@ -147,7 +157,7 @@ public class Subscribers {
         ids.addAll(subsOf.keySet());
         ids.addAll(trialOf.keySet());
         List<Long> orgIds = List.copyOf(ids);
-        List<Long> codeIds = subs.stream().map(sub -> sub.promotionCodeId).filter(id -> id != null).distinct()
+        List<Long> codeIds = subs.stream().map(sub -> sub.promotionCodeId).filter(Objects::nonNull).distinct()
                 .toList();
         return Coupons.organizations(orgIds).flatMap(orgs -> members(orgIds).flatMap(members -> codes(codeIds)
                 .map(codes -> {

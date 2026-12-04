@@ -1,5 +1,8 @@
 package com.microboxlabs.miot.core.billing;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 /** Every discount type becomes an amount for the coupon's first {@code months} charges, then the list price. */
 public final class Discount {
 
@@ -16,7 +19,8 @@ public final class Discount {
         long amount = switch (coupon.type) {
             case INTRO_PRICE -> coupon.currency.equals(currency) ? coupon.value : NOT_APPLICABLE;
             case AMOUNT_OFF -> coupon.currency.equals(currency) ? list - coupon.value : NOT_APPLICABLE;
-            case PERCENT_OFF -> Math.round(list * (100 - coupon.value) / 100.0);
+            case PERCENT_OFF -> BigDecimal.valueOf(list).multiply(BigDecimal.valueOf(100 - coupon.value, 2))
+                    .setScale(0, RoundingMode.HALF_UP).longValueExact();
             case COURTESY -> NOT_APPLICABLE;
         };
         return amount > 0 ? amount : NOT_APPLICABLE;

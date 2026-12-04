@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.core.product;
 
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
+import com.microboxlabs.miot.core.model.PgConstraints;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -49,7 +50,7 @@ public class Products {
         String description = description(body.description());
         return Panache.withTransaction(() -> Product.byCode(code).flatMap(existing -> {
             if (existing != null) {
-                throw ProductRefused.conflict("product_exists", "The product already exists");
+                throw productExists();
             }
             Instant now = Instant.now();
             Product row = new Product();
@@ -62,7 +63,12 @@ public class Products {
             row.updatedBy = actor;
             row.updatedAt = now;
             return row.<Product>persist().call(saved -> audit(actor, AUDIT_CREATED, saved));
-        })).map(Products::view);
+        })).onFailure(e -> PgConstraints.isUniqueViolation(e, "product_pkey")).transform(e -> productExists())
+                .map(Products::view);
+    }
+
+    private static ProductRefused productExists() {
+        return ProductRefused.conflict("product_exists", "The product already exists");
     }
 
     public Uni<ProductView> update(String code, UpdateRequest body, String actor) {

@@ -1,5 +1,7 @@
 package com.microboxlabs.miot.core.billing;
 
+import com.microboxlabs.miot.core.model.PgConstraints;
+import com.microboxlabs.miot.core.product.ProductRefused;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.quarkus.hibernate.reactive.panache.PanacheEntityBase;
 import io.smallrye.mutiny.Uni;
@@ -8,6 +10,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.List;
@@ -58,6 +61,22 @@ public class PromotionCode extends PanacheEntityBase {
 
     public static Uni<PromotionCode> findByCode(String code) {
         return find("code", code).firstResult();
+    }
+
+    static Uni<PromotionCode> lockByCode(String code) {
+        return find("code", code).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+    }
+
+    boolean matchesEmail(String actor) {
+        return email == null || (actor != null && email.equalsIgnoreCase(actor.trim()));
+    }
+
+    static boolean duplicateCode(Throwable failure) {
+        return PgConstraints.isUniqueViolation(failure, "ux_promotion_code_code");
+    }
+
+    static ProductRefused codeExists() {
+        return ProductRefused.conflict("promo_code_exists", "The code already exists");
     }
 
     public static Uni<List<PromotionCode>> ofCoupons(List<Long> couponIds) {

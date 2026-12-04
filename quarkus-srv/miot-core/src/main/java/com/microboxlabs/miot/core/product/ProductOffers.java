@@ -106,7 +106,7 @@ public class ProductOffers {
      */
     public Uni<List<PriceView>> putPrices(String product, String code, PricesRequest body, String actor) {
         Map<PriceKey, Desired> desired = validPrices(body);
-        return Panache.withTransaction(() -> requireProduct(product)
+        return Panache.withTransaction(() -> lockProduct(product)
                 .flatMap(p -> require(product, code))
                 .flatMap(offer -> {
                     if (offer.purchasable && !desired.containsKey(new PriceKey(offer.currency, Period.MONTHLY))) {
@@ -126,7 +126,7 @@ public class ProductOffers {
      * {@code offer_not_purchasable}. Needs a session.
      */
     public static Uni<ProductPrice> salePrice(ProductOffer offer, Period period, String provider) {
-        return ProductPrice.active(offer.product(), offer.code(), offer.currency, period).map(price -> {
+        return ProductPrice.findActive(offer.product(), offer.code(), offer.currency, period).map(price -> {
             if (!offer.purchasable || price == null
                     || !providersOf(price).contains(provider.toUpperCase(Locale.ROOT))) {
                 throw new ProductRefused(422, "offer_not_purchasable", "This offer is not sold online for this period");
@@ -147,7 +147,7 @@ public class ProductOffers {
             throw ProductRefused.badRequest("code must be upper-case letters, digits and underscores");
         }
         Validated v = validate(body);
-        return Panache.withTransaction(() -> requireProduct(product).flatMap(p -> ProductOffer.byCode(product, code))
+        return Panache.withTransaction(() -> lockProduct(product).flatMap(p -> ProductOffer.byCode(product, code))
                 .flatMap(existing -> {
                     ProductOffer row = existing != null ? existing : new ProductOffer();
                     row.id = new ProductOffer.Key(product, code);
@@ -205,10 +205,7 @@ public class ProductOffers {
                     continue;
                 }
                 PriceKey key = new PriceKey(row.currency, row.period);
-                Desired want = desired.get(key);
-                boolean inScope = currency == null || currency.equals(row.currency);
-                if (!inScope || (want != null && want.amount() == row.amount
-                        && (currency != null || want.providers().equals(providersOf(row))))) {
+                if (keepPrice(row, desired.get(key), currency)) {
                     kept.add(key);
                     active.add(row);
                 } else {
@@ -227,6 +224,14 @@ public class ProductOffers {
             }
             return chain.call(v -> Panache.flush()).replaceWith(active);
         });
+    }
+
+    private static boolean keepPrice(ProductPrice row, Desired wanted, String currency) {
+        if (currency != null && !currency.equals(row.currency)) {
+            return true;
+        }
+        return wanted != null && wanted.amount() == row.amount
+                && (currency != null || wanted.providers().equals(providersOf(row)));
     }
 
     private static ProductPrice newPrice(ProductOffer offer, PriceKey key, Desired want, String actor, Instant now) {
@@ -347,12 +352,18 @@ public class ProductOffers {
 
     /** 404 {@code product_not_found} when the product does not exist. Needs a session. */
     public static Uni<String> requireProduct(String product) {
-        return Product.byCode(product).map(row -> {
-            if (row == null) {
-                throw ProductRefused.notFound("product_not_found", "Unknown product: " + product);
-            }
-            return product;
-        });
+        return Product.byCode(product).map(row -> requireProduct(row, product));
+    }
+
+    private static Uni<String> lockProduct(String product) {
+        return Product.lockByCode(product).map(row -> requireProduct(row, product));
+    }
+
+    private static String requireProduct(Product row, String product) {
+        if (row == null) {
+            throw ProductRefused.notFound("product_not_found", "Unknown product: " + product);
+        }
+        return product;
     }
 
     /** 404 {@code product_not_found} when the product does not exist or is archived. Needs a session. */

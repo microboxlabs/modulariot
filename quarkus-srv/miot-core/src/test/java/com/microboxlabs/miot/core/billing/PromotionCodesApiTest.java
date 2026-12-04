@@ -182,20 +182,55 @@ class PromotionCodesApiTest {
 
         String unknown = check(A, "PT-NOPE", "PRO").then().statusCode(422).extract().asString();
         assertTrue(unknown.contains("promo_code_invalid"));
-        for (String code : List.of("PT-FORB", "PT-FORMAIL", "PT-EXPIRED", "PT-USED", "PT-OFF")) {
-            assertEquals(unknown, check(A, code, "PRO").then().statusCode(422).extract().asString(), code);
-        }
+        assertInvalidCodes(unknown, List.of("PT-FORB", "PT-FORMAIL", "PT-EXPIRED", "PT-USED", "PT-OFF"));
         assertEquals(unknown, check(A, "PT-OK", "TEAM").then().statusCode(422).extract().asString());
         assertEquals(unknown, checkout(A, "PT-COURTESY").then().statusCode(422).extract().asString());
         check(B, "PT-FORB", "PRO").then().statusCode(200);
         check(B, "PT-FORMAIL", "PRO").then().statusCode(200);
+    }
 
+    @Test
+    void editingAndDeactivatingACouponPreservesItsRedemptions() {
+        long intro = coupon("pt edit", "INTRO_PRICE", 450L, "CLP", 3);
+        code(intro, "PT-OK", Map.of());
+        code(intro, "PT-USED", Map.of());
         checkout(A, "PT-OK").then().statusCode(200);
-        platform().contentType(ContentType.JSON).body(Map.of("name", "pt refusals", "offers", List.of("PRO")))
+        checkout(C, "PT-USED").then().statusCode(200);
+        platform().contentType(ContentType.JSON).body(Map.of("name", "pt edited", "offers", List.of("PRO")))
                 .when().put(PLATFORM + "/coupons/" + intro).then().statusCode(200).body("offers", contains("PRO"));
         platform().when().post(PLATFORM + "/coupons/" + intro + "/deactivate").then().statusCode(200)
                 .body("active", is(false)).body("redemptions", is(2));
-        assertEquals(unknown, check(B, "PT-FORB", "PRO").then().statusCode(422).extract().asString());
+        check(B, "PT-OK", "PRO").then().statusCode(422).body("code", is("promo_code_invalid"));
+    }
+
+    private static void assertInvalidCodes(String expected, List<String> codes) {
+        for (String code : codes) {
+            assertEquals(expected, check(A, code, "PRO").then().statusCode(422).extract().asString(), code);
+        }
+    }
+
+    @Test
+    void onlyTheRestrictedEmailCanReuseThePendingCheckout() throws SQLException {
+        try (Connection c = ds.getConnection()) {
+            TestMembers.addMember(c, A, owner(B), "OWNER");
+        }
+        long intro = coupon("pt restricted checkout", "INTRO_PRICE", 450L, "CLP", 3);
+        String code = "PT-CHECKOUT";
+        code(intro, code, Map.of("email", owner(A), "maxRedemptions", 1));
+
+        String url = checkout(A, code).then().statusCode(200).extract().path("url");
+        checkout(A, code, owner(B)).then().statusCode(422).body("code", is("promo_code_invalid"));
+        checkout(A, code).then().statusCode(200).body("url", is(url));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
+    }
+
+    @Test
+    void theLegacyEndpointCannotDeactivateOtherCouponTypes() {
+        long courtesy = coupon("pt legacy deactivate", "COURTESY", null, null, 1, List.of("PRO"));
+        code(courtesy, "PT-COURTESY", Map.of());
+        platform().when().post(PLATFORM + "/promo-codes/PT-COURTESY/deactivate").then().statusCode(404)
+                .body("code", is("promo_code_not_found"));
+        check(A, "PT-COURTESY", "PRO").then().statusCode(200).body("type", is("COURTESY"));
     }
 
     @Test
@@ -318,7 +353,11 @@ class PromotionCodesApiTest {
     }
 
     private static Response checkout(String org, String code) {
-        return given().header("Authorization", bearer(owner(org))).contentType(ContentType.JSON)
+        return checkout(org, code, owner(org));
+    }
+
+    private static Response checkout(String org, String code, String actor) {
+        return given().header("Authorization", bearer(actor)).contentType(ContentType.JSON)
                 .body(Map.of("offer", "PRO", "promoCode", code, "payerEmail", owner(org)))
                 .when().post(base(org) + "/checkout");
     }

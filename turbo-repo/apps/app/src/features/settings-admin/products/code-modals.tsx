@@ -88,6 +88,7 @@ function CodeForm({
 
   return (
     <FormModal
+      aboveDrawer
       isOpen
       onClose={onClose}
       title={tr("title", dict)}
@@ -263,6 +264,7 @@ function BatchForm({
 
   return (
     <FormModal
+      aboveDrawer
       isOpen
       onClose={onClose}
       title={result ? tr("resultTitle", dict) : tr("title", dict)}

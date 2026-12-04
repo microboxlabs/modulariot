@@ -173,6 +173,7 @@ function SubscribersList({
     >
       {trDynamic(`planStatuses.${subscriber.plan.status}`, dict)}
       {subscriber.plan.source &&
+        subscriber.plan.source !== subscriber.plan.status &&
         ` · ${trDynamic(`sources.${subscriber.plan.source}`, dict)}`}
     </Badge>
   );

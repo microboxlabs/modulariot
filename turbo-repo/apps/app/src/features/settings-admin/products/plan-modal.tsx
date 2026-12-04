@@ -96,6 +96,7 @@ function PlanForm({
 
   return (
     <FormModal
+      aboveDrawer
       isOpen
       onClose={onClose}
       title={tr("title", dict)}

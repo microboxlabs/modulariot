@@ -46,6 +46,8 @@ export type FormModalProps = Readonly<{
   showCancelButton?: boolean;
   /** Whether to show the close (X) button in the header */
   showHeaderClose?: boolean;
+  /** Render above a settings drawer (z-[800]) */
+  aboveDrawer?: boolean;
 }>;
 
 /**
@@ -81,6 +83,7 @@ export default function FormModal({
   size = "4xl",
   showCancelButton = false,
   showHeaderClose = false,
+  aboveDrawer = false,
 }: FormModalProps) {
   const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -88,7 +91,13 @@ export default function FormModal({
   };
 
   return (
-    <Modal dismissible show={isOpen} onClose={onClose} size={size}>
+    <Modal
+      dismissible
+      show={isOpen}
+      onClose={onClose}
+      size={size}
+      className={aboveDrawer ? "z-[900]" : undefined}
+    >
       <form onSubmit={handleSubmit}>
         {/* Plain div instead of flowbite's <ModalHeader> — ModalHeader renders
             a built-in close (X) button that the app's modal convention doesn't

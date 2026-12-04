@@ -69,6 +69,7 @@ function CancelDialog({
 
   return (
     <ConfirmationModal
+      aboveDrawer
       isOpen
       onClose={onClose}
       onConfirm={() => void confirm()}
@@ -89,7 +90,10 @@ function CancelDialog({
           maxLength={500}
           value={reason}
           disabled={busy}
-          onChange={(e) => setReason(e.target.value)}
+          onChange={(e) => {
+            setReason(e.target.value);
+            setProblem(null);
+          }}
         />
         {problem && <ErrorText>{problem}</ErrorText>}
       </div>

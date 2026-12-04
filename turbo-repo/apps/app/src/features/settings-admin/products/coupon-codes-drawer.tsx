@@ -347,6 +347,7 @@ function CodesPanel({
         dict={codesDict}
       />
       <ConfirmationModal
+        aboveDrawer
         isOpen={deactivating !== null}
         onClose={() => setDeactivating(null)}
         onConfirm={() => void confirmDeactivate()}
@@ -419,7 +420,7 @@ function CodesList({
             key={code.id}
             className="border-t border-gray-200 dark:border-gray-700"
           >
-            <td className="px-4 py-2 font-mono text-gray-900 dark:text-white">
+            <td className="whitespace-nowrap px-4 py-2 font-mono text-gray-900 dark:text-white">
               {code.code}
             </td>
             <td className="px-4 py-2">
@@ -543,7 +544,9 @@ function RedemptionsPanel({
               key={redemption.id}
               className="border-t border-gray-200 dark:border-gray-700"
             >
-              <td className="px-4 py-2 font-mono">{redemption.code}</td>
+              <td className="whitespace-nowrap px-4 py-2 font-mono">
+                {redemption.code}
+              </td>
               <td className="px-4 py-2">
                 {redemption.organization.name}{" "}
                 <span className="text-xs text-gray-500">

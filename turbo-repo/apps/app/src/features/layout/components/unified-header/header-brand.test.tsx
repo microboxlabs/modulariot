@@ -25,23 +25,14 @@ describe("HeaderBrand", () => {
     site.logoUrlDark = null;
   });
 
-  it("shows only the owl in ModularIoT, even when there are logos", () => {
-    site.logoUrlLight = "/site-light.svg";
-    render(
-      <HeaderBrand
-        isClientBranded={false}
-        initialLogo="/domain.svg"
-        alt="Logo"
-      />
-    );
+  it("shows only the owl for a domain without a logo", () => {
+    render(<HeaderBrand alt="Logo" />);
     expect(owl()).not.toBeNull();
     expect(screen.queryByAltText("Logo")).toBeNull();
   });
 
-  it("shows only the client's logo in Coordinador", () => {
-    render(
-      <HeaderBrand isClientBranded initialLogo="/domain.svg" alt="Logo" />
-    );
+  it("shows only the domain's logo when it has one", () => {
+    render(<HeaderBrand initialLogo="/domain.svg" alt="Logo" />);
     expect(sources()).toEqual(["/domain.svg"]);
     expect(owl()).toBeNull();
   });
@@ -49,9 +40,7 @@ describe("HeaderBrand", () => {
   it("prefers the user's site logos to the domain's", () => {
     site.logoUrlLight = "/site-light.svg";
     site.logoUrlDark = "/site-dark.svg";
-    render(
-      <HeaderBrand isClientBranded initialLogo="/domain.svg" alt="Logo" />
-    );
+    render(<HeaderBrand initialLogo="/domain.svg" alt="Logo" />);
     expect(sources()).toEqual(["/site-light.svg", "/site-dark.svg"]);
   });
 
@@ -59,19 +48,17 @@ describe("HeaderBrand", () => {
     "shows a site's only logo in both themes (%s)",
     (key) => {
       site[key] = "/site.svg";
-      render(
-        <HeaderBrand isClientBranded initialLogo="/domain.svg" alt="Logo" />
-      );
+      render(<HeaderBrand initialLogo="/domain.svg" alt="Logo" />);
       expect(new Set(sources())).toEqual(new Set(["/site.svg"]));
     }
   );
 
   it("falls back to the owl only once the site loaded without a logo", () => {
     site.data = undefined;
-    const { rerender } = render(<HeaderBrand isClientBranded alt="Logo" />);
+    const { rerender } = render(<HeaderBrand alt="Logo" />);
     expect(owl()).toBeNull();
     site.error = new Error("unavailable");
-    rerender(<HeaderBrand isClientBranded alt="Logo" />);
+    rerender(<HeaderBrand alt="Logo" />);
     expect(owl()).not.toBeNull();
   });
 });

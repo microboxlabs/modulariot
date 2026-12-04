@@ -6,8 +6,6 @@ export type NavBarMessages = {
 export type SecuredNavBarProps = {
   messages: NavBarMessages;
   isSeachEnabled?: boolean;
-  /** Whether the header shows the client's logo (Coordinador) instead of the owl (ModularIoT). */
-  isClientBranded: boolean;
   /** Server-fetched org logo used as fallback while client-side logos load */
   initialOrgLogo?: string | null;
   initialOrgLogoDark?: string | null;

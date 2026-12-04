@@ -5,16 +5,11 @@ import { LynxMark } from "@modulariot/ui/brand/logo";
 import DomainLogo from "@/features/branding/domain-logo";
 import { useUserSite } from "@/features/common/providers/client-api.provider";
 
-interface ClientLogoProps {
+interface HeaderBrandProps {
   /** The domain's logos, fetched on the server: shown until the site's load. */
   readonly initialLogo?: string | null;
   readonly initialLogoDark?: string | null;
   readonly alt: string;
-}
-
-interface HeaderBrandProps extends ClientLogoProps {
-  /** Coordinador shows the client's logo; ModularIoT always shows the owl. */
-  readonly isClientBranded: boolean;
 }
 
 function Owl() {
@@ -30,12 +25,20 @@ function Owl() {
 }
 
 /**
- * The user's site logo, else the domain's, else the owl. With a logo for one
+ * The header's brand from lg up: the client's logo or the owl, never both. A
+ * logo belongs to a domain, so a client only ever changes their own; the owl
+ * is what a domain without one shows.
+ *
+ * The user's site logo comes first, then the domain's. With a logo for one
  * theme only, both themes show it. A square logo fills the sidebar rail's width
  * exactly (12 + 32 + 11 + the cell's 1px border = 56px); a wider one expands
  * the cell.
  */
-function ClientLogo({ initialLogo, initialLogoDark, alt }: ClientLogoProps) {
+export function HeaderBrand({
+  initialLogo,
+  initialLogoDark,
+  alt,
+}: HeaderBrandProps) {
   const { data, error, logoUrlLight, logoUrlDark } = useUserSite();
   const hasSiteLogo = Boolean(logoUrlLight ?? logoUrlDark);
   const light = hasSiteLogo ? logoUrlLight : initialLogo;
@@ -60,12 +63,4 @@ function ClientLogo({ initialLogo, initialLogoDark, alt }: ClientLogoProps) {
       />
     </Link>
   );
-}
-
-/** The header's brand from lg up: the owl or the client's logo, never both. */
-export function HeaderBrand({
-  isClientBranded,
-  ...logo
-}: Readonly<HeaderBrandProps>) {
-  return isClientBranded ? <ClientLogo {...logo} /> : <Owl />;
 }

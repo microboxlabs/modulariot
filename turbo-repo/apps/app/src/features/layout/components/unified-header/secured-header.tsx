@@ -91,7 +91,6 @@ export function SecuredHeader({
   isSeachEnabled = true,
   isHarnessSettingsEnabled = false,
   isDashboardServerEnabled = false,
-  isClientBranded,
   initialOrgLogo,
   initialOrgLogoDark,
 }: Readonly<SecuredNavBarProps & { dict: I18nRecord }>) {
@@ -124,7 +123,6 @@ export function SecuredHeader({
             )}
           </button>
           <HeaderBrand
-            isClientBranded={isClientBranded}
             initialLogo={initialOrgLogo}
             initialLogoDark={initialOrgLogoDark}
             alt={tr("common.organizationLogoAlt", dict)}

@@ -217,7 +217,7 @@ public class Coupons {
         String email = email(body.email());
         Integer max = maxRedemptions(body.maxRedemptions());
         Instant expires = instant(body.expiresAt(), "expiresAt");
-        return Panache.withTransaction(() -> requireCoupon(product, body.coupon())
+        return Panache.withTransaction(() -> requireActiveCoupon(product, body.coupon())
                 .flatMap(coupon -> restrictedTo(body.organization()).flatMap(org -> (given == null
                         ? fresh(null, 1).map(codes -> codes.get(0))
                         : PromotionCode.findByCode(given).map(existing -> {
@@ -248,7 +248,7 @@ public class Coupons {
             throw ProductRefused.badRequest("prefix is 1 to 20 letters and digits");
         }
         Instant expires = instant(body.expiresAt(), "expiresAt");
-        return Panache.withTransaction(() -> requireCoupon(product, body.coupon())
+        return Panache.withTransaction(() -> requireActiveCoupon(product, body.coupon())
                 .flatMap(coupon -> fresh(prefix, body.count()).flatMap(codes -> {
                     List<PromotionCode> rows = codes.stream()
                             .map(code -> newCode(coupon, code, 1, expires, actor)).toList();
@@ -320,6 +320,15 @@ public class Coupons {
         });
     }
 
+    private static Uni<Coupon> requireActiveCoupon(String product, Long id) {
+        return requireCoupon(product, id).map(row -> {
+            if (!row.active) {
+                throw ProductRefused.badRequest("The coupon is inactive");
+            }
+            return row;
+        });
+    }
+
     static PromotionCode newCode(Coupon coupon, String code, Integer max, Instant expires, String actor) {
         Instant now = Instant.now();
         PromotionCode row = new PromotionCode();
@@ -337,20 +346,23 @@ public class Coupons {
 
     /** {@code count} codes not in use. Needs a session. */
     private static Uni<List<String>> fresh(String prefix, int count) {
+        return fresh(prefix, count, new HashSet<>());
+    }
+
+    /** Adds {@code count} codes not in use to {@code chosen}, and answers {@code chosen}. */
+    private static Uni<List<String>> fresh(String prefix, int count, Set<String> chosen) {
         Set<String> wanted = new HashSet<>();
         while (wanted.size() < count) {
-            wanted.add(random(prefix));
+            String code = random(prefix);
+            if (!chosen.contains(code)) {
+                wanted.add(code);
+            }
         }
         return PromotionCode.<PromotionCode>find("code in ?1", List.copyOf(wanted)).list().flatMap(taken -> {
-            if (taken.isEmpty()) {
-                return Uni.createFrom().item(List.copyOf(wanted));
-            }
             taken.forEach(t -> wanted.remove(t.code));
-            return fresh(prefix, count - wanted.size()).map(more -> {
-                List<String> all = new ArrayList<>(wanted);
-                all.addAll(more);
-                return all;
-            });
+            chosen.addAll(wanted);
+            return taken.isEmpty() ? Uni.createFrom().item(List.copyOf(chosen))
+                    : fresh(prefix, taken.size(), chosen);
         });
     }
 

@@ -190,8 +190,9 @@ public class ProductOffers {
     }
 
     /**
-     * Makes the offer's active prices those desired, within {@code currency}, or in every currency when null.
-     * Answers the offer's active prices. Needs a transaction.
+     * Makes the offer's active prices those desired, within {@code currency}, or in every currency when null. With a
+     * {@code currency}, a price of the same amount keeps its providers. Answers the offer's active prices. Needs a
+     * transaction.
      */
     private static Uni<List<ProductPrice>> sync(ProductOffer offer, Map<PriceKey, Desired> desired, String currency,
             String actor) {
@@ -207,7 +208,7 @@ public class ProductOffers {
                 Desired want = desired.get(key);
                 boolean inScope = currency == null || currency.equals(row.currency);
                 if (!inScope || (want != null && want.amount() == row.amount
-                        && want.providers().equals(providersOf(row)))) {
+                        && (currency != null || want.providers().equals(providersOf(row))))) {
                     kept.add(key);
                     active.add(row);
                 } else {

@@ -1,5 +1,6 @@
 package com.microboxlabs.miot.core.billing;
 
+import com.microboxlabs.miot.core.product.ProductSubscription;
 import io.quarkus.hibernate.reactive.panache.PanacheEntityBase;
 import io.smallrye.mutiny.Uni;
 import jakarta.persistence.Column;
@@ -43,8 +44,14 @@ public class PromotionRedemption extends PanacheEntityBase {
     @Column(name = "redeemed_at", nullable = false)
     public Instant redeemedAt;
 
+    /**
+     * Whether the organization redeemed the coupon. A redemption held by an open checkout does not count: checkout
+     * cancels that checkout and gives the redemption back before taking it again.
+     */
     public static Uni<Boolean> exists(Long organizationId, Long couponId) {
-        return count("organizationId = ?1 and couponId = ?2", organizationId, couponId).map(n -> n > 0);
+        return count("organizationId = ?1 and couponId = ?2 and (subscriptionId is null or subscriptionId not in"
+                + " (select s.id from ProductSubscription s where s.status = ?3))", organizationId, couponId,
+                ProductSubscription.Status.PENDING).map(n -> n > 0);
     }
 
     /** Deletes the redemption a subscription holds; answers how many. Needs a transaction. */

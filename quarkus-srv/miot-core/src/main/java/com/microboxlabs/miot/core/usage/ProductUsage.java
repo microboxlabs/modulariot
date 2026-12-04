@@ -8,6 +8,7 @@ import com.microboxlabs.miot.core.iam.Caller;
 import com.microboxlabs.miot.core.iam.FixedWindowLimiter;
 import com.microboxlabs.miot.core.iam.model.IamUser;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.product.Product;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -260,7 +261,12 @@ public class ProductUsage {
         } catch (Refused e) {
             return Uni.createFrom().failure(e);
         }
-        return Panache.withSession(() -> Organization.findBySlug(slug).flatMap(org -> {
+        return Panache.withSession(() -> Product.byCode(product).flatMap(p -> {
+            if (p == null) {
+                throw new Refused(404, "product_not_found", "Unknown product: " + product);
+            }
+            return Organization.findBySlug(slug);
+        }).flatMap(org -> {
             if (org == null) {
                 throw new Refused(404, "organization_not_found", "Organization not found: " + slug);
             }

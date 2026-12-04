@@ -47,7 +47,7 @@ public class ProductTrials {
         if (!enabled) {
             return Uni.createFrom().failure(ProductRefused.conflict("trial_disabled", "Trials are not offered"));
         }
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+        return Panache.withTransaction(() -> ProductOffers.requireOnSale(product)
                 .flatMap(p -> ProductOffers.require(product, offer))
                 .flatMap(trialOffer -> ProductOffers.organization(slug)
                         .flatMap(ProductPlans::lockedTopLevel)

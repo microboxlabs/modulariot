@@ -1455,7 +1455,8 @@
           "access": "Acceso",
           "ai": "IA",
           "geocoding": "Geocodificación",
-          "telephony": "Telefonía"
+          "telephony": "Telefonía",
+          "products": "Productos"
         },
         "notOwnerTitle": "No tienes acceso a esta sección",
         "notOwnerBody": "Solo quienes administran la plataforma pueden ver y cambiar estos ajustes.",
@@ -2137,6 +2138,57 @@
               "CHARGE_DESC": "Mayor cobro"
             }
           }
+        },
+        "products": {
+          "promoCodes": {
+            "menuTitle": "Códigos de descuento",
+            "menuHint": "Códigos de Trama con precio de entrada",
+            "title": "Códigos de descuento de Trama",
+            "description": "Un código da un precio de entrada por algunos meses en las ofertas que nombra. Una organización lo usa una sola vez.",
+            "columns": {
+              "code": "Código",
+              "offers": "Ofertas",
+              "introPrice": "Precio de entrada",
+              "introMonths": "Meses",
+              "redemptions": "Usos / máximo",
+              "validity": "Vigencia",
+              "status": "Estado"
+            },
+            "active": "Activo",
+            "inactive": "Inactivo",
+            "deactivate": "Desactivar",
+            "deactivateConfirm": "Confirmar desactivación",
+            "cancel": "Cancelar",
+            "deactivated": "Se desactivó {code}.",
+            "deactivateError": "No se pudo desactivar.",
+            "empty": "Aún no hay códigos.",
+            "loadError": "No se pudieron cargar los códigos.",
+            "createTitle": "Nuevo código",
+            "fields": {
+              "code": "Código",
+              "offers": "Ofertas",
+              "introPrice": "Precio de entrada (mensual, entero)",
+              "introMonths": "Meses con precio de entrada (1 a 24)",
+              "maxRedemptions": "Usos máximos (vacío: sin límite)",
+              "validFrom": "Vigente desde",
+              "validUntil": "Vigente hasta"
+            },
+            "datesHelp": "Las fechas son en UTC: desde el inicio del día de \"Vigente desde\" hasta el final del día de \"Vigente hasta\". Vacías: sin límite.",
+            "noOffers": "Trama no tiene ofertas que se vendan en línea.",
+            "offersLoadError": "No se pudieron cargar las ofertas.",
+            "create": "Crear código",
+            "creating": "Creando…",
+            "created": "Se creó {code}.",
+            "createError": "No se pudo crear el código.",
+            "errors": {
+              "code": "El código tiene 3 a 40 letras, dígitos, guiones o guiones bajos.",
+              "offers": "Elige al menos una oferta.",
+              "introPrice": "El precio de entrada debe ser un entero mayor que cero.",
+              "introMonths": "Los meses deben ser un entero entre 1 y 24.",
+              "maxRedemptions": "Los usos máximos deben ser un entero mayor que cero, o quedar vacíos.",
+              "window": "\"Vigente hasta\" debe ser posterior a \"Vigente desde\"."
+            }
+          }
         }
       },
       "organizations": {
@@ -2354,6 +2406,42 @@
             "nameRequired": "El nombre es obligatorio",
             "urlInvalid": "Ingresa una URL válida",
             "rulesRequired": "Agrega al menos una dimensión de filtro, o elige todos los activos visibles"
+          }
+        },
+        "productPlan": {
+          "title": "Plan de Trama",
+          "description": "El plan vigente y de dónde viene. Un plan manual tiene prioridad sobre la suscripción y la prueba.",
+          "none": "Sin plan vigente.",
+          "offer": "Oferta",
+          "status": "Estado",
+          "source": "Origen",
+          "validUntil": "Vigente hasta",
+          "noEnd": "Sin término",
+          "statuses": {
+            "NONE": "Sin plan",
+            "TRIAL": "Prueba",
+            "ACTIVE": "Activo",
+            "PAST_DUE": "Pago pendiente",
+            "CANCELED": "Cancelado"
+          },
+          "sources": {
+            "MANUAL": "Manual (cortesía)",
+            "PROMO": "Promoción",
+            "SUBSCRIPTION": "Suscripción",
+            "TRIAL": "Prueba"
+          },
+          "chooseOffer": "Elige una oferta",
+          "formHelp": "Asignar un plan manual. Fecha en UTC, hasta el final del día; vacía: sin término.",
+          "subAccount": "Es una subcuenta y usa el plan de {parent}. Asigna el plan en la organización padre.",
+          "save": "Asignar plan",
+          "saving": "Guardando…",
+          "saved": "Se asignó el plan.",
+          "saveError": "No se pudo asignar el plan.",
+          "loadError": "No se pudo cargar el plan.",
+          "offersLoadError": "No se pudieron cargar las ofertas.",
+          "errors": {
+            "offer": "Elige una oferta.",
+            "validUntil": "La fecha debe ser hoy o posterior."
           }
         }
       },

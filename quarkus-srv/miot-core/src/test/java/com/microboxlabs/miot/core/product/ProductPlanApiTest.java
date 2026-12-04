@@ -39,6 +39,8 @@ class ProductPlanApiTest {
     private static final String ADMIN = "admin" + DOMAIN;
     private static final String MEMBER = "member" + DOMAIN;
     private static final String STRANGER = "stranger" + DOMAIN;
+    private static final String OWNER_DOMAIN = PlatformTestProfile.OWNER_EMAIL.substring(
+            PlatformTestProfile.OWNER_EMAIL.indexOf('@') + 1);
 
     @Inject
     AgroalDataSource ds;
@@ -141,6 +143,34 @@ class ProductPlanApiTest {
     }
 
     @Test
+    void thePlatformReadsAPlanWithoutJoiningTheOrganization() throws SQLException {
+        exec("INSERT INTO miot_iam.iam_member_domain (organization_id, domain) SELECT id, '" + OWNER_DOMAIN + "' "
+                + "FROM miot_core.organizations WHERE slug = '" + ORG + "'");
+        put(PlatformTestProfile.OWNER_EMAIL, ORG, Map.of("offer", "PRO")).then().statusCode(200);
+
+        platformGet(PlatformTestProfile.OWNER_EMAIL, ORG, "trama").then().log().ifValidationFails().statusCode(200)
+                .body("status", is("ACTIVE"))
+                .body("offer.code", is("PRO"))
+                .body("source", is("MANUAL"));
+        platformGet(PlatformTestProfile.OWNER_EMAIL, SUB, "trama").then().statusCode(200)
+                .body("offer.code", is("PRO"));
+
+        assertEquals("0", query("SELECT count(*) FROM miot_iam.iam_membership m "
+                + "JOIN miot_iam.iam_user u ON u.id = m.user_id "
+                + "JOIN miot_core.organizations o ON o.id = m.organization_id "
+                + "WHERE u.email = '" + PlatformTestProfile.OWNER_EMAIL + "' AND o.slug = '" + ORG + "'"));
+    }
+
+    @Test
+    void onlyThePlatformReadsThePlatformPlanRoute() {
+        platformGet(OWNER, ORG, "trama").then().statusCode(403);
+        platformGet(PlatformTestProfile.OWNER_EMAIL, "plan-missing", "trama").then().statusCode(404)
+                .body("code", is("organization_not_found"));
+        platformGet(PlatformTestProfile.OWNER_EMAIL, ORG, "other").then().statusCode(404)
+                .body("code", is("product_not_found"));
+    }
+
+    @Test
     void badRequestsAreRefused() {
         String owner = PlatformTestProfile.OWNER_EMAIL;
         put(owner, ORG, Map.of()).then().statusCode(400).body("code", is("invalid_request"));
@@ -238,6 +268,11 @@ class ProductPlanApiTest {
     private static Response get(String email, String slug) {
         return given().header("Authorization", bearer(email))
                 .when().get("/api/v1/orgs/" + slug + "/products/trama/plan");
+    }
+
+    private static Response platformGet(String email, String slug, String product) {
+        return given().header("Authorization", bearer(email))
+                .when().get("/api/v1/platform/orgs/{slug}/products/{product}/plan", slug, product);
     }
 
     private static Response put(String email, String slug, Map<String, String> body) {

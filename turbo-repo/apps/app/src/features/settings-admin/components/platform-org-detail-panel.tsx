@@ -6,6 +6,7 @@ import { tr } from "@/features/i18n/tr.service";
 import type { PlatformOrganizationListItem } from "../platform/platform.types";
 import { useOrganizationOwners } from "../platform/use-platform-organizations";
 import OrgServiceAccountCard from "../platform/org-service-account-card";
+import OrgProductPlanCard from "../platform/org-product-plan-card";
 
 interface PlatformOrgDetailPanelProps {
   readonly organization: PlatformOrganizationListItem;
@@ -114,6 +115,12 @@ export default function PlatformOrgDetailPanel({
         </h3>
         <Owners organization={organization} dict={dict} />
       </section>
+      <OrgProductPlanCard
+        slug={organization.slug}
+        parentSlug={organization.parentSlug}
+        dict={dict}
+        lang={lang}
+      />
       <OrgServiceAccountCard slug={organization.slug} dict={dict} lang={lang} />
     </div>
   );

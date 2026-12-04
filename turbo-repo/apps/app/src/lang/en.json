@@ -1455,7 +1455,8 @@
           "access": "Access",
           "ai": "AI",
           "geocoding": "Geocoding",
-          "telephony": "Telephony"
+          "telephony": "Telephony",
+          "products": "Products"
         },
         "notOwnerTitle": "You don't have access to this section",
         "notOwnerBody": "Only platform administrators can see and change these settings.",
@@ -2137,6 +2138,57 @@
               "CHARGE_DESC": "Highest charge"
             }
           }
+        },
+        "products": {
+          "promoCodes": {
+            "menuTitle": "Discount codes",
+            "menuHint": "Trama codes with an intro price",
+            "title": "Trama discount codes",
+            "description": "A code gives an intro price for some months on the offers it names. An organization uses it once.",
+            "columns": {
+              "code": "Code",
+              "offers": "Offers",
+              "introPrice": "Intro price",
+              "introMonths": "Months",
+              "redemptions": "Used / max",
+              "validity": "Validity",
+              "status": "Status"
+            },
+            "active": "Active",
+            "inactive": "Inactive",
+            "deactivate": "Deactivate",
+            "deactivateConfirm": "Confirm deactivation",
+            "cancel": "Cancel",
+            "deactivated": "{code} was deactivated.",
+            "deactivateError": "Could not deactivate.",
+            "empty": "No codes yet.",
+            "loadError": "Could not load the codes.",
+            "createTitle": "New code",
+            "fields": {
+              "code": "Code",
+              "offers": "Offers",
+              "introPrice": "Intro price (monthly, whole number)",
+              "introMonths": "Months at the intro price (1 to 24)",
+              "maxRedemptions": "Maximum uses (empty: no limit)",
+              "validFrom": "Valid from",
+              "validUntil": "Valid until"
+            },
+            "datesHelp": "Dates are UTC: from the start of the \"Valid from\" day to the end of the \"Valid until\" day. Empty: no limit.",
+            "noOffers": "Trama has no offers sold online.",
+            "offersLoadError": "Could not load the offers.",
+            "create": "Create code",
+            "creating": "Creating…",
+            "created": "{code} was created.",
+            "createError": "Could not create the code.",
+            "errors": {
+              "code": "The code has 3 to 40 letters, digits, hyphens or underscores.",
+              "offers": "Choose at least one offer.",
+              "introPrice": "The intro price must be a whole number above zero.",
+              "introMonths": "Months must be a whole number from 1 to 24.",
+              "maxRedemptions": "Maximum uses must be a whole number above zero, or empty.",
+              "window": "\"Valid until\" must be after \"Valid from\"."
+            }
+          }
         }
       },
       "organizations": {
@@ -2354,6 +2406,42 @@
             "nameRequired": "Name is required",
             "urlInvalid": "Enter a valid URL",
             "rulesRequired": "Add at least one filter dimension, or choose all visible assets"
+          }
+        },
+        "productPlan": {
+          "title": "Trama plan",
+          "description": "The plan in force and where it comes from. A manual plan takes precedence over the subscription and the trial.",
+          "none": "No plan in force.",
+          "offer": "Offer",
+          "status": "Status",
+          "source": "Source",
+          "validUntil": "Valid until",
+          "noEnd": "No end",
+          "statuses": {
+            "NONE": "No plan",
+            "TRIAL": "Trial",
+            "ACTIVE": "Active",
+            "PAST_DUE": "Past due",
+            "CANCELED": "Canceled"
+          },
+          "sources": {
+            "MANUAL": "Manual (courtesy)",
+            "PROMO": "Promotion",
+            "SUBSCRIPTION": "Subscription",
+            "TRIAL": "Trial"
+          },
+          "chooseOffer": "Choose an offer",
+          "formHelp": "Set a manual plan. Date in UTC, to the end of the day; empty: no end.",
+          "subAccount": "This is a sub-account and uses the plan of {parent}. Set the plan on the parent organization.",
+          "save": "Set plan",
+          "saving": "Saving…",
+          "saved": "The plan was set.",
+          "saveError": "Could not set the plan.",
+          "loadError": "Could not load the plan.",
+          "offersLoadError": "Could not load the offers.",
+          "errors": {
+            "offer": "Choose an offer.",
+            "validUntil": "The date must be today or later."
           }
         }
       },

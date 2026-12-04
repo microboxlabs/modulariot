@@ -137,9 +137,10 @@ export function Pager({
   /** `products.subscribers` subtree. */
   dict: I18nRecord;
 }>) {
-  if (total <= size) return null;
+  // A page past the end (its last rows were filtered out) keeps the pager so the owner can go back.
+  if (total <= size && page === 0) return null;
   const pages = pageCount(total, size);
-  const from = page * size + 1;
+  const from = Math.min(page * size + 1, total);
   const to = Math.min(total, (page + 1) * size);
   return (
     <div className="flex items-center justify-end gap-2 text-sm text-gray-500 dark:text-gray-400">

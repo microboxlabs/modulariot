@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useDebounce } from "use-debounce";
 import { Alert, Badge, Button } from "flowbite-react";
 import CatalogTable from "@/features/common/components/catalog-table";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
@@ -10,6 +11,7 @@ import CancelSubscriptionModal from "./cancel-subscription-modal";
 import PlanModal from "./plan-modal";
 import {
   PAGE_SIZE,
+  SEARCH_DELAY_MS,
   refusalText,
   useOffers,
   useSubscribers,
@@ -42,8 +44,19 @@ const PLAN_COLORS: Readonly<Record<string, string>> = {
 
 /** Organizations with a plan, subscription or trial of the product. */
 export default function SubscribersTab(props: SubscribersTabProps) {
-  const key = JSON.stringify(props.filters);
-  return <SubscribersPages key={key} {...props} />;
+  const { status, offer, source } = props.filters;
+  const [text] = useDebounce(props.filters.text, SEARCH_DELAY_MS);
+  const filters = useMemo(
+    () => ({ status, offer, source, text }),
+    [status, offer, source, text]
+  );
+  return (
+    <SubscribersPages
+      key={JSON.stringify(filters)}
+      {...props}
+      filters={filters}
+    />
+  );
 }
 
 function SubscribersPages({

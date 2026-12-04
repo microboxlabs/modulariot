@@ -275,7 +275,7 @@ export default function ProductDetailContent({
         </span>
       }
       description={current?.description ?? tr("description", productsDict)}
-      filters={filters[tab]}
+      filters={current ? filters[tab] : undefined}
       actions={
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button
@@ -293,7 +293,7 @@ export default function ProductDetailContent({
               {tr("edit", productsDict)}
             </Button>
           )}
-          {actions[tab]}
+          {current && actions[tab]}
         </div>
       }
     >

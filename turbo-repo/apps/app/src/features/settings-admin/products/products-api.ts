@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR, { useSWRConfig } from "swr";
-import { getJson, sendJson, type ApiError } from "../data/json-client";
+import { ApiError, getJson, sendJson } from "../data/json-client";
 import type {
   BatchRequest,
   BatchResult,
@@ -27,6 +27,9 @@ import type {
 
 const ROOT = "/app/api/admin/platform/products";
 const SWR_OPTIONS = { revalidateOnFocus: false } as const;
+
+/** Wait after the last keystroke before a search request. */
+export const SEARCH_DELAY_MS = 350;
 
 export const PAGE_SIZE = 50;
 
@@ -328,6 +331,12 @@ export function setOrganizationPlan(
 /** The backend's refusal as one line: its message and its code, e.g. "The code already exists (promo_code_exists)". */
 export function refusalText(error: unknown, fallback: string): string {
   if (!(error instanceof Error) || !error.message) return fallback;
+  if (
+    error instanceof ApiError &&
+    error.message === `Request failed with status ${error.status}`
+  ) {
+    return `${fallback} (${error.status})`;
+  }
   const code = (error as ApiError).code;
   return code ? `${error.message} (${code})` : error.message;
 }

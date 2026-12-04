@@ -220,7 +220,12 @@ function CouponForm({
               >
                 <Checkbox
                   checked={draft.offers.includes(offer.code)}
-                  disabled={saving}
+                  disabled={
+                    saving ||
+                    (draft.type !== "COURTESY" &&
+                      !offer.purchasable &&
+                      !draft.offers.includes(offer.code))
+                  }
                   onChange={() => toggleOffer(offer.code)}
                 />
                 {offer.name} ({offer.code})

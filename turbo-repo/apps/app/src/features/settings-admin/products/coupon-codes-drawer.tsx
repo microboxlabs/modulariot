@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useDebounce } from "use-debounce";
 import { Alert, Button, Select } from "flowbite-react";
 import {
   HiOutlineClipboardCopy,
@@ -23,6 +24,7 @@ import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { BatchModal, CodeFormModal, copyToClipboard } from "./code-modals";
 import {
   PAGE_SIZE,
+  SEARCH_DELAY_MS,
   refusalText,
   usePromotionCodes,
   useRedemptions,
@@ -199,6 +201,7 @@ function CodesPanel({
     active: "",
     text: "",
   });
+  const [searchText] = useDebounce(filters.text, SEARCH_DELAY_MS);
   const [page, setPage] = useState(0);
   const [layout, setLayout] = useState<CatalogLayout>("list");
   const [creating, setCreating] = useState(false);
@@ -212,7 +215,12 @@ function CodesPanel({
     create,
     generate,
     deactivate,
-  } = usePromotionCodes(product, coupon.id, filters, page);
+  } = usePromotionCodes(
+    product,
+    coupon.id,
+    { ...filters, text: searchText },
+    page
+  );
   const filtered = filters.active !== "" || filters.text.trim() !== "";
   const changeFilters = (next: CodeFilters) => {
     setFilters(next);
@@ -500,12 +508,13 @@ function RedemptionsPanel({
   const redemptionsDict =
     ((dict?.codes as I18nRecord)?.redemptions as I18nRecord) ?? {};
   const [text, setText] = useState("");
+  const [searchText] = useDebounce(text, SEARCH_DELAY_MS);
   const [page, setPage] = useState(0);
   const {
     page: redemptions,
     isLoading,
     error,
-  } = useRedemptions(product, coupon.id, text, page);
+  } = useRedemptions(product, coupon.id, searchText, page);
   const items = redemptions?.items ?? [];
 
   return (

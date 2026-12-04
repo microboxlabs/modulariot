@@ -20,7 +20,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
-/** V0.1.26 on a database whose discount code has redemptions and subscriptions that used it. */
+/** V0.1.26 and V0.1.27 on a database whose discount code has redemptions and subscriptions that used it. */
 @QuarkusTest
 @TestProfile(PlatformTestProfile.class)
 class CouponMigrationTest {
@@ -91,6 +91,86 @@ class CouponMigrationTest {
         }
     }
 
+    private static final String OLD_TAKE = "UPDATE miot_core.promo_code SET redemptions = redemptions + 1"
+            + " WHERE id = 7 AND active AND (valid_from IS NULL OR valid_from <= now())"
+            + " AND (valid_until IS NULL OR valid_until > now())"
+            + " AND (max_redemptions IS NULL OR redemptions < max_redemptions)";
+    private static final String OLD_RELEASE = "UPDATE miot_core.promo_code SET redemptions = redemptions - 1"
+            + " WHERE id = 7 AND redemptions > 0";
+    private static final String NEW_TAKE = "UPDATE miot_core.promotion_code SET redemptions = redemptions + 1"
+            + " WHERE id = 7 AND active AND (max_redemptions IS NULL OR redemptions < max_redemptions)";
+
+    @Test
+    void thePreviousVersionTakesRedemptionsFromTheNewCounters() throws SQLException {
+        withMigratedCode(c -> {
+            exec(c, "UPDATE miot_core.promotion_code SET redemptions = 4 WHERE id = 7");
+            exec(c, "UPDATE miot_core.coupon SET redemptions = 4 WHERE id = 7");
+
+            assertEquals(1, exec(c, OLD_TAKE));
+            assertEquals("5|5", counters(c));
+            assertEquals(0, exec(c, NEW_TAKE));
+            assertEquals(0, exec(c, OLD_TAKE));
+            assertEquals("5|5", counters(c));
+
+            assertEquals(1, exec(c, OLD_RELEASE));
+            assertEquals("4|4", counters(c));
+            exec(c, "UPDATE miot_core.promotion_code SET active = false WHERE id = 7");
+            assertEquals(0, exec(c, OLD_TAKE));
+            assertEquals("4|4", counters(c));
+        });
+    }
+
+    @Test
+    void thePreviousVersionsOfferPricesBecomeTheActivePrices() throws SQLException {
+        withMigratedCode(c -> {
+            exec(c, "UPDATE miot_core.product_offer SET monthly_price = 12345, annual_price = NULL,"
+                    + " updated_by = 'old@example.test' WHERE product = 'trama' AND code = 'PRO'");
+            assertEquals("CLP/MONTHLY=12345", one(c, "SELECT string_agg(currency || '/' || period || '=' || amount,"
+                    + " ',') FROM miot_core.product_price WHERE product = 'trama' AND offer = 'PRO' AND active"));
+
+            exec(c, "INSERT INTO miot_core.product_offer (product, code, name, monthly_price, limits, features)"
+                    + " VALUES ('trama', 'LEGACY', 'Legacy', 777, '{}', '{}')");
+            assertEquals("CLP/MONTHLY=777", one(c, "SELECT string_agg(currency || '/' || period || '=' || amount,"
+                    + " ',') FROM miot_core.product_price WHERE offer = 'LEGACY' AND active"));
+
+            exec(c, "UPDATE miot_core.product_offer SET name = 'Pro' WHERE product = 'trama' AND code = 'PRO'");
+            assertEquals("3", one(c, "SELECT count(*) FROM miot_core.product_price"
+                    + " WHERE product = 'trama' AND offer = 'PRO'"));
+        });
+    }
+
+    private static String counters(Connection c) throws SQLException {
+        return one(c, "SELECT p.redemptions || '|' || c.redemptions FROM miot_core.promotion_code p"
+                + " JOIN miot_core.coupon c ON c.id = p.coupon_id WHERE p.id = 7");
+    }
+
+    private interface MigratedCheck {
+        void run(Connection c) throws SQLException;
+    }
+
+    private void withMigratedCode(MigratedCheck check) throws SQLException {
+        String db = "miot_mig_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
+                .toLowerCase(Locale.ROOT);
+        admin("CREATE DATABASE " + db);
+        String scratch = url.replaceFirst("/[^/?]+(\\?|$)", "/" + db + "$1");
+        try {
+            Flyway.configure().dataSource(scratch, user, password).locations("classpath:db/migration/core")
+                    .schemas("miot_core").createSchemas(true).target("0.1.25").load().migrate();
+            try (Connection c = DriverManager.getConnection(scratch, user, password)) {
+                exec(c, "INSERT INTO miot_core.promo_code (id, code, product, offers, intro_price, intro_months,"
+                        + " max_redemptions, redemptions, valid_until, created_by) VALUES (7, 'MIG-BETA', 'trama',"
+                        + " '[\"STARTER\",\"PRO\"]', 450, 3, 5, 2, '2099-01-01T00:00:00Z', 'someone@example.test')");
+            }
+            Flyway.configure().dataSource(scratch, user, password).locations("classpath:db/migration/core")
+                    .schemas("miot_core").load().migrate();
+            try (Connection c = DriverManager.getConnection(scratch, user, password)) {
+                check.run(c);
+            }
+        } finally {
+            admin("DROP DATABASE IF EXISTS " + db + " WITH (FORCE)");
+        }
+    }
+
     private static String subscription(UUID id, String slug, String status, String activatedAt) {
         return "INSERT INTO miot_core.product_subscription (id, organization_id, product, offer, period, status,"
                 + " provider, currency, list_amount, current_amount, payer_email, promo_code_id, intro_price,"
@@ -155,9 +235,9 @@ class CouponMigrationTest {
         }
     }
 
-    private static void exec(Connection c, String sql) throws SQLException {
+    private static int exec(Connection c, String sql) throws SQLException {
         try (var st = c.createStatement()) {
-            st.executeUpdate(sql);
+            return st.executeUpdate(sql);
         }
     }
 }

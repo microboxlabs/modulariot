@@ -163,9 +163,16 @@ An unknown, expired, used-up, inactive or restricted code answers the same 422 `
 
 The `promo-codes` platform endpoints create and list `INTRO_PRICE` coupons with one code of the same text.
 
-### Migration V0.1.26
+### Migrations V0.1.26 and V0.1.27
 
-Stop all instances of the previous application version that use the database before running V0.1.26. Start the new version after the migration commits. The migration copies prices and redemption counts once. A rolling update allows the previous version to keep writing to the old tables after that copy.
+V0.1.26 copies prices and redemption counts to the new tables. A rolling update can run the previous version after that copy. V0.1.27 adds triggers for its writes:
+
+| Previous version writes | Effect |
+| --- | --- |
+| `promo_code.redemptions` | Takes or gives back the redemption on the promotion code and coupon with the same id. When either has none left, is inactive or out of its window, the update changes 0 rows and the checkout is refused. |
+| `product_offer.monthly_price`, `annual_price` | Become the offer's active `MONTHLY` and `ANNUAL` prices in its currency. A null deactivates that price. |
+
+Codes that the previous version creates in `promo_code` during the update have no promotion code. Create them again with the new version.
 
 After the new version accepts writes, rolling back the application also requires reconciling the billing data created or changed since the migration.
 

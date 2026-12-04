@@ -1,6 +1,10 @@
 -- Products, prices, coupons and promotion codes. Additive: promo_code and the price columns of product_offer stay
 -- for the application version before this one; this version no longer reads them.
 
+-- The previous version writes these tables during a rolling update. Its writes wait until the copies and the triggers
+-- below commit together.
+LOCK TABLE miot_core.promo_code, miot_core.product_offer, miot_core.product_subscription IN EXCLUSIVE MODE;
+
 CREATE TABLE miot_core.product (
     code        VARCHAR(32)   PRIMARY KEY,
     name        VARCHAR(80)   NOT NULL,
@@ -153,3 +157,119 @@ SELECT DISTINCT ON (s.organization_id, s.promo_code_id)
   FROM miot_core.product_subscription s
  WHERE s.promo_code_id IS NOT NULL AND (s.activated_at IS NOT NULL OR s.status <> 'CANCELED')
  ORDER BY s.organization_id, s.promo_code_id, s.created_at DESC;
+
+-- Writes of the application version before V0.1.26, which keeps running during a rolling update.
+-- A redemption taken or given back on promo_code is taken or given back on its promotion code and coupon. When
+-- either has none left, is inactive or out of its window, the promo_code update is skipped (0 rows). Deactivating
+-- a promo_code deactivates its promotion code; that update writes the loaded redemptions, which may be stale.
+CREATE FUNCTION miot_core.promo_code_redemptions_to_coupon() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    delta INTEGER := NEW.redemptions - OLD.redemptions;
+    pcode miot_core.promotion_code%ROWTYPE;
+    cpn   miot_core.coupon%ROWTYPE;
+BEGIN
+    IF NEW.active IS DISTINCT FROM OLD.active THEN
+        NEW.redemptions := OLD.redemptions;
+        UPDATE miot_core.promotion_code SET active = NEW.active, updated_at = now()
+         WHERE id = NEW.id AND code = NEW.code;
+        RETURN NEW;
+    END IF;
+    IF delta = 0 THEN
+        RETURN NEW;
+    END IF;
+    SELECT * INTO pcode FROM miot_core.promotion_code WHERE id = NEW.id AND code = NEW.code FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN NEW;
+    END IF;
+    SELECT * INTO cpn FROM miot_core.coupon WHERE id = pcode.coupon_id FOR UPDATE;
+    IF pcode.redemptions + delta < 0 OR cpn.redemptions + delta < 0 THEN
+        RETURN NULL;
+    END IF;
+    IF delta > 0 AND NOT (pcode.active AND cpn.active
+            AND (pcode.expires_at IS NULL OR pcode.expires_at > now())
+            AND (cpn.valid_from IS NULL OR cpn.valid_from <= now())
+            AND (cpn.valid_until IS NULL OR cpn.valid_until > now())
+            AND (pcode.max_redemptions IS NULL OR pcode.redemptions + delta <= pcode.max_redemptions)
+            AND (cpn.max_redemptions IS NULL OR cpn.redemptions + delta <= cpn.max_redemptions)) THEN
+        RETURN NULL;
+    END IF;
+    UPDATE miot_core.promotion_code SET redemptions = redemptions + delta WHERE id = pcode.id;
+    UPDATE miot_core.coupon SET redemptions = redemptions + delta WHERE id = cpn.id;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER trg_promo_code_redemptions BEFORE UPDATE OF redemptions, active ON miot_core.promo_code
+    FOR EACH ROW EXECUTE FUNCTION miot_core.promo_code_redemptions_to_coupon();
+
+-- The offer's price columns become its active MONTHLY and ANNUAL prices in its currency. A null column deactivates
+-- that price. The current version writes both and finds them equal.
+CREATE FUNCTION miot_core.product_offer_prices_to_price() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    want RECORD;
+BEGIN
+    FOR want IN SELECT * FROM (VALUES ('MONTHLY', NEW.monthly_price), ('ANNUAL', NEW.annual_price)) v(period, amount)
+    LOOP
+        UPDATE miot_core.product_price SET active = false, updated_by = NEW.updated_by, updated_at = now()
+         WHERE product = NEW.product AND offer = NEW.code AND currency = NEW.currency AND period = want.period
+           AND active AND amount IS DISTINCT FROM want.amount;
+        IF want.amount IS NOT NULL AND NOT EXISTS (SELECT 1 FROM miot_core.product_price
+                WHERE product = NEW.product AND offer = NEW.code AND currency = NEW.currency
+                  AND period = want.period AND active) THEN
+            INSERT INTO miot_core.product_price (product, offer, currency, period, amount, created_by, updated_by)
+            VALUES (NEW.product, NEW.code, NEW.currency, want.period, want.amount, NEW.updated_by, NEW.updated_by)
+            ON CONFLICT (product, offer, currency, period) WHERE active DO NOTHING;
+        END IF;
+    END LOOP;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER trg_product_offer_prices AFTER INSERT OR UPDATE OF monthly_price, annual_price
+    ON miot_core.product_offer FOR EACH ROW EXECUTE FUNCTION miot_core.product_offer_prices_to_price();
+
+-- A checkout of the previous version sets only promo_code_id: link its promotion code and record the redemption.
+CREATE FUNCTION miot_core.product_subscription_link_promo_code() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.promo_code_id IS NOT NULL AND NEW.promotion_code_id IS NULL THEN
+        NEW.promotion_code_id := (SELECT p.id FROM miot_core.promotion_code p
+                                    JOIN miot_core.promo_code q ON q.id = p.id AND q.code = p.code
+                                   WHERE p.id = NEW.promo_code_id);
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER trg_product_subscription_link_promo_code BEFORE INSERT OR UPDATE OF promo_code_id
+    ON miot_core.product_subscription FOR EACH ROW EXECUTE FUNCTION miot_core.product_subscription_link_promo_code();
+
+-- A redemption held by a checkout is recorded when the previous version creates it, and deleted when either version
+-- cancels it unpaid. The previous version gives back the counters through promo_code only for its own checkouts.
+CREATE FUNCTION miot_core.product_subscription_redemption() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    gone miot_core.promotion_redemption%ROWTYPE;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.promo_code_id IS NOT NULL AND NEW.promotion_code_id IS NOT NULL THEN
+            INSERT INTO miot_core.promotion_redemption (promotion_code_id, coupon_id, organization_id, subscription_id,
+                                                        offer, redeemed_by, redeemed_at)
+            SELECT p.id, p.coupon_id, NEW.organization_id, NEW.id, NEW.offer, NEW.created_by, NEW.created_at
+              FROM miot_core.promotion_code p WHERE p.id = NEW.promotion_code_id
+            ON CONFLICT (organization_id, coupon_id) DO NOTHING;
+        END IF;
+        RETURN NULL;
+    END IF;
+    IF OLD.status = 'PENDING' AND NEW.status = 'CANCELED' AND NEW.activated_at IS NULL THEN
+        DELETE FROM miot_core.promotion_redemption WHERE subscription_id = NEW.id RETURNING * INTO gone;
+        IF FOUND AND NEW.promo_code_id IS NULL THEN
+            UPDATE miot_core.promotion_code SET redemptions = redemptions - 1
+             WHERE id = gone.promotion_code_id AND redemptions > 0;
+            UPDATE miot_core.coupon SET redemptions = redemptions - 1 WHERE id = gone.coupon_id AND redemptions > 0;
+        END IF;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER trg_product_subscription_redemption AFTER INSERT OR UPDATE OF status
+    ON miot_core.product_subscription FOR EACH ROW EXECUTE FUNCTION miot_core.product_subscription_redemption();

@@ -163,21 +163,22 @@ An unknown, expired, used-up, inactive or restricted code answers the same 422 `
 
 The `promo-codes` platform endpoints create and list `INTRO_PRICE` coupons with one code of the same text.
 
-### Migrations V0.1.26 and V0.1.27
+### Migration V0.1.26
 
-V0.1.26 copies prices and redemption counts to the new tables. A rolling update can run the previous version after that copy. V0.1.27 adds triggers for its writes:
+V0.1.26 copies prices and redemption counts to the new tables and adds triggers for the writes of the previous version, which keeps running during a rolling update. It first locks `promo_code`, `product_offer` and `product_subscription`, so writes of the previous version wait until the copies and the triggers commit.
 
 | Previous version writes | Effect |
 | --- | --- |
 | `promo_code.redemptions` | Takes or gives back the redemption on the promotion code with the same id and code, and on its coupon. When either has none left, is inactive or out of its window, the update changes 0 rows and the checkout is refused. |
 | `promo_code.active = false` | Deactivates the promotion code with the same id and code. |
 | `product_offer.monthly_price`, `annual_price` | Become the offer's active `MONTHLY` and `ANNUAL` prices in its currency. A null deactivates that price. |
+| A checkout with `promo_code_id` | Sets `promotion_code_id` and records the redemption for the organization. |
+| A `PENDING` checkout set to `CANCELED` | Deletes its redemption. For a checkout of the new version it also gives back the redemption on the promotion code and the coupon. |
 
 Codes that the previous version creates in `promo_code` during the update have no promotion code. Create them again with the new version.
 
 During the update:
 
-- A `PENDING` checkout that one version creates and the other version cancels keeps its redemption.
 - A checkout through the previous version does not check the coupon's `offers`.
 
 After the new version accepts writes, rolling back the application also requires reconciling the billing data created or changed since the migration.

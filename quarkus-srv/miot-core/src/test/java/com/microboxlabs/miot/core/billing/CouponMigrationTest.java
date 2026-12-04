@@ -16,11 +16,13 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
-/** V0.1.26 and V0.1.27 on a database whose discount code has redemptions and subscriptions that used it. */
+/** V0.1.26 on a database whose discount code has redemptions and subscriptions that used it. */
 @QuarkusTest
 @TestProfile(PlatformTestProfile.class)
 class CouponMigrationTest {
@@ -156,6 +158,78 @@ class CouponMigrationTest {
         });
     }
 
+    @Test
+    void aCheckoutOfThePreviousVersionHoldsARedemptionUntilItIsCanceled() throws SQLException {
+        withMigratedCode(c -> {
+            exec(c, "INSERT INTO miot_core.organizations (slug, name, tenant_client_id, active) VALUES"
+                    + " ('m-old', 'O', 'o', true), ('m-mixed', 'M', 'm', true)");
+            UUID old = UUID.randomUUID();
+            assertEquals(1, exec(c, OLD_TAKE));
+            exec(c, subscription(old, "m-old", "PENDING", "NULL"));
+            assertEquals("7|7", one(c, "SELECT s.promotion_code_id || '|' || r.coupon_id"
+                    + " FROM miot_core.product_subscription s JOIN miot_core.promotion_redemption r"
+                    + " ON r.subscription_id = s.id WHERE s.id = '" + old + "'"));
+            assertEquals("3|3", counters(c));
+
+            assertEquals(1, exec(c, OLD_RELEASE));
+            exec(c, "UPDATE miot_core.product_subscription SET status = 'CANCELED', canceled_at = now()"
+                    + " WHERE id = '" + old + "'");
+            assertEquals("0", one(c, "SELECT count(*) FROM miot_core.promotion_redemption"
+                    + " WHERE subscription_id = '" + old + "'"));
+            assertEquals("2|2", counters(c));
+
+            UUID mixed = UUID.randomUUID();
+            assertEquals(1, exec(c, NEW_TAKE));
+            exec(c, "UPDATE miot_core.coupon SET redemptions = redemptions + 1 WHERE id = 7");
+            exec(c, subscription(mixed, "m-mixed", "PENDING", "NULL").replace("promo_code_id", "promotion_code_id"));
+            exec(c, "INSERT INTO miot_core.promotion_redemption (promotion_code_id, coupon_id, organization_id,"
+                    + " subscription_id) SELECT 7, 7, organization_id, id FROM miot_core.product_subscription"
+                    + " WHERE id = '" + mixed + "'");
+            exec(c, "UPDATE miot_core.product_subscription SET status = 'CANCELED', canceled_at = now()"
+                    + " WHERE id = '" + mixed + "'");
+            assertEquals("0", one(c, "SELECT count(*) FROM miot_core.promotion_redemption"
+                    + " WHERE subscription_id = '" + mixed + "'"));
+            assertEquals("2|2", counters(c));
+        });
+    }
+
+    @Test
+    void aWriteOfThePreviousVersionDuringTheMigrationReachesTheNewTables() throws Exception {
+        String db = "miot_mig_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
+                .toLowerCase(Locale.ROOT);
+        admin("CREATE DATABASE " + db);
+        String scratch = url.replaceFirst("/[^/?]+(\\?|$)", "/" + db + "$1");
+        try {
+            Flyway.configure().dataSource(scratch, user, password).locations("classpath:db/migration/core")
+                    .schemas("miot_core").createSchemas(true).target("0.1.25").load().migrate();
+            try (Connection old = DriverManager.getConnection(scratch, user, password);
+                    Connection watch = DriverManager.getConnection(scratch, user, password)) {
+                exec(old, "INSERT INTO miot_core.promo_code (id, code, product, offers, intro_price, intro_months,"
+                        + " max_redemptions, redemptions, valid_until, created_by) VALUES (7, 'MIG-BETA', 'trama',"
+                        + " '[\"STARTER\",\"PRO\"]', 450, 3, 5, 4, '2099-01-01T00:00:00Z', 'someone@example.test')");
+                old.setAutoCommit(false);
+                assertEquals(1, exec(old, OLD_TAKE));
+                CompletableFuture<Void> migration = CompletableFuture.runAsync(() -> Flyway.configure()
+                        .dataSource(scratch, user, password).locations("classpath:db/migration/core")
+                        .schemas("miot_core").target("0.1.26").load().migrate());
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                while (!"1".equals(one(watch, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                        + " AND wait_event_type = 'Lock'"))) {
+                    assertFalse(migration.isDone(), "the migration did not wait for the open write");
+                    assertTrue(System.nanoTime() < deadline, "the migration never waited for the open write");
+                    Thread.onSpinWait();
+                }
+                old.commit();
+                migration.get(60, TimeUnit.SECONDS);
+
+                assertEquals("5|5", counters(watch));
+                assertEquals(0, exec(watch, NEW_TAKE));
+            }
+        } finally {
+            admin("DROP DATABASE IF EXISTS " + db + " WITH (FORCE)");
+        }
+    }
+
     private static String counters(Connection c) throws SQLException {
         return one(c, "SELECT p.redemptions || '|' || c.redemptions FROM miot_core.promotion_code p"
                 + " JOIN miot_core.coupon c ON c.id = p.coupon_id WHERE p.id = 7");
@@ -179,7 +253,7 @@ class CouponMigrationTest {
                         + " '[\"STARTER\",\"PRO\"]', 450, 3, 5, 2, '2099-01-01T00:00:00Z', 'someone@example.test')");
             }
             Flyway.configure().dataSource(scratch, user, password).locations("classpath:db/migration/core")
-                    .schemas("miot_core").load().migrate();
+                    .schemas("miot_core").target("0.1.26").load().migrate();
             try (Connection c = DriverManager.getConnection(scratch, user, password)) {
                 check.run(c);
             }

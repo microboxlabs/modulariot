@@ -27,7 +27,9 @@ const product = { params: Promise.resolve({ product: "trama" }) };
 const promo = {
   params: Promise.resolve({ product: "trama", code: "BETA-2026" }),
 };
-const orgPlan = { params: Promise.resolve({ slug: "acme sa", product: "trama" }) };
+const orgPlan = {
+  params: Promise.resolve({ slug: "acme sa", product: "trama" }),
+};
 
 function jsonRequest(method: string, body: unknown): Request {
   return new Request("http://localhost", {

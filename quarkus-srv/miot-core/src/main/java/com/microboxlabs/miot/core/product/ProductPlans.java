@@ -60,40 +60,50 @@ public class ProductPlans {
     /** The plan in force for a top-level organization. Needs a session. */
     public Uni<PlanView> effective(Long organizationId, String product) {
         Instant now = clock.instant();
-        return ProductPlan.find(organizationId, product).flatMap(manual -> inForce(manual, now)
-                ? fromManual(product, manual)
-                : fromSubscriptionOrTrial(organizationId, product, now));
+        return ProductPlan.find(organizationId, product)
+                .flatMap(manual -> inForce(manual, now) ? Uni.createFrom().item(choose(manual, null, null, now))
+                        : subscriptionOrTrial(organizationId, product, now))
+                .flatMap(choice -> choice.offer() == null ? Uni.createFrom().item(none(product))
+                        : ProductOffer.byCode(product, choice.offer()).map(offer -> view(product, choice, offer)));
     }
 
-    private static Uni<PlanView> fromSubscriptionOrTrial(Long organizationId, String product, Instant now) {
-        return ProductSubscription.findGranting(organizationId, product, now).flatMap(sub -> sub != null
-                ? fromSubscription(product, sub, now)
-                : ProductTrial.find(organizationId, product).flatMap(trial -> fromTrial(product, trial, now)));
+    private static Uni<Choice> subscriptionOrTrial(Long organizationId, String product, Instant now) {
+        return ProductSubscription.findGranting(organizationId, product, now)
+                .flatMap(sub -> sub != null ? Uni.createFrom().item(choose(null, sub, null, now))
+                        : ProductTrial.find(organizationId, product).map(trial -> choose(null, null, trial, now)));
     }
 
-    private static boolean inForce(ProductPlan manual, Instant now) {
+    /** What the plan in force is made of; {@code offer} is null with {@code NONE}. */
+    public record Choice(Status status, String offer, Dates dates, String source) {
+    }
+
+    /**
+     * The plan in force from an organization's platform plan, its subscription giving access
+     * ({@link ProductSubscription#granting}) and its trial, any of them null.
+     */
+    public static Choice choose(ProductPlan manual, ProductSubscription granting, ProductTrial trial, Instant now) {
+        if (inForce(manual, now)) {
+            return new Choice(Status.ACTIVE, manual.offer, new Dates(manual.validUntil, null, null, null),
+                    manual.source.name());
+        }
+        if (granting != null) {
+            boolean intro = granting.introUntil != null && granting.introUntil.isAfter(now);
+            return new Choice(Status.valueOf(granting.status.name()), granting.offer, new Dates(granting.paidUntil,
+                    null, intro ? granting.introUntil : null, intro ? granting.introPrice : null), SOURCE_SUBSCRIPTION);
+        }
+        if (trial != null && trial.endsAt.isAfter(now)) {
+            return new Choice(Status.TRIAL, trial.offer, new Dates(trial.endsAt, trial.endsAt, null, null),
+                    SOURCE_TRIAL);
+        }
+        return new Choice(Status.NONE, null, null, null);
+    }
+
+    public static boolean inForce(ProductPlan manual, Instant now) {
         return manual != null && (manual.validUntil == null || manual.validUntil.isAfter(now));
     }
 
-    private static Uni<PlanView> fromManual(String product, ProductPlan manual) {
-        return ProductOffer.byCode(product, manual.offer).map(offer -> view(product, Status.ACTIVE, offer,
-                new Dates(manual.validUntil, null, null, null), manual.source.name()));
-    }
-
-    private static Uni<PlanView> fromSubscription(String product, ProductSubscription sub, Instant now) {
-        boolean intro = sub.introUntil != null && sub.introUntil.isAfter(now);
-        Dates dates = new Dates(sub.paidUntil, null, intro ? sub.introUntil : null, intro ? sub.introPrice : null);
-        return ProductOffer.byCode(product, sub.offer).map(offer -> view(product, Status.valueOf(sub.status.name()),
-                offer, dates, SOURCE_SUBSCRIPTION));
-    }
-
-    private static Uni<PlanView> fromTrial(String product, ProductTrial trial, Instant now) {
-        if (trial == null || !trial.endsAt.isAfter(now)) {
-            return Uni.createFrom().item(new PlanView(product, Status.NONE, null, null, null, null, null, null, null,
-                    null));
-        }
-        return ProductOffer.byCode(product, trial.offer).map(offer -> view(product, Status.TRIAL, offer,
-                new Dates(trial.endsAt, trial.endsAt, null, null), SOURCE_TRIAL));
+    private static PlanView none(String product) {
+        return new PlanView(product, Status.NONE, null, null, null, null, null, null, null, null);
     }
 
     /** Sets the plan of a top-level organization and writes the audit event {@value #AUDIT_ACTION}. */
@@ -126,7 +136,11 @@ public class ProductPlans {
         return Organization.lockById(topLevel(org).id);
     }
 
-    private Uni<ProductPlan> save(Organization org, String product, ProductPlan existing, String offer,
+    /**
+     * Writes the organization's platform plan and the audit event {@value #AUDIT_ACTION}. Needs a transaction with
+     * the organization locked.
+     */
+    public Uni<ProductPlan> save(Organization org, String product, ProductPlan existing, String offer,
             Source source, Instant validUntil, String actor) {
         ProductPlan row = existing != null ? existing : new ProductPlan();
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -146,13 +160,16 @@ public class ProductPlans {
                 .call(saved -> Panache.flush());
     }
 
-    private record Dates(Instant validUntil, Instant trialEndsAt, Instant introUntil, Long introPrice) {
+    public record Dates(Instant validUntil, Instant trialEndsAt, Instant introUntil, Long introPrice) {
     }
 
-    private static PlanView view(String product, Status status, ProductOffer offer, Dates dates, String source) {
-        return new PlanView(product, status, new OfferRef(offer.code(), offer.name), ProductOffers.limitsOf(offer),
-                ProductOffers.featuresOf(offer), dates.validUntil(), dates.trialEndsAt(), dates.introUntil(),
-                dates.introPrice(), source);
+    /** {@code offer} is the choice's offer; null when it was removed. */
+    public static PlanView view(String product, Choice choice, ProductOffer offer) {
+        return new PlanView(product, choice.status(), new OfferRef(choice.offer(), offer == null ? choice.offer()
+                : offer.name), offer == null ? null : ProductOffers.limitsOf(offer),
+                offer == null ? null : ProductOffers.featuresOf(offer), choice.dates().validUntil(),
+                choice.dates().trialEndsAt(), choice.dates().introUntil(), choice.dates().introPrice(),
+                choice.source());
     }
 
     private static Source source(String value) {

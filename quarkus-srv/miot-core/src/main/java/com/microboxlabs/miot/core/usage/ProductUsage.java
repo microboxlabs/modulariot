@@ -8,6 +8,7 @@ import com.microboxlabs.miot.core.iam.Caller;
 import com.microboxlabs.miot.core.iam.FixedWindowLimiter;
 import com.microboxlabs.miot.core.iam.model.IamUser;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.product.Product;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -225,8 +226,10 @@ public class ProductUsage {
         }
     }
 
-    /** Per organization, the latest report of each user and installation with a report day in the range. */
-    public Uni<UsageView> read(String fromParam, String toParam) {
+    private record Range(LocalDate from, LocalDate to) {
+    }
+
+    private Range range(String fromParam, String toParam) {
         LocalDate to;
         LocalDate from;
         try {
@@ -235,12 +238,54 @@ public class ProductUsage {
             from = fromParam == null || fromParam.isBlank() ? to.minusDays(DEFAULT_RANGE_DAYS)
                     : LocalDate.parse(fromParam);
         } catch (DateTimeParseException e) {
-            return Uni.createFrom().failure(new Refused(400, RANGE_INVALID, "from and to must be dates (YYYY-MM-DD)"));
+            throw new Refused(400, RANGE_INVALID, "from and to must be dates (YYYY-MM-DD)");
         }
         if (from.isAfter(to) || ChronoUnit.DAYS.between(from, to) > MAX_RANGE_DAYS) {
-            return Uni.createFrom().failure(new Refused(400, RANGE_INVALID,
-                    "from must not be after to, and the range is " + MAX_RANGE_DAYS + " days at most"));
+            throw new Refused(400, RANGE_INVALID,
+                    "from must not be after to, and the range is " + MAX_RANGE_DAYS + " days at most");
         }
+        return new Range(from, to);
+    }
+
+    /** One organization's usage of a product: the latest report of each user and installation in the range. */
+    public record OrganizationUsageView(String product, String slug, String name, LocalDate from, LocalDate to,
+            List<ReportView> reports) {
+    }
+
+    /** {@code slug} may be a sub-account; its own reports are read. 404 {@code organization_not_found}. */
+    public Uni<OrganizationUsageView> readOrganization(String product, String slug, String fromParam,
+            String toParam) {
+        Range r;
+        try {
+            r = range(fromParam, toParam);
+        } catch (Refused e) {
+            return Uni.createFrom().failure(e);
+        }
+        return Panache.withSession(() -> Product.byCode(product).flatMap(p -> {
+            if (p == null) {
+                throw new Refused(404, "product_not_found", "Unknown product: " + product);
+            }
+            return Organization.findBySlug(slug);
+        }).flatMap(org -> {
+            if (org == null) {
+                throw new Refused(404, "organization_not_found", "Organization not found: " + slug);
+            }
+            return ProductUsageReport.latestOf(product, org.id, r.from(), r.to())
+                    .map(rows -> new OrganizationUsageView(product, org.slug, org.name, r.from(), r.to(),
+                            rows.stream().map(this::view).toList()));
+        }));
+    }
+
+    /** Per organization, the latest report of each user and installation with a report day in the range. */
+    public Uni<UsageView> read(String fromParam, String toParam) {
+        Range r;
+        try {
+            r = range(fromParam, toParam);
+        } catch (Refused e) {
+            return Uni.createFrom().failure(e);
+        }
+        LocalDate from = r.from();
+        LocalDate to = r.to();
         return Panache.withSession(() -> ProductUsageReport.latest(TRAMA, from, to)
                 .flatMap(rows -> organizations(rows).map(orgs -> new UsageView(TRAMA, from, to,
                         group(rows, orgs)))));

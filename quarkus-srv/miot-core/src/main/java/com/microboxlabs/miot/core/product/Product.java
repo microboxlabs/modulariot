@@ -1,0 +1,57 @@
+package com.microboxlabs.miot.core.product;
+
+import io.quarkus.hibernate.reactive.panache.PanacheEntityBase;
+import io.smallrye.mutiny.Uni;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.List;
+
+/** A product the platform sells. An ARCHIVED product is not sold; its plans and subscriptions stay. */
+@Entity
+@Table(name = "product", schema = "miot_core")
+public class Product extends PanacheEntityBase {
+
+    public enum Status { ACTIVE, ARCHIVED }
+
+    @Id
+    public String code;
+
+    @Column(nullable = false)
+    public String name;
+
+    public String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    public Status status;
+
+    @Column(name = "created_by")
+    public String createdBy;
+
+    @Column(name = "created_at", nullable = false)
+    public Instant createdAt;
+
+    @Column(name = "updated_by")
+    public String updatedBy;
+
+    @Column(name = "updated_at", nullable = false)
+    public Instant updatedAt;
+
+    public static Uni<Product> byCode(String code) {
+        return findById(code);
+    }
+
+    static Uni<Product> lockByCode(String code) {
+        return findById(code, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    public static Uni<List<Product>> listOrdered() {
+        return find("order by code").list();
+    }
+}

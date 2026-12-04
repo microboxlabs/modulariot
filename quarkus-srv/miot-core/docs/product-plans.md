@@ -2,7 +2,7 @@
 
 What an organization may use of a product, and how it pays for it. Code: `com.microboxlabs.miot.core.product` and `com.microboxlabs.miot.core.billing`. This service does not enforce limits. The product reads the plan and applies it.
 
-The only product is `trama`.
+Products are rows of `miot_core.product`. The seeded product is `trama`. An `ARCHIVED` product is not sold: its public offers, checkout, trial and code redemption answer 404 `product_not_found`. Its plans and subscriptions stay.
 
 ## Plan in force
 
@@ -37,7 +37,9 @@ The first match wins:
 
 ## Offers
 
-Table `miot_core.product_offer`. Prices are whole CLP with VAT. The annual price is a separate field.
+Table `miot_core.product_offer` holds limits and features. Prices are rows of `miot_core.product_price`: one active price per offer, currency and period (`MONTHLY`, `ANNUAL`), with the providers that sell it (`["MERCADOPAGO"]`). Amounts are whole units with VAT. A changed price is a new row; the old row stays, inactive. Checkout charges the active price in the offer's currency.
+
+The public offers endpoint takes `currency`, `monthlyPrice` and `annualPrice` from the active prices in the offer's currency. Writes copy those two prices to `product_offer.monthly_price` and `annual_price`, which the previous application version reads.
 
 | Code | Name | Monthly | Annual | `members` | `sharedBoards` | `invitedReaders` | `minRefreshSeconds` | Sold online |
 |---|---|---|---|---|---|---|---|---|
@@ -59,7 +61,9 @@ Table `miot_core.product_offer`. Prices are whole CLP with VAT. The annual price
 | Method and path | Who | Purpose |
 |---|---|---|
 | `GET /api/v1/products/{product}/offers` | anyone, no token | Visible offers in display order. `Cache-Control: public, max-age=300` |
-| `PUT /api/v1/platform/products/{product}/offers/{code}` | platform owner | Create or replace an offer |
+| `PUT /api/v1/platform/products/{product}/offers/{code}` | platform owner | Create or replace an offer and its prices in its currency |
+
+The platform endpoints for products, prices, coupons and customers are in [Platform endpoints](#platform-endpoints).
 
 **PUT body**
 
@@ -71,7 +75,7 @@ Table `miot_core.product_offer`. Prices are whole CLP with VAT. The annual price
  "sortOrder":20,"visible":true,"purchasable":true}
 ```
 
-Every limit and feature key is required. Unknown keys are refused. A limit is a non-negative integer or null. A purchasable offer needs `monthlyPrice`. A subscription keeps the price it was bought at.
+Every limit and feature key is required. Unknown keys are refused. A limit is a non-negative integer or null. A purchasable offer needs `monthlyPrice`. A null price deactivates that period. A subscription keeps the price it was bought at.
 
 ## Platform plan
 
@@ -125,8 +129,8 @@ Body `{"error": "<message>", "code": "<code>"}`.
 |---|---|
 | 400 | `invalid_request` |
 | 403 | `user_token_required` (not a person's token); other 403s have no body code |
-| 404 | `organization_not_found`, `product_not_found`, `offer_not_found`, `subscription_not_found`, `promo_code_not_found` |
-| 409 | `not_top_level`, `subscription_exists`, `trial_disabled`, `trial_used`, `trial_not_eligible`, `promo_code_exists` |
+| 404 | `organization_not_found`, `product_not_found`, `offer_not_found`, `subscription_not_found`, `promo_code_not_found`, `coupon_not_found` |
+| 409 | `not_top_level`, `subscription_exists`, `plan_exists`, `trial_disabled`, `trial_used`, `trial_not_eligible`, `promo_code_exists`, `product_exists` |
 | 422 | `offer_not_purchasable`, `promo_code_invalid`, `billing_provider_rejected` (the message is the provider's reason) |
 | 429 | `too_many_attempts` |
 | 502 | `billing_provider_error` |
@@ -136,26 +140,78 @@ Body `{"error": "<message>", "code": "<code>"}`.
 
 One per organization and product, for 14 days, with the limits of `PRO`. Refused with `trial_not_eligible` when the organization already paid a subscription. Off unless `MIOT_BILLING_TRIAL_ENABLED=true`.
 
-## Discount codes
+## Coupons and promotion codes
 
-A code charges `introPrice` for `introMonths` monthly charges, then the offer's price. The service changes the amount at the provider after the last introductory charge. Codes are stored in upper case and compared without case.
+A coupon is the discount. A promotion code is the text a customer types; one coupon has many codes. An organization redeems a coupon once, whatever code it uses. Codes are stored in upper case and compared without case.
 
-| Method and path | Who |
-|---|---|
-| `POST /api/v1/platform/products/{product}/promo-codes` | platform owner |
-| `GET /api/v1/platform/products/{product}/promo-codes` | platform owner |
-| `POST /api/v1/platform/products/{product}/promo-codes/{code}/deactivate` | platform owner |
+| Coupon `type` | `value` | Effect on the first `months` monthly charges |
+|---|---|---|
+| `INTRO_PRICE` | amount, in `currency` | The charge is `value` |
+| `PERCENT_OFF` | 1 to 99 | The charge is the price minus `value` percent, rounded |
+| `AMOUNT_OFF` | amount, in `currency` | The charge is the price minus `value` |
+| `COURTESY` | none | A `PROMO` plan of the offer for `months` months, with no subscription and no charge |
 
-**Create the beta code**
+After the last discounted charge the service changes the amount at the provider to the list price. Discounts apply only to `MONTHLY`. A coupon whose result is zero or less, or whose currency differs from the price, is refused at checkout.
 
-```json
-{"code":"BETA","offers":["STARTER","PRO","TEAM"],"introPrice":450,"introMonths":3,
- "maxRedemptions":100,"validFrom":null,"validUntil":"2027-03-31T00:00:00Z"}
-```
+A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Replacing or canceling a `PENDING` checkout gives them back.
 
-`offers` must be sold online. `maxRedemptions` null means no cap. A checkout takes one redemption. Replacing or canceling a `PENDING` checkout gives it back. An organization uses a code once.
+A `COURTESY` code is redeemed with `POST /api/v1/orgs/{org}/products/{product}/promo-codes/redeem` `{code, offer}`. It answers 201 with the plan in force. A `PROMO` plan of the same offer is extended. With an `ACTIVE` or `PAST_DUE` subscription it answers 409 `subscription_exists`; with a `MANUAL` plan in force, 409 `plan_exists`. At checkout a `COURTESY` code answers 422 `promo_code_invalid`.
 
-An unknown, expired, used-up or inactive code answers the same 422 `promo_code_invalid`. Each organization gets 10 code checks per hour, counted by each instance on its own (`miot.billing.promo.rate-limit`, `miot.billing.promo.rate-window`). Checkouts with a code count too.
+`POST /promo-codes/check` answers `{code, offers, introPrice, introMonths}` and adds `type` for every type except `INTRO_PRICE`. For `PERCENT_OFF` and `AMOUNT_OFF`, `introPrice` is the charge for the requested offer. For `COURTESY` it is 0.
+
+An unknown, expired, used-up, inactive or restricted code answers the same 422 `promo_code_invalid`. Each organization gets 10 code checks per hour, counted by each instance on its own (`miot.billing.promo.rate-limit`, `miot.billing.promo.rate-window`). Checkouts and redemptions with a code count too.
+
+The `promo-codes` platform endpoints create and list `INTRO_PRICE` coupons with one code of the same text.
+
+### Migration V0.1.26
+
+V0.1.26 copies prices and redemption counts to the new tables and adds triggers for the writes of the previous version, which keeps running during a rolling update. It first locks `product_offer`, `product_subscription` and `promo_code`, so writes of the previous version wait until the copies and the triggers commit.
+
+| Previous version writes | Effect |
+| --- | --- |
+| A new `promo_code` | Creates an `INTRO_PRICE` coupon and links its promotion code to the legacy row. |
+| `promo_code.redemptions` | Takes or gives back the redemption on the linked promotion code and on its coupon. When either has none left, is inactive or out of its window, the update changes 0 rows and the checkout is refused. |
+| `promo_code.active = false` | Deactivates the linked promotion code. |
+| `product_offer.monthly_price`, `annual_price` | Become the offer's active `MONTHLY` and `ANNUAL` prices in its currency. A null deactivates that price. |
+| A checkout with `promo_code_id` | Sets `promotion_code_id` and records the redemption for the organization. |
+| A `PENDING` checkout set to `CANCELED` | Deletes its redemption. For a checkout of the new version it also gives back the redemption on the promotion code and the coupon. |
+
+A checkout of the new version sets `promo_code_id` when it is first paid and uses a coupon linked to a legacy code. This lets the previous version see that the organization already used the coupon.
+
+During the update:
+
+- A checkout through the previous version does not check the coupon's `offers`.
+- When the new version cancels an unpaid checkout of the previous version, `promo_code.redemptions` keeps the redemption, and the previous version can refuse the code's last redemptions.
+
+After the new version accepts writes, rolling back the application also requires reconciling the billing data created or changed since the migration.
+
+## Platform endpoints
+
+All paths start with `/api/v1/platform/products` and need a platform owner. Lists take `page` (from 0) and `size` (default 50, at most 200) and answer `{items, total, page, size}`.
+
+| Method and path | Body or query | Answer |
+|---|---|---|
+| `GET /` | | Products `[{code, name, description, status}]` |
+| `POST /` | `{code, name, description}` | 201, the product. 409 `product_exists` |
+| `PUT /{product}` | `{name, description, status}` | The product. `status` is `ACTIVE` or `ARCHIVED` |
+| `GET /{product}/offers` | | Every offer with its active prices |
+| `GET /{product}/offers/{code}/prices` | | `[{id, currency, period, amount, providers, active}]` |
+| `PUT /{product}/offers/{code}/prices` | `{prices: [{currency, period, amount, providers}]}` | The active prices. Prices left out are deactivated |
+| `GET /{product}/coupons` | | Coupons with redemption counts |
+| `POST /{product}/coupons` | `{name, type, value, currency, months, offers, validFrom, validUntil, maxRedemptions}` | 201, the coupon |
+| `PUT /{product}/coupons/{id}` | `{name, offers, validFrom, validUntil, maxRedemptions}` | The coupon. Type, value and months do not change |
+| `POST /{product}/coupons/{id}/deactivate` | | The coupon, inactive |
+| `GET /{product}/promotion-codes` | `coupon`, `active`, `text` | Page of codes |
+| `POST /{product}/promotion-codes` | `{coupon, code, maxRedemptions, expiresAt, organization, email}` | 201, the code. `code` null generates one. 409 `promo_code_exists` |
+| `POST /{product}/promotion-codes/batch` | `{coupon, prefix, count, expiresAt}` | 201 `{coupon, codes}`: `count` (1 to 500) single-use codes |
+| `POST /{product}/promotion-codes/{code}/deactivate` | | The code, inactive |
+| `GET /{product}/redemptions` | `coupon`, `organization`, `text` | Page of `{id, code, coupon, organization, offer, subscriptionId, planValidUntil, redeemedBy, redeemedAt}` |
+| `GET /{product}/subscribers` | `status`, `offer`, `source`, `text` | Page of `{organization, members, plan, subscription}` |
+| `GET /{product}/summary` | | Counts by offer and source, active subscriptions, monthly recurring amount per currency, redemptions per coupon |
+| `GET /{product}/orgs/{slug}/usage` | `from`, `to` | `{product, slug, name, from, to, reports}`: latest usage report per user |
+| `POST /{product}/subscriptions/{id}/cancel` | `{reason}` (1 to 500 characters) | The subscription, `CANCELED` at the provider. Stores who canceled and the reason |
+
+`subscribers` `status` matches the plan status or the subscription status. `organization` on a code is a top-level organization slug; a code restricts to an organization or an e-mail, not both.
 
 ## Provider notices
 
@@ -189,7 +245,13 @@ In the provider's panel, set the webhook URL to `https://<public host>/webhooks/
 |---|---|
 | `product-plan.updated` | Platform plan set |
 | `product-offer.updated` | Offer created or replaced |
-| `promo-code.created`, `promo-code.deactivated` | Code changes |
+| `product.created`, `product.updated` | Product changes |
+| `product-price.updated` | Prices replaced |
+| `coupon.created`, `coupon.updated`, `coupon.deactivated` | Coupon changes |
+| `promotion-code.created`, `promotion-code.generated`, `promotion-code.deactivated` | Code changes |
+| `promo-code.created`, `promo-code.deactivated` | Code changes through the `promo-codes` endpoints |
+| `promotion-code.redeemed` | A `COURTESY` code granted a plan |
 | `product-trial.started` | Trial started |
 | `subscription.checkout`, `subscription.canceled` | Owner actions |
+| `subscription.canceled-by-platform` | Platform cancellation, with `reason` |
 | `subscription.activated`, `subscription.past-due`, `subscription.canceled-by-provider`, `subscription.amount-changed` | Provider events and the end of the introductory price |

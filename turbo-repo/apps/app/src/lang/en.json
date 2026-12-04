@@ -2175,6 +2175,7 @@
             },
             "datesHelp": "Dates are UTC: from the start of the \"Valid from\" day to the end of the \"Valid until\" day. Empty: no limit.",
             "noOffers": "Trama has no offers sold online.",
+            "offersLoadError": "Could not load the offers.",
             "create": "Create code",
             "creating": "Creating…",
             "created": "{code} was created.",
@@ -2425,7 +2426,9 @@
           },
           "sources": {
             "MANUAL": "Manual (courtesy)",
-            "PROMO": "Promotion"
+            "PROMO": "Promotion",
+            "SUBSCRIPTION": "Subscription",
+            "TRIAL": "Trial"
           },
           "chooseOffer": "Choose an offer",
           "formHelp": "Set a manual plan. Date in UTC, to the end of the day; empty: no end.",
@@ -2435,6 +2438,7 @@
           "saved": "The plan was set.",
           "saveError": "Could not set the plan.",
           "loadError": "Could not load the plan.",
+          "offersLoadError": "Could not load the offers.",
           "errors": {
             "offer": "Choose an offer.",
             "validUntil": "The date must be today or later."

@@ -56,6 +56,8 @@ describe("toPromoCodeRequest", () => {
     [{ introMonths: "25" }, "introMonths"],
     [{ introMonths: "0" }, "introMonths"],
     [{ maxRedemptions: "0" }, "maxRedemptions"],
+    [{ maxRedemptions: "2147483648" }, "maxRedemptions"],
+    [{ introPrice: "9007199254740993" }, "introPrice"],
     [{ validFrom: "2027-02-01", validUntil: "2027-01-31" }, "window"],
   ] as const)("refuses %o as %s", (change, error) => {
     expect(toPromoCodeRequest({ ...valid, ...change })).toEqual({

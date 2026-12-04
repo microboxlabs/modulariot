@@ -41,6 +41,7 @@ const dict = {
     save: "Set plan",
     subAccount: "Uses the plan of {parent}.",
     statuses: { ACTIVE: "Active" },
+    sources: { MANUAL: "Manual (courtesy)" },
   },
 };
 
@@ -65,7 +66,9 @@ describe("OrgProductPlanCard", () => {
     expect(
       screen.getByText("Pro (PRO)", { selector: "dd" })
     ).toBeInTheDocument();
-    expect(screen.getByText("MANUAL")).toBeInTheDocument();
+    expect(
+      screen.getByText("Manual (courtesy)", { selector: "dd" })
+    ).toBeInTheDocument();
   });
 
   it("sets a manual plan", async () => {

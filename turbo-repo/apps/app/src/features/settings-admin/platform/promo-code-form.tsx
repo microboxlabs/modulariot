@@ -19,6 +19,7 @@ import {
 
 interface PromoCodeFormProps {
   readonly offers: readonly ProductOffer[];
+  readonly offersFailed: boolean;
   readonly onCreate: (request: CreatePromoCodeRequest) => Promise<unknown>;
   readonly dict: I18nRecord;
 }
@@ -41,6 +42,7 @@ const TEXT_FIELDS: readonly {
 /** Creates a discount code. Only offers sold online can carry one. */
 export default function PromoCodeForm({
   offers,
+  offersFailed,
   onCreate,
   dict,
 }: PromoCodeFormProps) {
@@ -102,7 +104,12 @@ export default function PromoCodeForm({
         <legend className="text-sm font-medium text-gray-900 dark:text-white">
           {tr("fields.offers", dict)}
         </legend>
-        {purchasable.length === 0 && (
+        {offersFailed && (
+          <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+            {tr("offersLoadError", dict)}
+          </p>
+        )}
+        {!offersFailed && purchasable.length === 0 && (
           <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
             {tr("noOffers", dict)}
           </p>

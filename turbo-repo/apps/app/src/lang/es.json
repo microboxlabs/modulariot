@@ -2175,6 +2175,7 @@
             },
             "datesHelp": "Las fechas son en UTC: desde el inicio del día de \"Vigente desde\" hasta el final del día de \"Vigente hasta\". Vacías: sin límite.",
             "noOffers": "Trama no tiene ofertas que se vendan en línea.",
+            "offersLoadError": "No se pudieron cargar las ofertas.",
             "create": "Crear código",
             "creating": "Creando…",
             "created": "Se creó {code}.",
@@ -2425,7 +2426,9 @@
           },
           "sources": {
             "MANUAL": "Manual (cortesía)",
-            "PROMO": "Promoción"
+            "PROMO": "Promoción",
+            "SUBSCRIPTION": "Suscripción",
+            "TRIAL": "Prueba"
           },
           "chooseOffer": "Elige una oferta",
           "formHelp": "Asignar un plan manual. Fecha en UTC, hasta el final del día; vacía: sin término.",
@@ -2435,6 +2438,7 @@
           "saved": "Se asignó el plan.",
           "saveError": "No se pudo asignar el plan.",
           "loadError": "No se pudo cargar el plan.",
+          "offersLoadError": "No se pudieron cargar las ofertas.",
           "errors": {
             "offer": "Elige una oferta.",
             "validUntil": "La fecha debe ser hoy o posterior."

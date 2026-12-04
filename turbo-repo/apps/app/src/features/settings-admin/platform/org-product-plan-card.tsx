@@ -64,7 +64,10 @@ function PlanFacts({ plan, dict, lang }: PlanFactsProps) {
       label: tr("status", dict),
       value: trDynamic(`statuses.${plan.status}`, dict),
     },
-    { label: tr("source", dict), value: plan.source },
+    {
+      label: tr("source", dict),
+      value: plan.source ? trDynamic(`sources.${plan.source}`, dict) : null,
+    },
     {
       label: tr("validUntil", dict),
       value: formatDate(plan.validUntil, lang) ?? tr("noEnd", dict),
@@ -102,7 +105,7 @@ function OrgProductPlanSession({
     slug,
     TRAMA_PRODUCT
   );
-  const { offers } = useProductOffers(TRAMA_PRODUCT);
+  const { offers, error: offersError } = useProductOffers(TRAMA_PRODUCT);
   const [draft, setDraft] = useState<PlanDraft>(EMPTY_DRAFT);
   const [problem, setProblem] = useState<PlanDraftError | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -204,6 +207,11 @@ function OrgProductPlanSession({
           <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
             {tr("formHelp", dict)}
           </p>
+          {offersError && (
+            <p className="mt-3 text-sm text-red-600 dark:text-red-400">
+              {tr("offersLoadError", dict)}
+            </p>
+          )}
           {problem && (
             <p className="mt-3 text-sm text-red-600 dark:text-red-400">
               {trDynamic(`errors.${problem}`, dict)}

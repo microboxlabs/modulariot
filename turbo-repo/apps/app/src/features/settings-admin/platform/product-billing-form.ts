@@ -40,10 +40,14 @@ export type FormResult<T, E> =
 /** The same pattern as `PromoCodes.CODE`, after upper-casing. */
 const CODE = /^[A-Z0-9_-]{3,40}$/;
 const WHOLE = /^\d+$/;
+/** `maxRedemptions` is a Java `Integer`. */
+const MAX_INT = 2_147_483_647;
 
 function wholeNumber(text: string): number | null {
   const trimmed = text.trim();
-  return WHOLE.test(trimmed) ? Number(trimmed) : null;
+  if (!WHOLE.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) ? value : null;
 }
 
 /** Start of the UTC day. */
@@ -75,7 +79,10 @@ export function toPromoCodeRequest(
   }
   const maxText = draft.maxRedemptions.trim();
   const maxRedemptions = maxText ? wholeNumber(maxText) : null;
-  if (maxText && (maxRedemptions === null || maxRedemptions < 1)) {
+  if (
+    maxText &&
+    (maxRedemptions === null || maxRedemptions < 1 || maxRedemptions > MAX_INT)
+  ) {
     return invalid("maxRedemptions");
   }
   const validFrom = dayStart(draft.validFrom);

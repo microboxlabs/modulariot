@@ -140,14 +140,36 @@ describe("Breadcrumb", () => {
       expect(screen.getByRole("link", { name: "Flota" })).toBeVisible();
     });
 
-    it("shows only the current page when nothing above leads anywhere", () => {
+    it("shows the level above as plain text when nothing above leads anywhere", () => {
       narrow();
       render(
         <Breadcrumb path={[{ label: "Viajes" }, { label: "Despachos" }]} />
       );
       expect(screen.getByText("Despachos")).toBeVisible();
-      expect(screen.queryByText("Viajes")).toBeNull();
+      expect(screen.getByText("Viajes")).toBeVisible();
       expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("shows only the nearest level above, with all of them in its menu", () => {
+      narrow();
+      const onRename = vi.fn();
+      render(
+        <Breadcrumb
+          path={[
+            { label: "Dashboards", href: "/es/dashboards" },
+            { label: "Operaciones", onOpen: vi.fn() },
+            { label: "Resumen", onRename },
+          ]}
+        />
+      );
+      expect(screen.queryByText("Dashboards")).toBeNull();
+      fireEvent.click(screen.getByText("Operaciones"));
+      expect(screen.getByRole("link", { name: "Dashboards" })).toBeVisible();
+      fireEvent.click(screen.getByText("Resumen"));
+      const input = screen.getByRole("textbox");
+      fireEvent.change(input, { target: { value: "Semana" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(onRename).toHaveBeenCalledWith("Semana");
     });
   });
 });

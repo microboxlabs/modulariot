@@ -27,8 +27,9 @@ const LG = 1024;
  *   1. The search field, down to a square button.
  *   2. Below lg, the page's counters and controls move to a second row of
  *      their own, which only exists on pages that have any.
- *   3. Below md, the breadcrumb's upper levels go into a "…" menu, and the
- *      theme toggle is hidden; below sm, the organization switcher too.
+ *   3. Below md, the breadcrumb takes two lines, the level above over the
+ *      page's name, and the theme toggle is hidden; below sm, the organization
+ *      switcher too.
  *   4. The current page's name is cut with "…".
  *
  * The menu, the search button, the notifications and the user menu always show.

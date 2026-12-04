@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import Link from "next/link";
-import { HiHome } from "react-icons/hi";
+import { HiChevronDown, HiHome } from "react-icons/hi";
 import { HiCog6Tooth, HiPencil } from "react-icons/hi2";
 import { twMerge } from "tailwind-merge";
 import { trDynamic } from "@/features/i18n/tr.service";
@@ -52,7 +52,7 @@ const USER_ROOT_LABEL = "user";
 /** Trails longer than this collapse their middle levels into "…". */
 const MAX_VISIBLE = 4;
 
-/** Tailwind's md: below it only the current page shows, the levels above go into "…". */
+/** Tailwind's md: below it the trail is two short lines, the level above over the page. */
 const MD = 768;
 
 const NO_DICT: I18nRecord = {};
@@ -77,6 +77,13 @@ const ICON_TILE =
 const ICON_MUTED =
   "text-gray-400 group-hover:text-gray-900 dark:text-gray-500 dark:group-hover:text-white";
 const ICON_CURRENT = "text-gray-900 dark:text-gray-100";
+
+/** Below md: the current page's name, across all the room the header has. */
+const NARROW_CURRENT =
+  "h-5 max-w-full gap-1 rounded px-0 text-[15px] font-medium leading-5";
+/** Below md: the level above it, small. */
+const NARROW_PARENT =
+  "flex h-4 max-w-full min-w-0 items-center gap-0.5 text-xs leading-4";
 
 const MENU_ITEM =
   "block w-full truncate rounded-md px-2.5 py-1.5 text-left text-sm";
@@ -173,10 +180,15 @@ function CrumbAction({
 /**
  * The "…" of a collapsed trail: a small menu with the hidden levels. It also
  * opens while items are dragged over it, so they can be dropped on those.
+ * With `parent` the button reads as that level instead of "…".
  */
 function CollapsedCrumbs({
   items,
-}: Readonly<{ items: readonly { key: string; crumb: Crumb }[] }>) {
+  parent,
+}: Readonly<{
+  items: readonly { key: string; crumb: Crumb }[];
+  parent?: string;
+}>) {
   const [open, setOpen] = useState(false);
   const acceptsDrop = items.some(({ crumb }) => crumb.drop);
   const [dragOpen, setDragOpen] = useState(false);
@@ -196,7 +208,7 @@ function CollapsedCrumbs({
 
   return (
     <span
-      className="relative"
+      className={parent ? "relative min-w-0" : "relative"}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) close();
       }}
@@ -212,9 +224,21 @@ function CollapsedCrumbs({
         aria-label={items.map(({ crumb }) => crumb.label).join(" / ")}
         aria-expanded={isOpen}
         onClick={() => setOpen((v) => !v)}
-        className={`${CAPSULE} ${ANCESTOR} ${INTERACTIVE}`}
+        className={
+          parent
+            ? // The area above it is part of the button, to be easy to tap.
+              `${NARROW_PARENT} ${ANCESTOR} relative cursor-pointer before:absolute before:-inset-x-2 before:-top-3 before:bottom-0`
+            : `${CAPSULE} ${ANCESTOR} ${INTERACTIVE}`
+        }
       >
-        …
+        {parent ? (
+          <>
+            <span className="truncate">{parent}</span>
+            <HiChevronDown aria-hidden className="h-3 w-3 shrink-0" />
+          </>
+        ) : (
+          "…"
+        )}
       </button>
       {isOpen && (
         <ul className="absolute left-0 top-full z-40 max-w-64 min-w-40 rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-800">
@@ -242,11 +266,13 @@ function RenamableCrumb({
   renameLabel,
   icon,
   onRename,
+  className,
 }: Readonly<{
   value: string;
   renameLabel: string;
-  icon: ReactNode;
+  icon?: ReactNode;
   onRename: (value: string) => void;
+  className?: string;
 }>) {
   const [isEditing, setIsEditing] = useState(false);
   const [value, setValue] = useState(saved);
@@ -277,7 +303,14 @@ function RenamableCrumb({
 
   if (isEditing) {
     return (
-      <span className={`${CAPSULE} ${CURRENT} ring-1 ring-blue-500/70`}>
+      <span
+        className={twMerge(
+          CAPSULE,
+          CURRENT,
+          className,
+          "ring-1 ring-blue-500/70"
+        )}
+      >
         {icon}
         <input
           ref={inputRef}
@@ -291,7 +324,7 @@ function RenamableCrumb({
             if (e.key === "Enter") commitEdit();
             else if (e.key === "Escape") cancelEdit();
           }}
-          className="min-w-[4ch] border-0 bg-transparent p-0 text-sm text-gray-900 outline-none focus:ring-0 dark:text-white"
+          className="max-w-full min-w-[4ch] border-0 bg-transparent p-0 text-sm text-gray-900 outline-none focus:ring-0 dark:text-white"
         />
       </span>
     );
@@ -302,12 +335,78 @@ function RenamableCrumb({
       onClick={() => setIsEditing(true)}
       aria-label={renameLabel}
       title={renameLabel}
-      className={`group ${CAPSULE} ${CURRENT} cursor-text hover:bg-gray-100 dark:hover:bg-gray-700/60`}
+      className={twMerge(
+        "group",
+        CAPSULE,
+        CURRENT,
+        "cursor-text hover:bg-gray-100 dark:hover:bg-gray-700/60",
+        className
+      )}
     >
       {icon}
       <span className="truncate">{saved}</span>
       <HiPencil className="h-3.5 w-3.5 shrink-0 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-gray-400" />
     </button>
+  );
+}
+
+/**
+ * The trail below md, in two lines so the page's name has the header's whole
+ * width: the level above, small, and the page under it. The level above opens
+ * a menu with all of them when any leads somewhere, and is plain text if not.
+ */
+function NarrowTrail({
+  crumbs,
+  keys,
+  label,
+  renameLabel,
+}: Readonly<{
+  crumbs: readonly Crumb[];
+  keys: readonly string[];
+  label: string;
+  renameLabel: string;
+}>) {
+  const current = crumbs.at(-1);
+  const above = crumbs.slice(0, -1);
+  const parent = above.at(-1);
+  if (!current) return null;
+  return (
+    <nav aria-label={label} className="min-w-0 flex-1">
+      <ol className="flex min-w-0 flex-col">
+        {parent && (
+          <li className="flex min-w-0">
+            {above.some((crumb) => crumb.href || crumb.onOpen) ? (
+              <CollapsedCrumbs
+                parent={parent.label}
+                items={above.map((crumb, i) => ({ key: keys[i], crumb }))}
+              />
+            ) : (
+              <span className={`${NARROW_PARENT} ${ANCESTOR}`}>
+                <span className="truncate">{parent.label}</span>
+              </span>
+            )}
+          </li>
+        )}
+        <li className="flex min-w-0">
+          {current.onRename ? (
+            <RenamableCrumb
+              value={current.label}
+              renameLabel={renameLabel}
+              onRename={current.onRename}
+              className={NARROW_CURRENT}
+            />
+          ) : (
+            <span
+              aria-current="page"
+              title={current.label}
+              className={twMerge(CAPSULE, CURRENT, NARROW_CURRENT)}
+            >
+              <span className="truncate">{current.label}</span>
+            </span>
+          )}
+        </li>
+      </ol>
+    </nav>
   );
 }
 
@@ -365,20 +464,23 @@ export function Breadcrumb({
       .join("/")
   );
 
+  if (isNarrow) {
+    return (
+      <NarrowTrail
+        crumbs={crumbs}
+        keys={keys}
+        label={label}
+        renameLabel={trDynamic("renameDashboard", dict)}
+      />
+    );
+  }
+
   // Long trails keep the first crumb and the last two; the middle collapses
-  // into "…" (-1), which lists the hidden levels. On narrow screens every level
-  // above the current one does, or goes away when none of them leads anywhere.
+  // into "…" (-1), which lists the hidden levels.
   const indices = crumbs.map((_, i) => i);
-  const above = indices.slice(0, -1);
   let hidden: number[] = [];
   let visible = indices;
-  if (isNarrow && lastIndex > 0) {
-    const leadsSomewhere = above.some(
-      (i) => crumbs[i].href || crumbs[i].onOpen
-    );
-    hidden = leadsSomewhere ? above : [];
-    visible = leadsSomewhere ? [-1, lastIndex] : [lastIndex];
-  } else if (indices.length > MAX_VISIBLE) {
+  if (indices.length > MAX_VISIBLE) {
     hidden = indices.slice(1, -2);
     visible = [0, -1, ...indices.slice(-2)];
   }

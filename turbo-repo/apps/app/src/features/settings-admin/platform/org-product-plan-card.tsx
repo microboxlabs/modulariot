@@ -159,6 +159,7 @@ function OrgProductPlanSession({
               <Select
                 id={`plan-offer-${slug}`}
                 value={draft.offer}
+                disabled={isSaving}
                 onChange={(e) => setDraft({ ...draft, offer: e.target.value })}
               >
                 <option value="">{tr("chooseOffer", dict)}</option>
@@ -176,6 +177,7 @@ function OrgProductPlanSession({
               <Select
                 id={`plan-source-${slug}`}
                 value={draft.source}
+                disabled={isSaving}
                 onChange={(e) =>
                   setDraft({
                     ...draft,
@@ -198,6 +200,7 @@ function OrgProductPlanSession({
                 id={`plan-until-${slug}`}
                 type="date"
                 value={draft.validUntil}
+                disabled={isSaving}
                 onChange={(e) =>
                   setDraft({ ...draft, validUntil: e.target.value })
                 }

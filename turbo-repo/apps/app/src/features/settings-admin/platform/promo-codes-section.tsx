@@ -122,7 +122,11 @@ export default function PromoCodesSection({
   const dict = (productsDict?.promoCodes as I18nRecord) ?? {};
   const { codes, isLoading, error, create, deactivate } =
     usePromoCodes(TRAMA_PRODUCT);
-  const { offers, error: offersError } = useProductOffers(TRAMA_PRODUCT);
+  const {
+    offers,
+    error: offersError,
+    isLoading: offersLoading,
+  } = useProductOffers(TRAMA_PRODUCT);
   const columns = COLUMNS.map((key) =>
     key ? trDynamic(`columns.${key}`, dict) : ""
   );
@@ -182,6 +186,7 @@ export default function PromoCodesSection({
 
       <PromoCodeForm
         offers={offers}
+        offersLoading={offersLoading}
         offersFailed={offersError !== null}
         onCreate={create}
         dict={dict}

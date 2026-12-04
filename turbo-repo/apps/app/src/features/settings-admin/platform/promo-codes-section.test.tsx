@@ -13,6 +13,7 @@ import type { ProductOffer, PromoCode } from "./product-billing";
 const hook = vi.hoisted(() => ({
   codes: [] as PromoCode[],
   offers: [] as ProductOffer[],
+  offersLoading: false,
   create: vi.fn(),
   deactivate: vi.fn(),
 }));
@@ -28,7 +29,7 @@ vi.mock("./product-billing", async (importOriginal) => ({
   }),
   useProductOffers: () => ({
     offers: hook.offers,
-    isLoading: false,
+    isLoading: hook.offersLoading,
     error: null,
   }),
 }));
@@ -42,6 +43,7 @@ const dict = {
     inactive: "Inactive",
     empty: "No codes",
     create: "Create code",
+    noOffers: "Trama has no offers sold online.",
     fields: { code: "Code", introPrice: "Intro price", introMonths: "Months" },
   },
 };
@@ -82,6 +84,7 @@ describe("PromoCodesSection", () => {
     vi.clearAllMocks();
     hook.codes = [promo];
     hook.offers = offers;
+    hook.offersLoading = false;
   });
 
   it("lists each code with its redemptions and status", () => {
@@ -112,6 +115,19 @@ describe("PromoCodesSection", () => {
     expect(
       screen.queryByLabelText("Enterprise (ENTERPRISE)")
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the empty catalog message only after offers load", () => {
+    hook.offers = [];
+    hook.offersLoading = true;
+    const { rerender } = render(<PromoCodesSection dict={dict} lang="en" />);
+
+    expect(screen.queryByText(dict.promoCodes.noOffers)).toBeNull();
+    expect(screen.getByRole("button", { name: "Create code" })).toBeDisabled();
+
+    hook.offersLoading = false;
+    rerender(<PromoCodesSection dict={dict} lang="en" />);
+    expect(screen.getByText(dict.promoCodes.noOffers)).toBeInTheDocument();
   });
 
   it("creates a code and shows the backend's refusal with its code", async () => {

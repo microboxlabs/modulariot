@@ -64,7 +64,6 @@ class ProductPlanApiTest {
 
     @AfterEach
     void clean() throws SQLException {
-        exec("DELETE FROM miot_iam.iam_member_domain WHERE domain = '" + OWNER_DOMAIN + "'");
         exec("DELETE FROM miot_iam.iam_audit_event WHERE target LIKE 'plan-%' OR target = 'trama/STARTER'");
         exec("DELETE FROM miot_core.organizations WHERE slug LIKE 'plan-%' AND parent_id IS NOT NULL");
         exec("DELETE FROM miot_core.organizations WHERE slug LIKE 'plan-%'");
@@ -149,22 +148,26 @@ class ProductPlanApiTest {
                 + "FROM miot_core.organizations WHERE slug = '" + ORG + "'");
         put(PlatformTestProfile.OWNER_EMAIL, ORG, Map.of("offer", "PRO")).then().statusCode(200);
 
-        platformGet(PlatformTestProfile.OWNER_EMAIL, ORG).then().log().ifValidationFails().statusCode(200)
+        platformGet(PlatformTestProfile.OWNER_EMAIL, ORG, "trama").then().log().ifValidationFails().statusCode(200)
                 .body("status", is("ACTIVE"))
                 .body("offer.code", is("PRO"))
                 .body("source", is("MANUAL"));
-        platformGet(PlatformTestProfile.OWNER_EMAIL, SUB).then().statusCode(200).body("offer.code", is("PRO"));
+        platformGet(PlatformTestProfile.OWNER_EMAIL, SUB, "trama").then().statusCode(200)
+                .body("offer.code", is("PRO"));
 
         assertEquals("0", query("SELECT count(*) FROM miot_iam.iam_membership m "
                 + "JOIN miot_iam.iam_user u ON u.id = m.user_id "
-                + "WHERE u.email = '" + PlatformTestProfile.OWNER_EMAIL + "'"));
+                + "JOIN miot_core.organizations o ON o.id = m.organization_id "
+                + "WHERE u.email = '" + PlatformTestProfile.OWNER_EMAIL + "' AND o.slug = '" + ORG + "'"));
     }
 
     @Test
     void onlyThePlatformReadsThePlatformPlanRoute() {
-        platformGet(OWNER, ORG).then().statusCode(403);
-        platformGet(PlatformTestProfile.OWNER_EMAIL, "plan-missing").then().statusCode(404)
+        platformGet(OWNER, ORG, "trama").then().statusCode(403);
+        platformGet(PlatformTestProfile.OWNER_EMAIL, "plan-missing", "trama").then().statusCode(404)
                 .body("code", is("organization_not_found"));
+        platformGet(PlatformTestProfile.OWNER_EMAIL, ORG, "other").then().statusCode(404)
+                .body("code", is("product_not_found"));
     }
 
     @Test
@@ -267,9 +270,9 @@ class ProductPlanApiTest {
                 .when().get("/api/v1/orgs/" + slug + "/products/trama/plan");
     }
 
-    private static Response platformGet(String email, String slug) {
+    private static Response platformGet(String email, String slug, String product) {
         return given().header("Authorization", bearer(email))
-                .when().get("/api/v1/platform/orgs/" + slug + "/products/trama/plan");
+                .when().get("/api/v1/platform/orgs/{slug}/products/{product}/plan", slug, product);
     }
 
     private static Response put(String email, String slug, Map<String, String> body) {

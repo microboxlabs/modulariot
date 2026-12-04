@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Checkbox, Label, TextInput } from "flowbite-react";
+import { Button, Checkbox, Label, Spinner, TextInput } from "flowbite-react";
 import { toast } from "sonner";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
@@ -19,6 +19,7 @@ import {
 
 interface PromoCodeFormProps {
   readonly offers: readonly ProductOffer[];
+  readonly offersLoading: boolean;
   readonly offersFailed: boolean;
   readonly onCreate: (request: CreatePromoCodeRequest) => Promise<unknown>;
   readonly dict: I18nRecord;
@@ -42,6 +43,7 @@ const TEXT_FIELDS: readonly {
 /** Creates a discount code. Only offers sold online can carry one. */
 export default function PromoCodeForm({
   offers,
+  offersLoading,
   offersFailed,
   onCreate,
   dict,
@@ -95,21 +97,23 @@ export default function PromoCodeForm({
               type={type}
               inputMode={inputMode}
               value={draft[field]}
+              disabled={isSaving}
               onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
             />
           </div>
         ))}
       </div>
-      <fieldset className="mt-3">
+      <fieldset className="mt-3" disabled={isSaving} aria-busy={offersLoading}>
         <legend className="text-sm font-medium text-gray-900 dark:text-white">
           {tr("fields.offers", dict)}
         </legend>
+        {offersLoading && <Spinner size="sm" className="mt-1" />}
         {offersFailed && (
           <p className="mt-1 text-sm text-red-600 dark:text-red-400">
             {tr("offersLoadError", dict)}
           </p>
         )}
-        {!offersFailed && purchasable.length === 0 && (
+        {!offersLoading && !offersFailed && purchasable.length === 0 && (
           <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
             {tr("noOffers", dict)}
           </p>
@@ -146,7 +150,7 @@ export default function PromoCodeForm({
         <Button
           size="sm"
           color="blue"
-          disabled={isSaving}
+          disabled={isSaving || offersLoading}
           onClick={() => void submit()}
         >
           {isSaving ? tr("creating", dict) : tr("create", dict)}

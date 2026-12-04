@@ -61,6 +61,7 @@ export const PLATFORM_SECTIONS = [
   "templates",
   "plan",
   "usage",
+  "promoCodes",
 ] as const;
 
 export type PlatformSection = (typeof PLATFORM_SECTIONS)[number];

@@ -2,8 +2,10 @@
 -- for the application version before this one; this version no longer reads them.
 
 -- The previous version writes these tables during a rolling update. Its writes wait until the copies and the triggers
--- below commit together.
-LOCK TABLE miot_core.promo_code, miot_core.product_offer, miot_core.product_subscription IN EXCLUSIVE MODE;
+-- below commit together. Locked in the order a previous-version checkout takes them, to avoid a deadlock.
+LOCK TABLE miot_core.product_offer IN EXCLUSIVE MODE;
+LOCK TABLE miot_core.product_subscription IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE miot_core.promo_code IN EXCLUSIVE MODE;
 
 CREATE TABLE miot_core.product (
     code        VARCHAR(32)   PRIMARY KEY,

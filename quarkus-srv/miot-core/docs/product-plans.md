@@ -180,6 +180,8 @@ Codes that the previous version creates in `promo_code` during the update have n
 During the update:
 
 - A checkout through the previous version does not check the coupon's `offers`.
+- A checkout through the previous version does not see redemptions made through the new version, so an organization can use the code again. That checkout records no redemption; if the new version cancels it unpaid, the promotion code and the coupon keep its redemption.
+- When the new version cancels an unpaid checkout of the previous version, `promo_code.redemptions` keeps the redemption, and the previous version can refuse the code's last redemptions.
 
 After the new version accepts writes, rolling back the application also requires reconciling the billing data created or changed since the migration.
 

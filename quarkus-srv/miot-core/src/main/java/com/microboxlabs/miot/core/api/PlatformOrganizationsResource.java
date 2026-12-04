@@ -163,6 +163,15 @@ public class PlatformOrganizationsResource {
                 .flatMap(actor -> roles.replaceAsPlatform(slug, roleCode, request, actor));
     }
 
+    @GET
+    @Path("/{slug}/products/{product}/plan")
+    @Operation(summary = "An organization's plan of a product in force; a sub-account answers its parent's",
+            description = "404 unknown organization or product. Never adds the caller to the organization.")
+    public Uni<Response> getProductPlan(@PathParam("slug") String slug, @PathParam("product") String product) {
+        return authorizer.requirePlatformOwner()
+                .flatMap(actor -> ProductResponses.ok(() -> plans.current(slug, product)));
+    }
+
     @PUT
     @Path("/{slug}/products/{product}/plan")
     @Operation(summary = "Set a top-level organization's plan of a product",

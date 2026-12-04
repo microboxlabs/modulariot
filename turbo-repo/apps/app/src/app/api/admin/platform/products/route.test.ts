@@ -125,11 +125,11 @@ describe("product discount codes proxy", () => {
 });
 
 describe("organization product plan proxy", () => {
-  it("reads the plan in force with the slug encoded", async () => {
+  it("reads the plan through the platform route with the slug encoded", async () => {
     await getPlan(request, orgPlan);
 
     expect(forwardToQuarkus).toHaveBeenCalledWith(
-      "/api/v1/orgs/acme%20sa/products/trama/plan"
+      "/api/v1/platform/orgs/acme%20sa/products/trama/plan"
     );
   });
 

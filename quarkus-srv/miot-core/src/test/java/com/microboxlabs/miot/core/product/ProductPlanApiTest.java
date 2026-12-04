@@ -228,6 +228,8 @@ class ProductPlanApiTest {
         body.put("purchasable", true);
         String before = query("SELECT row_to_json(o)::text FROM miot_core.product_offer o "
                 + "WHERE product = 'trama' AND code = 'STARTER'");
+        String prices = query("SELECT string_agg(id::text, ',') FROM miot_core.product_price "
+                + "WHERE product = 'trama' AND offer = 'STARTER' AND active");
         try {
             putOffer(OWNER, body).then().statusCode(403);
             putOffer(PlatformTestProfile.OWNER_EMAIL, body).then().log().ifValidationFails().statusCode(200)
@@ -245,6 +247,9 @@ class ProductPlanApiTest {
             exec("UPDATE miot_core.product_offer o SET monthly_price = b.monthly_price, annual_price = b.annual_price,"
                     + " limits = b.limits FROM json_populate_record(NULL::miot_core.product_offer, '"
                     + before + "'::json) b WHERE o.product = b.product AND o.code = b.code");
+            exec("DELETE FROM miot_core.product_price WHERE product = 'trama' AND offer = 'STARTER' AND id NOT IN ("
+                    + prices + ")");
+            exec("UPDATE miot_core.product_price SET active = true WHERE id IN (" + prices + ")");
         }
     }
 

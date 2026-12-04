@@ -108,7 +108,8 @@ class ProductBillingApiTest {
         exec("DELETE FROM miot_iam.iam_audit_event WHERE target LIKE 'bill-%' OR target LIKE 'BILL%' "
                 + "OR actor = 'billing'");
         exec("DELETE FROM miot_core.organizations WHERE slug LIKE 'bill-%'");
-        exec("DELETE FROM miot_core.promo_code WHERE code LIKE 'BILL%'");
+        exec("DELETE FROM miot_core.promotion_code WHERE code LIKE 'BILL%'");
+        exec("DELETE FROM miot_core.coupon WHERE name LIKE 'BILL%'");
         exec("DELETE FROM miot_core.billing_notice");
         exec("DELETE FROM miot_iam.iam_user WHERE email LIKE '%" + DOMAIN + "'");
     }
@@ -158,7 +159,7 @@ class ProductBillingApiTest {
         String second = idOf(checkout(OWNER, ORG, Map.of("offer", "STARTER", "promoCode", "BILL-ONE", "payerEmail",
                 OWNER)).then().log().ifValidationFails().statusCode(200).extract().path("url"));
         assertEquals("CANCELED", status(first));
-        assertEquals("1", query("SELECT redemptions FROM miot_core.promo_code WHERE code = 'BILL-ONE'"));
+        assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-ONE'"));
 
         mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(500)));
         checkout(OWNER, ORG, Map.of("offer", "PRO", "payerEmail", OWNER)).then().statusCode(502)
@@ -223,7 +224,7 @@ class ProductBillingApiTest {
         createPromo("BILL-BETA", 3, Map.of());
         createPromo("BILL-OLD", 3, Map.of("validUntil", Instant.now().minus(1, ChronoUnit.DAYS).toString()));
         createPromo("BILL-FULL", 3, Map.of("maxRedemptions", 1));
-        exec("UPDATE miot_core.promo_code SET redemptions = 1 WHERE code = 'BILL-FULL'");
+        exec("UPDATE miot_core.promotion_code SET redemptions = 1 WHERE code = 'BILL-FULL'");
         createPromo("BILL-OFF", 3, Map.of());
         given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL))
                 .when().post("/api/v1/platform/products/trama/promo-codes/bill-off/deactivate")
@@ -245,7 +246,7 @@ class ProductBillingApiTest {
                 .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("450"))));
         subscription(OWNER).then().body("amount", is(450)).body("listAmount", is(19990))
                 .body("introChargesLeft", is(3));
-        assertEquals("1", query("SELECT redemptions FROM miot_core.promo_code WHERE code = 'BILL-BETA'"));
+        assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-BETA'"));
         assertTrue(url.startsWith("https://mp.test/pay/"));
 
         given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL))
@@ -261,7 +262,7 @@ class ProductBillingApiTest {
                 Map.of("offer", "PRO", "promoCode", "BILL-LAST", "payerEmail", i == 0 ? OWNER : OWNER2))
                 .statusCode());
         assertEquals(List.of(200, 422), statuses.stream().sorted().toList());
-        assertEquals("1", query("SELECT redemptions FROM miot_core.promo_code WHERE code = 'BILL-LAST'"));
+        assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-LAST'"));
     }
 
     @Test
@@ -412,7 +413,7 @@ class ProductBillingApiTest {
                 + id + "'");
         assertEquals(1, (int) await(() -> subscriptions.expireStale()));
         assertEquals("CANCELED", status(id));
-        assertEquals("0", query("SELECT redemptions FROM miot_core.promo_code WHERE code = 'BILL-STALE'"));
+        assertEquals("0", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-STALE'"));
         mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id))
                 .withRequestBody(matchingJsonPath("$.status", equalTo("canceled"))));
     }

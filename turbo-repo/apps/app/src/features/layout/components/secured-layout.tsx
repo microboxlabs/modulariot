@@ -39,7 +39,10 @@ export default async function SecuredLayout({
   if (!session?.user) {
     redirect(`/${lang}/sign-in`);
   }
-  const branding = await getDomainBranding();
+  // Coordinador runs with Alfresco and carries the client's logo; ModularIoT
+  // runs without it and always shows the owl.
+  const isClientBranded = isEcmConfigured();
+  const branding = isClientBranded ? await getDomainBranding() : null;
   // When false/unset, SpotlightSearch isn't rendered at all below, which
   // also removes its Cmd+K listener — there's no client-side toggle to
   // bypass. Also gates the harness-chat toggle in SecuredHeader.
@@ -60,6 +63,7 @@ export default async function SecuredLayout({
               <SecuredHeader
                 messages={navBarMessages}
                 dict={dictionary as I18nRecord}
+                isClientBranded={isClientBranded}
                 initialOrgLogo={branding?.logoUrl}
                 initialOrgLogoDark={branding?.logoUrlDark}
                 isSeachEnabled={isSeachEnabled}

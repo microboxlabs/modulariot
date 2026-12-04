@@ -185,15 +185,20 @@ function CollapsedCrumbs({
   }, [acceptsDrop]);
   const isOpen = open || (acceptsDrop && dragOpen);
   const close = () => setOpen(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   return (
     <span
       className="relative"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) close();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") close();
       }}
       onDragEnter={() => setDragOpen(true)}
       onDragLeave={(e) => {

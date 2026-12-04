@@ -35,8 +35,8 @@ const LG = 1024;
  */
 interface UnifiedHeaderProps {
   /**
-   * Far left of the top row, before the breadcrumb — the owl mark, for the
-   * layout variant that keeps the brand in the header instead of the sidebar.
+   * Far left of the top row, before the breadcrumb: the owl or the client's
+   * logo, and the menu button below lg.
    */
   brand?: ReactNode;
   /** Left: breadcrumb trail for the current route. */
@@ -72,11 +72,11 @@ export function UnifiedHeader({
     >
       {/* Top row */}
       <div className="flex h-14 items-stretch">
-        {/* Far left — optional brand mark, sized to the sidebar rail (w-14),
-            owl centered in the square so it lines up with the icons below,
-            divider separating it from the breadcrumb. */}
+        {/* Far left — optional brand mark, at least as wide as the sidebar rail
+            (w-14) so a square one lines up with the icons below; a wide logo
+            expands it. Divider separating it from the breadcrumb. */}
         {brand && (
-          <div className="flex w-14 shrink-0 items-center justify-center border-r border-gray-200 dark:border-gray-700">
+          <div className="flex min-w-14 shrink-0 items-center justify-center border-r border-gray-200 dark:border-gray-700">
             {brand}
           </div>
         )}

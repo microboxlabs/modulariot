@@ -79,6 +79,15 @@ describe("Breadcrumb", () => {
       expect(screen.queryByText("Two")).toBeNull();
     });
 
+    it("closes the menu on Escape", () => {
+      render(<Breadcrumb path={trail()} />);
+      const menu = screen.getByRole("button", { name: "Two / Three" });
+      fireEvent.click(menu);
+      expect(screen.getByText("Two")).toBeVisible();
+      fireEvent.keyDown(menu, { key: "Escape" });
+      expect(screen.queryByText("Two")).toBeNull();
+    });
+
     it("opens the menu while items are dragged over it, until the drag ends", () => {
       const drop = { isTarget: false, onOver: vi.fn(), onDrop: vi.fn() };
       const { rerender } = render(

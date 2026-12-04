@@ -5,6 +5,7 @@ import {
   Breadcrumb,
   type BreadcrumbProps,
 } from "@/features/common/components/Breadcrumb/Breadcrumb";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import {
   HeaderBreadcrumb,
   HeaderBreadcrumbAddon,
@@ -15,10 +16,10 @@ import {
 interface SectionHeaderProps {
   /** The breadcrumb's levels; the route's own trail shows without them. */
   path?: BreadcrumbProps["path"];
-  breadcrumbDict?: BreadcrumbProps["dict"];
-  rootIcon?: BreadcrumbProps["rootIcon"];
-  breadcrumbLabel?: BreadcrumbProps["label"];
-  breadcrumbLoading?: BreadcrumbProps["loading"];
+  breadcrumbDict?: I18nRecord;
+  rootIcon?: React.ReactNode;
+  breadcrumbLabel?: string;
+  breadcrumbLoading?: boolean;
   /** Small read-only context right after the breadcrumb: a count, a version. */
   badge?: React.ReactNode;
   rightContent?: React.ReactNode;

@@ -1,10 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HiHome, HiMenuAlt1, HiX } from "react-icons/hi";
-import { LynxMark } from "@modulariot/ui/brand/logo";
 import { twMerge } from "tailwind-merge";
 import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import { useSidebarContext } from "@/features/sidebar/context/sidebar-context";
@@ -19,7 +17,7 @@ import type { SecuredNavBarProps } from "../secured-navbar/secured-navbar.types"
 import SpotlightSearch from "../secured-navbar/spotlight-search/spotlight-search";
 import OrgSwitcher from "../secured-navbar/org-switcher/org-switcher";
 import UserDropdown from "../user-dropdown/user-dropdown";
-import { OrgLogo } from "./org-logo";
+import { HeaderBrand } from "./header-brand";
 import { SystemActions } from "./system-actions";
 import { UnifiedHeader } from "./unified-header";
 import { useHeaderCrumbSlot } from "./header-page-actions-context";
@@ -49,7 +47,7 @@ function useRouteCrumbs(dict: I18nRecord) {
         };
       }
     }
-    const [section = "home"] = pathname.split("/").filter(Boolean);
+    const section = pathname.split("/").find(Boolean) ?? "home";
     const key = section in sidebarDict ? section : "home";
     return { icon: undefined, path: [trDynamic(key, sidebarDict)] };
   }, [pathname, dict]);
@@ -82,7 +80,7 @@ function useHeaderHeightVar() {
 }
 
 /**
- * The unified header wired for the secured layout: owl square (hamburger below
+ * The unified header wired for the secured layout: brand (hamburger below
  * lg), breadcrumb, spotlight search, and the page / system / user action
  * groups. Pages fill it through SectionHeader; the route's filter bar sits
  * below it, in SecuredLayout.
@@ -93,6 +91,7 @@ export function SecuredHeader({
   isSeachEnabled = true,
   isHarnessSettingsEnabled = false,
   isDashboardServerEnabled = false,
+  isClientBranded,
   initialOrgLogo,
   initialOrgLogoDark,
 }: Readonly<SecuredNavBarProps & { dict: I18nRecord }>) {
@@ -124,22 +123,16 @@ export function SecuredHeader({
               <HiMenuAlt1 className="h-6 w-6" />
             )}
           </button>
-          <Link
-            href="/"
-            aria-label="ModularIoT"
-            className="hidden text-gray-900 lg:block dark:text-white"
-          >
-            <LynxMark className="h-8 w-8" />
-          </Link>
-        </>
-      }
-      breadcrumb={
-        <>
-          <OrgLogo
+          <HeaderBrand
+            isClientBranded={isClientBranded}
             initialLogo={initialOrgLogo}
             initialLogoDark={initialOrgLogoDark}
             alt={tr("common.organizationLogoAlt", dict)}
           />
+        </>
+      }
+      breadcrumb={
+        <>
           {/* A page can define its own trail with <HeaderBreadcrumb>; the
               route-derived one shows only while none does. */}
           <div ref={crumbSlot.setOutlet} className="contents" />

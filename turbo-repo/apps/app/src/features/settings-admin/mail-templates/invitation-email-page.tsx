@@ -28,9 +28,9 @@ export default function InvitationEmailPage({
   return (
     <DetailShell
       breadcrumbDict={dict?.breadcrumb as I18nRecord}
-      lang={lang}
       backHref={`/${lang}/users/settings/team?tab=invitations`}
       backLabel={tr("backToTeam", d)}
+      current={tr("invitationEmail", d)}
     >
       {loading && <Spinner className="mx-auto" />}
       {failed && <Alert color="gray">{tr("loadFailed", d)}</Alert>}

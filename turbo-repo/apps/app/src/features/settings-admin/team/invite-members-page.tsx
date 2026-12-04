@@ -86,9 +86,9 @@ export default function InviteMembersPage({
   return (
     <DetailShell
       breadcrumbDict={dict?.breadcrumb as I18nRecord}
-      lang={lang}
       backHref={teamPath}
       backLabel={tr("backToTeam", d)}
+      current={tr("inviteTitle", d)}
     >
       {loading && <Spinner className="mx-auto" />}
       {(error || accessError) && (

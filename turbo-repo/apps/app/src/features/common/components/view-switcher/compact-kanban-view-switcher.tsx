@@ -20,9 +20,9 @@ export function CompactKanbanViewSwitcher({
     <Tooltip
       content={trDynamic(activeView ? "kanban.expand" : "kanban.compact", dict)}
     >
-      <div className={`${kanbanView ? "flex" : "hidden"} gap-2 h-full`}>
+      <div className={`${kanbanView ? "flex" : "hidden"} h-9`}>
         <div
-          className={`flex items-center gap-2 h-9 border border-gray-300 dark:border-gray-700 rounded-md p-2 text-sm hover:cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-800 dark:hover:text-gray-100 transition-all duration-300 select-none ${activeView ? "bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100" : "bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100"}`}
+          className={`flex items-center justify-center h-9 w-9 border border-gray-300 dark:border-gray-700 rounded-md p-2 text-sm hover:cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-800 dark:hover:text-gray-100 transition-all duration-300 select-none ${activeView ? "bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100" : "bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100"}`}
           onClick={() => onViewChange(!activeView)}
         >
           {activeView ? (

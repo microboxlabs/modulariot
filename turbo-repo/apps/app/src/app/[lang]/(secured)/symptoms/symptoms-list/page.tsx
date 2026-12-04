@@ -1,5 +1,6 @@
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { I18nRecord, ParamsWithLang } from "@/features/i18n/i18n.service.types";
+import { trDynamic } from "@/features/i18n/tr.service";
 import { getDictionary } from "@/features/i18n/i18n.service";
 import { HiClipboardList } from "react-icons/hi";
 import Image from "next/image";
@@ -34,14 +35,18 @@ export default async function DefaultSymptomsList({ params }: ParamsWithLang) {
 
   return (
     <div className="h-full w-full flex flex-col bg-white dark:bg-gray-900">
-      <div className="p-5 flex items-center justify-between sticky top-0 bg-white dark:bg-gray-900 dark:text-white w-full">
-        <Breadcrumb
-          path={["mission_control", "symptoms", "symptoms-list"]}
-          lang={lang}
-          rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-          dict={dict["symptoms"] as I18nRecord}
-        />
-      </div>
+      <SectionHeader
+        path={[
+          "mission_control",
+          {
+            label: trDynamic("symptoms", dict["symptoms"] as I18nRecord),
+            href: `/${lang}/symptoms`,
+          },
+          "symptoms-list",
+        ]}
+        rootIcon={<HiClipboardList />}
+        breadcrumbDict={dict["symptoms"] as I18nRecord}
+      />
       {/* 
         The reason of why there is no padding here but in the individual elements inside, is because the
         animation of hiding the cards is not working if there is padding.
@@ -49,7 +54,7 @@ export default async function DefaultSymptomsList({ params }: ParamsWithLang) {
       {loading ? (
         <SymptomsListSkeleton />
       ) : (
-        <div className="relative overflow-visible px-5 flex flex-col gap-5 max-w-screen-2xl mx-auto w-full">
+        <div className="relative overflow-visible px-5 pt-5 flex flex-col gap-5 max-w-screen-2xl mx-auto w-full">
           <Card
             className="flex flex-row animate-shadow-toggle"
             color="white"

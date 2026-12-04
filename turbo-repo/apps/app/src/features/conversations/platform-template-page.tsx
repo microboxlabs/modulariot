@@ -1,7 +1,8 @@
 "use client";
 
+import { settingsCrumbs } from "@/features/common/components/Breadcrumb/settings-crumbs";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { useRouter } from "next/navigation";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { isPlatformScope } from "@/features/common/platform-scope";
@@ -48,14 +49,15 @@ export default function PlatformTemplatePage({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      <div className="flex w-full items-center justify-between border-b border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-        <Breadcrumb
-          dict={dict?.breadcrumb as I18nRecord}
-          lang={lang}
-          path={["user", "settings", "communications"]}
-          disableLinks
-        />
-      </div>
+      <SectionHeader
+        path={settingsCrumbs(
+          "communications",
+          dict?.breadcrumb as I18nRecord,
+          backHref,
+          isNew ? tr("newTemplate", d) : template?.name
+        )}
+        breadcrumbDict={dict?.breadcrumb as I18nRecord}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto dark:bg-gray-900">
         {error && (
           <p

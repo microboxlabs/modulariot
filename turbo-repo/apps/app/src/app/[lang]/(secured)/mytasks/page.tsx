@@ -1,4 +1,3 @@
-import { I18nRecord, ParamsWithLang } from "@/features/i18n/i18n.service.types";
 import { getDictionary } from "@/features/i18n/i18n.service";
 import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { FaBook } from "react-icons/fa";
@@ -24,18 +23,10 @@ export default async function MyTasksPage(params: {
         <SectionHeader
           path={[
             "tasks",
-            status === "finished"
-              ? ((dict["myTasks"] as I18nRecord)["completed_tasks"] as string)
-              : ((dict["myTasks"] as I18nRecord)["pending_tasks"] as string),
+            status === "finished" ? "completed_tasks" : "pending_tasks",
           ]}
-          lang={lang}
-          rootIcon={<FaBook className="mr-2 h-4 w-4" />}
-          breadcrumbDict={
-            ((dict["layout"] as I18nRecord)["secured"] as I18nRecord)[
-              "sidebar"
-            ] as I18nRecord
-          }
-          filterDict={dict as I18nRecord}
+          rootIcon={<FaBook />}
+          breadcrumbDict={dict.layout.secured.sidebar}
         />
         <div className="max-w-screen-2xl mx-auto w-full flex-1 overflow-hidden">
           <MyTasks dict={dict} status={status} lang={lang} />

@@ -1,5 +1,7 @@
 "use client";
 
+import { settingsCrumbs } from "@/features/common/components/Breadcrumb/settings-crumbs";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Badge, Button, Checkbox, Radio, Spinner } from "flowbite-react";
@@ -15,7 +17,6 @@ import {
   HiOutlineTruck,
   HiOutlineViewGrid,
 } from "react-icons/hi";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import {
@@ -39,30 +40,27 @@ export const CARD =
 
 interface DetailShellProps {
   readonly breadcrumbDict: I18nRecord;
-  readonly lang: string;
   readonly backHref: string;
   readonly backLabel: string;
+  /** The page's own name in the breadcrumb, once known. */
+  readonly current?: string | null;
   readonly children: ReactNode;
 }
 
 /** The frame of a Team detail page: breadcrumb, back link, scrolling body. */
 export function DetailShell({
   breadcrumbDict,
-  lang,
   backHref,
   backLabel,
+  current,
   children,
 }: DetailShellProps) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      <div className="flex w-full items-center justify-between border-b border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-        <Breadcrumb
-          dict={breadcrumbDict}
-          lang={lang}
-          path={["user", "settings", "team"]}
-          disableLinks
-        />
-      </div>
+      <SectionHeader
+        path={settingsCrumbs("team", breadcrumbDict, backHref, current)}
+        breadcrumbDict={breadcrumbDict}
+      />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto dark:bg-gray-900">
         <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-5 px-4 pt-5 pb-10">
           <Link

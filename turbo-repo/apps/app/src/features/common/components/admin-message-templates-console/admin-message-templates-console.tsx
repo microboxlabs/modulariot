@@ -9,7 +9,7 @@ import {
   HiLink,
 } from "react-icons/hi";
 import { tr } from "@/features/i18n/tr.service";
-import { ClientBreadcrumb } from "@/features/common/components/Breadcrumb/ClientBreadcrumb";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import {
   useWebhookDefinitions,
   useMessageTemplates,
@@ -275,21 +275,18 @@ export function AdminMessageTemplatesConsole({
 
   return (
     <>
+      <SectionHeader
+        path={[
+          "breadcrumb.admin",
+          "breadcrumb.console",
+          "breadcrumb.messageTemplates",
+        ]}
+        rootIcon={<HiClipboardList />}
+        breadcrumbDict={dict}
+      />
       <div className="inline-block align-middle relative">
         <div className="p-5 flex items-center justify-between sticky top-0 bg-white dark:bg-gray-900 dark:text-white w-full">
           <div>
-            <nav className="text-sm text-gray-600 mb-4">
-              <ClientBreadcrumb
-                path={[
-                  "breadcrumb.admin",
-                  "breadcrumb.console",
-                  "breadcrumb.messageTemplates",
-                ]}
-                rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-                dict={dict}
-              />
-            </nav>
-
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
               <h3 className="text-blue-800 font-medium">
                 {tr("messageTemplates.title", dict)}

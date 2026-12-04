@@ -10152,6 +10152,7 @@
     }
   },
   "shareLink": {
+    "title": "Enlace compartido",
     "readOnly": "Solo lectura",
     "loadFailed": "No se pudo abrir el enlace.",
     "notFound": {

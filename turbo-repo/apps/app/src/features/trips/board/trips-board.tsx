@@ -1,10 +1,13 @@
 "use client";
 
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import { useSearchParams } from "next/navigation";
-import { HiOutlineMap } from "react-icons/hi";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
-import { SectionHeader } from "@/features/layout/components/section-header/section-header";
+import {
+  HeaderBreadcrumbAddon,
+  HeaderPageActions,
+} from "@/features/layout/components/unified-header/header-page-actions-context";
 import { CompactKanbanViewSwitcher } from "@/features/common/components/view-switcher/compact-kanban-view-switcher";
 import { useCompactViewPreference } from "@/features/shipping/hooks/use-compact-view-preference";
 import { useLaneViewState } from "@/features/shipping/hooks/use-lane-view-state";
@@ -18,12 +21,10 @@ export default function TripsBoard({
   view,
   lang,
   d,
-  general,
 }: Readonly<{
   view: BoardViewKey;
   lang: string;
   d: I18nRecord;
-  general: I18nRecord;
 }>) {
   const searchParams = useSearchParams();
   const { data, error, isLoading } = useTripsBoard(view, searchParams);
@@ -34,29 +35,24 @@ export default function TripsBoard({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      <SectionHeader
-        path={["breadcrumb.trips", `breadcrumb.${view}`]}
-        rootIcon={<HiOutlineMap className="mr-2 h-4 w-4" />}
-        breadcrumbDict={d}
-        filterDict={general}
-        lang={lang}
-        rightContent={
-          <div className="flex items-center gap-2">
-            <LiveBadge connected={live} d={d} />
-            {data && (
-              <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2.5 py-[3px] text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                {tr("count", d, { count: String(total) })}
-              </span>
-            )}
-            <CompactKanbanViewSwitcher
-              kanbanView
-              activeView={compact}
-              onViewChange={setCompact}
-              dict={d}
-            />
-          </div>
-        }
-      />
+      <HeaderBreadcrumbAddon>
+        <div className="flex items-center gap-2">
+          <LiveBadge connected={live} d={d} className={headerCountClass} />
+          {data && (
+            <span className={headerCountClass}>
+              {tr("count", d, { count: String(total) })}
+            </span>
+          )}
+        </div>
+      </HeaderBreadcrumbAddon>
+      <HeaderPageActions>
+        <CompactKanbanViewSwitcher
+          kanbanView
+          activeView={compact}
+          onViewChange={setCompact}
+          dict={d}
+        />
+      </HeaderPageActions>
       <div className="isolate h-screen w-full overflow-auto bg-gray-50 dark:bg-gray-900">
         {error && (
           <p className="m-4 rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">

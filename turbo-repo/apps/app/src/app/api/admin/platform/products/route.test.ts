@@ -10,26 +10,51 @@ vi.mock("@/features/auth/access/server-access", () => ({
   requirePlatformOwner,
 }));
 
-import {
-  GET as listPromos,
-  POST as createPromo,
-} from "./[product]/promo-codes/route";
-import { POST as deactivatePromo } from "./[product]/promo-codes/[code]/deactivate/route";
+import { GET as listProducts, POST as createProduct } from "./route";
+import { PUT as updateProduct } from "./[product]/route";
 import { GET as listOffers } from "./[product]/offers/route";
+import {
+  GET as listPrices,
+  PUT as putPrices,
+} from "./[product]/offers/[code]/prices/route";
+import {
+  GET as listCoupons,
+  POST as createCoupon,
+} from "./[product]/coupons/route";
+import { PUT as updateCoupon } from "./[product]/coupons/[id]/route";
+import { POST as deactivateCoupon } from "./[product]/coupons/[id]/deactivate/route";
+import {
+  GET as listCodes,
+  POST as createCode,
+} from "./[product]/promotion-codes/route";
+import { POST as generateCodes } from "./[product]/promotion-codes/batch/route";
+import { POST as deactivateCode } from "./[product]/promotion-codes/[code]/deactivate/route";
+import { GET as listRedemptions } from "./[product]/redemptions/route";
+import { GET as listSubscribers } from "./[product]/subscribers/route";
+import { GET as summary } from "./[product]/summary/route";
+import { GET as usage } from "./[product]/orgs/[slug]/usage/route";
+import { POST as cancelSubscription } from "./[product]/subscriptions/[id]/cancel/route";
 import {
   GET as getPlan,
   PUT as putPlan,
 } from "../orgs/[slug]/products/[product]/plan/route";
 
 const FORWARDED = { ok: true };
+const SUBSCRIPTION = "8f14e45f-ceea-467a-9b1c-2f3d4e5a6b7c";
+const BASE = "/api/v1/platform/products/trama";
 const request = new Request("http://localhost");
-const product = { params: Promise.resolve({ product: "trama" }) };
-const promo = {
-  params: Promise.resolve({ product: "trama", code: "BETA-2026" }),
-};
-const orgPlan = {
-  params: Promise.resolve({ slug: "acme sa", product: "trama" }),
-};
+
+function route<T extends Record<string, string>>(params: T) {
+  return { params: Promise.resolve(params) };
+}
+
+const product = route({ product: "trama" });
+const offer = route({ product: "trama", code: "PRO" });
+const coupon = route({ product: "trama", id: "42" });
+const code = route({ product: "trama", code: "BETA-2026" });
+const org = route({ product: "trama", slug: "acme sa" });
+const subscription = route({ product: "trama", id: SUBSCRIPTION });
+const orgPlan = route({ slug: "acme sa", product: "trama" });
 
 function jsonRequest(method: string, body: unknown): Request {
   return new Request("http://localhost", {
@@ -53,32 +78,33 @@ beforeEach(() => {
   requirePlatformOwner.mockResolvedValue({ authorized: true, session: {} });
 });
 
-describe("product discount codes proxy", () => {
+describe("products proxy", () => {
   it("forwards the list", async () => {
-    await listPromos(request, product);
+    await listProducts();
 
-    expect(forwardToQuarkus).toHaveBeenCalledWith(
-      "/api/v1/platform/products/trama/promo-codes"
-    );
+    expect(forwardToQuarkus).toHaveBeenCalledWith("/api/v1/platform/products");
   });
 
   it("forwards a creation with its body", async () => {
-    const body = {
-      code: "BETA-2026",
-      offers: ["PRO"],
-      introPrice: 9900,
-      introMonths: 3,
-      maxRedemptions: 50,
-      validFrom: null,
-      validUntil: "2027-01-01T00:00:00Z",
-    };
+    const body = { code: "atlas", name: "Atlas", description: null };
 
-    await createPromo(jsonRequest("POST", body), product);
+    await createProduct(jsonRequest("POST", body));
 
-    expect(forwardToQuarkus).toHaveBeenCalledWith(
-      "/api/v1/platform/products/trama/promo-codes",
-      { method: "POST", body }
-    );
+    expect(forwardToQuarkus).toHaveBeenCalledWith("/api/v1/platform/products", {
+      method: "POST",
+      body,
+    });
+  });
+
+  it("forwards an update with its body", async () => {
+    const body = { name: "Trama", description: "Boards", status: "ARCHIVED" };
+
+    await updateProduct(jsonRequest("PUT", body), product);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(BASE, {
+      method: "PUT",
+      body,
+    });
   });
 
   it("answers 400 to an unparseable body", async () => {
@@ -87,40 +113,223 @@ describe("product discount codes proxy", () => {
       body: "not json",
     });
 
-    const response = await createPromo(bad, product);
+    const response = await createProduct(bad);
 
     expect(response.status).toBe(400);
     expect(forwardToQuarkus).not.toHaveBeenCalled();
   });
+});
+
+describe("offers and prices proxy", () => {
+  it("forwards the platform offers list", async () => {
+    await listOffers(request, product);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(`${BASE}/offers`);
+  });
+
+  it("forwards the prices read and their replacement", async () => {
+    const body = {
+      prices: [
+        {
+          currency: "CLP",
+          period: "MONTHLY",
+          amount: 19990,
+          providers: ["MERCADOPAGO"],
+        },
+      ],
+    };
+
+    await listPrices(request, offer);
+    await putPrices(jsonRequest("PUT", body), offer);
+
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(
+      1,
+      `${BASE}/offers/PRO/prices`
+    );
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(
+      2,
+      `${BASE}/offers/PRO/prices`,
+      { method: "PUT", body }
+    );
+  });
+});
+
+describe("coupons proxy", () => {
+  it("forwards the list, a creation and an update", async () => {
+    const created = {
+      name: "Launch",
+      type: "PERCENT_OFF",
+      value: 20,
+      currency: null,
+      months: 3,
+      offers: ["PRO"],
+      validFrom: null,
+      validUntil: null,
+      maxRedemptions: 100,
+    };
+    const updated = {
+      name: "Launch",
+      offers: ["PRO"],
+      validFrom: null,
+      validUntil: null,
+      maxRedemptions: 50,
+    };
+
+    await listCoupons(request, product);
+    await createCoupon(jsonRequest("POST", created), product);
+    await updateCoupon(jsonRequest("PUT", updated), coupon);
+
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(1, `${BASE}/coupons`);
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(2, `${BASE}/coupons`, {
+      method: "POST",
+      body: created,
+    });
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(3, `${BASE}/coupons/42`, {
+      method: "PUT",
+      body: updated,
+    });
+  });
 
   it("forwards a deactivation", async () => {
-    await deactivatePromo(request, promo);
+    await deactivateCoupon(request, coupon);
 
     expect(forwardToQuarkus).toHaveBeenCalledWith(
-      "/api/v1/platform/products/trama/promo-codes/BETA-2026/deactivate",
+      `${BASE}/coupons/42/deactivate`,
+      { method: "POST", body: {} }
+    );
+  });
+
+  it("refuses a coupon id that is not a number", async () => {
+    const response = await deactivateCoupon(
+      request,
+      route({ product: "trama", id: "../x" })
+    );
+
+    expect(response.status).toBe(400);
+    expect(forwardToQuarkus).not.toHaveBeenCalled();
+  });
+});
+
+describe("promotion codes proxy", () => {
+  it("forwards only the known filters of the list", async () => {
+    const listed = new Request(
+      "http://localhost/x?coupon=42&active=true&text=beta&page=1&size=50&other=1&organization="
+    );
+
+    await listCodes(listed, product);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(
+      `${BASE}/promotion-codes?coupon=42&active=true&text=beta&page=1&size=50`
+    );
+  });
+
+  it("forwards a creation, a batch and a deactivation", async () => {
+    const created = {
+      coupon: 42,
+      code: null,
+      maxRedemptions: 1,
+      organization: "acme",
+      email: null,
+      expiresAt: null,
+    };
+    const batch = { coupon: 42, count: 10, prefix: "LAUNCH", expiresAt: null };
+
+    await createCode(jsonRequest("POST", created), product);
+    await generateCodes(jsonRequest("POST", batch), product);
+    await deactivateCode(request, code);
+
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(
+      1,
+      `${BASE}/promotion-codes`,
+      { method: "POST", body: created }
+    );
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(
+      2,
+      `${BASE}/promotion-codes/batch`,
+      { method: "POST", body: batch }
+    );
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(
+      3,
+      `${BASE}/promotion-codes/BETA-2026/deactivate`,
       { method: "POST", body: {} }
     );
   });
 
   it("refuses a code or product that is not a plain segment", async () => {
-    const badCode = await deactivatePromo(request, {
-      params: Promise.resolve({ product: "trama", code: "../x" }),
-    });
-    const badProduct = await listPromos(request, {
-      params: Promise.resolve({ product: "a/b" }),
-    });
+    const badCode = await deactivateCode(
+      request,
+      route({ product: "trama", code: "../x" })
+    );
+    const badProduct = await listCodes(request, route({ product: "a/b" }));
 
     expect(badCode.status).toBe(400);
     expect(badProduct.status).toBe(400);
     expect(forwardToQuarkus).not.toHaveBeenCalled();
   });
 
-  it("forwards the offers list", async () => {
-    await listOffers(request, product);
+  it("forwards the redemptions with their filters", async () => {
+    const listed = new Request(
+      "http://localhost/x?coupon=42&organization=acme&text=BETA"
+    );
+
+    await listRedemptions(listed, product);
 
     expect(forwardToQuarkus).toHaveBeenCalledWith(
-      "/api/v1/products/trama/offers"
+      `${BASE}/redemptions?coupon=42&organization=acme&text=BETA`
     );
+  });
+});
+
+describe("subscribers proxy", () => {
+  it("forwards the list with its filters", async () => {
+    const listed = new Request(
+      "http://localhost/x?status=ACTIVE&offer=PRO&source=SUBSCRIPTION&text=ac&page=0&size=50"
+    );
+
+    await listSubscribers(listed, product);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(
+      `${BASE}/subscribers?status=ACTIVE&offer=PRO&source=SUBSCRIPTION&text=ac&page=0&size=50`
+    );
+  });
+
+  it("forwards the summary", async () => {
+    await summary(request, product);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(`${BASE}/summary`);
+  });
+
+  it("forwards the usage of an organization with the slug encoded", async () => {
+    const ranged = new Request(
+      "http://localhost/x?from=2026-11-01&to=2026-11-30"
+    );
+
+    await usage(ranged, org);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(
+      `${BASE}/orgs/acme%20sa/usage?from=2026-11-01&to=2026-11-30`
+    );
+  });
+
+  it("forwards a cancellation with its reason", async () => {
+    const body = { reason: "Customer asked by e-mail" };
+
+    await cancelSubscription(jsonRequest("POST", body), subscription);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(
+      `${BASE}/subscriptions/${SUBSCRIPTION}/cancel`,
+      { method: "POST", body }
+    );
+  });
+
+  it("refuses a subscription id that is not a UUID", async () => {
+    const response = await cancelSubscription(
+      jsonRequest("POST", { reason: "x" }),
+      route({ product: "trama", id: "1" })
+    );
+
+    expect(response.status).toBe(400);
+    expect(forwardToQuarkus).not.toHaveBeenCalled();
   });
 });
 
@@ -149,29 +358,56 @@ describe("organization product plan proxy", () => {
   });
 });
 
+const CALLS: readonly [string, () => Promise<Response>][] = [
+  ["products list", () => listProducts()],
+  ["product create", () => createProduct(jsonRequest("POST", {}))],
+  ["product update", () => updateProduct(jsonRequest("PUT", {}), product)],
+  ["offers", () => listOffers(request, product)],
+  ["prices read", () => listPrices(request, offer)],
+  ["prices write", () => putPrices(jsonRequest("PUT", {}), offer)],
+  ["coupons list", () => listCoupons(request, product)],
+  ["coupon create", () => createCoupon(jsonRequest("POST", {}), product)],
+  ["coupon update", () => updateCoupon(jsonRequest("PUT", {}), coupon)],
+  ["coupon deactivate", () => deactivateCoupon(request, coupon)],
+  ["codes list", () => listCodes(request, product)],
+  ["code create", () => createCode(jsonRequest("POST", {}), product)],
+  ["codes batch", () => generateCodes(jsonRequest("POST", {}), product)],
+  ["code deactivate", () => deactivateCode(request, code)],
+  ["redemptions", () => listRedemptions(request, product)],
+  ["subscribers", () => listSubscribers(request, product)],
+  ["summary", () => summary(request, product)],
+  ["usage", () => usage(request, org)],
+  [
+    "cancel",
+    () =>
+      cancelSubscription(jsonRequest("POST", { reason: "x" }), subscription),
+  ],
+  ["plan read", () => getPlan(request, orgPlan)],
+  ["plan write", () => putPlan(jsonRequest("PUT", {}), orgPlan)],
+];
+
 describe("platform owner gate", () => {
-  it.each([
-    ["list", () => listPromos(request, product)],
-    ["create", () => createPromo(jsonRequest("POST", {}), product)],
-    ["deactivate", () => deactivatePromo(request, promo)],
-    ["offers", () => listOffers(request, product)],
-    ["plan read", () => getPlan(request, orgPlan)],
-    ["plan write", () => putPlan(jsonRequest("PUT", {}), orgPlan)],
-  ])("refuses a non-owner on %s without forwarding", async (_name, call) => {
-    denyAs(403);
+  it.each(CALLS)(
+    "refuses a non-owner on %s without forwarding",
+    async (_name, call) => {
+      denyAs(403);
 
-    const response = await call();
+      const response = await call();
 
-    expect(response.status).toBe(403);
-    expect(forwardToQuarkus).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(403);
+      expect(forwardToQuarkus).not.toHaveBeenCalled();
+    }
+  );
 
-  it("refuses a caller without a session", async () => {
-    denyAs(401);
+  it.each(CALLS)(
+    "refuses a caller without a session on %s without forwarding",
+    async (_name, call) => {
+      denyAs(401);
 
-    const response = await listPromos(request, product);
+      const response = await call();
 
-    expect(response.status).toBe(401);
-    expect(forwardToQuarkus).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(401);
+      expect(forwardToQuarkus).not.toHaveBeenCalled();
+    }
+  );
 });

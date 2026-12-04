@@ -3,6 +3,9 @@ import { requirePlatformOwner } from "@/features/auth/access/server-access";
 
 const PRODUCT = /^[a-z0-9_-]{1,64}$/;
 const PROMO_CODE = /^[A-Za-z0-9_-]{1,40}$/;
+const OFFER = /^[A-Za-z0-9_-]{1,40}$/;
+const NUMERIC_ID = /^\d{1,18}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function validProduct(product: string): boolean {
   return PRODUCT.test(product);
@@ -10,6 +13,34 @@ export function validProduct(product: string): boolean {
 
 export function validPromoCode(code: string): boolean {
   return PROMO_CODE.test(code);
+}
+
+export function validOffer(code: string): boolean {
+  return OFFER.test(code);
+}
+
+export function validNumericId(id: string): boolean {
+  return NUMERIC_ID.test(id);
+}
+
+export function validUuid(id: string): boolean {
+  return UUID.test(id);
+}
+
+/** The upstream path with only the `allowed` query parameters of `request`, in that order. */
+export function withQuery(
+  path: string,
+  request: Request,
+  allowed: readonly string[]
+): string {
+  const source = new URL(request.url).searchParams;
+  const query = new URLSearchParams();
+  for (const key of allowed) {
+    const value = source.get(key);
+    if (value !== null && value !== "") query.set(key, value);
+  }
+  const qs = query.toString();
+  return qs ? `${path}?${qs}` : path;
 }
 
 export function invalidPath() {

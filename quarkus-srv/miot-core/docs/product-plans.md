@@ -169,10 +169,16 @@ V0.1.26 copies prices and redemption counts to the new tables. A rolling update 
 
 | Previous version writes | Effect |
 | --- | --- |
-| `promo_code.redemptions` | Takes or gives back the redemption on the promotion code and coupon with the same id. When either has none left, is inactive or out of its window, the update changes 0 rows and the checkout is refused. |
+| `promo_code.redemptions` | Takes or gives back the redemption on the promotion code with the same id and code, and on its coupon. When either has none left, is inactive or out of its window, the update changes 0 rows and the checkout is refused. |
+| `promo_code.active = false` | Deactivates the promotion code with the same id and code. |
 | `product_offer.monthly_price`, `annual_price` | Become the offer's active `MONTHLY` and `ANNUAL` prices in its currency. A null deactivates that price. |
 
 Codes that the previous version creates in `promo_code` during the update have no promotion code. Create them again with the new version.
+
+During the update:
+
+- A `PENDING` checkout that one version creates and the other version cancels keeps its redemption.
+- A checkout through the previous version does not check the coupon's `offers`.
 
 After the new version accepts writes, rolling back the application also requires reconciling the billing data created or changed since the migration.
 

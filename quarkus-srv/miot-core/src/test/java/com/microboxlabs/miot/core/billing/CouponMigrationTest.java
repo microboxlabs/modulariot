@@ -121,6 +121,23 @@ class CouponMigrationTest {
     }
 
     @Test
+    void thePreviousVersionsDeactivationAndNewCodesStayOnTheirOwnCode() throws SQLException {
+        withMigratedCode(c -> {
+            exec(c, "INSERT INTO miot_core.promo_code (id, code, product, offers, intro_price, intro_months,"
+                    + " created_by) VALUES (8, 'OLD-ONLY', 'trama', '[\"PRO\"]', 450, 3, 'old@example.test')");
+            exec(c, "INSERT INTO miot_core.promotion_code (id, coupon_id, code, max_redemptions)"
+                    + " VALUES (8, 7, 'NEW-ONLY', 1)");
+            assertEquals(1, exec(c, "UPDATE miot_core.promo_code SET redemptions = redemptions + 1 WHERE id = 8"));
+            assertEquals("0|2", one(c, "SELECT p.redemptions || '|' || c.redemptions FROM miot_core.promotion_code p"
+                    + " JOIN miot_core.coupon c ON c.id = p.coupon_id WHERE p.id = 8"));
+
+            exec(c, "UPDATE miot_core.promo_code SET active = false, redemptions = 0 WHERE id = 7");
+            assertEquals("false|2|2", one(c, "SELECT p.active || '|' || p.redemptions || '|' || q.redemptions"
+                    + " FROM miot_core.promotion_code p JOIN miot_core.promo_code q ON q.id = p.id WHERE p.id = 7"));
+        });
+    }
+
+    @Test
     void thePreviousVersionsOfferPricesBecomeTheActivePrices() throws SQLException {
         withMigratedCode(c -> {
             exec(c, "UPDATE miot_core.product_offer SET monthly_price = 12345, annual_price = NULL,"

@@ -1,38 +1,45 @@
 -- Writes of the application version before V0.1.26, which keeps running during a rolling update.
 -- A redemption taken or given back on promo_code is taken or given back on its promotion code and coupon. When
--- either has none left, is inactive or out of its window, the promo_code update is skipped (0 rows).
+-- either has none left, is inactive or out of its window, the promo_code update is skipped (0 rows). Deactivating
+-- a promo_code deactivates its promotion code; that update writes the loaded redemptions, which may be stale.
 CREATE FUNCTION miot_core.promo_code_redemptions_to_coupon() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     delta INTEGER := NEW.redemptions - OLD.redemptions;
-    code  miot_core.promotion_code%ROWTYPE;
+    pcode miot_core.promotion_code%ROWTYPE;
     cpn   miot_core.coupon%ROWTYPE;
 BEGIN
+    IF NEW.active IS DISTINCT FROM OLD.active THEN
+        NEW.redemptions := OLD.redemptions;
+        UPDATE miot_core.promotion_code SET active = NEW.active, updated_at = now()
+         WHERE id = NEW.id AND code = NEW.code;
+        RETURN NEW;
+    END IF;
     IF delta = 0 THEN
         RETURN NEW;
     END IF;
-    SELECT * INTO code FROM miot_core.promotion_code WHERE id = NEW.id FOR UPDATE;
+    SELECT * INTO pcode FROM miot_core.promotion_code WHERE id = NEW.id AND code = NEW.code FOR UPDATE;
     IF NOT FOUND THEN
         RETURN NEW;
     END IF;
-    SELECT * INTO cpn FROM miot_core.coupon WHERE id = code.coupon_id FOR UPDATE;
-    IF code.redemptions + delta < 0 OR cpn.redemptions + delta < 0 THEN
+    SELECT * INTO cpn FROM miot_core.coupon WHERE id = pcode.coupon_id FOR UPDATE;
+    IF pcode.redemptions + delta < 0 OR cpn.redemptions + delta < 0 THEN
         RETURN NULL;
     END IF;
-    IF delta > 0 AND NOT (code.active AND cpn.active
-            AND (code.expires_at IS NULL OR code.expires_at > now())
+    IF delta > 0 AND NOT (pcode.active AND cpn.active
+            AND (pcode.expires_at IS NULL OR pcode.expires_at > now())
             AND (cpn.valid_from IS NULL OR cpn.valid_from <= now())
             AND (cpn.valid_until IS NULL OR cpn.valid_until > now())
-            AND (code.max_redemptions IS NULL OR code.redemptions + delta <= code.max_redemptions)
+            AND (pcode.max_redemptions IS NULL OR pcode.redemptions + delta <= pcode.max_redemptions)
             AND (cpn.max_redemptions IS NULL OR cpn.redemptions + delta <= cpn.max_redemptions)) THEN
         RETURN NULL;
     END IF;
-    UPDATE miot_core.promotion_code SET redemptions = redemptions + delta WHERE id = code.id;
+    UPDATE miot_core.promotion_code SET redemptions = redemptions + delta WHERE id = pcode.id;
     UPDATE miot_core.coupon SET redemptions = redemptions + delta WHERE id = cpn.id;
     RETURN NEW;
 END
 $$;
 
-CREATE TRIGGER trg_promo_code_redemptions BEFORE UPDATE OF redemptions ON miot_core.promo_code
+CREATE TRIGGER trg_promo_code_redemptions BEFORE UPDATE OF redemptions, active ON miot_core.promo_code
     FOR EACH ROW EXECUTE FUNCTION miot_core.promo_code_redemptions_to_coupon();
 
 -- The offer's price columns become its active MONTHLY and ANNUAL prices in its currency. A null column deactivates
@@ -50,7 +57,8 @@ BEGIN
                 WHERE product = NEW.product AND offer = NEW.code AND currency = NEW.currency
                   AND period = want.period AND active) THEN
             INSERT INTO miot_core.product_price (product, offer, currency, period, amount, created_by, updated_by)
-            VALUES (NEW.product, NEW.code, NEW.currency, want.period, want.amount, NEW.updated_by, NEW.updated_by);
+            VALUES (NEW.product, NEW.code, NEW.currency, want.period, want.amount, NEW.updated_by, NEW.updated_by)
+            ON CONFLICT (product, offer, currency, period) WHERE active DO NOTHING;
         END IF;
     END LOOP;
     RETURN NULL;

@@ -4,6 +4,7 @@ import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.model.Organization;
 import com.microboxlabs.miot.core.product.ProductOffer;
 import com.microboxlabs.miot.core.product.ProductOffers;
+import com.microboxlabs.miot.core.product.ProductPrice;
 import com.microboxlabs.miot.core.product.ProductPlans;
 import com.microboxlabs.miot.core.product.ProductRefused;
 import com.microboxlabs.miot.core.product.ProductSubscription;
@@ -30,6 +31,8 @@ public class Subscriptions {
 
     public static final String AUDIT_CHECKOUT = "subscription.checkout";
     public static final String AUDIT_CANCELED = "subscription.canceled";
+    public static final String AUDIT_CANCELED_BY_PLATFORM = "subscription.canceled-by-platform";
+    static final int MAX_REASON = 500;
 
     private static final Logger LOG = Logger.getLogger(Subscriptions.class);
     private static final int MAX_EMAIL = 320;
@@ -48,17 +51,17 @@ public class Subscriptions {
     }
 
     private final BillingProvider provider;
-    private final PromoCodes promos;
+    private final PromotionCodes promos;
     private final Duration pendingTtl;
     private final Clock clock;
 
     @Inject
-    public Subscriptions(BillingProvider provider, PromoCodes promos,
+    public Subscriptions(BillingProvider provider, PromotionCodes promos,
             @ConfigProperty(name = "miot.billing.pending-ttl", defaultValue = "P2D") Duration pendingTtl) {
         this(provider, promos, pendingTtl, Clock.systemUTC());
     }
 
-    Subscriptions(BillingProvider provider, PromoCodes promos, Duration pendingTtl, Clock clock) {
+    Subscriptions(BillingProvider provider, PromotionCodes promos, Duration pendingTtl, Clock clock) {
         this.provider = provider;
         this.promos = promos;
         this.pendingTtl = pendingTtl;
@@ -71,8 +74,8 @@ public class Subscriptions {
     }
 
     /** What checkout resolved inside its transaction. */
-    private record Context(Organization org, ProductOffer offer, long price, ProductSubscription live,
-            PromoCode known) {
+    private record Context(Organization org, ProductOffer offer, ProductPrice price, ProductSubscription live,
+            PromotionCode known) {
     }
 
     /**
@@ -92,16 +95,17 @@ public class Subscriptions {
     }
 
     /** Locks the organization and its live subscription. Needs a transaction. */
-    private static Uni<Context> context(String slug, Order order) {
-        return ProductOffers.requireProduct(order.product())
+    private Uni<Context> context(String slug, Order order) {
+        return ProductOffers.requireOnSale(order.product())
                 .flatMap(p -> ProductOffers.require(order.product(), order.offerCode()))
-                .flatMap(offer -> ProductOffers.organization(slug)
-                        .flatMap(ProductPlans::lockedTopLevel)
-                        .flatMap(org -> ProductSubscription.lockLive(org.id, order.product())
-                                .flatMap(live -> (order.code() == null ? Uni.createFrom().<PromoCode>nullItem()
-                                        : PromoCode.findByCode(order.code()))
-                                        .map(known -> new Context(org, offer, price(offer, order.period()), live,
-                                                known)))));
+                .flatMap(offer -> ProductOffers.salePrice(offer, order.period(), provider.name())
+                        .flatMap(price -> ProductOffers.organization(slug)
+                                .flatMap(ProductPlans::lockedTopLevel)
+                                .flatMap(org -> ProductSubscription.lockLive(org.id, order.product())
+                                        .flatMap(live -> (order.code() == null
+                                                ? Uni.createFrom().<PromotionCode>nullItem()
+                                                : PromotionCode.findByCode(order.code()))
+                                                .map(known -> new Context(org, offer, price, live, known))))));
     }
 
     private Order order(String product, CheckoutRequest body, String actorEmail) {
@@ -112,19 +116,11 @@ public class Subscriptions {
             throw ProductRefused.badRequest("offer is required");
         }
         Period period = period(body.period());
-        String code = PromoCodes.normalize(body.promoCode());
+        String code = PromotionCodes.normalize(body.promoCode());
         if (code != null && period != Period.MONTHLY) {
-            throw PromoCodes.invalidCode();
+            throw PromotionCodes.invalidCode();
         }
         return new Order(product, body.offer(), period, payerEmail(body.payerEmail(), actorEmail), code, actorEmail);
-    }
-
-    private static long price(ProductOffer offer, Period period) {
-        Long price = period == Period.ANNUAL ? offer.annualPrice : offer.monthlyPrice;
-        if (!offer.purchasable || price == null) {
-            throw new ProductRefused(422, "offer_not_purchasable", "This offer is not sold online for this period");
-        }
-        return price;
     }
 
     public Uni<SubscriptionView> current(String slug, String product) {
@@ -145,9 +141,46 @@ public class Subscriptions {
                 .flatMap(ProductPlans::lockedTopLevel)
                 .flatMap(org -> ProductSubscription.lockLive(org.id, product)
                         .flatMap(Subscriptions::required)
-                        .flatMap(sub -> cancelLive(sub)
-                                .call(canceled -> audit(org, actor, AUDIT_CANCELED, canceled)))))
+                        .flatMap(sub -> {
+                            sub.canceledBy = actor;
+                            return cancelLive(sub).call(canceled -> audit(org, actor, AUDIT_CANCELED, canceled,
+                                    null));
+                        })))
                 .flatMap(sub -> Panache.withSession(() -> view(sub)));
+    }
+
+    /**
+     * A platform owner cancels a live subscription at the provider, with a reason. Access stays until the end of
+     * the paid period. 404 {@code subscription_not_found} when it is not a live subscription of the product.
+     */
+    public Uni<SubscriptionView> cancelAsPlatform(String product, String id, String reason, String actor) {
+        String why = reason == null ? "" : reason.trim();
+        if (why.isEmpty() || why.length() > MAX_REASON) {
+            return Uni.createFrom().failure(ProductRefused.badRequest("reason is required, at most " + MAX_REASON
+                    + " characters"));
+        }
+        UUID subscriptionId;
+        try {
+            subscriptionId = UUID.fromString(id);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return Uni.createFrom().failure(notFound());
+        }
+        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+                .flatMap(p -> ProductSubscription.lockById(subscriptionId))
+                .flatMap(sub -> {
+                    if (sub == null || !sub.product.equals(product) || !sub.live()) {
+                        throw notFound();
+                    }
+                    sub.canceledBy = actor;
+                    sub.cancelReason = why;
+                    return Organization.byId(sub.organizationId).flatMap(org -> cancelLive(sub)
+                            .call(canceled -> audit(org, actor, AUDIT_CANCELED_BY_PLATFORM, canceled, why)));
+                }))
+                .flatMap(sub -> Panache.withSession(() -> view(sub)));
+    }
+
+    private static ProductRefused notFound() {
+        return ProductRefused.notFound("subscription_not_found", "No such live subscription");
     }
 
     /**
@@ -165,9 +198,11 @@ public class Subscriptions {
         if (live != null) {
             return cancelLive(live).replaceWith((CheckoutView) null);
         }
-        return redeem(order, ctx)
-                .flatMap(promo -> newSubscription(order, ctx, promo).<ProductSubscription>persist())
-                .call(saved -> Panache.flush())
+        return usable(order, ctx)
+                .flatMap(u -> newSubscription(order, ctx, u).<ProductSubscription>persist()
+                        .call(saved -> Panache.flush())
+                        .call(saved -> u == null ? Uni.createFrom().voidItem()
+                                : promos.take(u, ctx.org().id, saved.id, saved.offer, null, order.actor())))
                 .flatMap(sub -> provider.create(new BillingProvider.NewSubscription(sub.id.toString(),
                                 reason(ctx.offer(), order.period()), sub.payerEmail, sub.currentAmount, sub.currency,
                                 order.period().months, sub.id.toString()))
@@ -176,7 +211,7 @@ public class Subscriptions {
                             sub.externalId = created.externalId();
                             sub.checkoutUrl = created.checkoutUrl();
                             sub.providerStatus = "pending";
-                            return audit(ctx.org(), order.actor(), AUDIT_CHECKOUT, sub)
+                            return audit(ctx.org(), order.actor(), AUDIT_CHECKOUT, sub, null)
                                     .replaceWith(new CheckoutView(sub.checkoutUrl));
                         }));
     }
@@ -186,26 +221,30 @@ public class Subscriptions {
             return false;
         }
         boolean sameCode = order.code() == null
-                ? live.promoCodeId == null
-                : ctx.known() != null && ctx.known().id.equals(live.promoCodeId);
+                ? live.promotionCodeId == null
+                : ctx.known() != null && ctx.known().id.equals(live.promotionCodeId);
         return sameCode && live.offer.equals(ctx.offer().code()) && live.period == order.period()
                 && live.payerEmail.equals(order.payer());
     }
 
-    /** Takes one redemption of the order's code, or answers null without a code. */
-    private Uni<PromoCode> redeem(Order order, Context ctx) {
+    /** The order's code when the organization may use it on the offer, or null without a code. */
+    private Uni<PromotionCodes.Usable> usable(Order order, Context ctx) {
         if (order.code() == null) {
             return Uni.createFrom().nullItem();
         }
-        return promos.usable(ctx.org().id, order.product(), order.code(), ctx.offer().code())
-                .call(p -> PromoCode.redeem(p.id, clock.instant()).invoke(taken -> {
-                    if (!Boolean.TRUE.equals(taken)) {
-                        throw PromoCodes.invalidCode();
+        return promos.usable(ctx.org().id, order.product(), order.code(), ctx.offer().code(), order.actor())
+                .invoke(u -> {
+                    if (introAmount(u, ctx.price()) == Discount.NOT_APPLICABLE) {
+                        throw PromotionCodes.invalidCode();
                     }
-                }));
+                });
     }
 
-    private ProductSubscription newSubscription(Order order, Context ctx, PromoCode promo) {
+    private static long introAmount(PromotionCodes.Usable u, ProductPrice price) {
+        return Discount.introAmount(u.coupon(), price.amount, price.currency);
+    }
+
+    private ProductSubscription newSubscription(Order order, Context ctx, PromotionCodes.Usable u) {
         Instant now = clock.instant();
         ProductSubscription sub = new ProductSubscription();
         sub.id = UUID.randomUUID();
@@ -215,16 +254,17 @@ public class Subscriptions {
         sub.period = order.period();
         sub.status = Status.PENDING;
         sub.provider = provider.name();
-        sub.currency = ctx.offer().currency;
-        sub.listAmount = ctx.price();
-        sub.currentAmount = ctx.price();
+        sub.currency = ctx.price().currency;
+        sub.listAmount = ctx.price().amount;
+        sub.currentAmount = ctx.price().amount;
         sub.payerEmail = order.payer();
-        if (promo != null) {
-            sub.currentAmount = promo.introPrice;
-            sub.promoCodeId = promo.id;
-            sub.introPrice = promo.introPrice;
-            sub.introMonths = promo.introMonths;
-            sub.introChargesLeft = promo.introMonths;
+        if (u != null) {
+            long intro = introAmount(u, ctx.price());
+            sub.currentAmount = intro;
+            sub.promotionCodeId = u.code().id;
+            sub.introPrice = intro;
+            sub.introMonths = u.coupon().months;
+            sub.introChargesLeft = u.coupon().months;
         }
         sub.createdBy = order.actor();
         sub.createdAt = now;
@@ -283,9 +323,7 @@ public class Subscriptions {
 
     /** Marks the subscription CANCELED; a PENDING one gives back its code redemption. Flushes. */
     private Uni<ProductSubscription> cancelLocal(ProductSubscription sub) {
-        Uni<Integer> released = sub.status == Status.PENDING && sub.promoCodeId != null
-                ? PromoCode.release(sub.promoCodeId) : Uni.createFrom().item(0);
-        return released.map(n -> {
+        return PromotionCodes.release(sub).map(n -> {
             Instant now = clock.instant();
             sub.status = Status.CANCELED;
             sub.canceledAt = now;
@@ -320,14 +358,18 @@ public class Subscriptions {
                 s.canceledAt));
     }
 
-    private static Uni<Void> audit(Organization org, String actor, String action, ProductSubscription sub) {
+    private static Uni<Void> audit(Organization org, String actor, String action, ProductSubscription sub,
+            String reason) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("product", sub.product);
         detail.put("subscription", sub.id.toString());
         detail.put("offer", sub.offer);
         detail.put("period", sub.period.name());
         detail.put("amount", sub.currentAmount);
-        detail.put("promoCodeId", sub.promoCodeId);
+        detail.put("promotionCodeId", sub.promotionCodeId);
+        if (reason != null) {
+            detail.put("reason", reason);
+        }
         return IamAuditEvent.of(org.id, actor, action, org.slug, detail).persist().replaceWithVoid();
     }
 

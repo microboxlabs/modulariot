@@ -80,6 +80,22 @@ public class ProductUsageReport extends PanacheEntityBase {
                 .executeUpdate());
     }
 
+    /** The latest report of each user and installation of one organization with a report day in {@code [from, to]}. */
+    public static Uni<List<ProductUsageReport>> latestOf(String product, Long organizationId, LocalDate from,
+            LocalDate to) {
+        return Panache.getSession().flatMap(session -> session.createNativeQuery(
+                        "SELECT DISTINCT ON (user_id, installation) " + COLUMNS
+                                + " FROM miot_core.product_usage_report"
+                                + " WHERE product = ?1 AND organization_id = ?2 AND report_day BETWEEN ?3 AND ?4"
+                                + " ORDER BY user_id, installation, report_day DESC",
+                        ProductUsageReport.class)
+                .setParameter(1, product)
+                .setParameter(2, organizationId)
+                .setParameter(3, from)
+                .setParameter(4, to)
+                .getResultList());
+    }
+
     /** The latest report of each organization, user and installation with a report day in {@code [from, to]}. */
     public static Uni<List<ProductUsageReport>> latest(String product, LocalDate from, LocalDate to) {
         return Panache.getSession().flatMap(session -> session.createNativeQuery(

@@ -1,6 +1,6 @@
 package com.microboxlabs.miot.core.api;
 
-import com.microboxlabs.miot.core.billing.PromoCodes;
+import com.microboxlabs.miot.core.billing.PromotionCodes;
 import com.microboxlabs.miot.core.billing.Subscriptions;
 import com.microboxlabs.miot.core.iam.Caller;
 import com.microboxlabs.miot.core.iam.CoreAccessCatalog;
@@ -49,12 +49,12 @@ public class OrgBillingResource {
 
     private final Subscriptions subscriptions;
     private final ProductTrials trials;
-    private final PromoCodes promos;
+    private final PromotionCodes promos;
     private final SecurityIdentity identity;
     private final List<String> clientIdClaims;
 
     @Inject
-    public OrgBillingResource(Subscriptions subscriptions, ProductTrials trials, PromoCodes promos,
+    public OrgBillingResource(Subscriptions subscriptions, ProductTrials trials, PromotionCodes promos,
             SecurityIdentity identity,
             @ConfigProperty(name = "miot.auth.client-id-claims", defaultValue = "aud,azp") List<String> clientIdClaims) {
         this.subscriptions = subscriptions;
@@ -113,9 +113,23 @@ public class OrgBillingResource {
             description = "422 promo_code_invalid for any code that cannot be used; 429 too_many_attempts.")
     @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
     public Uni<Response> checkPromo(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
-            PromoCheckRequest body) {
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail, PromoCheckRequest body) {
+        String email = IamIdentityAugmentor.callerOf(identity, devEmail, clientIdClaims).email();
         return ProductResponses.ok(() -> promos.check(organizationId, product, body == null ? null : body.code(),
-                body == null ? null : body.offer()));
+                body == null ? null : body.offer(), email));
+    }
+
+    @POST
+    @Path("/promo-codes/redeem")
+    @Operation(operationId = "redeemPromoCode", summary = "Redeem a courtesy code: the plan for some months, no charge",
+            description = "Body {code, offer}; offer is optional when the code grants one offer. Answers 201 with the"
+                    + " plan in force. 422 promo_code_invalid for any code that cannot be redeemed here, discount"
+                    + " codes included; 409 subscription_exists or plan_exists; 429 too_many_attempts.")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> redeemPromo(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail, PromotionCodes.RedeemRequest body) {
+        return ProductResponses.respond(() -> promos.redeem(organizationId, product, body, user(devEmail)),
+                Response.Status.CREATED);
     }
 
     private String user(String devEmail) {

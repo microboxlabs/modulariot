@@ -117,8 +117,7 @@ public class BillingNotices {
                 return Uni.createFrom().voidItem();
             }
             if (remote.state() == SubscriptionState.CANCELED) {
-                Uni<Integer> released = sub.status == Status.PENDING && sub.promoCodeId != null
-                        ? PromoCode.release(sub.promoCodeId) : Uni.createFrom().item(0);
+                Uni<Void> released = PromotionCodes.release(sub);
                 sub.status = Status.CANCELED;
                 sub.canceledAt = now;
                 return released.flatMap(n -> audit(sub, "subscription.canceled-by-provider"));

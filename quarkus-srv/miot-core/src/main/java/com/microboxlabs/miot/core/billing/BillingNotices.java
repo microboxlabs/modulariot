@@ -117,10 +117,11 @@ public class BillingNotices {
                 return Uni.createFrom().voidItem();
             }
             if (remote.state() == SubscriptionState.CANCELED) {
-                Uni<Void> released = PromotionCodes.release(sub);
-                sub.status = Status.CANCELED;
-                sub.canceledAt = now;
-                return released.flatMap(n -> audit(sub, "subscription.canceled-by-provider"));
+                return PromotionCodes.release(sub).flatMap(n -> {
+                    sub.status = Status.CANCELED;
+                    sub.canceledAt = now;
+                    return audit(sub, "subscription.canceled-by-provider");
+                });
             }
             if (remote.state() == SubscriptionState.PAUSED && sub.status == Status.ACTIVE) {
                 sub.status = Status.PAST_DUE;

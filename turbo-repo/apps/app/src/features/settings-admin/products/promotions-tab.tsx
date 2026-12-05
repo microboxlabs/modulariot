@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Alert, Badge, Button, DropdownItem } from "flowbite-react";
 import { HiOutlineTicket, HiPencil, HiX } from "react-icons/hi";
 import { twMerge } from "tailwind-merge";
@@ -166,9 +166,18 @@ interface RowActions {
   readonly onDeactivate: (coupon: Coupon) => void;
 }
 
-function validity(coupon: Coupon, lang: string): string {
+function validity(coupon: Coupon, lang: string): ReactNode {
   if (!coupon.validFrom && !coupon.validUntil) return "—";
-  return `${formatDate(coupon.validFrom, lang)} – ${formatDate(coupon.validUntil, lang)}`;
+  const day = (value: string | null) => (
+    <span className="whitespace-nowrap">
+      {value ? formatDate(value, lang) : "…"}
+    </span>
+  );
+  return (
+    <>
+      {day(coupon.validFrom)} – {day(coupon.validUntil)}
+    </>
+  );
 }
 
 function CouponsList({

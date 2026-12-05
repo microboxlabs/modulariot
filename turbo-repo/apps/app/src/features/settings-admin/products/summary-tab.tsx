@@ -4,7 +4,7 @@ import { Alert } from "flowbite-react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { refusalText, useSummary } from "./products-api";
-import { formatAmount } from "./products-view";
+import { useAmountFormat } from "./amount-format";
 import { Loading, Panel } from "./products-ui";
 
 interface SummaryTabProps {
@@ -65,6 +65,7 @@ export default function SummaryTab({ product, dict, lang }: SummaryTabProps) {
   const subscribersDict = (dict?.subscribers as I18nRecord) ?? {};
   const couponsDict = (dict?.coupons as I18nRecord) ?? {};
   const { summary, isLoading, error } = useSummary(product);
+  const { format } = useAmountFormat(lang);
   const numbers = new Intl.NumberFormat(lang === "en" ? "en-US" : "es-CL");
 
   if (isLoading) return <Loading />;
@@ -81,7 +82,7 @@ export default function SummaryTab({ product, dict, lang }: SummaryTabProps) {
     summary.monthlyRecurring.length === 0
       ? "—"
       : summary.monthlyRecurring
-          .map((amount) => formatAmount(amount.amount, amount.currency, lang))
+          .map((amount) => format(amount.amount, amount.currency))
           .join(" · ");
 
   return (

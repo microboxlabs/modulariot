@@ -164,21 +164,23 @@ export function ProductCard(props: ProductItemProps) {
         className="min-h-10"
         textClassName="line-clamp-2 text-sm leading-5 text-gray-600 dark:text-gray-300"
       />
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-gray-100 sm:grid-cols-4 dark:bg-gray-700">
-        {stats.map((stat) => (
-          <div
-            key={stat.key}
-            className="flex flex-col-reverse gap-0.5 bg-gray-50 px-3 py-2 dark:bg-gray-900/60"
-          >
-            <dt className="truncate text-[11px] leading-4 text-gray-500 dark:text-gray-400">
-              {trDynamic(`card.${stat.key}`, dict)}
-            </dt>
-            <dd className="text-lg font-semibold tabular-nums leading-6 text-gray-900 dark:text-white">
-              {formatCount(stat.value, lang)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="@container">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-gray-100 @md:grid-cols-4 dark:bg-gray-700">
+          {stats.map((stat) => (
+            <div
+              key={stat.key}
+              className="flex flex-col-reverse gap-0.5 bg-gray-50 px-3 py-2 dark:bg-gray-900/60"
+            >
+              <dt className="truncate text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+                {trDynamic(`card.${stat.key}`, dict)}
+              </dt>
+              <dd className="text-lg font-semibold tabular-nums leading-6 text-gray-900 dark:text-white">
+                {formatCount(stat.value, lang)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
       <div className="mt-auto flex items-baseline justify-between gap-3 border-t border-gray-100 pt-3 text-sm dark:border-gray-700/60">
         <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
           {tr("card.monthlyRecurring", dict)}

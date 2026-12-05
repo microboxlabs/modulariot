@@ -165,7 +165,8 @@ export default function InlineText({
             }
           }}
           className={twMerge(
-            "m-0 block w-full min-w-0 resize-none rounded-sm border-0 bg-transparent p-0 outline-none ring-2 ring-blue-500 ring-offset-2 ring-offset-white [field-sizing:content] focus:border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:ring-offset-gray-800",
+            "m-0 block min-w-0 max-w-full resize-none rounded-sm border-0 bg-transparent p-0 outline-none ring-2 ring-blue-500 ring-offset-2 ring-offset-white [field-sizing:content] focus:border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:ring-offset-gray-800",
+            multiline && "w-full",
             textClassName
           )}
         />

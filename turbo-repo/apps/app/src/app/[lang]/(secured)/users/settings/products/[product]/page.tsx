@@ -4,7 +4,7 @@ import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { RouteGuard } from "@/features/auth/components/route-guard";
 import ProductDetailContent from "@/features/settings-admin/products/product-detail-content";
 
-/** Settings › Products › one product: summary, plans and prices, promotions, subscribers. */
+/** Settings › Products › one product, with a menu of its sections. */
 export default async function ProductSettingsPage({
   params,
 }: Readonly<{ params: Promise<{ lang: string; product: string }> }>) {

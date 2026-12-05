@@ -11,7 +11,13 @@ import {
   toPrices,
   toSetPlan,
   toUpdateCoupon,
-  toUpdateProduct,
+  toCreateOffer,
+  toUpdateOffer,
+  toDefinitions,
+  keyFromName,
+  digitsOnly,
+  type DefinitionRow,
+  type OfferDraft,
 } from "./products-form";
 
 const TODAY = "2026-12-04";
@@ -21,7 +27,6 @@ describe("product form", () => {
     code: "atlas",
     name: " Atlas ",
     description: "",
-    status: "ACTIVE" as const,
   };
 
   it("builds a creation with a trimmed name and no description", () => {
@@ -38,15 +43,192 @@ describe("product form", () => {
     });
   });
 
-  it("keeps the status on an update and needs a name", () => {
-    expect(toUpdateProduct({ ...draft, status: "ARCHIVED" })).toMatchObject({
-      ok: true,
-      value: { status: "ARCHIVED" },
-    });
-    expect(toUpdateProduct({ ...draft, name: " " })).toEqual({
+  it("needs a name", () => {
+    expect(toCreateProduct({ ...draft, name: " " })).toEqual({
       ok: false,
       error: "name",
     });
+  });
+});
+
+const CURRENCIES = new Map([
+  ["CLP", 0],
+  ["USD", 2],
+]);
+
+describe("currencies from the list", () => {
+  const row = {
+    key: "a",
+    currency: "CLP",
+    period: "MONTHLY" as const,
+    amount: "19990",
+    providers: ["MERCADOPAGO"],
+  };
+
+  it("refuses a three-letter code that is not a platform currency", () => {
+    expect(toPrices([{ ...row, currency: "PEP" }], CURRENCIES)).toEqual({
+      ok: false,
+      error: "0:currency",
+    });
+    expect(
+      toCreateCoupon(
+        {
+          ...EMPTY_COUPON_DRAFT,
+          name: "Launch",
+          value: "4990",
+          currency: "PEP",
+          months: "3",
+          offers: ["PRO"],
+        },
+        CURRENCIES
+      )
+    ).toEqual({ ok: false, error: "currency" });
+  });
+
+  it("takes a listed currency", () => {
+    expect(
+      toPrices([{ ...row, currency: "USD", amount: "24" }], CURRENCIES)
+    ).toMatchObject({ ok: true, value: [{ currency: "USD", amount: 24 }] });
+  });
+});
+
+describe("coupon months", () => {
+  const draft = {
+    ...EMPTY_COUPON_DRAFT,
+    name: "Launch",
+    value: "4990",
+    offers: ["PRO"],
+  };
+
+  it.each(["0", "37", "1.5", "", "x"])("refuses %j", (months) => {
+    expect(toCreateCoupon({ ...draft, months })).toEqual({
+      ok: false,
+      error: "months",
+    });
+  });
+
+  it.each(["1", "36"])("takes %j", (months) => {
+    expect(toCreateCoupon({ ...draft, months })).toMatchObject({ ok: true });
+  });
+
+  it("keeps only digits as the owner types", () => {
+    expect(digitsOnly("1.5e")).toBe("15");
+  });
+});
+
+describe("plan form", () => {
+  const draft: OfferDraft = {
+    code: "PRO",
+    name: " Pro ",
+    currency: "CLP",
+    monthlyPrice: "19990",
+    annualPrice: "",
+    sortOrder: "2",
+    visible: true,
+    purchasable: true,
+    limits: {
+      members: { unlimited: false, value: "10" },
+      boards: { unlimited: true, value: "" },
+    },
+    features: { teams: true },
+  };
+
+  it("builds a creation with limits and features in definition order", () => {
+    expect(
+      toCreateOffer(draft, ["members", "boards"], ["teams", "saml"], CURRENCIES)
+    ).toEqual({
+      ok: true,
+      value: {
+        code: "PRO",
+        currency: "CLP",
+        name: "Pro",
+        monthlyPrice: 19990,
+        annualPrice: null,
+        limits: { members: 10, boards: null },
+        features: { teams: true, saml: false },
+        sortOrder: 2,
+        visible: true,
+        purchasable: true,
+      },
+    });
+  });
+
+  it("names the limit that is neither a number nor unlimited", () => {
+    expect(
+      toUpdateOffer(
+        { ...draft, limits: { members: { unlimited: false, value: "" } } },
+        ["members"],
+        []
+      )
+    ).toEqual({ ok: false, error: "limit:members" });
+  });
+
+  it("needs a monthly price to sell online", () => {
+    expect(toUpdateOffer({ ...draft, monthlyPrice: "" }, [], [])).toEqual({
+      ok: false,
+      error: "monthlyPrice",
+    });
+    expect(
+      toUpdateOffer({ ...draft, monthlyPrice: "", purchasable: false }, [], [])
+    ).toMatchObject({ ok: true, value: { monthlyPrice: null } });
+  });
+
+  it("refuses a code with a slash or a currency off the list", () => {
+    expect(toCreateOffer({ ...draft, code: "a/b" }, [], [])).toEqual({
+      ok: false,
+      error: "code",
+    });
+    expect(
+      toCreateOffer({ ...draft, currency: "PEP" }, [], [], CURRENCIES)
+    ).toEqual({ ok: false, error: "currency" });
+  });
+});
+
+describe("definitions form", () => {
+  const row = (patch: Partial<DefinitionRow>): DefinitionRow => ({
+    id: "x",
+    key: "members",
+    name: "Miembros",
+    unit: "",
+    saved: true,
+    removed: false,
+    ...patch,
+  });
+
+  it("leaves removed rows out and trims", () => {
+    expect(
+      toDefinitions(
+        [row({}), row({ id: "y", key: "boards", removed: true })],
+        [row({ id: "z", key: "teams", name: " Equipos ", unit: "x" })]
+      )
+    ).toEqual({
+      ok: true,
+      value: {
+        limitDefinitions: [{ key: "members", name: "Miembros", unit: null }],
+        featureDefinitions: [{ key: "teams", name: "Equipos" }],
+      },
+    });
+  });
+
+  it("names the kind and row of a bad key, a duplicate and a long unit", () => {
+    expect(toDefinitions([row({ key: "Members" })], [])).toEqual({
+      ok: false,
+      error: "limits:0:key",
+    });
+    expect(toDefinitions([], [row({}), row({ id: "y" })])).toEqual({
+      ok: false,
+      error: "features:1:duplicate",
+    });
+    expect(toDefinitions([row({ unit: "x".repeat(17) })], [])).toEqual({
+      ok: false,
+      error: "limits:0:unit",
+    });
+  });
+
+  it("derives a key from a name", () => {
+    expect(keyFromName("Tableros compartidos")).toBe("tablerosCompartidos");
+    expect(keyFromName("Refresco mínimo (s)")).toBe("refrescoMinimoS");
+    expect(keyFromName("2 factores")).toBe("factores");
   });
 });
 

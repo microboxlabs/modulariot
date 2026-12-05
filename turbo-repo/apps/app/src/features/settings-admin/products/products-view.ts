@@ -1,6 +1,7 @@
 import type {
   Coupon,
   CouponType,
+  Offer,
   Product,
   ProductStatus,
 } from "./products.types";
@@ -78,25 +79,36 @@ export function formatDateTime(iso: string | null, lang: string): string {
   });
 }
 
-/** Whole amounts in the currency's minor-unit-free form, e.g. "CLP 19.990". */
+/** "CLP 19.990", "USD 24,00": the amount with the currency's decimals when they are known. */
 export function formatAmount(
   amount: number,
   currency: string | null,
-  lang: string
+  lang: string,
+  decimals?: number
 ): string {
-  const number = new Intl.NumberFormat(locale(lang)).format(amount);
+  const number = new Intl.NumberFormat(
+    locale(lang),
+    decimals === undefined
+      ? undefined
+      : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
+  ).format(amount);
   return currency ? `${currency} ${number}` : number;
+}
+
+export function formatCount(value: number, lang: string): string {
+  return new Intl.NumberFormat(locale(lang)).format(value);
 }
 
 /** The coupon's discount as one short text: "CLP 4.990", "20 %", "CLP 2.000 menos", or "" for a courtesy. */
 export function couponValueText(
   coupon: Pick<Coupon, "type" | "value" | "currency">,
   lang: string,
-  amountOffSuffix: string
+  amountOffSuffix: string,
+  decimals?: number
 ): string {
   if (coupon.value === null) return "";
   if (coupon.type === "PERCENT_OFF") return `${coupon.value} %`;
-  const amount = formatAmount(coupon.value, coupon.currency, lang);
+  const amount = formatAmount(coupon.value, coupon.currency, lang, decimals);
   return coupon.type === "AMOUNT_OFF" ? `${amount} ${amountOffSuffix}` : amount;
 }
 
@@ -108,4 +120,31 @@ export function usesText(used: number, max: number | null): string {
 /** Pages of `size` needed for `total`, at least one. */
 export function pageCount(total: number, size: number): number {
   return Math.max(1, Math.ceil(total / size));
+}
+
+export type OfferStateFilter = "" | "current" | "archived";
+
+/** Current plans first, each group in its sort order. */
+export function sortOffers(
+  offers: readonly Offer[],
+  state: OfferStateFilter
+): Offer[] {
+  return offers
+    .filter((offer) => {
+      if (state === "current") return !offer.archived;
+      if (state === "archived") return offer.archived;
+      return true;
+    })
+    .sort(
+      (a, b) =>
+        Number(a.archived) - Number(b.archived) || a.sortOrder - b.sortOrder
+    );
+}
+
+/** "TR" for "Trama", "PA" for "Plan anual": a short mark for a product without a logo. */
+export function monogram(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase();
 }

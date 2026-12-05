@@ -3,14 +3,16 @@ import type {
   CouponType,
   CreateCodeRequest,
   CreateCouponRequest,
+  CreateOfferRequest,
   CreateProductRequest,
+  FeatureDefinition,
+  LimitDefinition,
   ManualPlanSource,
   PriceInput,
   PricePeriod,
-  ProductStatus,
   SetPlanRequest,
   UpdateCouponRequest,
-  UpdateProductRequest,
+  UpdateOfferRequest,
 } from "./products.types";
 
 export type FormResult<T, E extends string> =
@@ -29,6 +31,13 @@ const MAX_MONTHS = 36;
 const MAX_BATCH = 500;
 const MAX_REASON = 500;
 const MAX_INT = 2_147_483_647;
+const OFFER_CODE = /^[A-Za-z0-9_-]{1,40}$/;
+const DEFINITION_KEY = /^[a-z][A-Za-z0-9]{0,39}$/;
+const MAX_DEFINITIONS = 30;
+const MAX_UNIT = 16;
+
+/** Decimals of each known currency, by code. Empty when the list is not loaded. */
+export type CurrencyDecimals = ReadonlyMap<string, number>;
 
 function fail<E extends string>(error: E): { ok: false; error: E } {
   return { ok: false, error };
@@ -39,6 +48,22 @@ function wholeNumber(text: string): number | null {
   if (!WHOLE.test(trimmed)) return null;
   const value = Number(trimmed);
   return Number.isSafeInteger(value) ? value : null;
+}
+
+/** Only the digits of `text`, for inputs that take a whole number. */
+export function digitsOnly(text: string): string {
+  return text.replaceAll(/\D/g, "");
+}
+
+/** A three-letter code, and one of the platform's currencies once their list is loaded. */
+function knownCurrency(
+  currency: string,
+  currencies: CurrencyDecimals
+): boolean {
+  return (
+    CURRENCY.test(currency) &&
+    (currencies.size === 0 || currencies.has(currency))
+  );
 }
 
 function inRange(text: string, min: number, max: number): number | null {
@@ -77,7 +102,6 @@ export interface ProductDraft {
   readonly code: string;
   readonly name: string;
   readonly description: string;
-  readonly status: ProductStatus;
 }
 
 export type ProductDraftError = "code" | "name" | "description";
@@ -104,14 +128,6 @@ export function toCreateProduct(
   const fields = productFields(draft);
   if (!fields.ok) return fields;
   return { ok: true, value: { code, ...fields.value } };
-}
-
-export function toUpdateProduct(
-  draft: ProductDraft
-): FormResult<UpdateProductRequest, ProductDraftError> {
-  const fields = productFields(draft);
-  if (!fields.ok) return fields;
-  return { ok: true, value: { ...fields.value, status: draft.status } };
 }
 
 export interface CouponDraft {
@@ -196,16 +212,19 @@ function couponWindow(
 }
 
 export function toCreateCoupon(
-  draft: CouponDraft
+  draft: CouponDraft,
+  currencies: CurrencyDecimals = new Map()
 ): FormResult<CreateCouponRequest, CouponDraftError> {
   const base = couponWindow(draft);
   if (!base.ok) return base;
-  const value = couponValue(draft.type, draft.value);
-  if (value === undefined) return fail("value");
   const currency = hasCurrency(draft.type)
     ? draft.currency.trim().toUpperCase()
     : null;
-  if (currency !== null && !CURRENCY.test(currency)) return fail("currency");
+  if (currency !== null && !knownCurrency(currency, currencies)) {
+    return fail("currency");
+  }
+  const value = couponValue(draft.type, draft.value);
+  if (value === undefined) return fail("value");
   const months = inRange(draft.months, 1, MAX_MONTHS);
   if (months === null) return fail("months");
   return {
@@ -331,13 +350,14 @@ export interface PricesDraftProblem {
 }
 
 export function toPrices(
-  rows: readonly PriceDraft[]
+  rows: readonly PriceDraft[],
+  currencies: CurrencyDecimals = new Map()
 ): FormResult<PriceInput[], `${number}:${PricesDraftError}`> {
   const seen = new Set<string>();
   const prices: PriceInput[] = [];
   for (const [index, row] of rows.entries()) {
     const currency = row.currency.trim().toUpperCase();
-    if (!CURRENCY.test(currency)) return fail(`${index}:currency`);
+    if (!knownCurrency(currency, currencies)) return fail(`${index}:currency`);
     const amount = inRange(row.amount, 1, Number.MAX_SAFE_INTEGER);
     if (amount === null) return fail(`${index}:amount`);
     if (row.providers.length === 0) return fail(`${index}:providers`);
@@ -386,5 +406,213 @@ export function toSetPlan(
       source: draft.source,
       validUntil: dayEnd(draft.validUntil),
     },
+  };
+}
+
+export interface LimitDraft {
+  readonly unlimited: boolean;
+  readonly value: string;
+}
+
+export interface OfferDraft {
+  readonly code: string;
+  readonly name: string;
+  readonly currency: string;
+  readonly monthlyPrice: string;
+  readonly annualPrice: string;
+  readonly sortOrder: string;
+  readonly visible: boolean;
+  readonly purchasable: boolean;
+  readonly limits: Readonly<Record<string, LimitDraft>>;
+  readonly features: Readonly<Record<string, boolean>>;
+}
+
+export type OfferDraftError =
+  | "code"
+  | "name"
+  | "currency"
+  | "monthlyPrice"
+  | "annualPrice"
+  | "sortOrder"
+  | `limit:${string}`;
+
+/** An empty price is none (null); anything else is a whole amount above zero. Undefined means invalid. */
+function optionalPrice(text: string): number | null | undefined {
+  if (!text.trim()) return null;
+  return inRange(text, 1, Number.MAX_SAFE_INTEGER) ?? undefined;
+}
+
+function offerFields(
+  draft: OfferDraft,
+  limitKeys: readonly string[],
+  featureKeys: readonly string[]
+): FormResult<UpdateOfferRequest, OfferDraftError> {
+  const name = draft.name.trim();
+  if (!name || name.length > MAX_NAME) return fail("name");
+  const monthlyPrice = optionalPrice(draft.monthlyPrice);
+  if (monthlyPrice === undefined) return fail("monthlyPrice");
+  if (monthlyPrice === null && draft.purchasable) return fail("monthlyPrice");
+  const annualPrice = optionalPrice(draft.annualPrice);
+  if (annualPrice === undefined) return fail("annualPrice");
+  let sortOrder: number | undefined;
+  if (draft.sortOrder.trim()) {
+    const order = inRange(draft.sortOrder, 0, MAX_INT);
+    if (order === null) return fail("sortOrder");
+    sortOrder = order;
+  }
+  const limits: Record<string, number | null> = {};
+  for (const key of limitKeys) {
+    const limit = draft.limits[key] ?? { unlimited: true, value: "" };
+    if (limit.unlimited) {
+      limits[key] = null;
+      continue;
+    }
+    const value = inRange(limit.value, 0, MAX_INT);
+    if (value === null) return fail(`limit:${key}`);
+    limits[key] = value;
+  }
+  const features: Record<string, boolean> = {};
+  for (const key of featureKeys) features[key] = draft.features[key] ?? false;
+  return {
+    ok: true,
+    value: {
+      name,
+      monthlyPrice,
+      annualPrice,
+      limits,
+      features,
+      ...(sortOrder === undefined ? {} : { sortOrder }),
+      visible: draft.visible,
+      purchasable: draft.purchasable,
+    },
+  };
+}
+
+export function toUpdateOffer(
+  draft: OfferDraft,
+  limitKeys: readonly string[],
+  featureKeys: readonly string[]
+): FormResult<UpdateOfferRequest, OfferDraftError> {
+  return offerFields(draft, limitKeys, featureKeys);
+}
+
+export function toCreateOffer(
+  draft: OfferDraft,
+  limitKeys: readonly string[],
+  featureKeys: readonly string[],
+  currencies: CurrencyDecimals = new Map()
+): FormResult<CreateOfferRequest, OfferDraftError> {
+  const code = draft.code.trim();
+  if (!OFFER_CODE.test(code)) return fail("code");
+  const currency = draft.currency.trim().toUpperCase();
+  if (!knownCurrency(currency, currencies)) return fail("currency");
+  const fields = offerFields(draft, limitKeys, featureKeys);
+  if (!fields.ok) return fields;
+  return { ok: true, value: { code, currency, ...fields.value } };
+}
+
+export interface DefinitionRow {
+  readonly id: string;
+  readonly key: string;
+  readonly name: string;
+  readonly unit: string;
+  /** Already saved: its key no longer changes. */
+  readonly saved: boolean;
+  /** Marked for removal on save. */
+  readonly removed: boolean;
+}
+
+export type DefinitionKind = "limits" | "features";
+export type DefinitionProblem =
+  | "key"
+  | "name"
+  | "unit"
+  | "duplicate"
+  | "tooMany";
+export type DefinitionsError =
+  `${DefinitionKind}:${number}:${DefinitionProblem}`;
+
+/** "Tableros compartidos" → "tablerosCompartidos": a valid key for a new definition. */
+export function keyFromName(name: string): string {
+  const words = name
+    .normalize("NFD")
+    .replaceAll(/\p{Diacritic}/gu, "")
+    .replaceAll(/[^A-Za-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+  const key = words
+    .map((word, index) => {
+      const lower = word.toLowerCase();
+      return index === 0
+        ? lower
+        : lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join("")
+    .replace(/^\d+/, "");
+  return (key.charAt(0).toLowerCase() + key.slice(1)).slice(0, 40);
+}
+
+function definitionRows(
+  kind: DefinitionKind,
+  rows: readonly DefinitionRow[]
+): FormResult<DefinitionRow[], DefinitionsError> {
+  const kept = rows.filter((row) => !row.removed);
+  if (kept.length > MAX_DEFINITIONS) return fail(`${kind}:0:tooMany`);
+  const seen = new Set<string>();
+  for (const [index, row] of rows.entries()) {
+    if (row.removed) continue;
+    const key = row.key.trim();
+    if (!DEFINITION_KEY.test(key)) return fail(`${kind}:${index}:key`);
+    if (seen.has(key)) return fail(`${kind}:${index}:duplicate`);
+    seen.add(key);
+    const name = row.name.trim();
+    if (!name || name.length > MAX_NAME) return fail(`${kind}:${index}:name`);
+    if (row.unit.trim().length > MAX_UNIT) return fail(`${kind}:${index}:unit`);
+  }
+  return { ok: true, value: kept };
+}
+
+export function toDefinitions(
+  limits: readonly DefinitionRow[],
+  features: readonly DefinitionRow[]
+): FormResult<
+  {
+    limitDefinitions: LimitDefinition[];
+    featureDefinitions: FeatureDefinition[];
+  },
+  DefinitionsError
+> {
+  const limitRows = definitionRows("limits", limits);
+  if (!limitRows.ok) return limitRows;
+  const featureRows = definitionRows("features", features);
+  if (!featureRows.ok) return featureRows;
+  return {
+    ok: true,
+    value: {
+      limitDefinitions: limitRows.value.map((row) => ({
+        key: row.key.trim(),
+        name: row.name.trim(),
+        unit: textOrNull(row.unit),
+      })),
+      featureDefinitions: featureRows.value.map((row) => ({
+        key: row.key.trim(),
+        name: row.name.trim(),
+      })),
+    },
+  };
+}
+
+/** `"limits:2:name"` → its parts. */
+export function definitionsProblem(error: DefinitionsError): {
+  kind: DefinitionKind;
+  row: number;
+  problem: DefinitionProblem;
+} {
+  const [kind, row, problem] = error.split(":");
+  return {
+    kind: kind as DefinitionKind,
+    row: Number(row),
+    problem: problem as DefinitionProblem,
   };
 }

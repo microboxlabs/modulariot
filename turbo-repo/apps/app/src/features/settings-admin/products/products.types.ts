@@ -2,6 +2,30 @@
 
 export type ProductStatus = "ACTIVE" | "ARCHIVED";
 
+export interface LimitDefinition {
+  readonly key: string;
+  readonly name: string;
+  readonly unit: string | null;
+}
+
+export interface FeatureDefinition {
+  readonly key: string;
+  readonly name: string;
+}
+
+export interface CurrencyAmount {
+  readonly currency: string;
+  readonly amount: number;
+}
+
+export interface ProductStats {
+  readonly offers: number;
+  readonly organizations: number;
+  readonly activeSubscriptions: number;
+  readonly activeCoupons: number;
+  readonly monthlyRecurring: readonly CurrencyAmount[];
+}
+
 export interface Product {
   readonly code: string;
   readonly name: string;
@@ -9,6 +33,15 @@ export interface Product {
   readonly status: ProductStatus;
   readonly createdAt: string | null;
   readonly updatedAt: string | null;
+  readonly limitDefinitions: readonly LimitDefinition[];
+  readonly featureDefinitions: readonly FeatureDefinition[];
+  readonly stats: ProductStats;
+}
+
+export interface Currency {
+  readonly code: string;
+  readonly name: string;
+  readonly decimals: number;
 }
 
 export interface CreateProductRequest {
@@ -21,6 +54,8 @@ export interface UpdateProductRequest {
   readonly name: string;
   readonly description: string | null;
   readonly status: ProductStatus;
+  readonly limitDefinitions?: readonly LimitDefinition[];
+  readonly featureDefinitions?: readonly FeatureDefinition[];
 }
 
 export type PricePeriod = "MONTHLY" | "ANNUAL";
@@ -42,7 +77,7 @@ export interface PriceInput {
   readonly providers: readonly string[];
 }
 
-/** `ProductOffers.PlatformOfferView`. A null limit is unlimited. */
+/** `ProductOffers.PlatformOfferView`. Limits and features follow the product's definitions; a null limit is unlimited. */
 export interface Offer {
   readonly code: string;
   readonly name: string;
@@ -54,7 +89,26 @@ export interface Offer {
   readonly sortOrder: number;
   readonly visible: boolean;
   readonly purchasable: boolean;
+  readonly archived: boolean;
   readonly prices: readonly Price[];
+}
+
+export interface UpdateOfferRequest {
+  readonly name: string;
+  /** The offer's prices in its own currency; null removes one. */
+  readonly monthlyPrice: number | null;
+  readonly annualPrice: number | null;
+  readonly limits: Readonly<Record<string, number | null>>;
+  readonly features: Readonly<Record<string, boolean>>;
+  readonly sortOrder?: number;
+  readonly visible: boolean;
+  readonly purchasable: boolean;
+}
+
+export interface CreateOfferRequest extends UpdateOfferRequest {
+  readonly code: string;
+  /** Fixed once created. */
+  readonly currency: string;
 }
 
 export const COUPON_TYPES = [
@@ -231,10 +285,7 @@ export interface Summary {
   readonly byOffer: Readonly<Record<string, number>>;
   readonly bySource: Readonly<Record<string, number>>;
   readonly activeSubscriptions: number;
-  readonly monthlyRecurring: readonly {
-    readonly currency: string;
-    readonly amount: number;
-  }[];
+  readonly monthlyRecurring: readonly CurrencyAmount[];
   readonly redemptionsByCoupon: readonly {
     readonly couponId: number;
     readonly name: string;

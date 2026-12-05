@@ -27,6 +27,7 @@ public class CheckoutCors {
     private static final String VARY = "Vary";
     private static final String ALLOW_ORIGIN = "Access-Control-Allow-Origin";
     private static final String PUBLIC_HEADERS = "Content-Type";
+    private static final String ACCOUNT_HEADERS = "Authorization, Content-Type";
 
     private record Route(Pattern path, String methods, String headers) {
     }
@@ -34,7 +35,11 @@ public class CheckoutCors {
     private static final List<Route> ROUTES = List.of(
             new Route(Pattern.compile("/api/v1/products/[^/]+/offers"), "GET", PUBLIC_HEADERS),
             new Route(Pattern.compile("/api/v1/products/[^/]+/checkout-sessions/[^/]+(/pay)?"), "GET, POST",
-                    PUBLIC_HEADERS));
+                    PUBLIC_HEADERS),
+            new Route(Pattern.compile("/api/v1/me/(scopes|organizations)"), "GET, POST", ACCOUNT_HEADERS),
+            new Route(Pattern.compile("/api/v1/orgs/[^/]+/products/[^/]+/"
+                    + "(plan|subscription|subscription/cancel|checkout-sessions|promo-codes/check|trial)"),
+                    "GET, POST", ACCOUNT_HEADERS));
 
     private final Set<String> origins;
 

@@ -345,6 +345,44 @@ class ProductBillingApiTest {
     }
 
     @Test
+    void theAccountEndpointsAnswerCorsWithAuthorizationForTheCheckoutOrigins() {
+        String origin = BillingTestProfile.ORIGIN;
+        List<String> paths = List.of("/api/v1/me/scopes", "/api/v1/me/organizations", base(ORG) + "/plan",
+                base(ORG) + "/subscription", base(ORG) + "/subscription/cancel", base(ORG) + "/checkout-sessions",
+                base(ORG) + "/promo-codes/check", base(ORG) + "/trial");
+        for (String path : paths) {
+            given().header("Origin", origin).header("Access-Control-Request-Method", "POST")
+                    .header("Access-Control-Request-Headers", "authorization, content-type")
+                    .when().options(path).then().log().ifValidationFails().statusCode(204)
+                    .header("Access-Control-Allow-Origin", origin)
+                    .header("Access-Control-Allow-Methods", "GET, POST")
+                    .header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                    .header("Access-Control-Allow-Credentials", nullValue())
+                    .header("Vary", "Origin");
+            given().header("Origin", "https://evil.example.test").header("Access-Control-Request-Method", "GET")
+                    .when().options(path).then().statusCode(403).header("Access-Control-Allow-Origin", nullValue());
+        }
+
+        given().header("Origin", origin).when().get(base(ORG) + "/plan").then().statusCode(401)
+                .header("Access-Control-Allow-Origin", origin).header("Vary", "Origin")
+                .header("Access-Control-Allow-Credentials", nullValue());
+        given().header("Origin", "https://evil.example.test").when().get(base(ORG) + "/plan").then()
+                .statusCode(401).header("Access-Control-Allow-Origin", nullValue());
+        given().header("Origin", origin).header("Authorization", bearer(OWNER2)).when().get(base(ORG) + "/plan")
+                .then().statusCode(403).header("Access-Control-Allow-Origin", origin);
+        given().header("Origin", origin).header("Authorization", bearer(OWNER)).when().get(base(ORG) + "/plan")
+                .then().statusCode(200).header("Access-Control-Allow-Origin", origin).header("Vary", "Origin");
+        given().header("Origin", origin).header("Authorization", bearer(OWNER)).when().get("/api/v1/me/scopes")
+                .then().statusCode(200).header("Access-Control-Allow-Origin", origin);
+
+        given().header("Origin", origin).header("Access-Control-Request-Method", "POST")
+                .when().options(base(ORG) + "/promo-codes/redeem").then().statusCode(401)
+                .header("Access-Control-Allow-Origin", nullValue());
+        given().header("Origin", origin).when().get("/api/v1/orgs/" + ORG + "/members").then().statusCode(401)
+                .header("Access-Control-Allow-Origin", nullValue());
+    }
+
+    @Test
     void invalidCodesAllAnswerTheSameAndAValidOneSetsTheIntroPrice() throws SQLException {
         createPromo("BILL-BETA", 3, Map.of());
         createPromo("BILL-OLD", 3, Map.of("validUntil", Instant.now().minus(1, ChronoUnit.DAYS).toString()));

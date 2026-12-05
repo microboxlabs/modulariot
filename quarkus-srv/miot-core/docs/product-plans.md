@@ -107,7 +107,7 @@ At most one subscription per organization and product is `PENDING`, `ACTIVE` or 
 
 The product's web page collects the card with the provider's card form and pays the session. A session lives 15 minutes; a new one for the same organization and product replaces the open one. Only the SHA-256 of `id` is stored (`miot_core.checkout_session`).
 
-These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and need no token. CORS is allowed only for `MIOT_BILLING_CHECKOUT_ORIGINS`, without credentials; the same applies to `GET /api/v1/products/{product}/offers`. `intro` is the amount of the first `months` monthly charges; a session with a code and `ANNUAL` is refused with 422 `promo_code_invalid`.
+These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and need no token. CORS is allowed only for `MIOT_BILLING_CHECKOUT_ORIGINS`, without credentials; the same applies to `GET /api/v1/products/{product}/offers`. The account page calls these with a bearer token and the same CORS rule, with `Authorization` allowed: `GET /api/v1/me/scopes`, `POST /api/v1/me/organizations`, and under `/api/v1/orgs/{org}/products/{product}`: `GET plan`, `GET subscription`, `POST subscription/cancel`, `POST checkout-sessions`, `POST promo-codes/check`, `POST trial`. Preflights need no token; 401 and 403 answers carry the CORS headers. `intro` is the amount of the first `months` monthly charges; a session with a code and `ANNUAL` is refused with 422 `promo_code_invalid`.
 
 | Method and path | Body | Answer |
 |---|---|---|
@@ -250,7 +250,7 @@ Before the first approved charge, a rejected charge, a pause or a cancel at the 
 | `MIOT_MERCADOPAGO_WEBHOOK_SECRET` | empty | Secret that signs notices |
 | `MIOT_BILLING_BACK_URL` | empty | Required by the provider on every subscription |
 | `MIOT_MERCADOPAGO_PUBLIC_KEY` | empty | Public key the card form uses |
-| `MIOT_BILLING_CHECKOUT_ORIGINS` | `https://trama.modulariot.com` | Web origins that read and pay checkout sessions |
+| `MIOT_BILLING_CHECKOUT_ORIGINS` | `https://trama.modulariot.com` | Web origins of the product's checkout and account pages (CORS) |
 | `MIOT_MERCADOPAGO_BASE_URL` | `https://api.mercadopago.com` | Provider API |
 | `MIOT_BILLING_TRIAL_ENABLED` | `false` | Offer the trial |
 

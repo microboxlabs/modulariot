@@ -190,6 +190,42 @@ class ProductCatalogApiTest {
     }
 
     @Test
+    void editingAnOfferWithoutPricesKeepsEveryPrice() throws SQLException {
+        Map<String, Object> body = offerBody("Basic", Map.of("seats", 1), Map.of("export", false));
+        body.put("code", "BASIC");
+        body.put("monthlyPrice", 1000);
+        body.put("annualPrice", 10000);
+        body.put("purchasable", true);
+        platform().contentType(ContentType.JSON).body(body).when().post(PRODUCTS + "/" + PRODUCT + "/offers")
+                .then().statusCode(201);
+        platform().contentType(ContentType.JSON).body(Map.of("prices", List.of(
+                        Map.of("currency", "CLP", "period", "MONTHLY", "amount", 1000),
+                        Map.of("currency", "CLP", "period", "ANNUAL", "amount", 10000),
+                        Map.of("currency", "USD", "period", "MONTHLY", "amount", 2))))
+                .when().put(PRODUCTS + "/" + PRODUCT + "/offers/BASIC/prices").then().statusCode(200);
+        String before = activePrices();
+
+        Map<String, Object> edit = offerBody("Basic II", Map.of("seats", 4), Map.of("export", true));
+        edit.put("purchasable", true);
+        platform().contentType(ContentType.JSON).body(edit).when().put(PRODUCTS + "/" + PRODUCT + "/offers/BASIC")
+                .then().log().ifValidationFails().statusCode(200).body("name", is("Basic II"))
+                .body("limits.seats", is(4)).body("monthlyPrice", is(1000)).body("annualPrice", is(10000))
+                .body("prices.size()", is(3));
+        assertEquals(before, activePrices());
+
+        edit.put("monthlyPrice", 1500);
+        edit.put("annualPrice", null);
+        platform().contentType(ContentType.JSON).body(edit).when().put(PRODUCTS + "/" + PRODUCT + "/offers/BASIC")
+                .then().statusCode(200).body("monthlyPrice", is(1500)).body("annualPrice", nullValue());
+        assertEquals("CLP/MONTHLY=1500,USD/MONTHLY=2", activePrices());
+    }
+
+    private String activePrices() throws SQLException {
+        return sql("SELECT string_agg(currency || '/' || period || '=' || amount, ',' ORDER BY currency, period)"
+                + " FROM miot_core.product_price WHERE product = '" + PRODUCT + "' AND active");
+    }
+
+    @Test
     void currenciesAreTheIsoOnesInUse() {
         JsonPath list = JsonPath.from(platform().when().get(PRODUCTS + "/currencies").then().statusCode(200)
                 .extract().asString());

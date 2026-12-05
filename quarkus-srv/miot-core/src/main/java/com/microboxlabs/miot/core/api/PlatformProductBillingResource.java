@@ -142,7 +142,8 @@ public class PlatformProductBillingResource {
     @Path("/{product}/offers/{code}")
     @Operation(summary = "Create or replace an offer",
             description = "Body {name, monthlyPrice, annualPrice, limits, features, sortOrder, visible, purchasable}."
-                    + " The prices are the offer's MONTHLY and ANNUAL prices in its currency.")
+                    + " The prices are the offer's MONTHLY and ANNUAL prices in its currency; without both, every"
+                    + " price stays. Prices in other currencies never change here.")
     public Uni<Response> putOffer(@PathParam(PRODUCT) String product, @PathParam(CODE) String code,
             ProductOffers.OfferRequest body) {
         return authorizer.requirePlatformOwner()

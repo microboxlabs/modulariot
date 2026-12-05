@@ -227,7 +227,10 @@ public class ProductOffers {
         return row;
     }
 
-    /** Needs a transaction with the product locked. */
+    /**
+     * Without {@code monthlyPrice} and {@code annualPrice} the offer's prices stay as they are. With either, they
+     * replace the offer's prices in its own currency only. Needs a transaction with the product locked.
+     */
     private static Uni<PlatformOfferView> write(ProductOffer row, Product product, OfferRequest body, String actor,
             String action) {
         Map<String, Integer> limits = validLimits(body.limits(), ProductDefinitions.limitKeys(product));
@@ -235,9 +238,15 @@ public class ProductOffers {
         if (row.archived && (Boolean.TRUE.equals(body.visible()) || Boolean.TRUE.equals(body.purchasable()))) {
             throw offerArchived();
         }
+        boolean pricesGiven = body.monthlyPrice() != null || body.annualPrice() != null;
+        if (pricesGiven) {
+            row.monthlyPrice = body.monthlyPrice();
+            row.annualPrice = body.annualPrice();
+        }
+        if (Boolean.TRUE.equals(body.purchasable()) && row.monthlyPrice == null) {
+            throw ProductRefused.badRequest("A purchasable offer needs a monthly price in " + row.currency);
+        }
         row.name = body.name().trim();
-        row.monthlyPrice = body.monthlyPrice();
-        row.annualPrice = body.annualPrice();
         row.limits = toJson(limits);
         row.features = toJson(features);
         row.sortOrder = body.sortOrder() == null ? 0 : body.sortOrder();
@@ -253,7 +262,8 @@ public class ProductOffers {
         detail.put("purchasable", row.purchasable);
         return row.<ProductOffer>persist()
                 .call(saved -> Panache.flush())
-                .call(saved -> sync(saved, offerPrices(saved), saved.currency, actor))
+                .call(saved -> pricesGiven ? sync(saved, offerPrices(saved), saved.currency, actor)
+                        : Uni.createFrom().voidItem())
                 .call(saved -> IamAuditEvent.of(null, actor, action, saved.product() + "/" + saved.code(), detail)
                         .persist())
                 .flatMap(saved -> platformViewOf(saved, product));
@@ -574,9 +584,6 @@ public class ProductOffers {
         }
         if (!positiveOrNull(body.monthlyPrice()) || !positiveOrNull(body.annualPrice())) {
             throw ProductRefused.badRequest("Prices are positive whole amounts, or null");
-        }
-        if (Boolean.TRUE.equals(body.purchasable()) && body.monthlyPrice() == null) {
-            throw ProductRefused.badRequest("A purchasable offer needs monthlyPrice");
         }
     }
 

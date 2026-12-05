@@ -34,10 +34,13 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.jboss.logging.Logger;
 
 /** Mercado Pago subscriptions without a plan ({@code /preapproval}), authorized on a card. */
 @ApplicationScoped
 public class MercadoPagoProvider implements BillingProvider {
+
+    private static final Logger LOG = Logger.getLogger(MercadoPagoProvider.class);
 
     public static final String PROVIDER = "mercadopago";
 
@@ -108,13 +111,16 @@ public class MercadoPagoProvider implements BillingProvider {
                         throw new BillingProviderException(false, "Mercado Pago answered without id");
                     }
                     if (!AUTHORIZED.equals(status)) {
+                        LOG.warnf("Mercado Pago created preapproval %s with status %s instead of authorized", id, status);
                         throw new BillingProviderException("pending".equals(status), "The card was not authorized");
                     }
                     return new CreatedSubscription(id, status);
-                }, (status, ignored) -> creationFailure(status));
+                }, MercadoPagoProvider::creationFailure);
     }
 
-    private static BillingProviderException creationFailure(int status) {
+    private static BillingProviderException creationFailure(int status, String body) {
+        JsonNode json = parseOrEmpty(body);
+        LOG.warnf("Mercado Pago refused the preapproval: %d %s (code %s)", status, reason(body, status), text(json, "code"));
         Outcome outcome = switch (status) {
             case 400, 422 -> Outcome.REJECTED;
             case 401, 403 -> Outcome.NO_AUTHORIZATION;

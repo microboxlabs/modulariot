@@ -77,7 +77,7 @@ public class PlatformProductBillingResource {
     }
 
     @GET
-    @Path("/currencies")
+    @Path("/catalog/currencies")
     @Operation(summary = "The ISO 4217 currencies prices and coupons may use, by code")
     public Uni<Response> listCurrencies() {
         return authorizer.requirePlatformOwner()
@@ -95,8 +95,9 @@ public class PlatformProductBillingResource {
     @PUT
     @Path("/{product}")
     @Operation(summary = "Rename, describe or archive a product, or change its limit and feature keys",
-            description = "Body {name, description, status, limitDefinitions, featureDefinitions}. A removed key is"
-                    + " dropped from every offer; an added limit is unlimited and an added feature false.")
+            description = "Body {name, description, status, limitDefinitions, featureDefinitions, expectedUpdatedAt}."
+                    + " A removed key is dropped from every offer; an added limit is unlimited and an added feature"
+                    + " false. A stale expectedUpdatedAt returns 409 product_changed.")
     public Uni<Response> updateProduct(@PathParam(PRODUCT) String product, Products.UpdateRequest body) {
         return authorizer.requirePlatformOwner()
                 .flatMap(actor -> ProductResponses.ok(() -> products.update(product, body, actor)));

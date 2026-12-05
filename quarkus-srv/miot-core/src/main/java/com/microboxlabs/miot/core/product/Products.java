@@ -8,6 +8,7 @@ import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,7 +41,8 @@ public class Products {
      * replaces them and reshapes every offer of the product.
      */
     public record UpdateRequest(String name, String description, String status,
-            List<LimitDefinition> limitDefinitions, List<FeatureDefinition> featureDefinitions) {
+            List<LimitDefinition> limitDefinitions, List<FeatureDefinition> featureDefinitions,
+            Instant expectedUpdatedAt) {
     }
 
     public Uni<List<ProductView>> list() {
@@ -65,14 +67,14 @@ public class Products {
             if (existing != null) {
                 throw productExists();
             }
-            Instant now = Instant.now();
+            Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
             Product row = new Product();
             row.code = code;
             row.name = name;
             row.description = description;
             row.status = Product.Status.ACTIVE;
-            row.limitDefinitions = ProductDefinitions.toJson(limits == null ? List.of() : limits);
-            row.featureDefinitions = ProductDefinitions.toJson(features == null ? List.of() : features);
+            row.limitDefinitions = ProductDefinitions.toJson(limits);
+            row.featureDefinitions = ProductDefinitions.toJson(features);
             row.createdBy = actor;
             row.createdAt = now;
             row.updatedBy = actor;
@@ -99,30 +101,42 @@ public class Products {
             if (row == null) {
                 throw ProductRefused.notFound("product_not_found", "Unknown product: " + code);
             }
-            List<String> limitKeys = ProductDefinitions.limitKeys(row);
-            List<String> featureKeys = ProductDefinitions.featureKeys(row);
+            checkVersion(row, body.expectedUpdatedAt());
             row.name = name;
             row.description = description;
             if (status != null) {
                 row.status = status;
             }
-            if (limits != null) {
-                row.limitDefinitions = ProductDefinitions.toJson(limits);
-            }
-            if (features != null) {
-                row.featureDefinitions = ProductDefinitions.toJson(features);
-            }
             row.updatedBy = actor;
-            row.updatedAt = Instant.now();
-            List<String> newLimitKeys = ProductDefinitions.limitKeys(row);
-            List<String> newFeatureKeys = ProductDefinitions.featureKeys(row);
-            Uni<Void> reshape = newLimitKeys.equals(limitKeys) && newFeatureKeys.equals(featureKeys)
-                    ? Uni.createFrom().voidItem()
-                    : ProductOffers.reshape(code, newLimitKeys, newFeatureKeys, actor);
-            return reshape.flatMap(v -> audit(actor, AUDIT_UPDATED, row))
+            row.updatedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+            return updateDefinitions(row, body, limits, features, actor)
+                    .flatMap(v -> audit(actor, AUDIT_UPDATED, row))
                     .flatMap(v -> ProductStats.of(code, Instant.now()))
                     .map(stats -> view(row, stats.getOrDefault(code, ProductStats.EMPTY)));
         }));
+    }
+
+    private static void checkVersion(Product row, Instant expectedUpdatedAt) {
+        if (expectedUpdatedAt != null && !expectedUpdatedAt.equals(row.updatedAt)) {
+            throw ProductRefused.conflict("product_changed", "The product changed. Reload it and retry your edit.");
+        }
+    }
+
+    private static Uni<Void> updateDefinitions(Product row, UpdateRequest body, List<LimitDefinition> limits,
+            List<FeatureDefinition> features, String actor) {
+        List<String> limitKeys = ProductDefinitions.limitKeys(row);
+        List<String> featureKeys = ProductDefinitions.featureKeys(row);
+        if (body.limitDefinitions() != null) {
+            row.limitDefinitions = ProductDefinitions.toJson(limits);
+        }
+        if (body.featureDefinitions() != null) {
+            row.featureDefinitions = ProductDefinitions.toJson(features);
+        }
+        List<String> newLimitKeys = ProductDefinitions.limitKeys(row);
+        List<String> newFeatureKeys = ProductDefinitions.featureKeys(row);
+        return newLimitKeys.equals(limitKeys) && newFeatureKeys.equals(featureKeys)
+                ? Uni.createFrom().voidItem()
+                : ProductOffers.reshape(row.code, newLimitKeys, newFeatureKeys, actor);
     }
 
     private static Uni<Void> audit(String actor, String action, Product row) {

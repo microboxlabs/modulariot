@@ -31,7 +31,7 @@ const MAX_MONTHS = 36;
 const MAX_BATCH = 500;
 const MAX_REASON = 500;
 const MAX_INT = 2_147_483_647;
-const OFFER_CODE = /^[A-Za-z0-9_-]{1,40}$/;
+const OFFER_CODE = /^[A-Z][A-Z0-9_]{0,31}$/;
 const DEFINITION_KEY = /^[a-z][A-Za-z0-9]{0,39}$/;
 const MAX_DEFINITIONS = 30;
 const MAX_UNIT = 16;
@@ -48,11 +48,6 @@ function wholeNumber(text: string): number | null {
   if (!WHOLE.test(trimmed)) return null;
   const value = Number(trimmed);
   return Number.isSafeInteger(value) ? value : null;
-}
-
-/** Only the digits of `text`, for inputs that take a whole number. */
-export function digitsOnly(text: string): string {
-  return text.replaceAll(/\D/g, "");
 }
 
 /** A three-letter code, and one of the platform's currencies once their list is loaded. */
@@ -496,7 +491,7 @@ export function toCreateOffer(
   featureKeys: readonly string[],
   currencies: CurrencyDecimals = new Map()
 ): FormResult<CreateOfferRequest, OfferDraftError> {
-  const code = draft.code.trim();
+  const code = draft.code.trim().toUpperCase();
   if (!OFFER_CODE.test(code)) return fail("code");
   const currency = draft.currency.trim().toUpperCase();
   if (!knownCurrency(currency, currencies)) return fail("currency");

@@ -57,7 +57,7 @@ public class PromoCodes {
         }
         Instant from = Coupons.instant(body.validFrom(), "validFrom");
         Instant until = Coupons.window(from, Coupons.instant(body.validUntil(), "validUntil"));
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+        return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
                 .flatMap(p -> soldOffers(product, body.offers()))
                 .flatMap(offers -> PromotionCode.findByCode(code).flatMap(existing -> {
                     if (existing != null) {

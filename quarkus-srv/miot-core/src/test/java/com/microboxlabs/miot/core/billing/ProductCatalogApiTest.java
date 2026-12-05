@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microboxlabs.miot.core.auth.PlatformTestProfile;
@@ -147,6 +148,26 @@ class ProductCatalogApiTest {
     }
 
     @Test
+    void staleProductEditsKeepTheCurrentStatusAndOfferDefinitions() {
+        String version = platform().when().get(PRODUCTS).then().statusCode(200).extract()
+                .path("find { it.code == '" + PRODUCT + "' }.updatedAt");
+        createOffer("BASIC", Map.of("seats", 3), Map.of("export", true)).then().statusCode(201);
+        updateProduct(Map.of("name", "Catalog", "status", "ARCHIVED", "expectedUpdatedAt", version,
+                "limitDefinitions", List.of(limit("seats", "Seats", null), limit("storage", "Storage", "GB"))))
+                .then().statusCode(200).body("status", is("ARCHIVED"));
+
+        updateProduct(Map.of("name", "Stale name", "status", "ACTIVE", "expectedUpdatedAt", version,
+                "limitDefinitions", List.of(limit("seats", "Seats", null))))
+                .then().statusCode(409).body("code", is("product_changed"));
+
+        platform().when().get(PRODUCTS).then().statusCode(200)
+                .body("find { it.code == '" + PRODUCT + "' }.status", is("ARCHIVED"))
+                .body("find { it.code == '" + PRODUCT + "' }.limitDefinitions.key", contains("seats", "storage"));
+        platform().when().get(PRODUCTS + "/" + PRODUCT + "/offers").then().statusCode(200)
+                .body("[0].limits.keySet()", contains("seats", "storage"));
+    }
+
+    @Test
     void anArchivedOfferIsNotChosenAgainAndItsOrganizationsKeepIt() throws SQLException {
         Map<String, Object> gold = offerBody("Gold", Map.of("seats", 1), Map.of("export", true));
         gold.put("code", "GOLD");
@@ -155,6 +176,10 @@ class ProductCatalogApiTest {
         platform().contentType(ContentType.JSON).body(gold).when().post(PRODUCTS + "/" + PRODUCT + "/offers")
                 .then().statusCode(201).body("prices.size()", is(1));
         setPlan(ORG_A, "GOLD").then().statusCode(200).body("offer.code", is("GOLD"));
+        setPlan(ORG_D, "GOLD").then().statusCode(200);
+        exec("UPDATE miot_core.organization_product_plan SET valid_until = now() - interval '1 day'"
+                + " WHERE product = '" + PRODUCT + "' AND organization_id ="
+                + " (SELECT id FROM miot_core.organizations WHERE slug = '" + ORG_D + "')");
 
         platform().when().post(PRODUCTS + "/" + PRODUCT + "/offers/GOLD/archive").then().statusCode(200)
                 .body("archived", is(true)).body("visible", is(false)).body("purchasable", is(false));
@@ -164,6 +189,7 @@ class ProductCatalogApiTest {
                 .body("find { it.code == 'GOLD' }.archived", is(true));
 
         setPlan(ORG_C, "GOLD").then().statusCode(409).body("code", is("offer_archived"));
+        setPlan(ORG_D, "GOLD").then().statusCode(409).body("code", is("offer_archived"));
         setPlan(ORG_A, "GOLD").then().statusCode(200).body("offer.code", is("GOLD"))
                 .body("limits.seats", is(1));
         given().header("Authorization", bearer("owner-b" + DOMAIN)).contentType(ContentType.JSON)
@@ -227,7 +253,7 @@ class ProductCatalogApiTest {
 
     @Test
     void currenciesAreTheIsoOnesInUse() {
-        JsonPath list = JsonPath.from(platform().when().get(PRODUCTS + "/currencies").then().statusCode(200)
+        JsonPath list = JsonPath.from(platform().when().get(PRODUCTS + "/catalog/currencies").then().statusCode(200)
                 .extract().asString());
         List<String> codes = list.getList("code");
         List<String> sorted = new ArrayList<>(codes);
@@ -276,8 +302,10 @@ class ProductCatalogApiTest {
                 + " FROM miot_core.organizations WHERE slug = '" + ORG_D + "'");
         long kept = coupon("pc keep");
         long gone = coupon("pc gone");
+        long future = coupon("pc future");
+        exec("UPDATE miot_core.coupon SET valid_from = now() + interval '1 day' WHERE id = " + future);
         platform().when().post(PRODUCTS + "/" + PRODUCT + "/coupons/" + gone + "/deactivate").then().statusCode(200);
-        assertTrue(kept != gone);
+        assertNotEquals(kept, gone);
 
         String stats = "find { it.code == '" + PRODUCT + "' }.stats";
         platform().when().get(PRODUCTS).then().statusCode(200)
@@ -301,7 +329,7 @@ class ProductCatalogApiTest {
     void onlyThePlatformOwnerManagesTheCatalog() {
         RequestSpecification stranger = given()
                 .header("Authorization", bearer(PlatformTestProfile.NON_OWNER_EMAIL)).contentType(ContentType.JSON);
-        stranger.when().get(PRODUCTS + "/currencies").then().statusCode(403);
+        stranger.when().get(PRODUCTS + "/catalog/currencies").then().statusCode(403);
         stranger.body(Map.of("name", "X")).when().put(PRODUCTS + "/" + PRODUCT).then().statusCode(403);
         Map<String, Object> body = offerBody("Basic", Map.of("seats", 1), Map.of("export", false));
         body.put("code", "BASIC");

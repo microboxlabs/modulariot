@@ -5522,7 +5522,7 @@
             "editTitle": "Editar {name}",
             "name": "Nombre",
             "code": "Código",
-            "codeHelp": "Hasta 40 letras, dígitos, guiones o guiones bajos. No cambia después.",
+            "codeHelp": "Empieza con una letra y usa hasta 32 letras, dígitos o guiones bajos. El código no cambia después.",
             "order": "Orden",
             "orderHelp": "Los planes se muestran de menor a mayor.",
             "visible": "Visible en la lista de planes",
@@ -5538,7 +5538,7 @@
             "saved": "Se guardó {name}.",
             "saveError": "No se pudo guardar el plan.",
             "errors": {
-              "code": "El código tiene hasta 40 letras, dígitos, guiones o guiones bajos.",
+              "code": "Empieza el código con una letra y usa hasta 32 letras, dígitos o guiones bajos.",
               "name": "El nombre es obligatorio, hasta 80 caracteres.",
               "sortOrder": "El orden es un entero de 0 en adelante, o vacío.",
               "limit": "Escribe un entero de 0 en adelante o marca Sin límite.",

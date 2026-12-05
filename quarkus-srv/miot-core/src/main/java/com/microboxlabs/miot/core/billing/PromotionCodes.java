@@ -214,7 +214,7 @@ public class PromotionCodes {
         if (body == null || normalize(body.code()) == null) {
             return Uni.createFrom().failure(invalidCode());
         }
-        return Panache.withTransaction(() -> ProductOffers.requireOnSale(product)
+        return Panache.withTransaction(() -> ProductOffers.lockOnSaleForSelection(product)
                 .flatMap(p -> ProductOffers.organization(slug))
                 .flatMap(ProductPlans::lockedTopLevel)
                 .flatMap(org -> usable(org.id, product, body.code(), body.offer(), actor)

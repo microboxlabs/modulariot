@@ -11,7 +11,6 @@ import CurrencyPicker from "./currency-picker";
 import { providerLabel } from "./plan-card";
 import { refusalText } from "./products-api";
 import {
-  digitsOnly,
   pricesProblem,
   toPrices,
   type PriceDraft,
@@ -150,7 +149,7 @@ function PriceRow({
             disabled={saving}
             color={wrong("amount") ? "failure" : undefined}
             className="tabular-nums"
-            onChange={(e) => onChange({ amount: digitsOnly(e.target.value) })}
+            onChange={(e) => onChange({ amount: e.target.value })}
           />
         </Field>
       </div>

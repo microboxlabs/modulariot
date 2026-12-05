@@ -62,6 +62,22 @@ function renderModal(onSave = vi.fn().mockResolvedValue(true)) {
 }
 
 describe("PricesModal", () => {
+  it.each(["24.50", "-5"])(
+    "keeps and rejects an invalid price %j",
+    async (value) => {
+      const onSave = renderModal();
+      const amount = screen.getByLabelText("Amount (whole number)");
+      fireEvent.change(amount, { target: { value } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+      });
+
+      expect(amount).toHaveValue(value);
+      expect(onSave).not.toHaveBeenCalled();
+    }
+  );
+
   it("names the payment provider and offers only listed currencies", async () => {
     renderModal();
 

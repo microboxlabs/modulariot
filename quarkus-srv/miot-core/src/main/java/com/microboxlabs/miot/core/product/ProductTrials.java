@@ -44,7 +44,7 @@ public class ProductTrials {
     }
 
     public Uni<ProductPlans.PlanView> start(String slug, String product, String actor) {
-        return Panache.withTransaction(() -> ProductOffers.requireOnSale(product)
+        return Panache.withTransaction(() -> ProductOffers.lockOnSaleForSelection(product)
                 .invoke(p -> {
                     if (!enabled) {
                         throw ProductRefused.conflict("trial_disabled", "Trials are not offered");

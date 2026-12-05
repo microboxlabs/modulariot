@@ -54,6 +54,7 @@ export interface UpdateProductRequest {
   readonly name: string;
   readonly description: string | null;
   readonly status: ProductStatus;
+  readonly expectedUpdatedAt: string | null;
   readonly limitDefinitions?: readonly LimitDefinition[];
   readonly featureDefinitions?: readonly FeatureDefinition[];
 }

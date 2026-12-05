@@ -115,12 +115,12 @@ public class ProductPlans {
         }
         Source source = source(body.source());
         Instant validUntil = validUntil(body.validUntil());
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+        return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
                 .flatMap(p -> ProductOffers.organization(slug))
                 .flatMap(ProductPlans::lockedTopLevel)
                 .flatMap(org -> ProductPlan.find(org.id, product)
                         .flatMap(existing -> ProductOffers.requireSelectable(product, body.offer(),
-                                        existing == null ? Set.of() : Set.of(existing.offer))
+                                        inForce(existing, clock.instant()) ? Set.of(existing.offer) : Set.of())
                                 .flatMap(offer -> save(org, product, existing, offer.code(), source, validUntil,
                                         actor)))
                         .flatMap(saved -> effective(org.id, product))));

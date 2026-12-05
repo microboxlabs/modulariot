@@ -45,16 +45,21 @@ public record ProductStats(long offers, long organizations, long activeSubscript
     }
 
     /** The stats of every product, or of {@code only} when not null, in a fixed number of queries. Needs a session. */
+    @SuppressWarnings("java:S3252") // Reactive Panache generates static methods per entity.
     static Uni<Map<String, ProductStats>> of(String only, Instant now) {
         String where = only == null ? "" : " where id.product = :product";
-        String whereProduct = only == null ? "" : " where product = :product";
+        String productFilter = only == null ? "" : " and product = :product";
         Map<String, Object> params = only == null ? Map.of() : Map.of("product", only);
+        Map<String, Object> current = new HashMap<>(params);
+        current.put("now", now);
         return ProductOffer.<ProductOffer>find("from ProductOffer" + where, params).list()
-                .flatMap(offers -> ProductPlan.<ProductPlan>find("from ProductPlan" + where, params).list()
+                .flatMap(offers -> ProductPlan.<ProductPlan>find("from ProductPlan where (validUntil is null or validUntil > :now)"
+                                + (only == null ? "" : " and id.product = :product"), current).list()
                         .flatMap(plans -> ProductSubscription.<ProductSubscription>find(
-                                        "from ProductSubscription" + whereProduct, params).list()
-                                .flatMap(subs -> ProductTrial.<ProductTrial>find("from ProductTrial" + whereProduct,
-                                                params).list()
+                                        "from ProductSubscription where (status = ACTIVE or (status in (PAST_DUE, CANCELED)"
+                                                + " and paidUntil > :now))" + productFilter, current).list()
+                                .flatMap(subs -> ProductTrial.<ProductTrial>find("from ProductTrial where endsAt > :now" + productFilter,
+                                                current).list()
                                         .flatMap(trials -> activeCoupons(only, now)
                                                 .map(coupons -> assemble(offers, plans, subs, trials, coupons,
                                                         now))))));
@@ -62,6 +67,7 @@ public record ProductStats(long offers, long organizations, long activeSubscript
 
     private static Uni<Map<String, Long>> activeCoupons(String only, Instant now) {
         String sql = "SELECT product, count(*) FROM miot_core.coupon WHERE active"
+                + " AND (valid_from IS NULL OR valid_from <= :now)"
                 + " AND (valid_until IS NULL OR valid_until > :now)"
                 + " AND (max_redemptions IS NULL OR redemptions < max_redemptions)"
                 + (only == null ? "" : " AND product = :product") + " GROUP BY product";

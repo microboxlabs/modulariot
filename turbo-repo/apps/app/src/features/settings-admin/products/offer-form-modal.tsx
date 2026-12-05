@@ -8,7 +8,6 @@ import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { refusalText } from "./products-api";
 import {
-  digitsOnly,
   toCreateOffer,
   toUpdateOffer,
   type LimitDraft,
@@ -117,18 +116,13 @@ function LimitRow({
       <TextInput
         id={id}
         sizing="sm"
-        type="number"
-        min={0}
-        step={1}
         inputMode="numeric"
         value={draft.unlimited ? "" : draft.value}
         placeholder={draft.unlimited ? "∞" : undefined}
         disabled={disabled || draft.unlimited}
         color={invalid ? "failure" : undefined}
         aria-invalid={invalid || undefined}
-        onChange={(e) =>
-          onChange({ ...draft, value: digitsOnly(e.target.value) })
-        }
+        onChange={(e) => onChange({ ...draft, value: e.target.value })}
         className="tabular-nums"
       />
       <label className="col-span-2 flex items-center gap-2 text-sm text-gray-700 sm:col-span-1 dark:text-gray-300">
@@ -168,7 +162,7 @@ function PriceInput({
         color={invalid ? "failure" : undefined}
         aria-invalid={invalid || undefined}
         className="tabular-nums"
-        onChange={(e) => onChange(digitsOnly(e.target.value))}
+        onChange={(e) => onChange(e.target.value)}
       />
     </Field>
   );
@@ -291,7 +285,7 @@ function OfferForm({
               <TextInput
                 id="offer-code"
                 value={draft.code}
-                maxLength={40}
+                maxLength={32}
                 disabled={saving}
                 className="font-mono"
                 color={problem === "code" ? "failure" : undefined}
@@ -363,15 +357,12 @@ function OfferForm({
           >
             <TextInput
               id="offer-order"
-              type="number"
-              min={0}
-              step={1}
               inputMode="numeric"
               value={draft.sortOrder}
               disabled={saving}
               color={problem === "sortOrder" ? "failure" : undefined}
               onChange={(e) =>
-                setDraft({ ...draft, sortOrder: digitsOnly(e.target.value) })
+                setDraft({ ...draft, sortOrder: e.target.value })
               }
             />
           </Field>

@@ -118,7 +118,7 @@ public class Coupons {
         Instant from = instant(body.validFrom(), "validFrom");
         Instant until = window(from, instant(body.validUntil(), "validUntil"));
         Integer max = maxRedemptions(body.maxRedemptions());
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+        return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
                 .flatMap(p -> offers(product, body.offers(), type != Coupon.Type.COURTESY, List.of()))
                 .flatMap(offers -> {
                     Instant now = Instant.now();
@@ -152,7 +152,8 @@ public class Coupons {
         Instant from = instant(body.validFrom(), "validFrom");
         Instant until = window(from, instant(body.validUntil(), "validUntil"));
         Integer max = maxRedemptions(body.maxRedemptions());
-        return Panache.withTransaction(() -> lockCoupon(product, id)
+        return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
+                .flatMap(p -> lockCoupon(product, id))
                 .flatMap(row -> offers(product, body.offers(), row.type != Coupon.Type.COURTESY, offers(row))
                         .map(offers -> {
                             if (max != null && max < row.redemptions) {

@@ -40,6 +40,7 @@ public class ProductOffers {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern PRODUCT = Pattern.compile("[a-z][a-z0-9-]{1,31}");
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,31}");
+    private static final String PRODUCT_FIELD = "product";
     private static final int MAX_NAME = 80;
 
     public record OfferView(String code, String name, String currency, Long monthlyPrice, Long annualPrice,
@@ -198,7 +199,7 @@ public class ProductOffers {
                     row.updatedBy = actor;
                     row.updatedAt = Instant.now();
                     Map<String, Object> detail = new LinkedHashMap<>();
-                    detail.put("product", product);
+                    detail.put(PRODUCT_FIELD, product);
                     detail.put("code", row.code());
                     return Panache.flush()
                             .call(v -> IamAuditEvent.of(null, actor, archived ? AUDIT_ARCHIVED : AUDIT_UNARCHIVED,
@@ -255,7 +256,7 @@ public class ProductOffers {
         row.updatedBy = actor;
         row.updatedAt = Instant.now();
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("product", row.product());
+        detail.put(PRODUCT_FIELD, row.product());
         detail.put("code", row.code());
         detail.put("monthlyPrice", row.monthlyPrice);
         detail.put("annualPrice", row.annualPrice);
@@ -280,7 +281,7 @@ public class ProductOffers {
 
     /**
      * The offer when it may be chosen for a new subscription, plan, trial or coupon; 409 {@code offer_archived} when
-     * archived, unless it is in {@code kept}. Needs a session.
+     * archived, unless it is in {@code kept}. Lock the product before taking other locks in the transaction.
      */
     public static Uni<ProductOffer> requireSelectable(String product, String code, Collection<String> kept) {
         return require(product, code).map(offer -> {
@@ -415,7 +416,7 @@ public class ProductOffers {
 
     private static Map<String, Object> priceDetail(String product, String offer, List<ProductPrice> active) {
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("product", product);
+        detail.put(PRODUCT_FIELD, product);
         detail.put("offer", offer);
         detail.put("prices", active.stream().map(p -> p.currency + "/" + p.period + "=" + p.amount).toList());
         return detail;
@@ -506,6 +507,15 @@ public class ProductOffers {
         return Product.lockByCode(product).map(row -> requireProduct(row, product));
     }
 
+    /** Locks the product against offer archival before a transaction selects an offer. */
+    public static Uni<Product> lockForSelection(String product) {
+        return Product.readLockByCode(product).map(row -> requireProduct(row, product));
+    }
+
+    public static Uni<String> lockOnSaleForSelection(String product) {
+        return Product.readLockByCode(product).map(row -> onSale(row, product));
+    }
+
     private static Product requireProduct(Product row, String product) {
         if (row == null) {
             throw ProductRefused.notFound("product_not_found", "Unknown product: " + product);
@@ -515,12 +525,14 @@ public class ProductOffers {
 
     /** 404 {@code product_not_found} when the product does not exist or is archived. Needs a session. */
     public static Uni<String> requireOnSale(String product) {
-        return Product.byCode(product).map(row -> {
-            if (row == null || row.status != Product.Status.ACTIVE) {
-                throw ProductRefused.notFound("product_not_found", "Unknown product: " + product);
-            }
-            return product;
-        });
+        return Product.byCode(product).map(row -> onSale(row, product));
+    }
+
+    private static String onSale(Product row, String product) {
+        if (row == null || row.status != Product.Status.ACTIVE) {
+            throw ProductRefused.notFound("product_not_found", "Unknown product: " + product);
+        }
+        return product;
     }
 
     /** 404 {@code organization_not_found}. Needs a session. */

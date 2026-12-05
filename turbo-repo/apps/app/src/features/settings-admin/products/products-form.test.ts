@@ -15,7 +15,6 @@ import {
   toUpdateOffer,
   toDefinitions,
   keyFromName,
-  digitsOnly,
   type DefinitionRow,
   type OfferDraft,
 } from "./products-form";
@@ -111,8 +110,11 @@ describe("coupon months", () => {
     expect(toCreateCoupon({ ...draft, months })).toMatchObject({ ok: true });
   });
 
-  it("keeps only digits as the owner types", () => {
-    expect(digitsOnly("1.5e")).toBe("15");
+  it.each(["24.50", "-5"])("rejects an invalid coupon amount %j", (value) => {
+    expect(toCreateCoupon({ ...draft, value })).toEqual({
+      ok: false,
+      error: "value",
+    });
   });
 });
 
@@ -181,11 +183,17 @@ describe("plan form", () => {
     expect(result.ok && result.value).not.toHaveProperty("annualPrice");
   });
 
-  it("refuses a code with a slash or a currency off the list", () => {
-    expect(toCreateOffer({ ...draft, code: "a/b" }, [], [])).toEqual({
-      ok: false,
-      error: "code",
-    });
+  it.each(["a/b", "PRO-1", "1PRO", "A".repeat(33)])(
+    "refuses an invalid offer code %j",
+    (code) => {
+      expect(toCreateOffer({ ...draft, code }, [], [])).toEqual({
+        ok: false,
+        error: "code",
+      });
+    }
+  );
+
+  it("refuses a currency off the list", () => {
     expect(
       toCreateOffer({ ...draft, currency: "PEP" }, [], [], CURRENCIES)
     ).toEqual({ ok: false, error: "currency" });

@@ -9,7 +9,6 @@ import { tr, trDynamic } from "@/features/i18n/tr.service";
 import CurrencyPicker from "./currency-picker";
 import { refusalText, useCurrencies } from "./products-api";
 import {
-  digitsOnly,
   EMPTY_COUPON_DRAFT,
   hasCurrency,
   toCreateCoupon,
@@ -230,9 +229,7 @@ function CouponForm({
                 disabled={fixed}
                 color={problem === "value" ? "failure" : undefined}
                 className="tabular-nums"
-                onChange={(e) =>
-                  setDraft({ ...draft, value: digitsOnly(e.target.value) })
-                }
+                onChange={(e) => setDraft({ ...draft, value: e.target.value })}
               />
             </Field>
           )}
@@ -266,10 +263,6 @@ function CouponForm({
           >
             <TextInput
               id="coupon-months"
-              type="number"
-              min={1}
-              max={36}
-              step={1}
               inputMode="numeric"
               value={draft.months}
               disabled={fixed}
@@ -277,7 +270,7 @@ function CouponForm({
               onChange={(e) =>
                 setDraft({
                   ...draft,
-                  months: digitsOnly(e.target.value).slice(0, 2),
+                  months: e.target.value,
                 })
               }
             />
@@ -361,7 +354,7 @@ function CouponForm({
               onChange={(e) =>
                 setDraft({
                   ...draft,
-                  maxRedemptions: digitsOnly(e.target.value),
+                  maxRedemptions: e.target.value,
                 })
               }
             />

@@ -282,6 +282,7 @@ export default function PlanCard({
   lang,
 }: PlanCardProps) {
   const inactive = prices.filter((price) => !price.active).length;
+  const canEditPrices = !pricesLoading && pricesError === null;
   const menuDict = { menu: { label: tr("menu", dict, { name: offer.name }) } };
 
   return (
@@ -332,7 +333,11 @@ export default function PlanCard({
             <DropdownItem icon={HiPencil} onClick={onEdit}>
               {tr("edit", dict)}
             </DropdownItem>
-            <DropdownItem icon={HiOutlineCurrencyDollar} onClick={onEditPrices}>
+            <DropdownItem
+              icon={HiOutlineCurrencyDollar}
+              disabled={!canEditPrices}
+              onClick={onEditPrices}
+            >
               {tr("editPrices", dict)}
             </DropdownItem>
             <DropdownItem
@@ -359,7 +364,7 @@ export default function PlanCard({
           <Button
             size="xs"
             color="light"
-            disabled={pricesLoading || pricesError !== null}
+            disabled={!canEditPrices}
             onClick={onEditPrices}
           >
             <HiOutlineCurrencyDollar className="mr-1 h-3.5 w-3.5" />

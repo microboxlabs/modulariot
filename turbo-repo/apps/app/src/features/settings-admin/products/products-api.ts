@@ -64,6 +64,7 @@ export function productUpdate(
     name: product.name,
     description: product.description,
     status: product.status,
+    expectedUpdatedAt: product.updatedAt,
     ...patch,
   };
 }
@@ -80,9 +81,16 @@ export function useProducts() {
     return created;
   };
   const update = async (code: string, request: UpdateProductRequest) => {
-    const updated = await sendJson<Product>("PUT", productUrl(code), request);
-    await mutate();
-    return updated;
+    try {
+      const updated = await sendJson<Product>("PUT", productUrl(code), request);
+      await mutate();
+      return updated;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "product_changed") {
+        void mutate();
+      }
+      throw error;
+    }
   };
   return {
     products: data ?? [],
@@ -150,7 +158,7 @@ export function useOffers(product: string) {
 export function useCurrencies() {
   const { data, error, isLoading } = useSWR<Currency[], ApiError>(
     "platform-currencies",
-    () => getJson<Currency[]>(`${ROOT}/currencies`),
+    () => getJson<Currency[]>(`${ROOT}/catalog/currencies`),
     { ...SWR_OPTIONS, revalidateIfStale: false }
   );
   return { currencies: data ?? [], isLoading, error: error ?? null };

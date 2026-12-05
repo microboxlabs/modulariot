@@ -62,6 +62,10 @@ public class Product extends PanacheEntityBase {
         return findById(code, LockModeType.PESSIMISTIC_WRITE);
     }
 
+    static Uni<Product> readLockByCode(String code) {
+        return findById(code, LockModeType.PESSIMISTIC_READ);
+    }
+
     public static Uni<List<Product>> listOrdered() {
         return find("order by code").list();
     }

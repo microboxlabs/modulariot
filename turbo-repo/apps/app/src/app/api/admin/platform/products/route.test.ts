@@ -18,7 +18,7 @@ import {
 } from "./[product]/offers/route";
 import { PUT as updateOffer } from "./[product]/offers/[code]/route";
 import { POST as offerAction } from "./[product]/offers/[code]/[action]/route";
-import { GET as listCurrencies } from "./currencies/route";
+import { GET as listCurrencies } from "./catalog/currencies/route";
 import {
   GET as listPrices,
   PUT as putPrices,
@@ -242,7 +242,23 @@ describe("offer writes and currencies proxy", () => {
     await listCurrencies();
 
     expect(forwardToQuarkus).toHaveBeenCalledWith(
-      "/api/v1/platform/products/currencies"
+      "/api/v1/platform/products/catalog/currencies"
+    );
+  });
+
+  it("forwards edits for a product whose code is currencies", async () => {
+    const body = { name: "Currencies", description: null, status: "ACTIVE" };
+    await updateProduct(
+      jsonRequest("PUT", body),
+      route({ product: "currencies" })
+    );
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(
+      "/api/v1/platform/products/currencies",
+      {
+        method: "PUT",
+        body,
+      }
     );
   });
 });

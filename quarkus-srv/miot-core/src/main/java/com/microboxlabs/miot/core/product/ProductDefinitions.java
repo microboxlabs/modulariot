@@ -49,10 +49,10 @@ public final class ProductDefinitions {
         return features(p).stream().map(FeatureDefinition::key).toList();
     }
 
-    /** The definitions given, trimmed; null when {@code given} is null. 400 when one is not valid. */
+    /** The definitions given, trimmed. 400 when one is not valid. */
     static List<LimitDefinition> validLimits(List<LimitDefinition> given) {
         if (given == null) {
-            return null;
+            return List.of();
         }
         checkSize(given, "limitDefinitions");
         Set<String> seen = new HashSet<>();
@@ -72,10 +72,10 @@ public final class ProductDefinitions {
         return List.copyOf(out);
     }
 
-    /** The definitions given, trimmed; null when {@code given} is null. 400 when one is not valid. */
+    /** The definitions given, trimmed. 400 when one is not valid. */
     static List<FeatureDefinition> validFeatures(List<FeatureDefinition> given) {
         if (given == null) {
-            return null;
+            return List.of();
         }
         checkSize(given, "featureDefinitions");
         Set<String> seen = new HashSet<>();

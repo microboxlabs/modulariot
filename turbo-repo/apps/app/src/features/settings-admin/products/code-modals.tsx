@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { Button, Label, Radio, TextInput } from "flowbite-react";
-import { digitsOnly } from "./products-form";
 import { toast } from "sonner";
 import FormModal from "@/features/common/components/form-modal/form-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -137,7 +136,7 @@ function CodeForm({
               onChange={(e) =>
                 setDraft({
                   ...draft,
-                  maxRedemptions: digitsOnly(e.target.value),
+                  maxRedemptions: e.target.value,
                 })
               }
             />
@@ -321,16 +320,10 @@ function BatchForm({
             >
               <TextInput
                 id="batch-count"
-                type="number"
-                min={1}
-                max={500}
-                step={1}
                 inputMode="numeric"
                 value={draft.count}
                 disabled={saving}
-                onChange={(e) =>
-                  setDraft({ ...draft, count: digitsOnly(e.target.value) })
-                }
+                onChange={(e) => setDraft({ ...draft, count: e.target.value })}
               />
             </Field>
             <Field

@@ -315,46 +315,56 @@ export default function PlanCard({
           : "border-gray-200 dark:border-gray-700"
       )}
     >
-      <header className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <h3
-            className={twMerge(
-              "truncate text-base font-semibold leading-6",
-              offer.archived
-                ? "text-gray-500 dark:text-gray-400"
-                : "text-gray-900 dark:text-white"
-            )}
+      <header className="flex flex-col gap-1.5">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h3
+              className={twMerge(
+                "truncate text-base font-semibold leading-6",
+                offer.archived
+                  ? "text-gray-500 dark:text-gray-400"
+                  : "text-gray-900 dark:text-white"
+              )}
+            >
+              {offer.name}
+            </h3>
+            <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+              <span className="font-mono">{offer.code}</span>
+              <span className="ml-2">
+                {tr("order", dict, { order: String(offer.sortOrder) })}
+              </span>
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+            <PlanStatusBadges offer={offer} dict={dict} />
+            <RowMenu dict={menuDict}>
+              <DropdownItem icon={HiPencil} onClick={onEdit}>
+                {tr("edit", dict)}
+              </DropdownItem>
+              <DropdownItem
+                icon={HiOutlineCurrencyDollar}
+                disabled={!canEditPrices}
+                onClick={onEditPrices}
+              >
+                {tr("editPrices", dict)}
+              </DropdownItem>
+              <DropdownItem
+                icon={offer.archived ? HiOutlineRefresh : HiOutlineArchive}
+                onClick={onArchive}
+              >
+                {offer.archived ? tr("unarchive", dict) : tr("archive", dict)}
+              </DropdownItem>
+            </RowMenu>
+          </div>
+        </div>
+        {offer.description && (
+          <p
+            title={offer.description}
+            className="line-clamp-2 text-sm text-gray-500 dark:text-gray-400"
           >
-            {offer.name}
-          </h3>
-          <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-            <span className="font-mono">{offer.code}</span>
-            <span className="ml-2">
-              {tr("order", dict, { order: String(offer.sortOrder) })}
-            </span>
+            {offer.description}
           </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-          <PlanStatusBadges offer={offer} dict={dict} />
-          <RowMenu dict={menuDict}>
-            <DropdownItem icon={HiPencil} onClick={onEdit}>
-              {tr("edit", dict)}
-            </DropdownItem>
-            <DropdownItem
-              icon={HiOutlineCurrencyDollar}
-              disabled={!canEditPrices}
-              onClick={onEditPrices}
-            >
-              {tr("editPrices", dict)}
-            </DropdownItem>
-            <DropdownItem
-              icon={offer.archived ? HiOutlineRefresh : HiOutlineArchive}
-              onClick={onArchive}
-            >
-              {offer.archived ? tr("unarchive", dict) : tr("archive", dict)}
-            </DropdownItem>
-          </RowMenu>
-        </div>
+        )}
       </header>
 
       <div className={offer.archived ? "opacity-70" : undefined}>

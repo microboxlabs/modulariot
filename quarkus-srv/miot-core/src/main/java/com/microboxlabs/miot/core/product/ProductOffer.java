@@ -24,6 +24,8 @@ public class ProductOffer extends PanacheEntityBase {
     @Column(nullable = false)
     public String name;
 
+    public String description;
+
     @Column(nullable = false)
     public String currency = "CLP";
 

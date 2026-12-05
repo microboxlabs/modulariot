@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Checkbox, TextInput, ToggleSwitch } from "flowbite-react";
+import { Checkbox, Textarea, TextInput, ToggleSwitch } from "flowbite-react";
 import { toast } from "sonner";
 import FormModal from "@/features/common/components/form-modal/form-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { refusalText } from "./products-api";
 import {
+  MAX_OFFER_DESCRIPTION,
+  offerDescriptionLength,
   toCreateOffer,
   toUpdateOffer,
   type LimitDraft,
@@ -46,6 +48,7 @@ export function offerDraftOf(
   return {
     code: offer?.code ?? "",
     name: offer?.name ?? "",
+    description: offer?.description ?? "",
     currency: offer?.currency ?? "CLP",
     monthlyPrice: offer?.monthlyPrice == null ? "" : String(offer.monthlyPrice),
     annualPrice: offer?.annualPrice == null ? "" : String(offer.annualPrice),
@@ -196,6 +199,7 @@ function OfferForm({
     field:
       | "code"
       | "name"
+      | "description"
       | "sortOrder"
       | "currency"
       | "monthlyPrice"
@@ -298,6 +302,31 @@ function OfferForm({
             </Field>
           )}
         </div>
+        <Field
+          id="offer-description"
+          label={tr("form.description", dict)}
+          error={errorFor("description")}
+          help={
+            <span className="flex justify-between gap-3">
+              <span>{tr("form.descriptionHelp", dict)}</span>
+              <span className="shrink-0 tabular-nums">
+                {offerDescriptionLength(draft.description.trim())}/
+                {MAX_OFFER_DESCRIPTION}
+              </span>
+            </span>
+          }
+        >
+          <Textarea
+            id="offer-description"
+            rows={2}
+            value={draft.description}
+            disabled={saving}
+            color={problem === "description" ? "failure" : undefined}
+            onChange={(e) =>
+              setDraft({ ...draft, description: e.target.value })
+            }
+          />
+        </Field>
         {editing ? (
           <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-gray-700/50 dark:text-gray-300">
             {tr("form.pricesElsewhere", dict, { currency: editing.currency })}

@@ -122,6 +122,7 @@ describe("plan form", () => {
   const draft: OfferDraft = {
     code: "PRO",
     name: " Pro ",
+    description: "  For growing teams. ",
     currency: "CLP",
     monthlyPrice: "19990",
     annualPrice: "",
@@ -144,6 +145,7 @@ describe("plan form", () => {
         code: "PRO",
         currency: "CLP",
         name: "Pro",
+        description: "For growing teams.",
         monthlyPrice: 19990,
         annualPrice: null,
         limits: { members: 10, boards: null },
@@ -181,6 +183,32 @@ describe("plan form", () => {
     expect(result.ok).toBe(true);
     expect(result.ok && result.value).not.toHaveProperty("monthlyPrice");
     expect(result.ok && result.value).not.toHaveProperty("annualPrice");
+  });
+
+  it("sends an empty description on an edit, so the backend clears it", () => {
+    expect(
+      toUpdateOffer({ ...draft, description: "   " }, [], [])
+    ).toMatchObject({ ok: true, value: { description: "" } });
+  });
+
+  it("refuses a description over 280 characters", () => {
+    expect(
+      toUpdateOffer({ ...draft, description: "x".repeat(281) }, [], [])
+    ).toEqual({ ok: false, error: "description" });
+    expect(
+      toCreateOffer({ ...draft, description: ` ${"x".repeat(280)} ` }, [], [])
+    ).toMatchObject({ ok: true, value: { description: "x".repeat(280) } });
+  });
+
+  it("counts each Unicode code point once", () => {
+    const description = "😀".repeat(280);
+    expect(toUpdateOffer({ ...draft, description }, [], [])).toMatchObject({
+      ok: true,
+      value: { description },
+    });
+    expect(
+      toUpdateOffer({ ...draft, description: description + "😀" }, [], [])
+    ).toEqual({ ok: false, error: "description" });
   });
 
   it.each(["a/b", "PRO-1", "1PRO", "A".repeat(33)])(

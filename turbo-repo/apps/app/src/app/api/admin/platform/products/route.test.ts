@@ -165,6 +165,7 @@ describe("offers and prices proxy", () => {
 describe("offer writes and currencies proxy", () => {
   const body = {
     name: "Pro",
+    description: "For growing teams.",
     limits: { members: 10 },
     features: { teams: true },
     sortOrder: 2,

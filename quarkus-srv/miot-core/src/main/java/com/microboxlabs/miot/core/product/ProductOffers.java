@@ -42,22 +42,23 @@ public class ProductOffers {
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,31}");
     private static final String PRODUCT_FIELD = "product";
     private static final int MAX_NAME = 80;
+    private static final int MAX_DESCRIPTION = 280;
 
-    public record OfferView(String code, String name, String currency, Long monthlyPrice, Long annualPrice,
+    public record OfferView(String code, String name, String description, String currency, Long monthlyPrice, Long annualPrice,
             Map<String, Integer> limits, Map<String, Boolean> features, int sortOrder, boolean visible,
             boolean purchasable) {
     }
 
     /**
      * Every limit and feature key the product defines is required; a null limit is unlimited. Prices are in the
-     * offer's currency.
+     * offer's currency. A null {@code description} keeps the stored one; a blank one clears it.
      */
-    public record OfferRequest(String name, Long monthlyPrice, Long annualPrice, Map<String, Object> limits,
+    public record OfferRequest(String name, String description, Long monthlyPrice, Long annualPrice, Map<String, Object> limits,
             Map<String, Object> features, Integer sortOrder, Boolean visible, Boolean purchasable) {
     }
 
     /** {@link OfferRequest} with the new offer's code; {@code currency} defaults to CLP. */
-    public record CreateOfferRequest(String code, String name, String currency, Long monthlyPrice, Long annualPrice,
+    public record CreateOfferRequest(String code, String name, String description, String currency, Long monthlyPrice, Long annualPrice,
             Map<String, Object> limits, Map<String, Object> features, Integer sortOrder, Boolean visible,
             Boolean purchasable) {
     }
@@ -75,7 +76,7 @@ public class ProductOffers {
     }
 
     /** An offer as platform owners see it, with its active prices. */
-    public record PlatformOfferView(String code, String name, String currency, Long monthlyPrice, Long annualPrice,
+    public record PlatformOfferView(String code, String name, String description, String currency, Long monthlyPrice, Long annualPrice,
             Map<String, Integer> limits, Map<String, Boolean> features, int sortOrder, boolean visible,
             boolean purchasable, boolean archived, List<PriceView> prices, Instant updatedAt, String updatedBy) {
     }
@@ -173,7 +174,7 @@ public class ProductOffers {
         checkCodes(product, code);
         String currency = body.currency() == null || body.currency().isBlank() ? "CLP"
                 : Currencies.require(body.currency(), "currency");
-        OfferRequest offer = new OfferRequest(body.name(), body.monthlyPrice(), body.annualPrice(), body.limits(),
+        OfferRequest offer = new OfferRequest(body.name(), body.description(), body.monthlyPrice(), body.annualPrice(), body.limits(),
                 body.features(), body.sortOrder(), body.visible(), body.purchasable());
         checkBody(offer);
         return Panache.withTransaction(() -> lockProduct(product)
@@ -248,6 +249,9 @@ public class ProductOffers {
             throw ProductRefused.badRequest("A purchasable offer needs a monthly price in " + row.currency);
         }
         row.name = body.name().trim();
+        if (body.description() != null) {
+            row.description = body.description().isBlank() ? null : body.description().trim();
+        }
         row.limits = toJson(limits);
         row.features = toJson(features);
         row.sortOrder = body.sortOrder() == null ? 0 : body.sortOrder();
@@ -551,14 +555,14 @@ public class ProductOffers {
 
     /** {@code active} holds the offer's active prices; {@code product} is the offer's. */
     public static OfferView view(ProductOffer o, List<ProductPrice> active, Product product) {
-        return new OfferView(o.code(), o.name, o.currency, amountOf(active, o.currency, Period.MONTHLY),
+        return new OfferView(o.code(), o.name, o.description, o.currency, amountOf(active, o.currency, Period.MONTHLY),
                 amountOf(active, o.currency, Period.ANNUAL), limitsOf(o, product), featuresOf(o, product), o.sortOrder,
                 o.visible, o.purchasable);
     }
 
     private static PlatformOfferView platformView(ProductOffer o, List<ProductPrice> active, Product product) {
         OfferView v = view(o, active, product);
-        return new PlatformOfferView(v.code(), v.name(), v.currency(), v.monthlyPrice(), v.annualPrice(), v.limits(),
+        return new PlatformOfferView(v.code(), v.name(), v.description(), v.currency(), v.monthlyPrice(), v.annualPrice(), v.limits(),
                 v.features(), v.sortOrder(), v.visible(), v.purchasable(), o.archived,
                 active.stream().map(ProductOffers::priceView).toList(), o.updatedAt, o.updatedBy);
     }
@@ -593,6 +597,14 @@ public class ProductOffers {
         String name = body.name() == null ? "" : body.name().trim();
         if (name.isEmpty() || name.length() > MAX_NAME) {
             throw ProductRefused.badRequest("name is required, at most " + MAX_NAME + " characters");
+        }
+        String rawDescription = body.description() == null ? "" : body.description();
+        if (rawDescription.indexOf('\0') >= 0) {
+            throw ProductRefused.badRequest("description cannot contain NUL");
+        }
+        String description = rawDescription.trim();
+        if (description.codePointCount(0, description.length()) > MAX_DESCRIPTION) {
+            throw ProductRefused.badRequest("description is at most " + MAX_DESCRIPTION + " characters");
         }
         if (!positiveOrNull(body.monthlyPrice()) || !positiveOrNull(body.annualPrice())) {
             throw ProductRefused.badRequest("Prices are positive whole amounts, or null");

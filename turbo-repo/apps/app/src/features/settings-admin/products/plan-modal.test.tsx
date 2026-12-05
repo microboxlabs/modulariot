@@ -18,6 +18,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 const offer: Offer = {
   code: "PRO",
   name: "Pro",
+  description: null,
   currency: "CLP",
   monthlyPrice: null,
   annualPrice: null,

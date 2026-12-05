@@ -82,6 +82,7 @@ export interface PriceInput {
 export interface Offer {
   readonly code: string;
   readonly name: string;
+  readonly description: string | null;
   readonly currency: string;
   readonly monthlyPrice: number | null;
   readonly annualPrice: number | null;
@@ -97,6 +98,8 @@ export interface Offer {
 /** Carries no prices: the backend keeps them, and the prices editor changes them. */
 export interface UpdateOfferRequest {
   readonly name: string;
+  /** Empty clears it. */
+  readonly description: string;
   readonly limits: Readonly<Record<string, number | null>>;
   readonly features: Readonly<Record<string, boolean>>;
   readonly sortOrder?: number;

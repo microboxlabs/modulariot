@@ -210,7 +210,7 @@ public class PromotionCodes {
         }
         return provider.canReleaseRedemption(sub.externalId)
                 .onFailure(BillingProviderException.class).recoverWithItem(false)
-                .flatMap(canRelease -> canRelease ? release(sub) : Uni.createFrom().voidItem());
+                .flatMap(canRelease -> Boolean.TRUE.equals(canRelease) ? release(sub) : Uni.createFrom().voidItem());
     }
 
     /**

@@ -2,6 +2,8 @@ package com.microboxlabs.miot.core.product;
 
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.model.PgConstraints;
+import com.microboxlabs.miot.core.product.ProductDefinitions.FeatureDefinition;
+import com.microboxlabs.miot.core.product.ProductDefinitions.LimitDefinition;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -24,18 +26,27 @@ public class Products {
     private static final int MAX_DESCRIPTION = 500;
 
     public record ProductView(String code, String name, String description, Product.Status status,
+            List<LimitDefinition> limitDefinitions, List<FeatureDefinition> featureDefinitions, ProductStats stats,
             Instant createdAt, String createdBy, Instant updatedAt, String updatedBy) {
     }
 
-    public record CreateRequest(String code, String name, String description) {
+    /** Definitions default to none. */
+    public record CreateRequest(String code, String name, String description,
+            List<LimitDefinition> limitDefinitions, List<FeatureDefinition> featureDefinitions) {
     }
 
-    /** {@code status} is ACTIVE or ARCHIVED; null keeps it. */
-    public record UpdateRequest(String name, String description, String status) {
+    /**
+     * {@code status} is ACTIVE or ARCHIVED; null keeps it. A null definitions list keeps the definitions; a given one
+     * replaces them and reshapes every offer of the product.
+     */
+    public record UpdateRequest(String name, String description, String status,
+            List<LimitDefinition> limitDefinitions, List<FeatureDefinition> featureDefinitions) {
     }
 
     public Uni<List<ProductView>> list() {
-        return Panache.withSession(Product::listOrdered).map(rows -> rows.stream().map(Products::view).toList());
+        return Panache.withSession(() -> Product.listOrdered().flatMap(rows -> ProductStats.of(null, Instant.now())
+                .map(stats -> rows.stream().map(p -> view(p, stats.getOrDefault(p.code, ProductStats.EMPTY)))
+                        .toList())));
     }
 
     public Uni<ProductView> create(CreateRequest body, String actor) {
@@ -48,6 +59,8 @@ public class Products {
         }
         String name = name(body.name());
         String description = description(body.description());
+        List<LimitDefinition> limits = ProductDefinitions.validLimits(body.limitDefinitions());
+        List<FeatureDefinition> features = ProductDefinitions.validFeatures(body.featureDefinitions());
         return Panache.withTransaction(() -> Product.byCode(code).flatMap(existing -> {
             if (existing != null) {
                 throw productExists();
@@ -58,13 +71,15 @@ public class Products {
             row.name = name;
             row.description = description;
             row.status = Product.Status.ACTIVE;
+            row.limitDefinitions = ProductDefinitions.toJson(limits == null ? List.of() : limits);
+            row.featureDefinitions = ProductDefinitions.toJson(features == null ? List.of() : features);
             row.createdBy = actor;
             row.createdAt = now;
             row.updatedBy = actor;
             row.updatedAt = now;
             return row.<Product>persist().call(saved -> audit(actor, AUDIT_CREATED, saved));
         })).onFailure(e -> PgConstraints.isUniqueViolation(e, "product_pkey")).transform(e -> productExists())
-                .map(Products::view);
+                .map(p -> view(p, ProductStats.EMPTY));
     }
 
     private static ProductRefused productExists() {
@@ -78,25 +93,44 @@ public class Products {
         String name = name(body.name());
         String description = description(body.description());
         Product.Status status = status(body.status());
-        return Panache.withTransaction(() -> Product.byCode(code).flatMap(row -> {
+        List<LimitDefinition> limits = ProductDefinitions.validLimits(body.limitDefinitions());
+        List<FeatureDefinition> features = ProductDefinitions.validFeatures(body.featureDefinitions());
+        return Panache.withTransaction(() -> Product.lockByCode(code).flatMap(row -> {
             if (row == null) {
                 throw ProductRefused.notFound("product_not_found", "Unknown product: " + code);
             }
+            List<String> limitKeys = ProductDefinitions.limitKeys(row);
+            List<String> featureKeys = ProductDefinitions.featureKeys(row);
             row.name = name;
             row.description = description;
             if (status != null) {
                 row.status = status;
             }
+            if (limits != null) {
+                row.limitDefinitions = ProductDefinitions.toJson(limits);
+            }
+            if (features != null) {
+                row.featureDefinitions = ProductDefinitions.toJson(features);
+            }
             row.updatedBy = actor;
             row.updatedAt = Instant.now();
-            return audit(actor, AUDIT_UPDATED, row).replaceWith(row);
-        })).map(Products::view);
+            List<String> newLimitKeys = ProductDefinitions.limitKeys(row);
+            List<String> newFeatureKeys = ProductDefinitions.featureKeys(row);
+            Uni<Void> reshape = newLimitKeys.equals(limitKeys) && newFeatureKeys.equals(featureKeys)
+                    ? Uni.createFrom().voidItem()
+                    : ProductOffers.reshape(code, newLimitKeys, newFeatureKeys, actor);
+            return reshape.flatMap(v -> audit(actor, AUDIT_UPDATED, row))
+                    .flatMap(v -> ProductStats.of(code, Instant.now()))
+                    .map(stats -> view(row, stats.getOrDefault(code, ProductStats.EMPTY)));
+        }));
     }
 
     private static Uni<Void> audit(String actor, String action, Product row) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("name", row.name);
         detail.put("status", row.status.name());
+        detail.put("limitKeys", ProductDefinitions.limitKeys(row));
+        detail.put("featureKeys", ProductDefinitions.featureKeys(row));
         return IamAuditEvent.of(null, actor, action, row.code, detail).persist().replaceWithVoid();
     }
 
@@ -129,8 +163,8 @@ public class Products {
         }
     }
 
-    private static ProductView view(Product p) {
-        return new ProductView(p.code, p.name, p.description, p.status, p.createdAt, p.createdBy, p.updatedAt,
-                p.updatedBy);
+    private static ProductView view(Product p, ProductStats stats) {
+        return new ProductView(p.code, p.name, p.description, p.status, ProductDefinitions.limits(p),
+                ProductDefinitions.features(p), stats, p.createdAt, p.createdBy, p.updatedAt, p.updatedBy);
     }
 }

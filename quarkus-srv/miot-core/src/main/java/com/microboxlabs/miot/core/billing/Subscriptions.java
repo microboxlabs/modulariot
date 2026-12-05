@@ -97,7 +97,7 @@ public class Subscriptions {
     /** Locks the organization and its live subscription. Needs a transaction. */
     private Uni<Context> context(String slug, Order order) {
         return ProductOffers.requireOnSale(order.product())
-                .flatMap(p -> ProductOffers.require(order.product(), order.offerCode()))
+                .flatMap(p -> ProductOffers.requireSelectable(order.product(), order.offerCode()))
                 .flatMap(offer -> ProductOffers.salePrice(offer, order.period(), provider.name())
                         .flatMap(price -> ProductOffers.organization(slug)
                                 .flatMap(ProductPlans::lockedTopLevel)

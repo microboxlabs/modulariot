@@ -5,12 +5,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.model.PgConstraints;
 import com.microboxlabs.miot.core.product.ProductSubscription.Period;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,16 +32,14 @@ public class ProductOffers {
 
     public static final String AUDIT_ACTION = "product-offer.updated";
     public static final String AUDIT_PRICES = "product-price.updated";
+    public static final String AUDIT_CREATED = "product-offer.created";
+    public static final String AUDIT_ARCHIVED = "product-offer.archived";
+    public static final String AUDIT_UNARCHIVED = "product-offer.unarchived";
     public static final Set<String> PROVIDERS = Set.of("MERCADOPAGO");
-    public static final List<String> LIMIT_KEYS = List.of("members", "sharedBoards", "invitedReaders",
-            "minRefreshSeconds");
-    public static final List<String> FEATURE_KEYS = List.of("platformConnection", "teams", "earlyAccess", "saml",
-            "emailSupport", "prioritySupport", "invoice");
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern PRODUCT = Pattern.compile("[a-z][a-z0-9-]{1,31}");
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,31}");
-    private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
     private static final int MAX_NAME = 80;
 
     public record OfferView(String code, String name, String currency, Long monthlyPrice, Long annualPrice,
@@ -47,9 +47,18 @@ public class ProductOffers {
             boolean purchasable) {
     }
 
-    /** Every limit and feature key is required; a null limit is unlimited. Prices are in the offer's currency. */
+    /**
+     * Every limit and feature key the product defines is required; a null limit is unlimited. Prices are in the
+     * offer's currency.
+     */
     public record OfferRequest(String name, Long monthlyPrice, Long annualPrice, Map<String, Object> limits,
             Map<String, Object> features, Integer sortOrder, Boolean visible, Boolean purchasable) {
+    }
+
+    /** {@link OfferRequest} with the new offer's code; {@code currency} defaults to CLP. */
+    public record CreateOfferRequest(String code, String name, String currency, Long monthlyPrice, Long annualPrice,
+            Map<String, Object> limits, Map<String, Object> features, Integer sortOrder, Boolean visible,
+            Boolean purchasable) {
     }
 
     public record PriceView(Long id, String offer, String currency, Period period, long amount,
@@ -67,7 +76,7 @@ public class ProductOffers {
     /** An offer as platform owners see it, with its active prices. */
     public record PlatformOfferView(String code, String name, String currency, Long monthlyPrice, Long annualPrice,
             Map<String, Integer> limits, Map<String, Boolean> features, int sortOrder, boolean visible,
-            boolean purchasable, List<PriceView> prices, Instant updatedAt, String updatedBy) {
+            boolean purchasable, boolean archived, List<PriceView> prices, Instant updatedAt, String updatedBy) {
     }
 
     private record PriceKey(String currency, Period period) {
@@ -78,18 +87,19 @@ public class ProductOffers {
 
     /** The visible offers of a product on sale, in display order. */
     public Uni<List<OfferView>> visible(String product) {
-        return Panache.withSession(() -> requireOnSale(product)
-                .flatMap(ignored -> ProductOffer.ofProduct(product))
-                .flatMap(rows -> ProductPrice.activeOfProduct(product).map(prices -> rows.stream()
-                        .filter(o -> o.visible).map(o -> view(o, pricesOf(prices, o.code()))).toList())));
+        return Panache.withSession(() -> requireOnSale(product).flatMap(p -> Product.byCode(product))
+                .flatMap(p -> ProductOffer.ofProduct(product)
+                        .flatMap(rows -> ProductPrice.activeOfProduct(product).map(prices -> rows.stream()
+                                .filter(o -> o.visible && !o.archived)
+                                .map(o -> view(o, pricesOf(prices, o.code()), p)).toList()))));
     }
 
-    /** Every offer of the product, hidden ones too, with their active prices. */
+    /** Every offer of the product, hidden and archived ones too, with their active prices. */
     public Uni<List<PlatformOfferView>> listForPlatform(String product) {
-        return Panache.withSession(() -> requireProduct(product)
-                .flatMap(ignored -> ProductOffer.ofProduct(product))
-                .flatMap(rows -> ProductPrice.activeOfProduct(product).map(prices -> rows.stream()
-                        .map(o -> platformView(o, pricesOf(prices, o.code()))).toList())));
+        return Panache.withSession(() -> requireProductRow(product)
+                .flatMap(p -> ProductOffer.ofProduct(product)
+                        .flatMap(rows -> ProductPrice.activeOfProduct(product).map(prices -> rows.stream()
+                                .map(o -> platformView(o, pricesOf(prices, o.code()), p)).toList()))));
     }
 
     /** Every price of the offer, inactive ones too, active first. */
@@ -137,44 +147,169 @@ public class ProductOffers {
 
     /**
      * Creates or replaces an offer and its MONTHLY and ANNUAL prices in the offer's currency, and writes the audit
-     * event {@value #AUDIT_ACTION}. A null price deactivates that period.
+     * event {@value #AUDIT_ACTION}. A null price deactivates that period. An archived offer stays hidden and not
+     * purchasable: asking for either is 409 {@code offer_archived}.
      */
-    public Uni<OfferView> put(String product, String code, OfferRequest body, String actor) {
+    public Uni<PlatformOfferView> put(String product, String code, OfferRequest body, String actor) {
+        checkCodes(product, code);
+        checkBody(body);
+        return Panache.withTransaction(() -> lockProduct(product)
+                .flatMap(p -> ProductOffer.byCode(product, code).flatMap(existing -> {
+                    ProductOffer row = existing != null ? existing : newOffer(product, code, "CLP");
+                    return write(row, p, body, actor, AUDIT_ACTION);
+                })));
+    }
+
+    /**
+     * Creates an offer like {@link #put}; 409 {@code offer_exists} when the product has one with that code. Writes
+     * the audit event {@value #AUDIT_CREATED}.
+     */
+    public Uni<PlatformOfferView> create(String product, CreateOfferRequest body, String actor) {
+        if (body == null) {
+            throw ProductRefused.badRequest("A body is required");
+        }
+        String code = body.code() == null ? "" : body.code().trim().toUpperCase(Locale.ROOT);
+        checkCodes(product, code);
+        String currency = body.currency() == null || body.currency().isBlank() ? "CLP"
+                : Currencies.require(body.currency(), "currency");
+        OfferRequest offer = new OfferRequest(body.name(), body.monthlyPrice(), body.annualPrice(), body.limits(),
+                body.features(), body.sortOrder(), body.visible(), body.purchasable());
+        checkBody(offer);
+        return Panache.withTransaction(() -> lockProduct(product)
+                .flatMap(p -> ProductOffer.byCode(product, code).flatMap(existing -> {
+                    if (existing != null) {
+                        throw offerExists();
+                    }
+                    return write(newOffer(product, code, currency), p, offer, actor, AUDIT_CREATED);
+                })))
+                .onFailure(e -> PgConstraints.isUniqueViolation(e, "product_offer_pkey"))
+                .transform(e -> offerExists());
+    }
+
+    /** Archives or restores an offer, and writes {@value #AUDIT_ARCHIVED} or {@value #AUDIT_UNARCHIVED}. */
+    public Uni<PlatformOfferView> archive(String product, String code, boolean archived, String actor) {
+        return Panache.withTransaction(() -> lockProduct(product)
+                .flatMap(p -> require(product, code).flatMap(row -> {
+                    row.archived = archived;
+                    if (archived) {
+                        row.visible = false;
+                        row.purchasable = false;
+                    }
+                    row.updatedBy = actor;
+                    row.updatedAt = Instant.now();
+                    Map<String, Object> detail = new LinkedHashMap<>();
+                    detail.put("product", product);
+                    detail.put("code", row.code());
+                    return Panache.flush()
+                            .call(v -> IamAuditEvent.of(null, actor, archived ? AUDIT_ARCHIVED : AUDIT_UNARCHIVED,
+                                    product + "/" + row.code(), detail).persist())
+                            .flatMap(v -> platformViewOf(row, p));
+                })));
+    }
+
+    private static ProductRefused offerExists() {
+        return ProductRefused.conflict("offer_exists", "The offer already exists");
+    }
+
+    private static void checkCodes(String product, String code) {
         if (product == null || !PRODUCT.matcher(product).matches()) {
             throw ProductRefused.badRequest("product must be lower-case letters, digits and hyphens");
         }
         if (code == null || !CODE.matcher(code).matches()) {
             throw ProductRefused.badRequest("code must be upper-case letters, digits and underscores");
         }
-        Validated v = validate(body);
-        return Panache.withTransaction(() -> lockProduct(product).flatMap(p -> ProductOffer.byCode(product, code))
-                .flatMap(existing -> {
-                    ProductOffer row = existing != null ? existing : new ProductOffer();
-                    row.id = new ProductOffer.Key(product, code);
-                    row.name = v.name();
-                    row.monthlyPrice = body.monthlyPrice();
-                    row.annualPrice = body.annualPrice();
-                    row.limits = toJson(v.limits());
-                    row.features = toJson(v.features());
-                    row.sortOrder = body.sortOrder() == null ? 0 : body.sortOrder();
-                    row.visible = body.visible() == null || body.visible();
-                    row.purchasable = Boolean.TRUE.equals(body.purchasable());
+    }
+
+    private static ProductOffer newOffer(String product, String code, String currency) {
+        ProductOffer row = new ProductOffer();
+        row.id = new ProductOffer.Key(product, code);
+        row.currency = currency;
+        return row;
+    }
+
+    /** Needs a transaction with the product locked. */
+    private static Uni<PlatformOfferView> write(ProductOffer row, Product product, OfferRequest body, String actor,
+            String action) {
+        Map<String, Integer> limits = validLimits(body.limits(), ProductDefinitions.limitKeys(product));
+        Map<String, Boolean> features = validFeatures(body.features(), ProductDefinitions.featureKeys(product));
+        if (row.archived && (Boolean.TRUE.equals(body.visible()) || Boolean.TRUE.equals(body.purchasable()))) {
+            throw offerArchived();
+        }
+        row.name = body.name().trim();
+        row.monthlyPrice = body.monthlyPrice();
+        row.annualPrice = body.annualPrice();
+        row.limits = toJson(limits);
+        row.features = toJson(features);
+        row.sortOrder = body.sortOrder() == null ? 0 : body.sortOrder();
+        row.visible = !row.archived && (body.visible() == null || body.visible());
+        row.purchasable = Boolean.TRUE.equals(body.purchasable());
+        row.updatedBy = actor;
+        row.updatedAt = Instant.now();
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("product", row.product());
+        detail.put("code", row.code());
+        detail.put("monthlyPrice", row.monthlyPrice);
+        detail.put("annualPrice", row.annualPrice);
+        detail.put("purchasable", row.purchasable);
+        return row.<ProductOffer>persist()
+                .call(saved -> Panache.flush())
+                .call(saved -> sync(saved, offerPrices(saved), saved.currency, actor))
+                .call(saved -> IamAuditEvent.of(null, actor, action, saved.product() + "/" + saved.code(), detail)
+                        .persist())
+                .flatMap(saved -> platformViewOf(saved, product));
+    }
+
+    private static Uni<PlatformOfferView> platformViewOf(ProductOffer offer, Product product) {
+        return ProductPrice.activeOfProduct(offer.product())
+                .map(prices -> platformView(offer, pricesOf(prices, offer.code()), product));
+    }
+
+    private static ProductRefused offerArchived() {
+        return ProductRefused.conflict("offer_archived", "The offer is archived");
+    }
+
+    /**
+     * The offer when it may be chosen for a new subscription, plan, trial or coupon; 409 {@code offer_archived} when
+     * archived, unless it is in {@code kept}. Needs a session.
+     */
+    public static Uni<ProductOffer> requireSelectable(String product, String code, Collection<String> kept) {
+        return require(product, code).map(offer -> {
+            if (offer.archived && !kept.contains(offer.code())) {
+                throw offerArchived();
+            }
+            return offer;
+        });
+    }
+
+    public static Uni<ProductOffer> requireSelectable(String product, String code) {
+        return requireSelectable(product, code, Set.of());
+    }
+
+    /**
+     * Applies a change of the product's keys to every offer: a removed key is dropped, an added limit is unlimited
+     * and an added feature is false. Needs a transaction with the product locked.
+     */
+    static Uni<Void> reshape(String product, List<String> limitKeys, List<String> featureKeys, String actor) {
+        return ProductOffer.ofProduct(product).flatMap(rows -> {
+            Instant now = Instant.now();
+            for (ProductOffer row : rows) {
+                Map<String, Integer> limits = read(row.limits, new TypeReference<>() {
+                });
+                Map<String, Boolean> features = read(row.features, new TypeReference<>() {
+                });
+                Map<String, Integer> newLimits = new LinkedHashMap<>();
+                limitKeys.forEach(k -> newLimits.put(k, limits.get(k)));
+                Map<String, Boolean> newFeatures = new LinkedHashMap<>();
+                featureKeys.forEach(k -> newFeatures.put(k, Boolean.TRUE.equals(features.get(k))));
+                if (!newLimits.equals(limits) || !newFeatures.equals(features)) {
+                    row.limits = toJson(newLimits);
+                    row.features = toJson(newFeatures);
                     row.updatedBy = actor;
-                    row.updatedAt = Instant.now();
-                    Map<String, Object> detail = new LinkedHashMap<>();
-                    detail.put("product", product);
-                    detail.put("code", code);
-                    detail.put("monthlyPrice", row.monthlyPrice);
-                    detail.put("annualPrice", row.annualPrice);
-                    detail.put("purchasable", row.purchasable);
-                    return row.<ProductOffer>persist()
-                            .call(saved -> Panache.flush())
-                            .call(saved -> sync(saved, offerPrices(saved), saved.currency, actor))
-                            .call(saved -> IamAuditEvent.of(null, actor, AUDIT_ACTION, product + "/" + code, detail)
-                                    .persist());
-                })
-                .flatMap(saved -> ProductPrice.activeOfProduct(product)
-                        .map(prices -> view(saved, pricesOf(prices, saved.code())))));
+                    row.updatedAt = now;
+                }
+            }
+            return Panache.flush();
+        });
     }
 
     private static Map<PriceKey, Desired> offerPrices(ProductOffer offer) {
@@ -285,10 +420,7 @@ public class ProductOffers {
             if (in == null) {
                 throw ProductRefused.badRequest("A price is required");
             }
-            String currency = in.currency() == null ? "" : in.currency().trim().toUpperCase(Locale.ROOT);
-            if (!CURRENCY.matcher(currency).matches()) {
-                throw ProductRefused.badRequest("currency is a three-letter code");
-            }
+            String currency = Currencies.require(in.currency(), "currency");
             Period period = period(in.period());
             if (in.amount() == null || in.amount() <= 0) {
                 throw ProductRefused.badRequest("amount must be a positive whole amount");
@@ -352,18 +484,23 @@ public class ProductOffers {
 
     /** 404 {@code product_not_found} when the product does not exist. Needs a session. */
     public static Uni<String> requireProduct(String product) {
+        return requireProductRow(product).map(row -> product);
+    }
+
+    /** The product, or 404 {@code product_not_found}. Needs a session. */
+    public static Uni<Product> requireProductRow(String product) {
         return Product.byCode(product).map(row -> requireProduct(row, product));
     }
 
-    private static Uni<String> lockProduct(String product) {
+    private static Uni<Product> lockProduct(String product) {
         return Product.lockByCode(product).map(row -> requireProduct(row, product));
     }
 
-    private static String requireProduct(Product row, String product) {
+    private static Product requireProduct(Product row, String product) {
         if (row == null) {
             throw ProductRefused.notFound("product_not_found", "Unknown product: " + product);
         }
-        return product;
+        return row;
     }
 
     /** 404 {@code product_not_found} when the product does not exist or is archived. Needs a session. */
@@ -390,17 +527,17 @@ public class ProductOffers {
         return org.parent == null ? org.id : org.parent.id;
     }
 
-    /** {@code active} holds the offer's active prices. */
-    public static OfferView view(ProductOffer o, List<ProductPrice> active) {
+    /** {@code active} holds the offer's active prices; {@code product} is the offer's. */
+    public static OfferView view(ProductOffer o, List<ProductPrice> active, Product product) {
         return new OfferView(o.code(), o.name, o.currency, amountOf(active, o.currency, Period.MONTHLY),
-                amountOf(active, o.currency, Period.ANNUAL), limitsOf(o), featuresOf(o), o.sortOrder, o.visible,
-                o.purchasable);
+                amountOf(active, o.currency, Period.ANNUAL), limitsOf(o, product), featuresOf(o, product), o.sortOrder,
+                o.visible, o.purchasable);
     }
 
-    private static PlatformOfferView platformView(ProductOffer o, List<ProductPrice> active) {
-        OfferView v = view(o, active);
+    private static PlatformOfferView platformView(ProductOffer o, List<ProductPrice> active, Product product) {
+        OfferView v = view(o, active, product);
         return new PlatformOfferView(v.code(), v.name(), v.currency(), v.monthlyPrice(), v.annualPrice(), v.limits(),
-                v.features(), v.sortOrder(), v.visible(), v.purchasable(),
+                v.features(), v.sortOrder(), v.visible(), v.purchasable(), o.archived,
                 active.stream().map(ProductOffers::priceView).toList(), o.updatedAt, o.updatedBy);
     }
 
@@ -409,26 +546,25 @@ public class ProductOffers {
                 p.createdBy, p.updatedAt);
     }
 
-    public static Map<String, Integer> limitsOf(ProductOffer o) {
+    /** The offer's limits in the order the product defines them. */
+    public static Map<String, Integer> limitsOf(ProductOffer o, Product product) {
         Map<String, Integer> stored = read(o.limits, new TypeReference<>() {
         });
         Map<String, Integer> out = new LinkedHashMap<>();
-        LIMIT_KEYS.forEach(k -> out.put(k, stored.get(k)));
+        ProductDefinitions.limitKeys(product).forEach(k -> out.put(k, stored.get(k)));
         return out;
     }
 
-    public static Map<String, Boolean> featuresOf(ProductOffer o) {
+    /** The offer's features in the order the product defines them. */
+    public static Map<String, Boolean> featuresOf(ProductOffer o, Product product) {
         Map<String, Boolean> stored = read(o.features, new TypeReference<>() {
         });
         Map<String, Boolean> out = new LinkedHashMap<>();
-        FEATURE_KEYS.forEach(k -> out.put(k, Boolean.TRUE.equals(stored.get(k))));
+        ProductDefinitions.featureKeys(product).forEach(k -> out.put(k, Boolean.TRUE.equals(stored.get(k))));
         return out;
     }
 
-    private record Validated(String name, Map<String, Integer> limits, Map<String, Boolean> features) {
-    }
-
-    private static Validated validate(OfferRequest body) {
+    private static void checkBody(OfferRequest body) {
         if (body == null) {
             throw ProductRefused.badRequest("A body is required");
         }
@@ -442,17 +578,16 @@ public class ProductOffers {
         if (Boolean.TRUE.equals(body.purchasable()) && body.monthlyPrice() == null) {
             throw ProductRefused.badRequest("A purchasable offer needs monthlyPrice");
         }
-        return new Validated(name, validLimits(body.limits()), validFeatures(body.features()));
     }
 
     private static boolean positiveOrNull(Long price) {
         return price == null || price > 0;
     }
 
-    private static Map<String, Integer> validLimits(Map<String, Object> limits) {
-        requireKeys(limits, LIMIT_KEYS, "limits");
+    private static Map<String, Integer> validLimits(Map<String, Object> limits, List<String> keys) {
+        requireKeys(limits, keys, "limits");
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (String key : LIMIT_KEYS) {
+        for (String key : keys) {
             Object value = limits.get(key);
             if (value != null && !(value instanceof Integer n && n >= 0)) {
                 throw ProductRefused.badRequest("limits." + key + " must be a non-negative integer or null");
@@ -462,10 +597,10 @@ public class ProductOffers {
         return out;
     }
 
-    private static Map<String, Boolean> validFeatures(Map<String, Object> features) {
-        requireKeys(features, FEATURE_KEYS, "features");
+    private static Map<String, Boolean> validFeatures(Map<String, Object> features, List<String> keys) {
+        requireKeys(features, keys, "features");
         Map<String, Boolean> out = new LinkedHashMap<>();
-        for (String key : FEATURE_KEYS) {
+        for (String key : keys) {
             if (!(features.get(key) instanceof Boolean b)) {
                 throw ProductRefused.badRequest("features." + key + " must be true or false");
             }

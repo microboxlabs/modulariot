@@ -6,15 +6,13 @@ import com.microboxlabs.miot.core.product.ProductOffer;
 import com.microboxlabs.miot.core.product.ProductOffers;
 import com.microboxlabs.miot.core.product.ProductPlan;
 import com.microboxlabs.miot.core.product.ProductPlans;
+import com.microboxlabs.miot.core.product.ProductStats;
 import com.microboxlabs.miot.core.product.ProductSubscription;
 import com.microboxlabs.miot.core.product.ProductSubscription.Period;
 import com.microboxlabs.miot.core.product.ProductTrial;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,8 +37,6 @@ import java.util.stream.Collectors;
 @SuppressWarnings("java:S3252") // Reactive Panache generates static methods per entity.
 public class Subscribers {
 
-    private static final BigDecimal MONTHS_PER_YEAR = BigDecimal.valueOf(12);
-
     public record PlanRef(ProductPlans.Status status, ProductPlans.OfferRef offer, String source,
             Instant validUntil) {
     }
@@ -55,9 +51,6 @@ public class Subscribers {
             SubscriptionRef subscription) {
     }
 
-    public record Amount(String currency, BigInteger amount) {
-    }
-
     public record CouponRedemptions(Long couponId, String name, Coupon.Type type, int redemptions) {
     }
 
@@ -66,7 +59,7 @@ public class Subscribers {
      * subscriptions' current amounts per currency, an annual one as a twelfth.
      */
     public record SummaryView(String product, long organizations, Map<String, Long> byOffer,
-            Map<String, Long> bySource, long activeSubscriptions, List<Amount> monthlyRecurring,
+            Map<String, Long> bySource, long activeSubscriptions, List<ProductStats.Amount> monthlyRecurring,
             List<CouponRedemptions> redemptionsByCoupon) {
     }
 
@@ -118,18 +111,10 @@ public class Subscribers {
                 TreeMap::new, Collectors.counting()));
         Map<String, Long> bySource = withPlan.stream().collect(Collectors.groupingBy(r -> r.plan().source(),
                 TreeMap::new, Collectors.counting()));
-        List<ProductSubscription> active = s.subscriptions().stream()
-                .filter(sub -> sub.status == ProductSubscription.Status.ACTIVE).toList();
-        Map<String, BigDecimal> annualized = new TreeMap<>();
-        for (ProductSubscription sub : active) {
-            BigDecimal amount = BigDecimal.valueOf(sub.currentAmount);
-            annualized.merge(sub.currency, sub.period == Period.ANNUAL ? amount : amount.multiply(MONTHS_PER_YEAR),
-                    BigDecimal::add);
-        }
-        List<Amount> recurring = annualized.entrySet().stream().map(e -> new Amount(e.getKey(),
-                e.getValue().divide(MONTHS_PER_YEAR, 0, RoundingMode.HALF_UP).toBigIntegerExact())).toList();
-        return new SummaryView(product, withPlan.size(), byOffer, bySource, active.size(),
-                recurring, coupons.stream().map(c -> new CouponRedemptions(c.id, c.name, c.type, c.redemptions))
+        long active = s.subscriptions().stream()
+                .filter(sub -> sub.status == ProductSubscription.Status.ACTIVE).count();
+        return new SummaryView(product, withPlan.size(), byOffer, bySource, active,
+                ProductStats.monthlyRecurring(s.subscriptions()), coupons.stream().map(c -> new CouponRedemptions(c.id, c.name, c.type, c.redemptions))
                         .toList());
     }
 

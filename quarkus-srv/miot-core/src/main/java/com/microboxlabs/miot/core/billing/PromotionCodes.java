@@ -247,7 +247,7 @@ public class PromotionCodes {
             Instant from = inForce && existing.validUntil != null && existing.offer.equals(offerCode)
                     ? existing.validUntil : now;
             Instant until = from.atOffset(ZoneOffset.UTC).plusMonths(coupon.months).toInstant();
-            return ProductOffers.require(product, offerCode)
+            return ProductOffers.requireSelectable(product, offerCode)
                     .flatMap(offer -> take(u, org.id, null, offer.code(), until, actor)
                             .flatMap(r -> plans.save(org, product, existing, offer.code(), ProductPlan.Source.PROMO,
                                     until, actor))

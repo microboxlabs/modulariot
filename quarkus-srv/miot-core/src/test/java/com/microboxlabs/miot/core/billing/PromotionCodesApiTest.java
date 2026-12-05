@@ -237,7 +237,9 @@ class PromotionCodesApiTest {
     void productsPricesAndCouponsAreThePlatformOwners() throws SQLException {
         String product = "pt-product";
         try {
-            platform().contentType(ContentType.JSON).body(Map.of("code", product, "name", "Pt"))
+            platform().contentType(ContentType.JSON).body(Map.of("code", product, "name", "Pt",
+                            "limitDefinitions", List.of(Map.of("key", "seats", "name", "Seats")),
+                            "featureDefinitions", List.of(Map.of("key", "export", "name", "Export"))))
                     .when().post("/api/v1/platform/products").then().statusCode(201).body("status", is("ACTIVE"));
             platform().contentType(ContentType.JSON).body(Map.of("code", product, "name", "Pt"))
                     .when().post("/api/v1/platform/products").then().statusCode(409).body("code", is("product_exists"));
@@ -329,17 +331,11 @@ class PromotionCodesApiTest {
     }
 
     private static Map<String, Object> offer() {
-        Map<String, Object> limits = new HashMap<>();
-        limits.put("members", 1);
-        limits.put("sharedBoards", 1);
-        limits.put("invitedReaders", 1);
-        limits.put("minRefreshSeconds", 60);
         Map<String, Object> body = new HashMap<>();
         body.put("name", "Basic");
         body.put("monthlyPrice", 1000);
-        body.put("limits", limits);
-        body.put("features", Map.of("platformConnection", false, "teams", false, "earlyAccess", false,
-                "saml", false, "emailSupport", false, "prioritySupport", false, "invoice", false));
+        body.put("limits", Map.of("seats", 1));
+        body.put("features", Map.of("export", false));
         body.put("purchasable", true);
         return body;
     }

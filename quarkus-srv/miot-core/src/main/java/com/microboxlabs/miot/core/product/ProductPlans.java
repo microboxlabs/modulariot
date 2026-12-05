@@ -13,6 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The plan in force for an organization. Precedence: a platform owner's plan in force, then a subscription that
@@ -64,7 +65,8 @@ public class ProductPlans {
                 .flatMap(manual -> inForce(manual, now) ? Uni.createFrom().item(choose(manual, null, null, now))
                         : subscriptionOrTrial(organizationId, product, now))
                 .flatMap(choice -> choice.offer() == null ? Uni.createFrom().item(none(product))
-                        : ProductOffer.byCode(product, choice.offer()).map(offer -> view(product, choice, offer)));
+                        : Product.byCode(product).flatMap(p -> ProductOffer.byCode(product, choice.offer())
+                                .map(offer -> view(p, choice, offer))));
     }
 
     private static Uni<Choice> subscriptionOrTrial(Long organizationId, String product, Instant now) {
@@ -114,13 +116,14 @@ public class ProductPlans {
         Source source = source(body.source());
         Instant validUntil = validUntil(body.validUntil());
         return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
-                .flatMap(p -> ProductOffers.require(product, body.offer()))
-                .flatMap(offer -> ProductOffers.organization(slug)
-                        .flatMap(ProductPlans::lockedTopLevel)
-                        .flatMap(org -> ProductPlan.find(org.id, product)
-                                .flatMap(existing -> save(org, product, existing, offer.code(), source, validUntil,
-                                        actor))
-                                .flatMap(saved -> effective(org.id, product)))));
+                .flatMap(p -> ProductOffers.organization(slug))
+                .flatMap(ProductPlans::lockedTopLevel)
+                .flatMap(org -> ProductPlan.find(org.id, product)
+                        .flatMap(existing -> ProductOffers.requireSelectable(product, body.offer(),
+                                        existing == null ? Set.of() : Set.of(existing.offer))
+                                .flatMap(offer -> save(org, product, existing, offer.code(), source, validUntil,
+                                        actor)))
+                        .flatMap(saved -> effective(org.id, product))));
     }
 
     /** 409 {@code not_top_level} for a sub-account. */
@@ -164,10 +167,10 @@ public class ProductPlans {
     }
 
     /** {@code offer} is the choice's offer; null when it was removed. */
-    public static PlanView view(String product, Choice choice, ProductOffer offer) {
-        return new PlanView(product, choice.status(), new OfferRef(choice.offer(), offer == null ? choice.offer()
-                : offer.name), offer == null ? null : ProductOffers.limitsOf(offer),
-                offer == null ? null : ProductOffers.featuresOf(offer), choice.dates().validUntil(),
+    public static PlanView view(Product product, Choice choice, ProductOffer offer) {
+        return new PlanView(product.code, choice.status(), new OfferRef(choice.offer(), offer == null
+                ? choice.offer() : offer.name), offer == null ? null : ProductOffers.limitsOf(offer, product),
+                offer == null ? null : ProductOffers.featuresOf(offer, product), choice.dates().validUntil(),
                 choice.dates().trialEndsAt(), choice.dates().introUntil(), choice.dates().introPrice(),
                 choice.source());
     }

@@ -50,7 +50,7 @@ public class ProductTrials {
                         throw ProductRefused.conflict("trial_disabled", "Trials are not offered");
                     }
                 })
-                .flatMap(p -> ProductOffers.require(product, offer))
+                .flatMap(p -> ProductOffers.requireSelectable(product, offer))
                 .flatMap(trialOffer -> ProductOffers.organization(slug)
                         .flatMap(ProductPlans::lockedTopLevel)
                         .flatMap(org -> ProductTrial.find(org.id, product).flatMap(existing -> {

@@ -80,6 +80,9 @@ class ProductBillingApiTest {
     BillingNotices notices;
 
     @Inject
+    Subscriptions subscriptions;
+
+    @Inject
     IntroPriceEnd introEnd;
 
     @BeforeEach
@@ -121,7 +124,8 @@ class ProductBillingApiTest {
                 + " FILTER (WHERE token_hash = '" + CheckoutSessions.hash(session) + "')"
                 + " FROM miot_core.checkout_session"));
 
-        String body = CardCheckout.read(session).then().statusCode(200).extract().asString();
+        String body = CardCheckout.read(session).then().statusCode(200)
+                .header("Cache-Control", "no-store").extract().asString();
         assertEquals("{\"status\":\"OPEN\",\"organization\":{\"name\":\"Acme\"},\"offer\":{\"code\":\"PRO\","
                 + "\"name\":\"Pro\",\"description\":null},\"period\":\"MONTHLY\",\"currency\":\"CLP\","
                 + "\"listAmount\":19990,\"firstAmount\":19990,\"intro\":null,\"promoCode\":null,\"payerEmail\":\"" + OWNER + "\","
@@ -253,11 +257,11 @@ class ProductBillingApiTest {
     void aRejectedCardLeavesTheSessionOpenForAnotherCard() throws SQLException {
         mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(400)
                 .withHeader("Content-Type", "application/json")
-                .withBody("{\"message\":\"Card cardREJECTED123 refused for someone@example.com\",\"status\":400}")));
+                .withBody("{\"message\":\"Card cardREJECTED123 refused for document 11111111-1\",\"status\":400}")));
         String session = open(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(201).extract().path("id");
         CardCheckout.pay(session, Map.of("cardToken", "cardREJECTED123", "payerEmail", OWNER))
                 .then().statusCode(422).body("code", is("card_rejected"))
-                .body("error", is("Card <card> refused for <email>"));
+                .body("error", is("The card was not authorized"));
         assertEquals("0", query("SELECT count(*) FROM miot_core.product_subscription s JOIN miot_core.organizations o"
                 + " ON o.id = s.organization_id WHERE o.slug = '" + ORG + "'"));
         CardCheckout.read(session).then().statusCode(200).body("status", is("OPEN"));
@@ -267,8 +271,6 @@ class ProductBillingApiTest {
                 .withBody("{\"id\":\"mp-pending\",\"status\":\"pending\"}")));
         CardCheckout.pay(session, OWNER).then().statusCode(422).body("code", is("card_rejected"));
 
-        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(500)));
-        CardCheckout.pay(session, OWNER).then().statusCode(502).body("code", is("billing_provider_error"));
         assertEquals("0", live(ORG));
 
         CardCheckout.stubAuthorized(mp());
@@ -278,9 +280,8 @@ class ProductBillingApiTest {
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id)));
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval"))
                 .withHeader("X-Idempotency-Key", equalTo(id + "-1")));
-        mp().verify(2, postRequestedFor(urlEqualTo("/preapproval"))
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval"))
                 .withHeader("X-Idempotency-Key", equalTo(id + "-2")));
-        mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
     }
 
     @Test
@@ -489,33 +490,86 @@ class ProductBillingApiTest {
                 .withBody("{\"id\":\"mp-" + id + "\",\"status\":\"authorized\"}")
                 .withFixedDelay(BillingTestProfile.READ_TIMEOUT_MS * 2)));
         CardCheckout.pay(session, OWNER).then().statusCode(502).body("code", is("billing_provider_error"));
-        assertEquals("0", live(ORG));
+        assertEquals("1", live(ORG));
         assertEquals("true", query("SELECT outcome_unknown::text FROM miot_core.checkout_session WHERE token_hash = '"
                 + CheckoutSessions.hash(session) + "'"));
 
-        mp().stubFor(get(urlPathEqualTo("/preapproval/search")).withQueryParam("external_reference", equalTo(id))
-                .willReturn(okJson("{\"paging\":{\"total\":1},\"results\":[{\"id\":\"mp-" + id
-                        + "\",\"status\":\"authorized\",\"external_reference\":\"" + id
-                        + "\",\"auto_recurring\":{\"transaction_amount\":19990,\"currency_id\":\"CLP\"}}]}")));
-        CardCheckout.pay(session, OWNER).then().log().ifValidationFails().statusCode(200)
+        stubSearchResult(id);
+        CardCheckout.pay(session, "different@bill.test").then().log().ifValidationFails().statusCode(200)
                 .body("status", is("ACTIVE"));
         assertEquals(id + "|mp-" + id, query("SELECT id || '|' || external_id FROM miot_core.product_subscription"
                 + " WHERE status <> 'CANCELED' AND organization_id = (SELECT id FROM miot_core.organizations"
                 + " WHERE slug = '" + ORG + "')"));
+        subscription(OWNER).then().statusCode(200).body("payerEmail", is(OWNER));
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id)));
         mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
     }
 
     @Test
-    void aRetryAfterATimeoutWithoutASubscriptionCreatesItWithTheSameKey() throws SQLException {
+    void anUnconfirmedAttemptDoesNotSendAnotherAuthorization() {
+        String session = open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(201).extract().path("id");
+        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(503)));
+        CardCheckout.pay(session, OWNER).then().statusCode(502).body("code", is("billing_provider_error"));
+        CardCheckout.stubAuthorized(mp());
+        CardCheckout.pay(session, OWNER).then().statusCode(409).body("code", is("checkout_pending"));
+        open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(409).body("code", is("subscription_exists"));
+        given().header("Authorization", bearer(OWNER)).when().post(base(ORG) + "/subscription/cancel")
+                .then().statusCode(409).body("code", is("checkout_pending"));
+        subscription(OWNER).then().statusCode(200).body("status", is("PENDING"));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
+        mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
+    }
+
+    @Test
+    void theWorkerRecoversAnAuthorizationAfterTheSessionExpires() throws SQLException {
         String session = open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(201).extract().path("id");
         mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(503)));
         CardCheckout.pay(session, OWNER).then().statusCode(502);
-        CardCheckout.stubAuthorized(mp());
-        CardCheckout.pay(session, OWNER).then().statusCode(200).body("status", is("ACTIVE"));
+        String id = query("SELECT subscription_id FROM miot_core.checkout_session");
+        exec("UPDATE miot_core.checkout_session SET expires_at = now() - interval '1 minute'");
+        CardCheckout.read(session).then().statusCode(404);
+
+        stubSearchResult(id);
+        process();
+
+        subscription(OWNER).then().statusCode(200).body("status", is("ACTIVE")).body("payerEmail", is(OWNER));
+        CardCheckout.read(session).then().statusCode(200).body("status", is("PAID"));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
+    }
+
+    @Test
+    void aProviderNoticeRecoversAnAuthorizationMissingFromSearch() throws SQLException {
+        String session = open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(201).extract().path("id");
+        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(503)));
+        CardCheckout.pay(session, OWNER).then().statusCode(502);
+        String id = query("SELECT subscription_id FROM miot_core.checkout_session");
+        mp().stubFor(get(urlEqualTo("/preapproval/mp-" + id))
+                .willReturn(okJson(remoteSubscription("mp-" + id, id, "authorized"))));
+
+        notice(SUBSCRIPTION_TOPIC, "mp-" + id).then().statusCode(200);
+        process();
+
+        subscription(OWNER).then().statusCode(200).body("status", is("ACTIVE"));
+        assertEquals("mp-" + id, query("SELECT external_id FROM miot_core.product_subscription WHERE id = '"
+                + id + "'"));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
+    }
+
+    @Test
+    void anExpiredRedirectCheckoutGivesBackItsRedemption() throws SQLException {
+        createPromo("BILLLEGACY", 1, Map.of("maxRedemptions", 1));
+        checkout(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILLLEGACY")).then().statusCode(200);
         String id = subscriptionOf(ORG);
-        mp().verify(2, postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id)));
-        mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
+        exec("UPDATE miot_core.product_subscription SET status = 'PENDING', paid_until = NULL,"
+                + " checkout_url = 'https://example.test/previous-checkout', created_at = now() - interval '3 days'"
+                + " WHERE external_id = '" + id + "'");
+        assertEquals("1", query("SELECT count(*) FROM miot_core.promotion_redemption"));
+
+        assertEquals(1, await(subscriptions::expireStale));
+
+        assertEquals("CANCELED", status(id));
+        assertEquals("0", query("SELECT count(*) FROM miot_core.promotion_redemption"));
+        mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id)));
     }
 
     @Test
@@ -749,9 +803,20 @@ class ProductBillingApiTest {
     }
 
     private static void stubPreapproval(String id, String status) {
-        mp().stubFor(get(urlEqualTo("/preapproval/" + id)).willReturn(okJson("{\"id\":\"" + id + "\",\"status\":\""
-                + status + "\",\"external_reference\":\"" + id
-                + "\",\"auto_recurring\":{\"transaction_amount\":19990,\"currency_id\":\"CLP\"}}")));
+        mp().stubFor(get(urlEqualTo("/preapproval/" + id)).willReturn(okJson(remoteSubscription(id, id, status))));
+    }
+
+    private static void stubSearchResult(String id) {
+        mp().stubFor(get(urlPathEqualTo("/preapproval/search")).withQueryParam("payer_email", equalTo(OWNER))
+                .willReturn(okJson("{\"paging\":{\"total\":3},\"results\":["
+                        + remoteSubscription("mp-other", "another-checkout", "authorized") + ","
+                        + remoteSubscription("mp-pending", id, "pending") + ","
+                        + remoteSubscription("mp-" + id, id, "authorized") + "]}")));
+    }
+
+    private static String remoteSubscription(String externalId, String reference, String status) {
+        return "{\"id\":\"" + externalId + "\",\"status\":\"" + status + "\",\"external_reference\":\""
+                + reference + "\",\"auto_recurring\":{\"transaction_amount\":19990,\"currency_id\":\"CLP\"}}";
     }
 
     private static Response notice(String type, String dataId) {

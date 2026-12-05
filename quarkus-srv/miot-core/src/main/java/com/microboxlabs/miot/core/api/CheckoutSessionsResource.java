@@ -15,6 +15,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -48,7 +49,7 @@ public class CheckoutSessionsResource {
     public Uni<Response> read(@PathParam("product") String product, @PathParam("id") String id,
             @HeaderParam(ORIGIN) String origin, @Context HttpServerRequest request) {
         return ProductResponses.ok(() -> sessions.read(product, id, address(request)))
-                .map(response -> cors.apply(response, origin));
+                .map(response -> checkoutResponse(response, origin));
     }
 
     @POST
@@ -56,13 +57,13 @@ public class CheckoutSessionsResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(operationId = "payCheckoutSession", summary = "Pay a card checkout with a card token",
             description = "Body {cardToken, payerEmail, paymentMethodId, issuerId, identification}. Answers"
-                    + " {status: ACTIVE|PENDING}. 422 card_rejected, 409 session_used, 404 session_not_found,"
+                    + " {status: ACTIVE}. 422 card_rejected, 409 session_used or checkout_pending, 404 session_not_found,"
                     + " 429 too_many_attempts, 502 billing_provider_error.")
     public Uni<Response> pay(@PathParam("product") String product, @PathParam("id") String id,
             @HeaderParam(ORIGIN) String origin, @Context HttpServerRequest request,
             CheckoutSessions.PayRequest body) {
         return ProductResponses.ok(() -> sessions.pay(product, id, body, address(request)))
-                .map(response -> cors.apply(response, origin));
+                .map(response -> checkoutResponse(response, origin));
     }
 
     @OPTIONS
@@ -74,6 +75,11 @@ public class CheckoutSessionsResource {
     @Path("/pay")
     public Response preflightPay(@HeaderParam(ORIGIN) String origin) {
         return cors.preflight(origin, METHODS);
+    }
+
+    private Response checkoutResponse(Response response, String origin) {
+        return cors.apply(Response.fromResponse(response).header(HttpHeaders.CACHE_CONTROL, "no-store").build(),
+                origin);
     }
 
     private static String address(HttpServerRequest request) {

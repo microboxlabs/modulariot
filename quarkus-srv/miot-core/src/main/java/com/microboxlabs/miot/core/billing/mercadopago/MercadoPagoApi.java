@@ -30,7 +30,7 @@ public interface MercadoPagoApi {
     @GET
     @Path("/preapproval/search")
     Uni<Response> searchPreapprovals(@HeaderParam(AUTH) String authorization,
-            @QueryParam("external_reference") String externalReference);
+            @QueryParam("payer_email") String payerEmail);
 
     @GET
     @Path("/preapproval/{id}")

@@ -27,6 +27,7 @@ public class BillingTestProfile extends PlatformTestProfile {
         overrides.put("miot.billing.trial.enabled", "true");
         overrides.put("quarkus.rest-client.mercadopago.read-timeout", String.valueOf(READ_TIMEOUT_MS));
         overrides.put("miot.billing.notices.every", "off");
+        overrides.put("miot.billing.pending-expiry.every", "off");
         overrides.put("miot.billing.intro-end.every", "off");
         overrides.put("miot.billing.promo.rate-limit", "1000");
         overrides.put("quarkus.http.auth.permission.webhooks.paths", "/webhooks/*");

@@ -1,7 +1,5 @@
--- A card checkout an organization owner opened for the product's web page. Only the token's SHA-256 is stored.
--- At most one OPEN per organization and product. subscription_id is the id the subscription gets, also its
--- reference at the provider; outcome_unknown marks a provider call that failed without an answer; rejections
--- counts refused cards, so the next card gets another idempotency key.
+-- token_hash stores the SHA-256 of the checkout credential.
+-- outcome_unknown is set before authorization and cleared when the result is recorded.
 CREATE TABLE miot_core.checkout_session (
     id               UUID          PRIMARY KEY,
     token_hash       VARCHAR(64)   NOT NULL,
@@ -25,6 +23,7 @@ CREATE TABLE miot_core.checkout_session (
     expires_at       TIMESTAMPTZ   NOT NULL,
     paid_at          TIMESTAMPTZ,
     CONSTRAINT ux_checkout_session_token UNIQUE (token_hash),
+    CONSTRAINT ux_checkout_session_subscription UNIQUE (subscription_id),
     CONSTRAINT fk_checkout_session_offer FOREIGN KEY (product, offer)
         REFERENCES miot_core.product_offer (product, code),
     CONSTRAINT chk_checkout_session_status CHECK (status IN ('OPEN', 'PAID')),
@@ -33,3 +32,7 @@ CREATE TABLE miot_core.checkout_session (
 );
 CREATE UNIQUE INDEX ux_checkout_session_open ON miot_core.checkout_session (organization_id, product)
     WHERE status = 'OPEN';
+
+ALTER TABLE miot_core.billing_notice
+    DROP CONSTRAINT chk_billing_notice_kind,
+    ADD CONSTRAINT chk_billing_notice_kind CHECK (kind IN ('SUBSCRIPTION', 'CHARGE', 'PAYMENT', 'CHECKOUT'));

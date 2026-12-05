@@ -101,7 +101,7 @@ Only holders of `billing:manage` use these endpoints: the organization's owners.
 
 `period` is `MONTHLY` (default) or `ANNUAL`. A discount code applies only to `MONTHLY`.
 
-At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. With one, a checkout session answers 409 `subscription_exists`: cancel first.
+At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. While one exists, opening a checkout session returns 409 `subscription_exists`.
 
 ### Card checkout
 
@@ -114,11 +114,15 @@ These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and n
 | `GET` | | `{status, organization:{name}, offer:{code,name,description}, period, currency, listAmount, firstAmount, intro:{amount,months}\|null, promoCode, payerEmail, publicKey, locale}` |
 | `POST /pay` | `{cardToken, payerEmail, paymentMethodId, issuerId, identification}` | `{status}`: `ACTIVE` |
 
-Paying creates the subscription authorized on the card (`status: authorized`, `card_token_id`). It is `ACTIVE` at once, with `validUntil` 3 days ahead (`miot.billing.first-charge-grace`, `P3D`); the provider charges the first period within an hour and that charge sets `validUntil`. Every attempt of a session sends the same `external_reference` and, until a card is refused, the same idempotency key. After an attempt that got no answer (timeout or 5xx), the next attempt first searches `GET /preapproval/search?external_reference=…` and takes an `authorized` result instead of creating another. A refused card answers 422 `card_rejected` and leaves the session open. Errors: 404 `session_not_found` (unknown or expired; a paid session is readable for one day), 409 `session_used`, 409 `session_outdated` (the price changed after the session was opened), 429 `too_many_attempts` (5 payments per session; `miot.billing.checkout.address-rate-limit` per address and minute, `miot.billing.checkout.session-rate-limit` per session in 10 minutes), 502 `billing_provider_error`.
+The platform saves a `PENDING` subscription before sending the card token to Mercado Pago. Authorization makes it `ACTIVE` for three days (`miot.billing.first-charge-grace`). The first approved charge sets `validUntil` for the paid period. A card refusal returns 422 `card_rejected` and leaves the session open.
+
+If Mercado Pago cannot confirm the payment, the request returns 502 `billing_provider_error`. The worker and provider notices can finish the payment even after the session expires. A retry checks for the original authorization. While it remains unconfirmed, retrying or canceling returns 409 `checkout_pending`. The platform blocks new authorizations for that organization and product until the attempt is resolved.
+
+Other errors are 404 `session_not_found` (unknown or expired), 409 `session_used` (already paid), 409 `session_outdated` (the price changed), and 429 `too_many_attempts` (five attempts per session). `miot.billing.checkout.address-rate-limit` sets the per-address limit per minute. `miot.billing.checkout.session-rate-limit` sets the per-session limit per 10 minutes. A paid session remains readable for one day.
 
 | Status | Meaning |
 |---|---|
-| `PENDING` | Only subscriptions of the earlier redirect checkout. No access |
+| `PENDING` | Authorization is pending. Redirect checkouts expire after `miot.billing.pending-ttl` (two days by default) |
 | `ACTIVE` | Authorized on the card. Before the first approved charge, access until `validUntil`; after it, until 3 days after `validUntil` when no renewal is reported |
 | `PAST_DUE` | A charge was rejected or the provider paused it. Access until `validUntil`; none when no charge was ever approved |
 | `CANCELED` | Canceled by the owner or the provider. Access until `validUntil` |

@@ -22,6 +22,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -42,6 +43,7 @@ public class MercadoPagoProvider implements BillingProvider {
     private static final String CANCELED = "canceled";
     private static final String CANCELLED = "cancelled";
     private static final String AUTHORIZED = "authorized";
+    private static final String REFERENCE = "external_reference";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -78,7 +80,7 @@ public class MercadoPagoProvider implements BillingProvider {
     public Uni<CreatedSubscription> create(NewSubscription request) {
         ObjectNode body = JSON.createObjectNode();
         body.put("reason", request.reason());
-        body.put("external_reference", request.reference());
+        body.put(REFERENCE, request.reference());
         body.put("payer_email", request.payerEmail());
         body.put("back_url", backUrl);
         body.put(STATUS, AUTHORIZED);
@@ -88,7 +90,6 @@ public class MercadoPagoProvider implements BillingProvider {
         recurring.put("frequency_type", "months");
         recurring.put(AMOUNT, request.amount());
         recurring.put(CURRENCY, request.currency());
-        String token = request.cardToken();
         return call(() -> api.createPreapproval(bearer(), request.idempotencyKey(), body.toString()), json -> {
             String id = text(json, "id");
             String status = text(json, STATUS);
@@ -96,12 +97,11 @@ public class MercadoPagoProvider implements BillingProvider {
                 throw new BillingProviderException(false, "Mercado Pago answered without id");
             }
             if (!AUTHORIZED.equals(status)) {
-                throw new BillingProviderException(true, "The card was not authorized");
+                throw new BillingProviderException("pending".equals(status), "The card was not authorized");
             }
             return new CreatedSubscription(id, status);
-        }).onFailure(BillingProviderException.class).transform(e -> token == null || token.isEmpty() ? e
-                : new BillingProviderException(((BillingProviderException) e).rejected(),
-                        e.getMessage().replace(token, "<card>")));
+        }, (status, ignored) -> new BillingProviderException(status == 400 || status == 422,
+                "Mercado Pago did not authorize the card"));
     }
 
     @Override
@@ -112,16 +112,15 @@ public class MercadoPagoProvider implements BillingProvider {
     private static RemoteSubscription remote(JsonNode json) {
         JsonNode recurring = json.path(RECURRING);
         String status = text(json, STATUS);
-        return new RemoteSubscription(text(json, "id"), state(status), status, text(json, "external_reference"),
+        return new RemoteSubscription(text(json, "id"), state(status), status, text(json, REFERENCE),
                 decimal(recurring.path(AMOUNT)), text(recurring, CURRENCY));
     }
 
-    /** The search filters by {@code external_reference}; each result is checked against it too. */
     @Override
-    public Uni<RemoteSubscription> findByReference(String reference) {
-        return call(() -> api.searchPreapprovals(bearer(), id(reference)), json -> {
+    public Uni<RemoteSubscription> findByReference(String reference, String payerEmail) {
+        return call(() -> api.searchPreapprovals(bearer(), payerEmail), json -> {
             for (JsonNode item : json.path("results")) {
-                if (reference.equals(text(item, "external_reference"))) {
+                if (reference.equals(text(item, REFERENCE)) && AUTHORIZED.equals(text(item, STATUS))) {
                     return remote(item);
                 }
             }
@@ -219,14 +218,20 @@ public class MercadoPagoProvider implements BillingProvider {
 
     /** The result comes back on the caller's Vert.x context: an error response may arrive on a worker thread. */
     private static <T> Uni<T> call(Supplier<Uni<Response>> request, Function<JsonNode, T> read) {
+        return call(request, read, (status, body) -> new BillingProviderException(true, reason(body, status)));
+    }
+
+    private static <T> Uni<T> call(Supplier<Uni<Response>> request, Function<JsonNode, T> read,
+            BiFunction<Integer, String, BillingProviderException> refusal) {
         return Uni.createFrom().deferred(() -> {
             Context caller = Vertx.currentContext();
-            Uni<T> result = exchange(request, read);
+            Uni<T> result = exchange(request, read, refusal);
             return caller == null ? result : result.emitOn(task -> caller.runOnContext(v -> task.run()));
         });
     }
 
-    private static <T> Uni<T> exchange(Supplier<Uni<Response>> request, Function<JsonNode, T> read) {
+    private static <T> Uni<T> exchange(Supplier<Uni<Response>> request, Function<JsonNode, T> read,
+            BiFunction<Integer, String, BillingProviderException> refusal) {
         return Uni.createFrom().<Response>deferred(request::get)
                 .onFailure(WebApplicationException.class)
                 .recoverWithItem(e -> WebApplicationException.class.cast(e).getResponse())
@@ -239,7 +244,7 @@ public class MercadoPagoProvider implements BillingProvider {
                         throw new BillingProviderException(false, "Mercado Pago answered " + status);
                     }
                     if (status >= 400) {
-                        throw new BillingProviderException(true, reason(text, status));
+                        throw refusal.apply(status, text);
                     }
                     return read.apply(parseOrEmpty(text));
                 });

@@ -93,12 +93,12 @@ public class CheckoutSession extends PanacheEntityBase {
         return find("tokenHash", tokenHash).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
     }
 
-    static Uni<Integer> markOutcomeUnknown(String tokenHash) {
-        return update("outcomeUnknown = true where tokenHash = ?1", tokenHash);
+    static Uni<CheckoutSession> lockBySubscriptionId(UUID subscriptionId) {
+        return find("subscriptionId", subscriptionId).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
     }
 
-    static Uni<Integer> countRejection(String tokenHash) {
-        return update("rejections = rejections + 1 where tokenHash = ?1", tokenHash);
+    static Uni<CheckoutSession> findBySubscriptionId(UUID subscriptionId) {
+        return find("subscriptionId", subscriptionId).firstResult();
     }
 
     /** The provider's idempotency key: the same for every attempt until a card is refused. */

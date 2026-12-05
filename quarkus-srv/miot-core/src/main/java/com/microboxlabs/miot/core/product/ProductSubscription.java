@@ -199,4 +199,8 @@ public class ProductSubscription extends PanacheEntityBase {
     public static Uni<ProductSubscription> lockById(UUID id) {
         return findById(id, LockModeType.PESSIMISTIC_WRITE);
     }
+
+    public static Uni<List<ProductSubscription>> findLegacyPendingBefore(Instant cutoff) {
+        return find("status = ?1 and createdAt < ?2 and externalId is not null", Status.PENDING, cutoff).list();
+    }
 }

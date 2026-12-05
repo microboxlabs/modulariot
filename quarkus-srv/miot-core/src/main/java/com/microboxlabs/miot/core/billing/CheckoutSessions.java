@@ -1,5 +1,9 @@
 package com.microboxlabs.miot.core.billing;
 
+import com.microboxlabs.miot.core.billing.BillingProvider.CreatedSubscription;
+import com.microboxlabs.miot.core.billing.BillingProvider.NewSubscription;
+import com.microboxlabs.miot.core.billing.BillingProvider.RemoteSubscription;
+import com.microboxlabs.miot.core.billing.BillingProvider.SubscriptionState;
 import com.microboxlabs.miot.core.iam.FixedWindowLimiter;
 import com.microboxlabs.miot.core.model.Organization;
 import com.microboxlabs.miot.core.product.ProductOffer;
@@ -7,10 +11,12 @@ import com.microboxlabs.miot.core.product.ProductOffers;
 import com.microboxlabs.miot.core.product.ProductRefused;
 import com.microboxlabs.miot.core.product.ProductSubscription;
 import com.microboxlabs.miot.core.product.ProductSubscription.Period;
+import com.microboxlabs.miot.core.product.ProductSubscription.Status;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -20,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -40,7 +47,6 @@ public class CheckoutSessions {
 
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern CARD_TOKEN = Pattern.compile("[A-Za-z0-9_-]{8,128}");
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     public record CreateRequest(String offer, String period, String promoCode) {
     }
@@ -75,6 +81,7 @@ public class CheckoutSessions {
 
     private final Subscriptions subscriptions;
     private final BillingProvider provider;
+    private final SecureRandom random = new SecureRandom();
     private final String publicKey;
     private final FixedWindowLimiter perAddress;
     private final FixedWindowLimiter perSession;
@@ -156,12 +163,6 @@ public class CheckoutSessions {
         }));
     }
 
-    /**
-     * Pays the session: creates the subscription authorized on the card, with access at once. A refused card leaves
-     * the session open; at most {@value #MAX_ATTEMPTS} attempts per session. Every attempt uses the session's
-     * subscription id as the provider's reference, and the same idempotency key until a card is refused; after an
-     * attempt without an answer, the next one adopts the subscription the provider already has.
-     */
     public Uni<PayResult> pay(String product, String id, PayRequest body, String address) {
         String hash;
         try {
@@ -176,47 +177,141 @@ public class CheckoutSessions {
         } catch (ProductRefused e) {
             return Uni.createFrom().failure(e);
         }
-        Instant now = clock.instant();
         return Panache.withTransaction(() -> CheckoutSession.lockByHash(hash).map(s -> {
-            if (s == null || !s.product.equals(product) || !visible(s, now)) {
-                throw notFound();
-            }
-            if (s.status == CheckoutSession.Status.PAID) {
-                throw used();
-            }
+            requireOpen(s, product);
             if (s.attempts >= MAX_ATTEMPTS) {
                 throw tooMany();
             }
             s.attempts++;
             return s;
-        })).flatMap(s -> {
-            Subscriptions.Order order = subscriptions.order(product, s.offer, s.period.name(), s.promoCode,
-                    body.payerEmail(), s.createdBy);
-            return Panache.withTransaction(() -> subscriptions.context(() -> Organization.byId(s.organizationId),
-                            order)
-                    .flatMap(ctx -> CheckoutSession.lockByHash(hash).flatMap(locked -> {
-                        if (locked.status != CheckoutSession.Status.OPEN) {
-                            throw used();
-                        }
-                        if (!locked.currency.equals(ctx.price().currency) || locked.listAmount != ctx.price().amount
-                                || locked.firstAmount != ctx.firstAmount()) {
-                            throw ProductRefused.conflict("session_outdated",
-                                    "The price changed; open a new checkout");
-                        }
-                        return subscriptions.subscribe(order, ctx, locked.subscriptionId, locked.idempotencyKey(),
-                                body.cardToken(), locked.outcomeUnknown).map(sub -> {
-                                    locked.status = CheckoutSession.Status.PAID;
-                                    locked.paidAt = clock.instant();
-                                    return sub;
-                                });
-                    })))
-                    .onFailure(CheckoutSessions::outcomeUnknown)
-                    .call(e -> Panache.withTransaction(() -> CheckoutSession.markOutcomeUnknown(hash)))
-                    .onFailure(e -> e instanceof BillingProviderException p && p.rejected())
-                    .call(e -> Panache.withTransaction(() -> CheckoutSession.countRejection(hash)));
-        })
+        })).flatMap(s -> s.outcomeUnknown ? recover(s.subscriptionId) : authorize(hash, s, body))
                 .onFailure(BillingProviderException.class).transform(CheckoutSessions::refused)
-                .map(sub -> new PayResult(sub.status == ProductSubscription.Status.ACTIVE ? "ACTIVE" : "PENDING"));
+                .map(sub -> {
+                    if (sub.status != Status.ACTIVE) {
+                        throw used();
+                    }
+                    return new PayResult(Status.ACTIVE.name());
+                });
+    }
+
+    private Uni<ProductSubscription> authorize(String hash, CheckoutSession s, PayRequest body) {
+        Subscriptions.Order order = subscriptions.order(s.product, s.offer, s.period.name(), s.promoCode,
+                body.payerEmail(), s.createdBy);
+        // Commit the subscription and its redemption before sending the one-use card token.
+        Uni<NewSubscription> reservation = Panache.withTransaction(() ->
+                subscriptions.context(() -> Organization.byId(s.organizationId), order)
+                        .flatMap(ctx -> CheckoutSession.lockByHash(hash)
+                                .flatMap(locked -> reserve(locked, order, ctx, body.cardToken()))));
+        return reservation.flatMap(request -> provider.create(request)
+                .onFailure(e -> e instanceof BillingProviderException p && p.rejected())
+                .call(e -> reject(s.subscriptionId))
+                .flatMap(remote -> Panache.withTransaction(() -> settle(s.subscriptionId, remote, null))));
+    }
+
+    private Uni<NewSubscription> reserve(CheckoutSession s, Subscriptions.Order order, Subscriptions.Context ctx,
+            String cardToken) {
+        requireOpen(s, order.product());
+        if (s.outcomeUnknown) {
+            throw pending();
+        }
+        Integer introMonths = ctx.usable() == null ? null : ctx.usable().coupon().months;
+        if (!s.currency.equals(ctx.price().currency) || s.listAmount != ctx.price().amount
+                || s.firstAmount != ctx.firstAmount() || !Objects.equals(s.introMonths, introMonths)) {
+            throw ProductRefused.conflict("session_outdated", "The price changed; open a new checkout");
+        }
+        s.outcomeUnknown = true;
+        return subscriptions.reserve(order, ctx, s.subscriptionId)
+                .call(sub -> BillingNotice.queue(provider.name(), BillingNotice.CHECKOUT, sub.id.toString()))
+                .map(sub -> new NewSubscription(sub.id.toString(), Subscriptions.reason(ctx.offer(), order.period()),
+                        sub.payerEmail, sub.currentAmount, sub.currency, sub.period.months, cardToken,
+                        s.idempotencyKey()));
+    }
+
+    private Uni<Void> reject(UUID subscriptionId) {
+        return Panache.withTransaction(() -> CheckoutSession.lockBySubscriptionId(subscriptionId)
+                .flatMap(session -> ProductSubscription.lockById(subscriptionId).flatMap(sub -> {
+                    if (session == null || sub == null || sub.status != Status.PENDING) {
+                        throw new IllegalStateException("Checkout no longer awaiting authorization");
+                    }
+                    session.outcomeUnknown = false;
+                    session.rejections++;
+                    return PromotionCodes.release(sub).chain(sub::delete);
+                })));
+    }
+
+    private Uni<ProductSubscription> recover(UUID subscriptionId) {
+        return Panache.withSession(() -> ProductSubscription.<ProductSubscription>findById(subscriptionId))
+                .flatMap(sub -> {
+                    if (sub == null) {
+                        throw pending();
+                    }
+                    return sub.externalId == null ? findAuthorization(sub) : Uni.createFrom().item(sub);
+                });
+    }
+
+    private Uni<ProductSubscription> findAuthorization(ProductSubscription sub) {
+        return provider.findByReference(sub.id.toString(), sub.payerEmail)
+                .onFailure(BillingProviderException.class)
+                .transform(e -> new BillingProviderException(false, "Mercado Pago could not confirm the payment"))
+                .flatMap(remote -> {
+                    if (remote == null) {
+                        throw pending();
+                    }
+                    return Panache.withTransaction(() -> reconcile(remote));
+                });
+    }
+
+    Uni<Void> reconcilePending(UUID id) {
+        return Panache.withSession(() -> CheckoutSession.findBySubscriptionId(id))
+                .flatMap(s -> s != null && s.outcomeUnknown ? recover(id).replaceWithVoid()
+                        : Uni.createFrom().voidItem());
+    }
+
+    Uni<ProductSubscription> reconcile(RemoteSubscription remote) {
+        UUID id;
+        try {
+            id = UUID.fromString(remote.reference());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return Uni.createFrom().failure(new IllegalStateException("Unknown subscription reference"));
+        }
+        if (remote.state() != SubscriptionState.AUTHORIZED && remote.state() != SubscriptionState.PAUSED
+                && remote.state() != SubscriptionState.CANCELED) {
+            return Uni.createFrom().failure(new IllegalStateException("Subscription authorization is pending"));
+        }
+        return settle(id, new CreatedSubscription(remote.externalId(), remote.rawStatus()), remote);
+    }
+
+    private Uni<ProductSubscription> settle(UUID id, CreatedSubscription created, RemoteSubscription recovered) {
+        return CheckoutSession.lockBySubscriptionId(id).flatMap(session -> ProductSubscription.lockById(id)
+                .flatMap(sub -> {
+                    if (session == null || sub == null || created.externalId() == null) {
+                        throw new IllegalStateException("Unknown checkout subscription");
+                    }
+                    if (created.externalId().equals(sub.externalId)) {
+                        return Uni.createFrom().item(sub);
+                    }
+                    if (!session.outcomeUnknown || sub.status != Status.PENDING || !matches(sub, recovered)) {
+                        throw new BillingProviderException(false, "Provider subscription does not match this checkout");
+                    }
+                    session.status = CheckoutSession.Status.PAID;
+                    session.paidAt = clock.instant();
+                    session.outcomeUnknown = false;
+                    return subscriptions.activate(sub, created).replaceWith(sub);
+                }));
+    }
+
+    private static boolean matches(ProductSubscription sub, RemoteSubscription remote) {
+        return remote == null || (sub.currency.equals(remote.currency())
+                && remote.amount() != null && remote.amount().compareTo(BigDecimal.valueOf(sub.currentAmount)) == 0);
+    }
+
+    private void requireOpen(CheckoutSession session, String product) {
+        if (session == null || !session.product.equals(product) || !visible(session, clock.instant())) {
+            throw notFound();
+        }
+        if (session.status != CheckoutSession.Status.OPEN) {
+            throw used();
+        }
     }
 
     private void requireAvailable() {
@@ -253,16 +348,11 @@ public class CheckoutSessions {
                 LOCALE);
     }
 
-    /** A failure after which the provider may hold the subscription: anything but a refusal or a rejection. */
-    private static boolean outcomeUnknown(Throwable e) {
-        return !(e instanceof ProductRefused) && !(e instanceof BillingProviderException p && p.rejected());
-    }
-
     private static ProductRefused refused(Throwable e) {
         BillingProviderException p = (BillingProviderException) e;
         return p.rejected()
-                ? new ProductRefused(422, "card_rejected", p.getMessage())
-                : new ProductRefused(502, "billing_provider_error", p.getMessage());
+                ? new ProductRefused(422, "card_rejected", "The card was not authorized")
+                : new ProductRefused(502, "billing_provider_error", "Mercado Pago could not confirm the payment");
     }
 
     private static ProductRefused notFound() {
@@ -273,13 +363,17 @@ public class CheckoutSessions {
         return ProductRefused.conflict("session_used", "This checkout was already paid");
     }
 
+    static ProductRefused pending() {
+        return ProductRefused.conflict("checkout_pending", "Mercado Pago has not confirmed the payment yet");
+    }
+
     private static ProductRefused tooMany() {
         return new ProductRefused(429, "too_many_attempts", "Too many attempts; try again later");
     }
 
-    private static String newId() {
+    private String newId() {
         byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
+        random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 

@@ -58,8 +58,8 @@ public interface BillingProvider {
 
     Uni<RemoteSubscription> subscription(String externalId);
 
-    /** The subscription created with {@code reference}, or null when the provider has none. */
-    Uni<RemoteSubscription> findByReference(String reference);
+    /** The authorized subscription found for {@code reference}, or null. */
+    Uni<RemoteSubscription> findByReference(String reference, String payerEmail);
 
     Uni<RemoteCharge> charge(String externalId);
 

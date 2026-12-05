@@ -11,6 +11,7 @@ import com.microboxlabs.miot.core.product.ProductSubscription;
 import com.microboxlabs.miot.core.product.ProductSubscription.Period;
 import com.microboxlabs.miot.core.product.ProductSubscription.Status;
 import io.quarkus.hibernate.reactive.panache.Panache;
+import io.quarkus.scheduler.Scheduled;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.jboss.logging.Logger;
 
 /** An organization's subscription to a product: create on a card, read and cancel. */
 @ApplicationScoped
@@ -33,6 +35,7 @@ public class Subscriptions {
     public static final String AUDIT_CANCELED_BY_PLATFORM = "subscription.canceled-by-platform";
     static final int MAX_REASON = 500;
 
+    private static final Logger LOG = Logger.getLogger(Subscriptions.class);
     private static final int MAX_EMAIL = 320;
 
     public record SubscriptionView(UUID id, String product, Status status, ProductPlans.OfferRef offer,
@@ -44,18 +47,22 @@ public class Subscriptions {
     private final BillingProvider provider;
     private final PromotionCodes promos;
     private final Duration firstChargeGrace;
+    private final Duration pendingTtl;
     private final Clock clock;
 
     @Inject
     public Subscriptions(BillingProvider provider, PromotionCodes promos,
-            @ConfigProperty(name = "miot.billing.first-charge-grace", defaultValue = "P3D") Duration firstChargeGrace) {
-        this(provider, promos, firstChargeGrace, Clock.systemUTC());
+            @ConfigProperty(name = "miot.billing.first-charge-grace", defaultValue = "P3D") Duration firstChargeGrace,
+            @ConfigProperty(name = "miot.billing.pending-ttl", defaultValue = "P2D") Duration pendingTtl) {
+        this(provider, promos, firstChargeGrace, pendingTtl, Clock.systemUTC());
     }
 
-    Subscriptions(BillingProvider provider, PromotionCodes promos, Duration firstChargeGrace, Clock clock) {
+    Subscriptions(BillingProvider provider, PromotionCodes promos, Duration firstChargeGrace, Duration pendingTtl,
+            Clock clock) {
         this.provider = provider;
         this.promos = promos;
         this.firstChargeGrace = firstChargeGrace;
+        this.pendingTtl = pendingTtl;
         this.clock = clock;
     }
 
@@ -112,37 +119,23 @@ public class Subscriptions {
                                         .map(u -> new Context(org, offer, price, u)))));
     }
 
-    /**
-     * Creates the subscription {@code id}, takes its code's redemption and has the provider charge the card. With
-     * {@code mayExist}, a subscription the provider already has under {@code id} is adopted instead of creating
-     * another. It gives access at once until {@code miot.billing.first-charge-grace}; the first approved charge sets
-     * the paid period. Needs the transaction {@link #context} ran in.
-     */
-    Uni<ProductSubscription> subscribe(Order order, Context ctx, UUID id, String idempotencyKey, String cardToken,
-            boolean mayExist) {
+    Uni<ProductSubscription> reserve(Order order, Context ctx, UUID id) {
         PromotionCodes.Usable u = ctx.usable();
-        String reference = id.toString();
         return newSubscription(order, ctx, id).<ProductSubscription>persist()
                 .call(saved -> Panache.flush())
                 .call(saved -> u == null ? Uni.createFrom().voidItem()
-                        : promos.take(u, ctx.org().id, saved.id, saved.offer, null, order.actor()))
-                .flatMap(sub -> (mayExist ? provider.findByReference(reference)
-                                : Uni.createFrom().<BillingProvider.RemoteSubscription>nullItem())
-                        .flatMap(found -> found != null && found.state() == BillingProvider.SubscriptionState.AUTHORIZED
-                                ? Uni.createFrom().item(new BillingProvider.CreatedSubscription(found.externalId(),
-                                        found.rawStatus()))
-                                : provider.create(new BillingProvider.NewSubscription(reference,
-                                        reason(ctx.offer(), order.period()), sub.payerEmail, sub.currentAmount,
-                                        sub.currency, order.period().months, cardToken, idempotencyKey)))
-                        .flatMap(created -> {
-                            Instant now = clock.instant();
-                            sub.externalId = created.externalId();
-                            sub.providerStatus = created.rawStatus();
-                            sub.status = Status.ACTIVE;
-                            sub.paidUntil = now.plus(firstChargeGrace);
-                            sub.updatedAt = now;
-                            return audit(ctx.org(), order.actor(), AUDIT_CHECKOUT, sub, null).replaceWith(sub);
-                        }));
+                        : promos.take(u, ctx.org().id, saved.id, saved.offer, null, order.actor()));
+    }
+
+    Uni<Void> activate(ProductSubscription sub, BillingProvider.CreatedSubscription remote) {
+        Instant now = clock.instant();
+        sub.externalId = remote.externalId();
+        sub.providerStatus = remote.rawStatus();
+        sub.status = Status.ACTIVE;
+        sub.paidUntil = now.plus(firstChargeGrace);
+        sub.updatedAt = now;
+        return Organization.byId(sub.organizationId)
+                .flatMap(org -> audit(org, sub.createdBy, AUDIT_CHECKOUT, sub, null));
     }
 
     public Uni<SubscriptionView> current(String slug, String product) {
@@ -250,7 +243,7 @@ public class Subscriptions {
         return sub;
     }
 
-    private static String reason(ProductOffer offer, Period period) {
+    static String reason(ProductOffer offer, Period period) {
         return offer.name + (period == Period.ANNUAL ? " (anual)" : " (mensual)");
     }
 
@@ -261,7 +254,7 @@ public class Subscriptions {
     /** A refused cancel counts as done when the provider already shows the subscription canceled. */
     private Uni<Void> cancelRemote(ProductSubscription sub) {
         if (sub.externalId == null) {
-            return Uni.createFrom().voidItem();
+            return Uni.createFrom().failure(CheckoutSessions.pending());
         }
         return provider.cancel(sub.externalId)
                 .onFailure(e -> e instanceof BillingProviderException p && p.rejected())
@@ -269,6 +262,30 @@ public class Subscriptions {
                         remote.state() == BillingProvider.SubscriptionState.CANCELED
                                 ? Uni.createFrom().voidItem() : Uni.createFrom().<Void>failure(e)))
                 .onFailure(BillingProviderException.class).transform(Subscriptions::refused);
+    }
+
+    @Scheduled(every = "${miot.billing.pending-expiry.every:1h}", delayed = "5m",
+            concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
+    Uni<Void> scheduledExpiry() {
+        return provider.configured() ? expireStale().replaceWithVoid() : Uni.createFrom().voidItem();
+    }
+
+    Uni<Integer> expireStale() {
+        Instant cutoff = clock.instant().minus(pendingTtl);
+        return Panache.withSession(() -> ProductSubscription.findLegacyPendingBefore(cutoff)).flatMap(rows -> {
+            Uni<Integer> chain = Uni.createFrom().item(0);
+            for (ProductSubscription row : rows) {
+                chain = chain.flatMap(n -> Panache.withTransaction(() -> ProductSubscription.lockById(row.id)
+                                .flatMap(sub -> sub == null || sub.status != Status.PENDING
+                                        ? Uni.createFrom().item(n)
+                                        : cancelLive(sub).replaceWith(n + 1)))
+                        .onFailure().recoverWithItem(e -> {
+                            LOG.warnf("Expiring checkout %s failed", row.id);
+                            return n;
+                        }));
+            }
+            return chain;
+        });
     }
 
     /**

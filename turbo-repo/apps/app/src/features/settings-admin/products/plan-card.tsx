@@ -78,14 +78,11 @@ function PriceFigure({
   per,
   lang,
 }: Readonly<{
-  price: Price | undefined;
+  price: Price;
   decimals: CurrencyDecimals;
   per: string;
   lang: string;
 }>) {
-  if (!price) {
-    return <span className="text-sm text-gray-400 dark:text-gray-500">—</span>;
-  }
   return (
     <span className="flex flex-col">
       <span className="text-2xl font-semibold leading-8 tabular-nums tracking-tight text-gray-900 dark:text-white">
@@ -119,23 +116,30 @@ function Prices({
     <ul className="flex flex-col gap-3">
       {groups.map((group) => (
         <li key={group.currency} className="flex flex-col gap-1.5">
-          <div className="grid grid-cols-[2.75rem_1fr_1fr] items-start gap-3">
-            <span className="mt-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-center text-xs font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-200">
+          <div className="flex items-start gap-3">
+            <span className="mt-1.5 w-11 shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-center text-xs font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-200">
               {group.currency}
             </span>
-            {PERIODS.map((period) => (
-              <PriceFigure
-                key={period}
-                price={group.prices[period]}
-                decimals={decimals}
-                per={
-                  period === "MONTHLY"
-                    ? tr("perMonth", dict)
-                    : tr("perYear", dict)
-                }
-                lang={lang}
-              />
-            ))}
+            <div className="flex flex-wrap gap-x-8 gap-y-2">
+              {PERIODS.flatMap((period) => {
+                const price = group.prices[period];
+                return price
+                  ? [
+                      <PriceFigure
+                        key={period}
+                        price={price}
+                        decimals={decimals}
+                        per={
+                          period === "MONTHLY"
+                            ? tr("perMonth", dict)
+                            : tr("perYear", dict)
+                        }
+                        lang={lang}
+                      />,
+                    ]
+                  : [];
+              })}
+            </div>
           </div>
           <div className="flex flex-wrap gap-1 pl-14">
             {group.providers.map((provider) => (
@@ -239,7 +243,7 @@ function Features({
               "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs",
               included
                 ? "bg-green-50 font-medium text-green-800 dark:bg-green-900/30 dark:text-green-300"
-                : "bg-gray-100 text-gray-400 line-through decoration-gray-300 dark:bg-gray-700/60 dark:text-gray-500 dark:decoration-gray-600"
+                : "bg-gray-100 text-gray-500 dark:bg-gray-700/60 dark:text-gray-400"
             )}
           >
             {included && <HiCheck aria-hidden className="h-3.5 w-3.5" />}
@@ -284,7 +288,7 @@ export default function PlanCard({
     <section
       aria-label={offer.name}
       className={twMerge(
-        "flex flex-col gap-4 rounded-lg border bg-white p-4 dark:bg-gray-800",
+        "row-span-3 grid grid-rows-subgrid rounded-lg border bg-white p-4 dark:bg-gray-800",
         offer.archived
           ? "border-dashed border-gray-300 bg-gray-50/80 dark:border-gray-600 dark:bg-gray-800/50"
           : "border-gray-200 dark:border-gray-700"
@@ -371,7 +375,7 @@ export default function PlanCard({
 
       <div
         className={twMerge(
-          "flex flex-col gap-4 border-t border-gray-100 pt-3 dark:border-gray-700/60",
+          "flex flex-col gap-4 self-start border-t border-gray-100 pt-3 dark:border-gray-700/60",
           offer.archived && "opacity-70"
         )}
       >

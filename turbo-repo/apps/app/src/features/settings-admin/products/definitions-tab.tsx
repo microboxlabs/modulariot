@@ -328,13 +328,18 @@ function DefinitionItem({
   return (
     <li
       className={twMerge(
-        "grid grid-cols-[minmax(0,1fr)_2.25rem] items-center gap-x-3 gap-y-2 px-1 py-2",
+        "grid grid-cols-[minmax(0,1fr)_7rem_2.25rem] items-center gap-x-3 gap-y-2 px-1 py-2",
         grid,
         invalid && "rounded-md bg-red-50/60 dark:bg-red-900/10"
       )}
     >
       {row.saved ? (
-        <code className="order-2 truncate text-xs text-gray-500 sm:order-none dark:text-gray-400">
+        <code
+          className={twMerge(
+            "order-2 truncate text-xs text-gray-500 sm:order-none dark:text-gray-400",
+            kind === "features" && "col-span-3 sm:col-span-1"
+          )}
+        >
           {row.key}
         </code>
       ) : (
@@ -345,7 +350,10 @@ function DefinitionItem({
           maxLength={40}
           disabled={disabled}
           color={failure}
-          className="order-2 font-mono sm:order-none"
+          className={twMerge(
+            "order-2 font-mono sm:order-none",
+            kind === "features" && "col-span-3 sm:col-span-1"
+          )}
           onChange={(e) => onChange((r) => ({ ...r, key: e.target.value }))}
         />
       )}
@@ -356,7 +364,7 @@ function DefinitionItem({
         maxLength={80}
         disabled={disabled}
         color={failure}
-        className="order-1 sm:order-none"
+        className="order-1 col-span-2 sm:order-none sm:col-span-1"
         onChange={(e) => onChange((r) => renamed(r, e.target.value))}
       />
       {kind === "limits" && (

@@ -11,6 +11,9 @@ import { formatCount, monogram } from "./products-view";
 import type { Product, UpdateProductRequest } from "./products.types";
 import { StateBadge } from "./products-ui";
 
+/** The ring is drawn by the card's link, so editing a field inside rings only the field. */
+const CARD_WITHOUT_RING = CARD.replaceAll(/has-\[:focus-visible\]:\S+/g, "");
+
 const MAX_NAME = 80;
 const MAX_DESCRIPTION = 500;
 
@@ -136,11 +139,11 @@ export function ProductCard(props: ProductItemProps) {
   ];
 
   return (
-    <article className={twMerge(CARD, "gap-4 p-4")}>
+    <article className={twMerge(CARD_WITHOUT_RING, "gap-4 p-4")}>
       <Link
         href={productHref(lang, product.code)}
         aria-label={tr("card.open", dict, { name: product.name })}
-        className="absolute inset-0 rounded-lg focus:outline-none"
+        className="absolute inset-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
       />
       <div className="flex items-start gap-3">
         <ProductMark

@@ -128,7 +128,7 @@ public class BillingNotices {
             return Uni.createFrom().voidItem();
         }
         if (remote.state() == SubscriptionState.CANCELED) {
-            return PromotionCodes.release(sub).flatMap(n -> {
+            return PromotionCodes.releaseAfterCancellation(sub, provider).flatMap(n -> {
                 sub.endProvisionalAccess(now);
                 sub.status = Status.CANCELED;
                 sub.canceledAt = now;

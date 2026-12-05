@@ -116,7 +116,7 @@ These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and n
 
 The platform saves a `PENDING` subscription before sending the card token to Mercado Pago. Authorization makes it `ACTIVE` for three days (`miot.billing.first-charge-grace`). The first approved charge sets `validUntil` for the paid period. A card refusal returns 422 `card_rejected` and leaves the session open.
 
-If Mercado Pago cannot confirm the payment, the request returns 502 `billing_provider_error`. The worker and provider notices can finish the payment even after the session expires. A retry checks for the original authorization. While it remains unconfirmed, retrying or canceling returns 409 `checkout_pending`. The platform blocks new authorizations for that organization and product until the attempt is resolved.
+If the request fails before authorization, the platform releases the reservation and the buyer can retry. When the authorization result is unknown, the request returns 502 `billing_provider_error`. The worker and provider notices can finish the payment even after the session expires. A retry checks for the original authorization. While it remains unconfirmed, retrying or canceling returns 409 `checkout_pending`. The platform blocks new authorizations for that organization and product until the attempt is resolved.
 
 Other errors are 404 `session_not_found` (unknown or expired), 409 `session_used` (already paid), 409 `session_outdated` (the price changed), and 429 `too_many_attempts` (five attempts per session). `miot.billing.checkout.address-rate-limit` sets the per-address limit per minute. `miot.billing.checkout.session-rate-limit` sets the per-session limit per 10 minutes. A paid session remains readable for one day.
 
@@ -170,7 +170,7 @@ A coupon is the discount. A promotion code is the text a customer types; one cou
 
 After the last discounted charge the service changes the amount at the provider to the list price. Discounts apply only to `MONTHLY`. A coupon whose result is zero or less, or whose currency differs from the price, is refused at checkout.
 
-A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Canceling a subscription before its first approved charge gives them back.
+A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Cancellation returns the redemption when Mercado Pago confirms that the subscription has no approved or unsettled charges.
 
 A `COURTESY` code is redeemed with `POST /api/v1/orgs/{org}/products/{product}/promo-codes/redeem` `{code, offer}`. It answers 201 with the plan in force. A `PROMO` plan of the same offer is extended. With a live subscription it answers 409 `subscription_exists`; with a `MANUAL` plan in force, 409 `plan_exists`. At checkout a `COURTESY` code answers 422 `promo_code_invalid`.
 
@@ -256,7 +256,7 @@ Before the first approved charge, a rejected charge, a pause or a cancel at the 
 
 Without the token, the secret, the back URL or the public key, checkout sessions answer 503 `billing_unavailable`. Without the first three the webhook answers 503 and the workers do nothing. Other settings: `miot.billing.trial.days` (14, at least 1), `miot.billing.trial.offer` (`PRO`), `miot.billing.notices.every` (10s), `miot.billing.intro-end.every` (5m).
 
-The per-address limit counts the address the service sees. Behind a proxy, enable `quarkus.http.proxy.proxy-address-forwarding` or it counts the proxy.
+The per-address limit counts the address the service sees. If your gateway overwrites `X-Forwarded-For`, set `quarkus.http.proxy.trusted-proxies` to its addresses and enable `quarkus.http.proxy.proxy-address-forwarding` and `quarkus.http.proxy.allow-x-forwarded` for that deployment. Otherwise the limit counts the connection peer.
 
 In the provider's panel, set the webhook URL to `https://<public host>/webhooks/billing/mercadopago` and select the topics `subscription_preapproval`, `subscription_authorized_payment` and `payment`.
 

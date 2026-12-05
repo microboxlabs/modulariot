@@ -8,6 +8,7 @@ import com.mercadopago.exceptions.MPInvalidWebhookSignatureException;
 import com.mercadopago.webhook.WebhookSignatureValidator;
 import com.microboxlabs.miot.core.billing.BillingProvider;
 import com.microboxlabs.miot.core.billing.BillingProviderException;
+import com.microboxlabs.miot.core.billing.BillingProviderException.Outcome;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -16,14 +17,19 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import java.math.BigDecimal;
+import java.net.ConnectException;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -44,11 +50,13 @@ public class MercadoPagoProvider implements BillingProvider {
     private static final String CANCELLED = "cancelled";
     private static final String AUTHORIZED = "authorized";
     private static final String REFERENCE = "external_reference";
+    private static final String PREAPPROVAL_ID = "preapproval_id";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final Pattern EMAIL = Pattern.compile("\\S+@\\S+");
     private static final int MAX_REASON = 200;
+    private static final int SEARCH_PAGE_SIZE = 20;
 
     private final MercadoPagoApi api;
     private final String accessToken;
@@ -90,18 +98,38 @@ public class MercadoPagoProvider implements BillingProvider {
         recurring.put("frequency_type", "months");
         recurring.put(AMOUNT, request.amount());
         recurring.put(CURRENCY, request.currency());
-        return call(() -> api.createPreapproval(bearer(), request.idempotencyKey(), body.toString()), json -> {
-            String id = text(json, "id");
-            String status = text(json, STATUS);
-            if (id == null) {
-                throw new BillingProviderException(false, "Mercado Pago answered without id");
+        return call(() -> api.createPreapproval(bearer(), request.idempotencyKey(), body.toString())
+                .onFailure(MercadoPagoProvider::failedToConnect)
+                .transform(e -> new BillingProviderException(Outcome.NO_AUTHORIZATION, "Could not connect to Mercado Pago")),
+                json -> {
+                    String id = text(json, "id");
+                    String status = text(json, STATUS);
+                    if (id == null) {
+                        throw new BillingProviderException(false, "Mercado Pago answered without id");
+                    }
+                    if (!AUTHORIZED.equals(status)) {
+                        throw new BillingProviderException("pending".equals(status), "The card was not authorized");
+                    }
+                    return new CreatedSubscription(id, status);
+                }, (status, ignored) -> creationFailure(status));
+    }
+
+    private static BillingProviderException creationFailure(int status) {
+        Outcome outcome = switch (status) {
+            case 400, 422 -> Outcome.REJECTED;
+            case 401, 403 -> Outcome.NO_AUTHORIZATION;
+            default -> Outcome.UNKNOWN;
+        };
+        return new BillingProviderException(outcome, "Mercado Pago did not authorize the card");
+    }
+
+    private static boolean failedToConnect(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConnectException || cause instanceof UnknownHostException) {
+                return true;
             }
-            if (!AUTHORIZED.equals(status)) {
-                throw new BillingProviderException("pending".equals(status), "The card was not authorized");
-            }
-            return new CreatedSubscription(id, status);
-        }, (status, ignored) -> new BillingProviderException(status == 400 || status == 422,
-                "Mercado Pago did not authorize the card"));
+        }
+        return false;
     }
 
     @Override
@@ -118,13 +146,48 @@ public class MercadoPagoProvider implements BillingProvider {
 
     @Override
     public Uni<RemoteSubscription> findByReference(String reference, String payerEmail) {
-        return call(() -> api.searchPreapprovals(bearer(), payerEmail), json -> {
-            for (JsonNode item : json.path("results")) {
-                if (reference.equals(text(item, REFERENCE)) && AUTHORIZED.equals(text(item, STATUS))) {
-                    return remote(item);
+        return findInPages(0, offset -> api.searchPreapprovals(bearer(), payerEmail, offset, SEARCH_PAGE_SIZE),
+                item -> reference.equals(text(item, REFERENCE)) && AUTHORIZED.equals(text(item, STATUS)))
+                .map(item -> item == null ? null : remote(item));
+    }
+
+    @Override
+    public Uni<Boolean> canReleaseRedemption(String externalId) {
+        return findInPages(0, offset -> api.searchAuthorizedPayments(bearer(), id(externalId), offset, SEARCH_PAGE_SIZE),
+                item -> !externalId.equals(text(item, PREAPPROVAL_ID)) || !rejectedInvoice(item))
+                .map(Objects::isNull);
+    }
+
+    private static boolean rejectedInvoice(JsonNode item) {
+        String paymentStatus = text(item.path(PAYMENT), STATUS);
+        String status = text(item, STATUS);
+        boolean terminal = "processed".equals(status) || CANCELED.equals(status) || CANCELLED.equals(status);
+        return terminal
+                && ("rejected".equals(paymentStatus) || CANCELED.equals(paymentStatus) || CANCELLED.equals(paymentStatus));
+    }
+
+    private static Uni<JsonNode> findInPages(int offset, IntFunction<Uni<Response>> request,
+            Predicate<JsonNode> matches) {
+        return call(() -> request.apply(offset), Function.identity()).flatMap(json -> {
+            JsonNode results = json.path("results");
+            JsonNode paging = json.path("paging");
+            int total = paging.path("total").asInt(-1);
+            if (!results.isArray() || total < 0 || paging.path("offset").asInt(offset) != offset) {
+                throw new BillingProviderException(false, "Invalid Mercado Pago search page");
+            }
+            for (JsonNode item : results) {
+                if (matches.test(item)) {
+                    return Uni.createFrom().item(item);
                 }
             }
-            return null;
+            int nextOffset = offset + results.size();
+            if (nextOffset >= total) {
+                return Uni.createFrom().nullItem();
+            }
+            if (results.isEmpty()) {
+                throw new BillingProviderException(false, "Incomplete Mercado Pago search");
+            }
+            return findInPages(nextOffset, request, matches);
         });
     }
 
@@ -134,7 +197,7 @@ public class MercadoPagoProvider implements BillingProvider {
             String status = text(json, STATUS);
             String paymentStatus = text(json.path(PAYMENT), STATUS);
             String date = Optional.ofNullable(text(json, "debit_date")).orElse(text(json, "date_created"));
-            return new RemoteCharge(text(json, "id"), text(json, "preapproval_id"), chargeState(status, paymentStatus),
+            return new RemoteCharge(text(json, "id"), text(json, PREAPPROVAL_ID), chargeState(status, paymentStatus),
                     status + "/" + paymentStatus, text(json.path(PAYMENT), "id"),
                     decimal(json.path(AMOUNT)), text(json, CURRENCY), instant(date));
         });
@@ -145,7 +208,7 @@ public class MercadoPagoProvider implements BillingProvider {
         return call(() -> api.payment(bearer(), id(paymentId)), json -> {
             String subscription = text(json.path("point_of_interaction").path("transaction_data"), "subscription_id");
             if (subscription == null) {
-                subscription = text(json.path("metadata"), "preapproval_id");
+                subscription = text(json.path("metadata"), PREAPPROVAL_ID);
             }
             return new RemotePayment(text(json, "id"), subscription);
         });

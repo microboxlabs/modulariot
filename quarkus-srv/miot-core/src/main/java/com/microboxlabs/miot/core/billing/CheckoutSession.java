@@ -101,7 +101,7 @@ public class CheckoutSession extends PanacheEntityBase {
         return find("subscriptionId", subscriptionId).firstResult();
     }
 
-    /** The provider's idempotency key: the same for every attempt until a card is refused. */
+    /** The provider's idempotency key changes after a confirmed failure to authorize. */
     String idempotencyKey() {
         return rejections == 0 ? subscriptionId.toString() : subscriptionId + "-" + rejections;
     }

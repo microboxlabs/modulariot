@@ -26,6 +26,8 @@ final class CardCheckout {
     static void stubAuthorized(WireMockServer mp) {
         mp.stubFor(get(urlPathEqualTo("/preapproval/search"))
                 .willReturn(okJson("{\"paging\":{\"total\":0},\"results\":[]}")));
+        mp.stubFor(get(urlPathEqualTo("/authorized_payments/search"))
+                .willReturn(okJson("{\"paging\":{\"total\":0},\"results\":[]}")));
         mp.stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(201)
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"id\":\"{{jsonPath request.body '$.external_reference'}}\",\"status\":\"authorized\"}")

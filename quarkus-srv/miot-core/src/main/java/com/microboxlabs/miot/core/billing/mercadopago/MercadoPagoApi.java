@@ -30,7 +30,8 @@ public interface MercadoPagoApi {
     @GET
     @Path("/preapproval/search")
     Uni<Response> searchPreapprovals(@HeaderParam(AUTH) String authorization,
-            @QueryParam("payer_email") String payerEmail);
+            @QueryParam("payer_email") String payerEmail, @QueryParam("offset") int offset,
+            @QueryParam("limit") int limit);
 
     @GET
     @Path("/preapproval/{id}")
@@ -44,6 +45,12 @@ public interface MercadoPagoApi {
     @GET
     @Path("/authorized_payments/{id}")
     Uni<Response> authorizedPayment(@HeaderParam(AUTH) String authorization, @PathParam("id") String id);
+
+    @GET
+    @Path("/authorized_payments/search")
+    Uni<Response> searchAuthorizedPayments(@HeaderParam(AUTH) String authorization,
+            @QueryParam("preapproval_id") String subscriptionId, @QueryParam("offset") int offset,
+            @QueryParam("limit") int limit);
 
     @GET
     @Path("/v1/payments/{id}")

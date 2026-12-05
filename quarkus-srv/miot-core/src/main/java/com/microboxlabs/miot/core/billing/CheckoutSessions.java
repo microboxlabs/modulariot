@@ -203,8 +203,8 @@ public class CheckoutSessions {
                         .flatMap(ctx -> CheckoutSession.lockByHash(hash)
                                 .flatMap(locked -> reserve(locked, order, ctx, body.cardToken()))));
         return reservation.flatMap(request -> provider.create(request)
-                .onFailure(e -> e instanceof BillingProviderException p && p.rejected())
-                .call(e -> reject(s.subscriptionId))
+                .onFailure(e -> e instanceof BillingProviderException p && p.authorizationAbsent())
+                .call(e -> releaseReservation(s.subscriptionId))
                 .flatMap(remote -> Panache.withTransaction(() -> settle(s.subscriptionId, remote, null))));
     }
 
@@ -227,7 +227,7 @@ public class CheckoutSessions {
                         s.idempotencyKey()));
     }
 
-    private Uni<Void> reject(UUID subscriptionId) {
+    private Uni<Void> releaseReservation(UUID subscriptionId) {
         return Panache.withTransaction(() -> CheckoutSession.lockBySubscriptionId(subscriptionId)
                 .flatMap(session -> ProductSubscription.lockById(subscriptionId).flatMap(sub -> {
                     if (session == null || sub == null || sub.status != Status.PENDING) {
@@ -254,7 +254,7 @@ public class CheckoutSessions {
                 .onFailure(BillingProviderException.class)
                 .transform(e -> new BillingProviderException(false, "Mercado Pago could not confirm the payment"))
                 .flatMap(remote -> {
-                    if (remote == null) {
+                    if (remote == null || remote.state() != SubscriptionState.AUTHORIZED) {
                         throw pending();
                     }
                     return Panache.withTransaction(() -> reconcile(remote));

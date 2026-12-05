@@ -204,6 +204,15 @@ public class PromotionCodes {
                                 .replaceWithVoid());
     }
 
+    static Uni<Void> releaseAfterCancellation(ProductSubscription sub, BillingProvider provider) {
+        if (!sub.provisional() || sub.promotionCodeId == null) {
+            return Uni.createFrom().voidItem();
+        }
+        return provider.canReleaseRedemption(sub.externalId)
+                .onFailure(BillingProviderException.class).recoverWithItem(false)
+                .flatMap(canRelease -> canRelease ? release(sub) : Uni.createFrom().voidItem());
+    }
+
     /**
      * Redeems a COURTESY code: the organization gets the coupon's offer as a platform plan (source PROMO) for the
      * coupon's months, with no provider subscription. A PROMO plan in force is extended. 409

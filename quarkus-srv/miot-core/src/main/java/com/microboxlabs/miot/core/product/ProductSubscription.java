@@ -179,8 +179,9 @@ public class ProductSubscription extends PanacheEntityBase {
         return find("product = ?1 order by createdAt desc", product).list();
     }
 
-    public static Uni<Boolean> everActivated(Long organizationId, String product) {
-        return count("organizationId = ?1 and product = ?2 and activatedAt is not null", organizationId, product)
+    public static Uni<Boolean> hasLiveOrPaid(Long organizationId, String product) {
+        return count("organizationId = ?1 and product = ?2 and (activatedAt is not null or status in ?3)",
+                organizationId, product, List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE))
                 .map(n -> n > 0);
     }
 

@@ -61,6 +61,9 @@ public interface BillingProvider {
     /** The authorized subscription found for {@code reference}, or null. */
     Uni<RemoteSubscription> findByReference(String reference, String payerEmail);
 
+    /** Whether the canceled subscription has no approved or unsettled charges. */
+    Uni<Boolean> canReleaseRedemption(String externalId);
+
     Uni<RemoteCharge> charge(String externalId);
 
     Uni<RemotePayment> payment(String paymentId);

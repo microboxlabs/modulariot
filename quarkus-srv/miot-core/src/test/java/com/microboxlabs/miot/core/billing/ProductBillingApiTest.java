@@ -481,6 +481,27 @@ class ProductBillingApiTest {
     }
 
     @Test
+    void cancellationKeepsTheRedemptionWhenTheApprovedChargeNoticeIsLate() throws SQLException {
+        createPromo("BILL-LATE", 1, Map.of("maxRedemptions", 1));
+        checkout(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-LATE")).then().statusCode(200);
+        String id = subscriptionOf(ORG);
+        mp().stubFor(get(urlPathEqualTo("/authorized_payments/search")).withQueryParam("preapproval_id", equalTo(id))
+                .willReturn(okJson("{\"paging\":{\"total\":1},\"results\":[{\"preapproval_id\":\"" + id
+                        + "\",\"status\":\"processed\",\"payment\":{\"status\":\"approved\"}}]}")));
+
+        given().header("Authorization", bearer(OWNER)).when().post(base(ORG) + "/subscription/cancel")
+                .then().statusCode(200).body("status", is("CANCELED"));
+        assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-LATE'"));
+
+        stubCharge("ch-late", id, "processed", "approved", 450, "CLP", Instant.now());
+        notice(CHARGE_TOPIC, "ch-late").then().statusCode(200);
+        process();
+        subscription(OWNER).then().statusCode(200).body("status", is("CANCELED"))
+                .body("activatedAt", notNullValue());
+        assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-LATE'"));
+    }
+
+    @Test
     void aRetryAfterAProviderTimeoutAdoptsTheSubscriptionItCreated() throws SQLException {
         String session = open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(201).extract().path("id");
         String id = query("SELECT subscription_id FROM miot_core.checkout_session WHERE token_hash = '"
@@ -502,7 +523,22 @@ class ProductBillingApiTest {
                 + " WHERE slug = '" + ORG + "')"));
         subscription(OWNER).then().statusCode(200).body("payerEmail", is(OWNER));
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id)));
-        mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
+        mp().verify(2, getRequestedFor(urlPathEqualTo("/preapproval/search")));
+    }
+
+    @Test
+    void aProviderAuthenticationFailureReleasesTheCheckoutReservation() throws SQLException {
+        createPromo("BILL-AUTH", 1, Map.of("maxRedemptions", 1));
+        String session = open(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-AUTH"))
+                .then().statusCode(201).extract().path("id");
+        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(401)));
+        CardCheckout.pay(session, OWNER).then().statusCode(502).body("code", is("billing_provider_error"));
+        assertEquals("0", live(ORG));
+        assertEquals("0", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-AUTH'"));
+
+        CardCheckout.stubAuthorized(mp());
+        CardCheckout.pay(session, OWNER).then().statusCode(200).body("status", is("ACTIVE"));
+        mp().verify(0, getRequestedFor(urlPathEqualTo("/preapproval/search")));
     }
 
     @Test
@@ -775,6 +811,8 @@ class ProductBillingApiTest {
         process();
         try {
             assertEquals("ACTIVE", status(id));
+            assertEquals("true", query("SELECT (activated_at IS NOT NULL)::text"
+                    + " FROM miot_core.product_subscription WHERE id = '" + id + "'"));
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
@@ -808,9 +846,13 @@ class ProductBillingApiTest {
 
     private static void stubSearchResult(String id) {
         mp().stubFor(get(urlPathEqualTo("/preapproval/search")).withQueryParam("payer_email", equalTo(OWNER))
-                .willReturn(okJson("{\"paging\":{\"total\":3},\"results\":["
+                .withQueryParam("offset", equalTo("0"))
+                .willReturn(okJson("{\"paging\":{\"offset\":0,\"limit\":2,\"total\":3},\"results\":["
                         + remoteSubscription("mp-other", "another-checkout", "authorized") + ","
-                        + remoteSubscription("mp-pending", id, "pending") + ","
+                        + remoteSubscription("mp-pending", id, "pending") + "]}")));
+        mp().stubFor(get(urlPathEqualTo("/preapproval/search")).withQueryParam("payer_email", equalTo(OWNER))
+                .withQueryParam("offset", equalTo("2"))
+                .willReturn(okJson("{\"paging\":{\"offset\":2,\"limit\":2,\"total\":3},\"results\":["
                         + remoteSubscription("mp-" + id, id, "authorized") + "]}")));
     }
 

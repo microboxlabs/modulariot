@@ -293,7 +293,7 @@ public class Subscriptions {
      * Flushes.
      */
     private Uni<ProductSubscription> cancelLocal(ProductSubscription sub) {
-        return PromotionCodes.release(sub).map(n -> {
+        return PromotionCodes.releaseAfterCancellation(sub, provider).map(n -> {
             Instant now = clock.instant();
             sub.endProvisionalAccess(now);
             sub.status = Status.CANCELED;

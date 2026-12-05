@@ -196,6 +196,10 @@ public class ProductSubscription extends PanacheEntityBase {
                 .list();
     }
 
+    public static Uni<ProductSubscription> byId(UUID id) {
+        return findById(id);
+    }
+
     public static Uni<ProductSubscription> lockById(UUID id) {
         return findById(id, LockModeType.PESSIMISTIC_WRITE);
     }

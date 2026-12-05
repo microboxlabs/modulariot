@@ -240,7 +240,7 @@ public class CheckoutSessions {
     }
 
     private Uni<ProductSubscription> recover(UUID subscriptionId) {
-        return Panache.withSession(() -> ProductSubscription.<ProductSubscription>findById(subscriptionId))
+        return Panache.withSession(() -> ProductSubscription.byId(subscriptionId))
                 .flatMap(sub -> {
                     if (sub == null) {
                         throw pending();

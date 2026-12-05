@@ -1,8 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Alert, Badge, Button } from "flowbite-react";
+import { Alert, Badge, Button, DropdownItem } from "flowbite-react";
 import { HiOutlineTicket, HiPencil, HiX } from "react-icons/hi";
+import { twMerge } from "tailwind-merge";
+import {
+  CARD,
+  CARD_BUTTON,
+  RowMenu,
+} from "@/features/integration-config/components/integration-row";
 import { toast } from "sonner";
 import CatalogTable from "@/features/common/components/catalog-table";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
@@ -20,7 +26,8 @@ import {
   type CouponFilters,
 } from "./products-view";
 import type { Coupon } from "./products.types";
-import { EmptyCard, Loading, StateBadge } from "./products-ui";
+import { useAmountFormat } from "./amount-format";
+import { CARD_GRID, EmptyCard, Loading, StateBadge } from "./products-ui";
 
 interface PromotionsTabProps {
   readonly product: string;
@@ -127,6 +134,8 @@ export default function PromotionsTab({
         onCreate={create}
         onUpdate={update}
         dict={couponsDict}
+        currencyDict={(dict?.currency as I18nRecord) ?? {}}
+        lang={lang}
       />
       <ConfirmationModal
         isOpen={deactivating !== null}
@@ -176,10 +185,16 @@ function CouponsList({
   dict: I18nRecord;
   lang: string;
 }>) {
+  const { decimals } = useAmountFormat(lang);
   const value = (coupon: Coupon) =>
     coupon.type === "COURTESY"
       ? tr("courtesyValue", dict)
-      : couponValueText(coupon, lang, tr("amountOff", dict));
+      : couponValueText(
+          coupon,
+          lang,
+          tr("amountOff", dict),
+          coupon.currency === null ? undefined : decimals.get(coupon.currency)
+        );
   const state = (coupon: Coupon) => (
     <StateBadge active={coupon.active}>
       {trDynamic(`states.${coupon.active ? "active" : "inactive"}`, dict)}
@@ -250,25 +265,57 @@ function CouponsList({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+    <div className={CARD_GRID}>
       {coupons.map((coupon) => (
-        <div
+        <article
           key={coupon.id}
-          className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+          className={twMerge(CARD, "gap-3 p-4", !coupon.active && "opacity-75")}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="truncate text-base font-semibold text-gray-900 dark:text-white">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => actions.onOpen(coupon)}
+                className={CARD_BUTTON}
+              >
                 {coupon.name}
-              </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
+              </button>
+              <p className="truncate text-xs text-gray-500 dark:text-gray-400">
                 {trDynamic(`types.${coupon.type}`, dict)} ·{" "}
                 {tr("months", dict, { months: String(coupon.months) })}
               </p>
             </div>
             {state(coupon)}
+            <div className="relative shrink-0">
+              <RowMenu
+                dict={{
+                  menu: { label: tr("menu", dict, { name: coupon.name }) },
+                }}
+              >
+                <DropdownItem
+                  icon={HiOutlineTicket}
+                  onClick={() => actions.onOpen(coupon)}
+                >
+                  {tr("open", dict)}
+                </DropdownItem>
+                <DropdownItem
+                  icon={HiPencil}
+                  onClick={() => actions.onEdit(coupon)}
+                >
+                  {tr("edit", dict)}
+                </DropdownItem>
+                {coupon.active && (
+                  <DropdownItem
+                    icon={HiX}
+                    onClick={() => actions.onDeactivate(coupon)}
+                  >
+                    {tr("deactivate", dict)}
+                  </DropdownItem>
+                )}
+              </RowMenu>
+            </div>
           </div>
-          <p className="text-xl font-semibold text-gray-900 dark:text-white">
+          <p className="text-2xl font-semibold tabular-nums tracking-tight text-gray-900 dark:text-white">
             {value(coupon)}
           </p>
           <div className="flex flex-wrap gap-1">
@@ -278,12 +325,12 @@ function CouponsList({
               </Badge>
             ))}
           </div>
-          <dl className="grid grid-cols-2 gap-2 text-sm">
+          <dl className="mt-auto grid grid-cols-2 gap-2 border-t border-gray-100 pt-3 text-sm dark:border-gray-700/60">
             <div>
               <dt className="text-xs text-gray-500 dark:text-gray-400">
                 {tr("columns.uses", dict)}
               </dt>
-              <dd className="text-gray-900 dark:text-white">
+              <dd className="tabular-nums text-gray-900 dark:text-white">
                 {usesText(coupon.redemptions, coupon.maxRedemptions)}
               </dd>
             </div>
@@ -296,8 +343,7 @@ function CouponsList({
               </dd>
             </div>
           </dl>
-          {buttons(coupon)}
-        </div>
+        </article>
       ))}
     </div>
   );

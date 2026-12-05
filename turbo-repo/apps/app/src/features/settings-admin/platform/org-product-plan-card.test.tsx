@@ -51,7 +51,7 @@ describe("OrgProductPlanCard", () => {
       screen.getByRole("link", { name: "Manage in Products" })
     ).toHaveAttribute(
       "href",
-      "/en/users/settings/products/trama?tab=subscribers&q=acme"
+      "/en/users/settings/products/trama?section=subscribers&q=acme"
     );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
@@ -79,7 +79,7 @@ describe("OrgProductPlanCard", () => {
       screen.getByRole("link", { name: "Manage in Products" })
     ).toHaveAttribute(
       "href",
-      "/en/users/settings/products/trama?tab=subscribers&q=acme"
+      "/en/users/settings/products/trama?section=subscribers&q=acme"
     );
   });
 });

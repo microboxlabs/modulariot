@@ -86,7 +86,7 @@ export default function OrgProductPlanCard({
   const dict = (orgsDict?.productPlan as I18nRecord) ?? {};
   const { plan, isLoading, error } = useOrgProductPlan(slug, TRAMA_PRODUCT);
   const manageSlug = parentSlug ?? slug;
-  const manageHref = `/${lang}/users/settings/products/${TRAMA_PRODUCT}?tab=subscribers&q=${encodeURIComponent(manageSlug)}`;
+  const manageHref = `/${lang}/users/settings/products/${TRAMA_PRODUCT}?section=subscribers&q=${encodeURIComponent(manageSlug)}`;
 
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">

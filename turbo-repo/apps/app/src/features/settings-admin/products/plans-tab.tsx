@@ -1,28 +1,98 @@
 "use client";
 
-import { useState } from "react";
-import { Alert, Badge, Button } from "flowbite-react";
-import { HiCheck, HiPencil, HiX } from "react-icons/hi";
-import CatalogTable from "@/features/common/components/catalog-table";
+import { useMemo, useState } from "react";
+import { Alert, Button } from "flowbite-react";
+import {
+  HiOutlineAdjustments,
+  HiOutlineCollection,
+  HiPlus,
+} from "react-icons/hi";
+import { toast } from "sonner";
+import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
+import { useAmountFormat } from "./amount-format";
+import OfferFormModal from "./offer-form-modal";
+import PlanCard from "./plan-card";
 import PricesModal from "./prices-modal";
-import { refusalText, useOffers, usePrices } from "./products-api";
-import { formatAmount } from "./products-view";
-import type { Offer } from "./products.types";
-import { EmptyCard, ErrorText, Loading, StateBadge } from "./products-ui";
+import {
+  refusalText,
+  useCurrencies,
+  useOffers,
+  usePrices,
+} from "./products-api";
+import type { CurrencyDecimals } from "./products-form";
+import { sortOffers, type OfferStateFilter } from "./products-view";
+import type { Currency, Offer, Product } from "./products.types";
+import { CARD_GRID, EmptyCard, EmptyState, Loading } from "./products-ui";
 
 interface PlansTabProps {
-  readonly product: string;
+  readonly product: Product;
+  readonly state: OfferStateFilter;
+  /** The page's "new plan" button was pressed. */
+  readonly creating: boolean;
+  readonly onCreate: () => void;
+  readonly onCreatingDone: () => void;
+  /** Opens Límites y funciones. */
+  readonly onDefine: () => void;
   /** `pages.userSettings.products` subtree. */
   readonly dict: I18nRecord;
   readonly lang: string;
 }
 
-/** Each plan with its limits, features and prices; prices are edited here. */
-export default function PlansTab({ product, dict, lang }: PlansTabProps) {
+/** Each plan with its prices, limits and features; plans are created, edited and archived here. */
+export default function PlansTab({
+  product,
+  state,
+  creating,
+  onCreate,
+  onCreatingDone,
+  onDefine,
+  dict,
+  lang,
+}: PlansTabProps) {
   const plansDict = (dict?.plans as I18nRecord) ?? {};
-  const { offers, isLoading, error } = useOffers(product);
+  const currencyDict = (dict?.currency as I18nRecord) ?? {};
+  const { offers, isLoading, error, create, update, setArchived } = useOffers(
+    product.code
+  );
+  const { currencies } = useCurrencies();
+  const { decimals } = useAmountFormat(lang);
+  const [editing, setEditing] = useState<Offer | null>(null);
+  const [archiving, setArchiving] = useState<Offer | null>(null);
+  const [busy, setBusy] = useState(false);
+  const shown = useMemo(() => sortOffers(offers, state), [offers, state]);
+  const nextOrder =
+    offers.reduce((max, offer) => Math.max(max, offer.sortOrder), 0) + 1;
+  const hasDefinitions =
+    product.limitDefinitions.length > 0 ||
+    product.featureDefinitions.length > 0;
+
+  const toggleArchived = async (offer: Offer) => {
+    setBusy(true);
+    try {
+      await setArchived(offer.code, !offer.archived);
+      toast.success(
+        trDynamic(
+          offer.archived ? "unarchivedToast" : "archivedToast",
+          plansDict,
+          {
+            name: offer.name,
+          }
+        )
+      );
+      setArchiving(null);
+    } catch (err) {
+      toast.error(refusalText(err, tr("archiveError", plansDict)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const archive = (offer: Offer) => {
+    if (offer.archived) void toggleArchived(offer);
+    else setArchiving(offer);
+  };
 
   if (isLoading) return <Loading />;
   if (error) {
@@ -32,172 +102,146 @@ export default function PlansTab({ product, dict, lang }: PlansTabProps) {
       </Alert>
     );
   }
-  if (offers.length === 0)
-    return <EmptyCard>{tr("empty", plansDict)}</EmptyCard>;
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      {offers.map((offer) => (
-        <PlanCard
-          key={offer.code}
-          product={product}
-          offer={offer}
-          dict={plansDict}
-          lang={lang}
+    <>
+      {offers.length === 0 && !hasDefinitions && (
+        <EmptyState
+          icon={HiOutlineAdjustments}
+          title={tr("noDefinitionsTitle", plansDict)}
+          body={tr("noDefinitionsBody", plansDict)}
+          actions={
+            <>
+              <Button size="sm" color="blue" onClick={onDefine}>
+                {tr("defineAction", plansDict)}
+              </Button>
+              <Button size="sm" color="light" onClick={onCreate}>
+                {tr("createAnyway", plansDict)}
+              </Button>
+            </>
+          }
         />
-      ))}
-    </div>
+      )}
+      {offers.length === 0 && hasDefinitions && (
+        <EmptyState
+          icon={HiOutlineCollection}
+          title={tr("emptyTitle", plansDict)}
+          body={tr("emptyBody", plansDict)}
+          actions={
+            <Button size="sm" color="blue" onClick={onCreate}>
+              <HiPlus className="mr-1 h-4 w-4" />
+              {tr("add", plansDict)}
+            </Button>
+          }
+        />
+      )}
+      {offers.length > 0 && shown.length === 0 && (
+        <EmptyCard>{tr("noMatches", plansDict)}</EmptyCard>
+      )}
+      {shown.length > 0 && (
+        <div className={CARD_GRID}>
+          {shown.map((offer) => (
+            <PlanItem
+              key={offer.code}
+              product={product}
+              offer={offer}
+              currencies={currencies}
+              decimals={decimals}
+              onEdit={() => setEditing(offer)}
+              onArchive={() => archive(offer)}
+              dict={plansDict}
+              currencyDict={currencyDict}
+              lang={lang}
+            />
+          ))}
+        </div>
+      )}
+
+      <OfferFormModal
+        show={creating || editing !== null}
+        editing={editing}
+        limitDefinitions={product.limitDefinitions}
+        featureDefinitions={product.featureDefinitions}
+        nextOrder={nextOrder}
+        currencies={currencies}
+        lang={lang}
+        currencyDict={currencyDict}
+        onClose={() => {
+          setEditing(null);
+          onCreatingDone();
+        }}
+        onCreate={create}
+        onUpdate={update}
+        dict={plansDict}
+      />
+      <ConfirmationModal
+        isOpen={archiving !== null}
+        onClose={() => setArchiving(null)}
+        onConfirm={() => {
+          if (archiving) void toggleArchived(archiving);
+        }}
+        title={tr("archiveTitle", plansDict, { name: archiving?.name ?? "" })}
+        description={tr("archiveBody", plansDict)}
+        confirmLabel={tr("archive", plansDict)}
+        variant="warning"
+        isProcessing={busy}
+      />
+    </>
   );
 }
 
-function limitText(value: number | null, dict: I18nRecord, lang: string) {
-  if (value === null) return tr("unlimited", dict);
-  return new Intl.NumberFormat(lang === "en" ? "en-US" : "es-CL").format(value);
-}
-
-function PlanCard({
+function PlanItem({
   product,
   offer,
+  currencies,
+  decimals,
+  onEdit,
+  onArchive,
   dict,
+  currencyDict,
   lang,
 }: Readonly<{
-  product: string;
+  product: Product;
   offer: Offer;
-  /** `products.plans` subtree. */
+  currencies: readonly Currency[];
+  decimals: CurrencyDecimals;
+  onEdit: () => void;
+  onArchive: () => void;
   dict: I18nRecord;
+  currencyDict: I18nRecord;
   lang: string;
 }>) {
-  const { prices, isLoading, error, save } = usePrices(product, offer.code);
-  const [editing, setEditing] = useState(false);
-
+  const { prices, isLoading, error, save } = usePrices(
+    product.code,
+    offer.code
+  );
+  const [editingPrices, setEditingPrices] = useState(false);
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-base font-semibold text-gray-900 dark:text-white">
-            {offer.name}
-          </h3>
-          <p className="font-mono text-xs text-gray-500 dark:text-gray-400">
-            {offer.code}
-          </p>
-        </div>
-        <div className="flex flex-wrap justify-end gap-1">
-          <Badge color={offer.visible ? "info" : "gray"}>
-            {offer.visible ? tr("visible", dict) : tr("hidden", dict)}
-          </Badge>
-          <Badge color={offer.purchasable ? "success" : "gray"}>
-            {offer.purchasable
-              ? tr("purchasable", dict)
-              : tr("notPurchasable", dict)}
-          </Badge>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div>
-          <h4 className="mb-1 text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-            {tr("limits", dict)}
-          </h4>
-          <dl className="flex flex-col gap-1 text-sm">
-            {Object.entries(offer.limits).map(([key, value]) => (
-              <div key={key} className="flex justify-between gap-2">
-                <dt className="text-gray-600 dark:text-gray-300">
-                  {trDynamic(`limitNames.${key}`, dict)}
-                </dt>
-                <dd className="font-medium text-gray-900 dark:text-white">
-                  {limitText(value, dict, lang)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <div>
-          <h4 className="mb-1 text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-            {tr("features", dict)}
-          </h4>
-          <ul className="flex flex-col gap-1 text-sm">
-            {Object.entries(offer.features).map(([key, enabled]) => (
-              <li
-                key={key}
-                className={`flex items-center gap-2 ${enabled ? "text-gray-900 dark:text-white" : "text-gray-400 dark:text-gray-500"}`}
-              >
-                {enabled ? (
-                  <HiCheck className="h-4 w-4 text-green-600" />
-                ) : (
-                  <HiX className="h-4 w-4" />
-                )}
-                {trDynamic(`featureNames.${key}`, dict)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h4 className="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-            {tr("prices", dict)}
-          </h4>
-          <Button
-            size="xs"
-            color="light"
-            disabled={isLoading || error !== null}
-            onClick={() => setEditing(true)}
-          >
-            <HiPencil className="mr-1 h-3.5 w-3.5" />
-            {tr("editPrices", dict)}
-          </Button>
-        </div>
-        {isLoading && <Loading />}
-        {error && (
-          <ErrorText>{refusalText(error, tr("loadError", dict))}</ErrorText>
-        )}
-        {!isLoading && !error && prices.length === 0 && (
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {tr("noPrices", dict)}
-          </p>
-        )}
-        {prices.length > 0 && (
-          <CatalogTable
-            columns={[
-              tr("columns.currency", dict),
-              tr("columns.period", dict),
-              tr("columns.amount", dict),
-              tr("columns.providers", dict),
-              tr("columns.active", dict),
-            ]}
-          >
-            {prices.map((price) => (
-              <tr
-                key={price.id}
-                className="border-t border-gray-200 dark:border-gray-700"
-              >
-                <td className="px-4 py-2">{price.currency}</td>
-                <td className="px-4 py-2">
-                  {trDynamic(`periods.${price.period}`, dict)}
-                </td>
-                <td className="px-4 py-2">
-                  {formatAmount(price.amount, price.currency, lang)}
-                </td>
-                <td className="px-4 py-2">{price.providers.join(", ")}</td>
-                <td className="px-4 py-2">
-                  <StateBadge active={price.active}>
-                    {price.active ? tr("active", dict) : tr("inactive", dict)}
-                  </StateBadge>
-                </td>
-              </tr>
-            ))}
-          </CatalogTable>
-        )}
-      </div>
-
-      <PricesModal
-        offer={editing ? offer : null}
+    <>
+      <PlanCard
+        offer={offer}
+        limitDefinitions={product.limitDefinitions}
+        featureDefinitions={product.featureDefinitions}
         prices={prices}
-        onClose={() => setEditing(false)}
+        pricesLoading={isLoading}
+        pricesError={error}
+        decimals={decimals}
+        onEdit={onEdit}
+        onEditPrices={() => setEditingPrices(true)}
+        onArchive={onArchive}
+        dict={dict}
+        lang={lang}
+      />
+      <PricesModal
+        offer={editingPrices ? offer : null}
+        prices={prices}
+        currencies={currencies}
+        lang={lang}
+        onClose={() => setEditingPrices(false)}
         onSave={save}
         dict={dict}
+        currencyDict={currencyDict}
       />
-    </section>
+    </>
   );
 }

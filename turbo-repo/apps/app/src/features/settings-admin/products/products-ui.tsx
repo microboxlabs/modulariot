@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Badge, Button, Spinner } from "flowbite-react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
+import { Badge, Button, Label, Spinner } from "flowbite-react";
 import { SelectFilterBadge } from "@/features/dashboard/components/dashboard-filters-card/select-filter-badge";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -49,6 +49,82 @@ export function StateBadge({
     <Badge color={active ? "success" : "gray"} className="w-fit">
       {children}
     </Badge>
+  );
+}
+
+/** Cards keep a readable width: as many 20rem-or-wider columns as fit, never one stretched across the page. */
+export const CARD_GRID =
+  "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4";
+
+/** A form field: a short label, the control, then the help or the field's own error. */
+export function Field({
+  id,
+  label,
+  help,
+  error,
+  children,
+  className,
+}: Readonly<{
+  id: string;
+  label: string;
+  help?: ReactNode;
+  error?: string | null;
+  children: ReactNode;
+  className?: string;
+}>) {
+  return (
+    <div className={`flex min-w-0 flex-col gap-1.5 ${className ?? ""}`}>
+      <Label htmlFor={id} className="truncate">
+        {label}
+      </Label>
+      {children}
+      {error && (
+        <p
+          id={`${id}-error`}
+          className="text-xs text-red-600 dark:text-red-400"
+        >
+          {error}
+        </p>
+      )}
+      {!error && help && (
+        <p
+          id={`${id}-help`}
+          className="text-xs text-gray-500 dark:text-gray-400"
+        >
+          {help}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** An empty list that says what to do next and offers it. */
+export function EmptyState({
+  icon: Icon,
+  title,
+  body,
+  actions,
+}: Readonly<{
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  title: string;
+  body: string;
+  actions?: ReactNode;
+}>) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-gray-300 bg-white px-6 py-10 text-center dark:border-gray-600 dark:bg-gray-800">
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
+        <Icon aria-hidden className="h-5 w-5" />
+      </span>
+      <div className="max-w-md">
+        <p className="text-sm font-semibold text-gray-900 dark:text-white">
+          {title}
+        </p>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{body}</p>
+      </div>
+      {actions && (
+        <div className="flex flex-wrap justify-center gap-2">{actions}</div>
+      )}
+    </div>
   );
 }
 

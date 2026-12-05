@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { Alert, Button } from "flowbite-react";
-import { HiOutlineCube, HiPencil, HiPlus } from "react-icons/hi";
+import { HiOutlineCube, HiPlus } from "react-icons/hi";
 import CatalogTable from "@/features/common/components/catalog-table";
 import FilterSearch from "@/features/common/components/filter-search";
 import LayoutToggle, {
@@ -12,22 +11,29 @@ import LayoutToggle, {
 import SettingsPageShell from "@/features/common/components/settings-page-shell";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
+import { useAmountFormat } from "./amount-format";
+import { ProductCard, ProductRow } from "./product-card";
 import ProductFormModal from "./product-form-modal";
-import { refusalText, useProducts } from "./products-api";
+import { productUpdate, refusalText, useProducts } from "./products-api";
 import {
   filterProducts,
-  formatDate,
   NO_PRODUCT_FILTERS,
   type ProductFilters,
 } from "./products-view";
-import type { Product, ProductStatus } from "./products.types";
+import type {
+  Product,
+  ProductStatus,
+  UpdateProductRequest,
+} from "./products.types";
 import {
+  CARD_GRID,
   EmptyCard,
+  EmptyState,
   Loading,
   PlatformOwnerOnly,
   SingleFilter,
-  StateBadge,
 } from "./products-ui";
+import { useStoredLayout } from "./use-stored-layout";
 
 interface ProductsPageContentProps {
   /** `pages.userSettings` subtree. */
@@ -44,19 +50,13 @@ export default function ProductsPageContent({
 }: ProductsPageContentProps) {
   const productsDict = (dict?.products as I18nRecord) ?? {};
   const [filters, setFilters] = useState<ProductFilters>(NO_PRODUCT_FILTERS);
-  const [layout, setLayout] = useState<CatalogLayout>("cards");
+  const [layout, setLayout] = useStoredLayout("products", "cards");
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<Product | null>(null);
 
   const statusOptions = (["ACTIVE", "ARCHIVED"] as const).map((status) => ({
     value: status,
     label: trDynamic(`statuses.${status}`, productsDict),
   }));
-
-  const openForm = (product: Product | null) => {
-    setEditing(product);
-    setFormOpen(true);
-  };
 
   return (
     <SettingsPageShell
@@ -96,7 +96,7 @@ export default function ProductsPageContent({
             }}
             onLayout={setLayout}
           />
-          <Button size="sm" color="blue" onClick={() => openForm(null)}>
+          <Button size="sm" color="blue" onClick={() => setFormOpen(true)}>
             <HiPlus className="mr-1 h-4 w-4" />
             {tr("add", productsDict)}
           </Button>
@@ -107,9 +107,8 @@ export default function ProductsPageContent({
         <ProductsCatalog
           filters={filters}
           layout={layout}
-          onEdit={openForm}
           formOpen={formOpen}
-          editing={editing}
+          onOpenForm={() => setFormOpen(true)}
           onCloseForm={() => setFormOpen(false)}
           dict={productsDict}
           lang={lang}
@@ -122,28 +121,28 @@ export default function ProductsPageContent({
 function ProductsCatalog({
   filters,
   layout,
-  onEdit,
   formOpen,
-  editing,
+  onOpenForm,
   onCloseForm,
   dict,
   lang,
 }: Readonly<{
   filters: ProductFilters;
   layout: CatalogLayout;
-  onEdit: (product: Product) => void;
   formOpen: boolean;
-  editing: Product | null;
+  onOpenForm: () => void;
   onCloseForm: () => void;
   dict: I18nRecord;
   lang: string;
 }>) {
   const { products, isLoading, error, create, update } = useProducts();
+  const { format } = useAmountFormat(lang);
   const visible = useMemo(
     () => filterProducts(products, filters),
     [products, filters]
   );
-  const filtered = filters.status !== "" || filters.text.trim() !== "";
+  const save = (product: Product, patch: Partial<UpdateProductRequest>) =>
+    update(product.code, productUpdate(product, patch));
 
   return (
     <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pb-1">
@@ -153,136 +152,66 @@ function ProductsCatalog({
         </Alert>
       )}
       {isLoading && <Loading />}
-      {!isLoading && !error && visible.length === 0 && (
-        <EmptyCard>
-          {filtered ? tr("noMatches", dict) : tr("empty", dict)}
-        </EmptyCard>
+      {!isLoading && products.length > 0 && visible.length === 0 && (
+        <EmptyCard>{tr("noMatches", dict)}</EmptyCard>
       )}
-      {!isLoading && visible.length > 0 && (
-        <ProductsList
-          products={visible}
-          layout={layout}
-          onEdit={onEdit}
-          dict={dict}
-          lang={lang}
+      {!isLoading && !error && products.length === 0 && (
+        <EmptyState
+          icon={HiOutlineCube}
+          title={tr("emptyTitle", dict)}
+          body={tr("emptyBody", dict)}
+          actions={
+            <Button size="sm" color="blue" onClick={onOpenForm}>
+              <HiPlus className="mr-1 h-4 w-4" />
+              {tr("add", dict)}
+            </Button>
+          }
         />
+      )}
+      {!isLoading && visible.length > 0 && layout === "cards" && (
+        <div className={CARD_GRID}>
+          {visible.map((product) => (
+            <ProductCard
+              key={product.code}
+              product={product}
+              onSave={save}
+              format={format}
+              dict={dict}
+              lang={lang}
+            />
+          ))}
+        </div>
+      )}
+      {!isLoading && visible.length > 0 && layout === "list" && (
+        <CatalogTable
+          columns={[
+            tr("columns.name", dict),
+            tr("columns.description", dict),
+            tr("columns.plans", dict),
+            tr("columns.organizations", dict),
+            tr("columns.subscriptions", dict),
+            tr("columns.revenue", dict),
+            tr("columns.status", dict),
+          ]}
+        >
+          {visible.map((product) => (
+            <ProductRow
+              key={product.code}
+              product={product}
+              onSave={save}
+              format={format}
+              dict={dict}
+              lang={lang}
+            />
+          ))}
+        </CatalogTable>
       )}
       <ProductFormModal
         show={formOpen}
-        editing={editing}
         onClose={onCloseForm}
         onCreate={create}
-        onUpdate={update}
         dict={dict}
       />
-    </div>
-  );
-}
-
-function productHref(lang: string, product: Product): string {
-  return `/${lang}/users/settings/products/${encodeURIComponent(product.code)}`;
-}
-
-function ProductsList({
-  products,
-  layout,
-  onEdit,
-  dict,
-  lang,
-}: Readonly<{
-  products: readonly Product[];
-  layout: CatalogLayout;
-  onEdit: (product: Product) => void;
-  dict: I18nRecord;
-  lang: string;
-}>) {
-  const status = (product: Product) => (
-    <StateBadge active={product.status === "ACTIVE"}>
-      {trDynamic(`statuses.${product.status}`, dict)}
-    </StateBadge>
-  );
-  const editButton = (product: Product) => (
-    <Button size="xs" color="light" onClick={() => onEdit(product)}>
-      <HiPencil className="mr-1 h-3.5 w-3.5" />
-      {tr("edit", dict)}
-    </Button>
-  );
-
-  if (layout === "list") {
-    return (
-      <CatalogTable
-        columns={[
-          tr("columns.name", dict),
-          tr("columns.code", dict),
-          tr("columns.description", dict),
-          tr("columns.status", dict),
-          tr("columns.updated", dict),
-          "",
-        ]}
-      >
-        {products.map((product) => (
-          <tr
-            key={product.code}
-            className="border-t border-gray-200 dark:border-gray-700"
-          >
-            <td className="px-4 py-2">
-              <Link
-                href={productHref(lang, product)}
-                className="font-medium text-gray-900 hover:underline dark:text-white"
-              >
-                {product.name}
-              </Link>
-            </td>
-            <td className="px-4 py-2 font-mono text-xs">{product.code}</td>
-            <td className="max-w-md truncate px-4 py-2">
-              {product.description ?? "—"}
-            </td>
-            <td className="px-4 py-2">{status(product)}</td>
-            <td className="px-4 py-2">{formatDate(product.updatedAt, lang)}</td>
-            <td className="px-4 py-2 text-right">{editButton(product)}</td>
-          </tr>
-        ))}
-      </CatalogTable>
-    );
-  }
-
-  return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-      {products.map((product) => (
-        <div
-          key={product.code}
-          className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <Link
-                href={productHref(lang, product)}
-                className="text-base font-semibold text-gray-900 hover:underline dark:text-white"
-              >
-                {product.name}
-              </Link>
-              <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400">
-                {product.code}
-              </p>
-            </div>
-            {status(product)}
-          </div>
-          <p className="line-clamp-2 min-h-10 text-sm text-gray-600 dark:text-gray-300">
-            {product.description ?? "—"}
-          </p>
-          <div className="flex items-center justify-between gap-2">
-            <Button
-              as={Link}
-              href={productHref(lang, product)}
-              size="xs"
-              color="blue"
-            >
-              {tr("open", dict)}
-            </Button>
-            {editButton(product)}
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

@@ -1,56 +1,94 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Alert, Button } from "flowbite-react";
-import { HiArrowLeft, HiOutlineCube, HiPencil, HiPlus } from "react-icons/hi";
+import {
+  HiOutlineAdjustments,
+  HiOutlineChartPie,
+  HiOutlineCollection,
+  HiOutlineCube,
+  HiOutlineTicket,
+  HiOutlineUserGroup,
+  HiPlus,
+} from "react-icons/hi";
+import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import FilterSearch from "@/features/common/components/filter-search";
-import LayoutToggle, {
-  type CatalogLayout,
-} from "@/features/common/components/layout-toggle";
+import LayoutToggle from "@/features/common/components/layout-toggle";
+import SectionMenu, {
+  type SectionMenuEntry,
+} from "@/features/common/components/section-menu";
 import SettingsPageShell from "@/features/common/components/settings-page-shell";
-import { TabButtons } from "@/features/common/components/tab-buttons";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import ProductFormModal from "./product-form-modal";
+import DefinitionsTab from "./definitions-tab";
+import {
+  ProductDescription,
+  ProductStatusSwitch,
+  ProductTitle,
+} from "./product-header";
 import PlansTab from "./plans-tab";
 import PromotionsTab from "./promotions-tab";
 import SubscribersTab from "./subscribers-tab";
 import SummaryTab from "./summary-tab";
 import {
   NO_SUBSCRIBER_FILTERS,
+  productUpdate,
   refusalText,
   useOffers,
   useProducts,
   type SubscriberFilters,
 } from "./products-api";
-import { NO_COUPON_FILTERS, type CouponFilters } from "./products-view";
+import {
+  NO_COUPON_FILTERS,
+  type CouponFilters,
+  type OfferStateFilter,
+} from "./products-view";
 import {
   COUPON_TYPES,
   PLAN_SOURCES,
   SUBSCRIBER_STATUSES,
   type CouponType,
+  type UpdateProductRequest,
 } from "./products.types";
-import {
-  Loading,
-  PlatformOwnerOnly,
-  SingleFilter,
-  StateBadge,
-} from "./products-ui";
+import { Loading, PlatformOwnerOnly, SingleFilter } from "./products-ui";
+import { useStoredLayout } from "./use-stored-layout";
 
-export const PRODUCT_TABS = [
+export const PRODUCT_SECTIONS = [
   "summary",
   "plans",
+  "definitions",
   "promotions",
   "subscribers",
 ] as const;
-export type ProductTab = (typeof PRODUCT_TABS)[number];
+export type ProductSection = (typeof PRODUCT_SECTIONS)[number];
 
-export function productTabOf(params: URLSearchParams): ProductTab {
-  const value = params.get("tab");
-  return PRODUCT_TABS.find((tab) => tab === value) ?? "summary";
+const SECTION_ICONS: Record<
+  ProductSection,
+  SectionMenuEntry<ProductSection>["icon"]
+> = {
+  summary: HiOutlineChartPie,
+  plans: HiOutlineCollection,
+  definitions: HiOutlineAdjustments,
+  promotions: HiOutlineTicket,
+  subscribers: HiOutlineUserGroup,
+};
+
+const SECTION_GROUPS: Partial<Record<ProductSection, string>> = {
+  plans: "catalog",
+  definitions: "catalog",
+  promotions: "customers",
+  subscribers: "customers",
+};
+
+/** The section in `?section=` (or the older `?tab=`); Resumen when absent or unknown. */
+export function productSectionOf(params: URLSearchParams): ProductSection {
+  const value = params.get("section") ?? params.get("tab");
+  return PRODUCT_SECTIONS.find((section) => section === value) ?? "summary";
 }
+
+/** The breadcrumb's last crumb is the product's name, not a dictionary key. */
+const PRODUCT_CRUMB = "__product";
 
 interface ProductDetailContentProps {
   readonly product: string;
@@ -60,7 +98,7 @@ interface ProductDetailContentProps {
   readonly lang: string;
 }
 
-/** Settings › Products › one product, in four tabs. */
+/** Settings › Products › one product: a menu of its sections beside the chosen one. */
 export default function ProductDetailContent({
   product,
   dict,
@@ -68,43 +106,77 @@ export default function ProductDetailContent({
   lang,
 }: ProductDetailContentProps) {
   const productsDict = (dict?.products as I18nRecord) ?? {};
+  const sectionsDict = (productsDict?.sections as I18nRecord) ?? {};
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const tab = productTabOf(params);
-  const setTab = (next: ProductTab) => {
-    const query = new URLSearchParams(params.toString());
-    query.delete("q");
-    if (next === "summary") query.delete("tab");
-    else query.set("tab", next);
+  const section = productSectionOf(params);
+  const setSection = (next: ProductSection) => {
+    if (next === section) return;
+    const query = new URLSearchParams();
+    if (next !== "summary") query.set("section", next);
     const qs = query.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
-  const { products, isLoading, error, create, update } = useProducts();
+  const { products, isLoading, error, update } = useProducts();
   const current = products.find((p) => p.code === product) ?? null;
   const { offers } = useOffers(product);
+  const save = (patch: Partial<UpdateProductRequest>) =>
+    current
+      ? update(current.code, productUpdate(current, patch))
+      : Promise.resolve(null);
 
-  const [editing, setEditing] = useState(false);
+  const [planState, setPlanState] = useState<OfferStateFilter>("");
+  const [creatingPlan, setCreatingPlan] = useState(false);
   const [couponFilters, setCouponFilters] =
     useState<CouponFilters>(NO_COUPON_FILTERS);
-  const [couponLayout, setCouponLayout] = useState<CatalogLayout>("cards");
+  const [couponLayout, setCouponLayout] = useStoredLayout("coupons", "cards");
   const [creatingCoupon, setCreatingCoupon] = useState(false);
   const [subscriberFilters, setSubscriberFilters] = useState<SubscriberFilters>(
     () => ({ ...NO_SUBSCRIBER_FILTERS, text: params.get("q") ?? "" })
   );
-  const [subscriberLayout, setSubscriberLayout] =
-    useState<CatalogLayout>("list");
+  const [subscriberLayout, setSubscriberLayout] = useStoredLayout(
+    "subscribers",
+    "list"
+  );
   const [assigning, setAssigning] = useState(false);
 
+  const plansDict = (productsDict?.plans as I18nRecord) ?? {};
   const couponsDict = (productsDict?.coupons as I18nRecord) ?? {};
   const subscribersDict = (productsDict?.subscribers as I18nRecord) ?? {};
   const layoutLabels = {
     cards: tr("viewCards", productsDict),
     list: tr("viewList", productsDict),
   };
+  const groupsDict = (sectionsDict?.groups as I18nRecord) ?? {};
+  const sections: SectionMenuEntry<ProductSection>[] = PRODUCT_SECTIONS.map(
+    (id) => {
+      const group = SECTION_GROUPS[id];
+      return {
+        id,
+        label: trDynamic(`${id}.label`, sectionsDict),
+        description: trDynamic(`${id}.description`, sectionsDict),
+        icon: SECTION_ICONS[id],
+        group: group ? trDynamic(group, groupsDict) : undefined,
+      };
+    }
+  );
 
-  const filters: Partial<Record<ProductTab, ReactNode>> = {
+  const filters: Partial<Record<ProductSection, ReactNode>> = {
+    plans: (
+      <SingleFilter
+        id="plan-state"
+        label={tr("filters.status", productsDict)}
+        options={(["current", "archived"] as const).map((state) => ({
+          value: state,
+          label: trDynamic(`states.${state}`, plansDict),
+        }))}
+        value={planState}
+        onChange={(state) => setPlanState(state as OfferStateFilter)}
+        rootDict={rootDict}
+      />
+    ),
     promotions: (
       <div className="flex flex-wrap items-center gap-2">
         <FilterSearch
@@ -200,7 +272,13 @@ export default function ProductDetailContent({
     ),
   };
 
-  const actions: Partial<Record<ProductTab, ReactNode>> = {
+  const actions: Partial<Record<ProductSection, ReactNode>> = {
+    plans: (
+      <Button size="sm" color="blue" onClick={() => setCreatingPlan(true)}>
+        <HiPlus className="mr-1 h-4 w-4" />
+        {tr("add", plansDict)}
+      </Button>
+    ),
     promotions: (
       <>
         <LayoutToggle
@@ -229,9 +307,31 @@ export default function ProductDetailContent({
     ),
   };
 
-  const panels: Record<ProductTab, ReactNode> = {
+  const panels: Record<ProductSection, ReactNode> = {
     summary: <SummaryTab product={product} dict={productsDict} lang={lang} />,
-    plans: <PlansTab product={product} dict={productsDict} lang={lang} />,
+    plans: current && (
+      <PlansTab
+        product={current}
+        state={planState}
+        creating={creatingPlan}
+        onCreate={() => setCreatingPlan(true)}
+        onCreatingDone={() => setCreatingPlan(false)}
+        onDefine={() => setSection("definitions")}
+        dict={productsDict}
+        lang={lang}
+      />
+    ),
+    definitions: current && (
+      <DefinitionsTab
+        key={JSON.stringify([
+          current.limitDefinitions,
+          current.featureDefinitions,
+        ])}
+        product={current}
+        onSave={save}
+        dict={productsDict}
+      />
+    ),
     promotions: (
       <PromotionsTab
         product={product}
@@ -256,45 +356,60 @@ export default function ProductDetailContent({
     ),
   };
 
-  const title = current?.name ?? product;
+  const breadcrumbDict = {
+    ...((dict?.breadcrumb as I18nRecord) ?? {}),
+    [PRODUCT_CRUMB]: current?.name ?? product,
+  };
 
   return (
     <SettingsPageShell
-      breadcrumbDict={dict?.breadcrumb as I18nRecord}
+      breadcrumbDict={breadcrumbDict}
       lang={lang}
-      path={["user", "settings", "products"]}
+      path={["user", "settings", "products", PRODUCT_CRUMB]}
+      breadcrumb={
+        <Breadcrumb
+          dict={breadcrumbDict}
+          lang={lang}
+          path={["user", "settings", "products", PRODUCT_CRUMB]}
+          crumbHrefs={[
+            undefined,
+            undefined,
+            `/${lang}/users/settings/products`,
+          ]}
+          disableLinks
+        />
+      }
       icon={HiOutlineCube}
       title={
-        <span className="flex items-center gap-3">
-          {title}
-          {current && (
-            <StateBadge active={current.status === "ACTIVE"}>
-              {trDynamic(`statuses.${current.status}`, productsDict)}
-            </StateBadge>
-          )}
-        </span>
+        current ? (
+          <ProductTitle product={current} onSave={save} dict={productsDict} />
+        ) : (
+          product
+        )
       }
-      description={current?.description ?? tr("description", productsDict)}
-      filters={current ? filters[tab] : undefined}
+      description={
+        current ? (
+          <ProductDescription
+            product={current}
+            onSave={save}
+            dict={productsDict}
+          />
+        ) : (
+          tr("description", productsDict)
+        )
+      }
+      filters={current ? filters[section] : undefined}
       actions={
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            as={Link}
-            href={`/${lang}/users/settings/products`}
-            size="sm"
-            color="light"
-          >
-            <HiArrowLeft className="mr-1 h-4 w-4" />
-            {tr("back", productsDict)}
-          </Button>
-          {current && (
-            <Button size="sm" color="light" onClick={() => setEditing(true)}>
-              <HiPencil className="mr-1 h-4 w-4" />
-              {tr("edit", productsDict)}
-            </Button>
-          )}
-          {current && actions[tab]}
-        </div>
+        current && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <ProductStatusSwitch
+              product={current}
+              onSave={save}
+              dict={productsDict}
+            />
+            {actions[section]}
+          </div>
+        )
       }
     >
       <PlatformOwnerOnly dict={productsDict}>
@@ -310,29 +425,17 @@ export default function ProductDetailContent({
           </Alert>
         )}
         {current && (
-          <>
-            <TabButtons
-              tabs={PRODUCT_TABS.map((id) => ({
-                id,
-                label: trDynamic(`tabs.${id}`, productsDict),
-              }))}
-              activeTab={tab}
-              onTabChange={setTab}
-              className="max-w-3xl"
-              pill
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 max-md:overflow-y-auto md:grid-cols-[320px_1fr]">
+            <SectionMenu
+              title={tr("title", sectionsDict)}
+              sections={sections}
+              selected={section}
+              onSelect={setSection}
             />
-            <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pb-1">
-              {panels[tab]}
+            <div className="-m-1 flex min-h-0 flex-col gap-4 p-1 md:overflow-y-auto">
+              {panels[section]}
             </div>
-            <ProductFormModal
-              show={editing}
-              editing={current}
-              onClose={() => setEditing(false)}
-              onCreate={create}
-              onUpdate={update}
-              dict={productsDict}
-            />
-          </>
+          </div>
         )}
       </PlatformOwnerOnly>
     </SettingsPageShell>

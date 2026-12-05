@@ -17,6 +17,8 @@ import FilterSearch from "@/features/common/components/filter-search";
 import LayoutToggle, {
   type CatalogLayout,
 } from "@/features/common/components/layout-toggle";
+import { useAmountFormat } from "./amount-format";
+import { useStoredLayout } from "./use-stored-layout";
 import { SegmentedControl } from "@/features/common/components/segmented-control";
 import { SettingsDrawerShell } from "@/features/common/components/settings-drawer/settings-drawer-shell";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -104,10 +106,16 @@ function CouponCodes({
   const codesDict = (dict?.codes as I18nRecord) ?? {};
   const couponsDict = (dict?.coupons as I18nRecord) ?? {};
   const [tab, setTab] = useState<DrawerTab>("codes");
+  const { decimals } = useAmountFormat(lang);
   const value =
     coupon.type === "COURTESY"
       ? tr("courtesyValue", couponsDict)
-      : couponValueText(coupon, lang, tr("amountOff", couponsDict));
+      : couponValueText(
+          coupon,
+          lang,
+          tr("amountOff", couponsDict),
+          coupon.currency === null ? undefined : decimals.get(coupon.currency)
+        );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -203,7 +211,7 @@ function CodesPanel({
   });
   const [searchText] = useDebounce(filters.text, SEARCH_DELAY_MS);
   const [page, setPage] = useState(0);
-  const [layout, setLayout] = useState<CatalogLayout>("list");
+  const [layout, setLayout] = useStoredLayout("codes", "list");
   const [creating, setCreating] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [deactivating, setDeactivating] = useState<PromotionCode | null>(null);
@@ -453,7 +461,7 @@ function CodesList({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
       {codes.map((code) => (
         <div
           key={code.id}

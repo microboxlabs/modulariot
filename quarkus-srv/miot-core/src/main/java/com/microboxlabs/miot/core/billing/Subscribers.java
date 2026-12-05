@@ -77,8 +77,8 @@ public class Subscribers {
     }
 
     /**
-     * Sorted by organization name. {@code status} matches the plan's status, or the subscription's (PENDING until the
-     * first charge); {@code source} the plan's source; {@code text} part of the organization's slug or name.
+     * Sorted by organization name. {@code status} matches the plan's status, or the subscription's; {@code source}
+     * the plan's source; {@code text} part of the organization's slug or name.
      */
     public Uni<Page<SubscriberView>> list(String product, String status, String offer, String source, String text,
             Integer page, Integer size) {

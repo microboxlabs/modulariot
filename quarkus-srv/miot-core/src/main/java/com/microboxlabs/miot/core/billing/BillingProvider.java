@@ -58,6 +58,9 @@ public interface BillingProvider {
 
     Uni<RemoteSubscription> subscription(String externalId);
 
+    /** The subscription created with {@code reference}, or null when the provider has none. */
+    Uni<RemoteSubscription> findByReference(String reference);
+
     Uni<RemoteCharge> charge(String externalId);
 
     Uni<RemotePayment> payment(String paymentId);

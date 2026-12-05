@@ -13,6 +13,7 @@ public class BillingTestProfile extends PlatformTestProfile {
     public static final String WEBHOOK_SECRET = "test-webhook-secret";
     public static final String PUBLIC_KEY = "TEST-public-key";
     public static final String ORIGIN = "https://shop.example.test";
+    public static final int READ_TIMEOUT_MS = 1500;
 
     @Override
     public Map<String, String> getConfigOverrides() {
@@ -24,6 +25,7 @@ public class BillingTestProfile extends PlatformTestProfile {
         overrides.put("miot.billing.checkout.origins", ORIGIN + ",https://other.example.test");
         overrides.put("miot.billing.checkout.address-rate-limit", "100000");
         overrides.put("miot.billing.trial.enabled", "true");
+        overrides.put("quarkus.rest-client.mercadopago.read-timeout", String.valueOf(READ_TIMEOUT_MS));
         overrides.put("miot.billing.notices.every", "off");
         overrides.put("miot.billing.intro-end.every", "off");
         overrides.put("miot.billing.promo.rate-limit", "1000");

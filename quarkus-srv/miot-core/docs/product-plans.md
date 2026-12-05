@@ -112,15 +112,15 @@ These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and n
 | Method and path | Body | Answer |
 |---|---|---|
 | `GET` | | `{status, organization:{name}, offer:{code,name,description}, period, currency, listAmount, firstAmount, intro:{amount,months}\|null, promoCode, payerEmail, publicKey, locale}` |
-| `POST /pay` | `{cardToken, payerEmail, paymentMethodId, issuerId, identification}` | `{status}`: `PENDING` until the first charge is approved, then `ACTIVE` |
+| `POST /pay` | `{cardToken, payerEmail, paymentMethodId, issuerId, identification}` | `{status}`: `ACTIVE` |
 
-Paying creates the subscription authorized on the card (`status: authorized`, `card_token_id`); the provider charges the first period within an hour. A refused card answers 422 `card_rejected` and leaves the session open. Errors: 404 `session_not_found` (unknown or expired; a paid session is readable for one day), 409 `session_used`, 409 `session_outdated` (the price changed after the session was opened), 429 `too_many_attempts` (5 payments per session; `miot.billing.checkout.address-rate-limit` per address and minute, `miot.billing.checkout.session-rate-limit` per session in 10 minutes), 502 `billing_provider_error`.
+Paying creates the subscription authorized on the card (`status: authorized`, `card_token_id`). It is `ACTIVE` at once, with `validUntil` 3 days ahead (`miot.billing.first-charge-grace`, `P3D`); the provider charges the first period within an hour and that charge sets `validUntil`. Every attempt of a session sends the same `external_reference` and, until a card is refused, the same idempotency key. After an attempt that got no answer (timeout or 5xx), the next attempt first searches `GET /preapproval/search?external_reference=…` and takes an `authorized` result instead of creating another. A refused card answers 422 `card_rejected` and leaves the session open. Errors: 404 `session_not_found` (unknown or expired; a paid session is readable for one day), 409 `session_used`, 409 `session_outdated` (the price changed after the session was opened), 429 `too_many_attempts` (5 payments per session; `miot.billing.checkout.address-rate-limit` per address and minute, `miot.billing.checkout.session-rate-limit` per session in 10 minutes), 502 `billing_provider_error`.
 
 | Status | Meaning |
 |---|---|
-| `PENDING` | Authorized on the card, first charge not approved yet. No access |
-| `ACTIVE` | First charge approved. Access until 3 days after `validUntil` when no renewal is reported |
-| `PAST_DUE` | A renewal was rejected or the provider paused it. Access until `validUntil` |
+| `PENDING` | Only subscriptions of the earlier redirect checkout. No access |
+| `ACTIVE` | Authorized on the card. Before the first approved charge, access until `validUntil`; after it, until 3 days after `validUntil` when no renewal is reported |
+| `PAST_DUE` | A charge was rejected or the provider paused it. Access until `validUntil`; none when no charge was ever approved |
 | `CANCELED` | Canceled by the owner or the provider. Access until `validUntil` |
 
 **GET /subscription**
@@ -151,7 +151,7 @@ Body `{"error": "<message>", "code": "<code>"}`.
 
 ## Trial
 
-One per organization and product, for 14 days, with the limits of `PRO`. Refused with `trial_not_eligible` when the organization already paid a subscription. Off unless `MIOT_BILLING_TRIAL_ENABLED=true`.
+One per organization and product, for 14 days, with the limits of `PRO`. Refused with `trial_not_eligible` when the organization already paid a subscription or has a live one. Off unless `MIOT_BILLING_TRIAL_ENABLED=true`.
 
 ## Coupons and promotion codes
 
@@ -166,7 +166,7 @@ A coupon is the discount. A promotion code is the text a customer types; one cou
 
 After the last discounted charge the service changes the amount at the provider to the list price. Discounts apply only to `MONTHLY`. A coupon whose result is zero or less, or whose currency differs from the price, is refused at checkout.
 
-A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Canceling a `PENDING` subscription gives them back.
+A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Canceling a subscription before its first approved charge gives them back.
 
 A `COURTESY` code is redeemed with `POST /api/v1/orgs/{org}/products/{product}/promo-codes/redeem` `{code, offer}`. It answers 201 with the plan in force. A `PROMO` plan of the same offer is extended. With a live subscription it answers 409 `subscription_exists`; with a `MANUAL` plan in force, 409 `plan_exists`. At checkout a `COURTESY` code answers 422 `promo_code_invalid`.
 
@@ -236,7 +236,7 @@ All paths start with `/api/v1/platform/products` and need a platform owner. List
 | `subscription_preapproval` | Canceled at the provider: `CANCELED`. Paused: `PAST_DUE` |
 | `payment` | Queues the subscription it belongs to |
 
-Approved charges and `CANCELED` are final. A rejected charge older than the last approved one changes nothing. After the introductory charges, a charge at the offer's price is accepted even before the amount change is recorded. A failed read is retried up to 20 times, at most 6 hours apart. Queued notices are in `miot_core.billing_notice`.
+Before the first approved charge, a rejected charge, a pause or a cancel at the provider ends the access at once. Approved charges and `CANCELED` are final. A rejected charge older than the last approved one changes nothing. After the introductory charges, a charge at the offer's price is accepted even before the amount change is recorded. A failed read is retried up to 20 times, at most 6 hours apart. Queued notices are in `miot_core.billing_notice`.
 
 ## Configuration
 

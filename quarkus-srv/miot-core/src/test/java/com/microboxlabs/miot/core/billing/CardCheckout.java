@@ -1,8 +1,11 @@
 package com.microboxlabs.miot.core.billing;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static io.restassured.RestAssured.given;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -19,8 +22,10 @@ final class CardCheckout {
     private CardCheckout() {
     }
 
-    /** The provider authorizes every card; the preapproval id is our subscription id. */
+    /** The provider authorizes every card and finds nothing by reference; the preapproval id is our reference. */
     static void stubAuthorized(WireMockServer mp) {
+        mp.stubFor(get(urlPathEqualTo("/preapproval/search"))
+                .willReturn(okJson("{\"paging\":{\"total\":0},\"results\":[]}")));
         mp.stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(201)
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"id\":\"{{jsonPath request.body '$.external_reference'}}\",\"status\":\"authorized\"}")

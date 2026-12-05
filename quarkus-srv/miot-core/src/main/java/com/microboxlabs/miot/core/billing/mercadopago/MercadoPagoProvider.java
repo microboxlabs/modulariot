@@ -106,11 +106,26 @@ public class MercadoPagoProvider implements BillingProvider {
 
     @Override
     public Uni<RemoteSubscription> subscription(String externalId) {
-        return call(() -> api.preapproval(bearer(), id(externalId)), json -> {
-            JsonNode recurring = json.path(RECURRING);
-            String status = text(json, STATUS);
-            return new RemoteSubscription(text(json, "id"), state(status), status, text(json, "external_reference"),
-                    decimal(recurring.path(AMOUNT)), text(recurring, CURRENCY));
+        return call(() -> api.preapproval(bearer(), id(externalId)), MercadoPagoProvider::remote);
+    }
+
+    private static RemoteSubscription remote(JsonNode json) {
+        JsonNode recurring = json.path(RECURRING);
+        String status = text(json, STATUS);
+        return new RemoteSubscription(text(json, "id"), state(status), status, text(json, "external_reference"),
+                decimal(recurring.path(AMOUNT)), text(recurring, CURRENCY));
+    }
+
+    /** The search filters by {@code external_reference}; each result is checked against it too. */
+    @Override
+    public Uni<RemoteSubscription> findByReference(String reference) {
+        return call(() -> api.searchPreapprovals(bearer(), id(reference)), json -> {
+            for (JsonNode item : json.path("results")) {
+                if (reference.equals(text(item, "external_reference"))) {
+                    return remote(item);
+                }
+            }
+            return null;
         });
     }
 

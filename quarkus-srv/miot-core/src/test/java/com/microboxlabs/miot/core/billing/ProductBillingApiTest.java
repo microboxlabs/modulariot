@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -11,6 +12,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
@@ -35,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -127,7 +130,7 @@ class ProductBillingApiTest {
         CardCheckout.pay(session, Map.of("cardToken", "card0123456789abcdef", "payerEmail", "Payer@Bill.Test",
                         "paymentMethodId", "visa", "issuerId", "1", "identification",
                         Map.of("type", "RUT", "number", "11111111-1")))
-                .then().log().ifValidationFails().statusCode(200).body("status", is("PENDING"));
+                .then().log().ifValidationFails().statusCode(200).body("status", is("ACTIVE"));
         String id = subscriptionOf(ORG);
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval"))
                 .withHeader("Authorization", equalTo("Bearer TEST-token"))
@@ -137,14 +140,14 @@ class ProductBillingApiTest {
                         + "\"status\":\"authorized\",\"card_token_id\":\"card0123456789abcdef\",\"auto_recurring\":"
                         + "{\"frequency\":1,\"frequency_type\":\"months\",\"transaction_amount\":19990,"
                         + "\"currency_id\":\"CLP\"}}")));
-        subscription(OWNER).then().statusCode(200).body("status", is("PENDING")).body("amount", is(19990))
+        subscription(OWNER).then().statusCode(200).body("status", is("ACTIVE")).body("amount", is(19990))
                 .body("offer.code", is("PRO")).body("payerEmail", is("payer@bill.test"))
                 .body("checkoutUrl", nullValue());
         assertEquals("authorized|null", query("SELECT provider_status || '|' || coalesce(checkout_url, 'null')"
                 + " FROM miot_core.product_subscription WHERE id = '" + id + "'"));
         assertEquals("1", query("SELECT count(*) FROM miot_iam.iam_audit_event WHERE target = '" + ORG
                 + "' AND action = 'subscription.checkout'"));
-        plan(MEMBER, ORG).then().body("status", is("NONE"));
+        plan(MEMBER, ORG).then().body("status", is("ACTIVE")).body("offer.code", is("PRO"));
 
         CardCheckout.read(session).then().statusCode(200).body("status", is("PAID"));
         CardCheckout.pay(session, OWNER).then().statusCode(409).body("code", is("session_used"));
@@ -269,8 +272,15 @@ class ProductBillingApiTest {
         assertEquals("0", live(ORG));
 
         CardCheckout.stubAuthorized(mp());
-        CardCheckout.pay(session, OWNER).then().statusCode(200).body("status", is("PENDING"));
+        CardCheckout.pay(session, OWNER).then().statusCode(200).body("status", is("ACTIVE"));
         assertEquals("1", live(ORG));
+        String id = subscriptionOf(ORG);
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id)));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval"))
+                .withHeader("X-Idempotency-Key", equalTo(id + "-1")));
+        mp().verify(2, postRequestedFor(urlEqualTo("/preapproval"))
+                .withHeader("X-Idempotency-Key", equalTo(id + "-2")));
+        mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
     }
 
     @Test
@@ -395,22 +405,117 @@ class ProductBillingApiTest {
     }
 
     @Test
-    void anAuthorizedSubscriptionActivatesWithItsFirstCharge() throws SQLException {
-        checkout(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(200).body("status", is("PENDING"));
+    void aPaidSessionGivesAccessAtOnceAndTheFirstChargeSetsThePaidPeriod() throws SQLException {
+        checkout(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(200).body("status", is("ACTIVE"));
         String id = subscriptionOf(ORG);
+        plan(MEMBER, ORG).then().body("status", is("ACTIVE")).body("source", is("SUBSCRIPTION"))
+                .body("offer.code", is("PRO"));
+        assertEquals("ACTIVE|authorized|true|true", query("SELECT status || '|' || provider_status || '|'"
+                + " || (activated_at IS NULL) || '|' || (paid_until BETWEEN now() + interval '71 hours'"
+                + " AND now() + interval '73 hours') FROM miot_core.product_subscription WHERE id = '" + id + "'"));
+
         stubPreapproval(id, "authorized");
         notice(SUBSCRIPTION_TOPIC, id).then().statusCode(200).body("status", is("QUEUED"));
         process();
-        assertEquals("PENDING|authorized", query("SELECT status || '|' || provider_status"
-                + " FROM miot_core.product_subscription WHERE id = '" + id + "'"));
-        plan(MEMBER, ORG).then().body("status", is("NONE"));
+        assertEquals("ACTIVE", status(id));
 
-        stubCharge("ch-first", id, "processed", "approved", 19990, "CLP", Instant.now());
+        Instant charged = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        stubCharge("ch-first", id, "processed", "approved", 19990, "CLP", charged);
         notice(CHARGE_TOPIC, "ch-first");
         process();
+        assertEquals(charged.atOffset(ZoneOffset.UTC).plusMonths(1).toInstant().getEpochSecond(),
+                Long.parseLong(query("SELECT extract(epoch FROM paid_until)::bigint"
+                        + " FROM miot_core.product_subscription WHERE id = '" + id + "'")));
+        subscription(OWNER).then().body("status", is("ACTIVE")).body("activatedAt", notNullValue());
+    }
+
+    @Test
+    void aRejectedFirstChargeEndsTheAccess() throws SQLException {
+        checkout(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(200);
+        String id = subscriptionOf(ORG);
+        stubCharge("ch-no", id, "recycling", "rejected", 19990, "CLP", Instant.now());
+        notice(CHARGE_TOPIC, "ch-no");
+        process();
+        assertEquals("PAST_DUE", status(id));
+        plan(MEMBER, ORG).then().body("status", is("NONE"));
+
+        stubCharge("ch-retry", id, "processed", "approved", 19990, "CLP", Instant.now().plusSeconds(5));
+        notice(CHARGE_TOPIC, "ch-retry");
+        process();
         assertEquals("ACTIVE", status(id));
-        plan(MEMBER, ORG).then().body("status", is("ACTIVE")).body("source", is("SUBSCRIPTION"));
-        subscription(OWNER).then().body("activatedAt", notNullValue());
+        plan(MEMBER, ORG).then().body("status", is("ACTIVE"));
+    }
+
+    @Test
+    void withoutANoticeTheAccessEndsAtTheFirstChargeGrace() throws SQLException {
+        checkout(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(200);
+        String id = subscriptionOf(ORG);
+        exec("UPDATE miot_core.product_subscription SET paid_until = now() - interval '1 second' WHERE id = '"
+                + id + "'");
+        assertEquals("ACTIVE", status(id));
+        plan(MEMBER, ORG).then().body("status", is("NONE"));
+    }
+
+    @Test
+    void aSubscriptionCanceledBeforeItsFirstChargeEndsTheAccessAndGivesBackItsCode() throws SQLException {
+        createPromo("BILL-BACK", 3, Map.of("maxRedemptions", 1));
+        checkout(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-BACK")).then().statusCode(200);
+        String id = subscriptionOf(ORG);
+        assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-BACK'"));
+        stubPreapproval(id, "cancelled");
+        notice(SUBSCRIPTION_TOPIC, id);
+        process();
+        assertEquals("CANCELED", status(id));
+        plan(MEMBER, ORG).then().body("status", is("NONE"));
+        assertEquals("0", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-BACK'"));
+
+        checkout(OWNER2, ORG2, Map.of("offer", "PRO")).then().statusCode(200);
+        given().header("Authorization", bearer(OWNER2)).when().post(base(ORG2) + "/trial")
+                .then().statusCode(409).body("code", is("trial_not_eligible"));
+        given().header("Authorization", bearer(OWNER2)).when().post(base(ORG2) + "/subscription/cancel")
+                .then().statusCode(200).body("status", is("CANCELED"));
+        plan(OWNER2, ORG2).then().body("status", is("NONE"));
+        given().header("Authorization", bearer(OWNER2)).when().post(base(ORG2) + "/trial")
+                .then().statusCode(201).body("status", is("TRIAL"));
+    }
+
+    @Test
+    void aRetryAfterAProviderTimeoutAdoptsTheSubscriptionItCreated() throws SQLException {
+        String session = open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(201).extract().path("id");
+        String id = query("SELECT subscription_id FROM miot_core.checkout_session WHERE token_hash = '"
+                + CheckoutSessions.hash(session) + "'");
+        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"id\":\"mp-" + id + "\",\"status\":\"authorized\"}")
+                .withFixedDelay(BillingTestProfile.READ_TIMEOUT_MS * 2)));
+        CardCheckout.pay(session, OWNER).then().statusCode(502).body("code", is("billing_provider_error"));
+        assertEquals("0", live(ORG));
+        assertEquals("true", query("SELECT outcome_unknown::text FROM miot_core.checkout_session WHERE token_hash = '"
+                + CheckoutSessions.hash(session) + "'"));
+
+        mp().stubFor(get(urlPathEqualTo("/preapproval/search")).withQueryParam("external_reference", equalTo(id))
+                .willReturn(okJson("{\"paging\":{\"total\":1},\"results\":[{\"id\":\"mp-" + id
+                        + "\",\"status\":\"authorized\",\"external_reference\":\"" + id
+                        + "\",\"auto_recurring\":{\"transaction_amount\":19990,\"currency_id\":\"CLP\"}}]}")));
+        CardCheckout.pay(session, OWNER).then().log().ifValidationFails().statusCode(200)
+                .body("status", is("ACTIVE"));
+        assertEquals(id + "|mp-" + id, query("SELECT id || '|' || external_id FROM miot_core.product_subscription"
+                + " WHERE status <> 'CANCELED' AND organization_id = (SELECT id FROM miot_core.organizations"
+                + " WHERE slug = '" + ORG + "')"));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id)));
+        mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
+    }
+
+    @Test
+    void aRetryAfterATimeoutWithoutASubscriptionCreatesItWithTheSameKey() throws SQLException {
+        String session = open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(201).extract().path("id");
+        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(503)));
+        CardCheckout.pay(session, OWNER).then().statusCode(502);
+        CardCheckout.stubAuthorized(mp());
+        CardCheckout.pay(session, OWNER).then().statusCode(200).body("status", is("ACTIVE"));
+        String id = subscriptionOf(ORG);
+        mp().verify(2, postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id)));
+        mp().verify(1, getRequestedFor(urlPathEqualTo("/preapproval/search")));
     }
 
     @Test
@@ -458,11 +563,13 @@ class ProductBillingApiTest {
         stubCharge("ch-usd", id, "processed", "approved", 19990, "USD", Instant.now());
         notice(CHARGE_TOPIC, "ch-low");
         notice(CHARGE_TOPIC, "ch-usd");
+        String provisional = paidUntil(id);
         process();
-        assertEquals("PENDING", status(id));
         assertEquals("MISMATCHED,MISMATCHED", query("SELECT string_agg(status, ',') FROM miot_core.billing_charge"
                 + " WHERE subscription_id = '" + id + "'"));
-        plan(MEMBER, ORG).then().body("status", is("NONE"));
+        assertEquals("true", query("SELECT (activated_at IS NULL)::text FROM miot_core.product_subscription WHERE id = '"
+                + id + "'"));
+        assertEquals(provisional, paidUntil(id));
     }
 
     @Test
@@ -567,7 +674,7 @@ class ProductBillingApiTest {
         stubPreapproval(other, "pending");
         given().header("Authorization", bearer(OWNER2)).when().post(base(ORG2) + "/subscription/cancel")
                 .then().statusCode(422).body("code", is("billing_provider_rejected"));
-        assertEquals("PENDING", status(other));
+        assertEquals("ACTIVE", status(other));
     }
 
     @Test

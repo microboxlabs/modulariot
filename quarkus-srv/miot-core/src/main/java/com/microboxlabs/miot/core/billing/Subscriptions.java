@@ -15,12 +15,14 @@ import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /** An organization's subscription to a product: create on a card, read and cancel. */
 @ApplicationScoped
@@ -41,16 +43,19 @@ public class Subscriptions {
 
     private final BillingProvider provider;
     private final PromotionCodes promos;
+    private final Duration firstChargeGrace;
     private final Clock clock;
 
     @Inject
-    public Subscriptions(BillingProvider provider, PromotionCodes promos) {
-        this(provider, promos, Clock.systemUTC());
+    public Subscriptions(BillingProvider provider, PromotionCodes promos,
+            @ConfigProperty(name = "miot.billing.first-charge-grace", defaultValue = "P3D") Duration firstChargeGrace) {
+        this(provider, promos, firstChargeGrace, Clock.systemUTC());
     }
 
-    Subscriptions(BillingProvider provider, PromotionCodes promos, Clock clock) {
+    Subscriptions(BillingProvider provider, PromotionCodes promos, Duration firstChargeGrace, Clock clock) {
         this.provider = provider;
         this.promos = promos;
+        this.firstChargeGrace = firstChargeGrace;
         this.clock = clock;
     }
 
@@ -108,21 +113,34 @@ public class Subscriptions {
     }
 
     /**
-     * Creates the subscription PENDING, takes its code's redemption and has the provider charge the card; the first
-     * approved charge activates it. Needs the transaction {@link #context} ran in.
+     * Creates the subscription {@code id}, takes its code's redemption and has the provider charge the card. With
+     * {@code mayExist}, a subscription the provider already has under {@code id} is adopted instead of creating
+     * another. It gives access at once until {@code miot.billing.first-charge-grace}; the first approved charge sets
+     * the paid period. Needs the transaction {@link #context} ran in.
      */
-    Uni<ProductSubscription> subscribe(Order order, Context ctx, String cardToken) {
+    Uni<ProductSubscription> subscribe(Order order, Context ctx, UUID id, String idempotencyKey, String cardToken,
+            boolean mayExist) {
         PromotionCodes.Usable u = ctx.usable();
-        return newSubscription(order, ctx).<ProductSubscription>persist()
+        String reference = id.toString();
+        return newSubscription(order, ctx, id).<ProductSubscription>persist()
                 .call(saved -> Panache.flush())
                 .call(saved -> u == null ? Uni.createFrom().voidItem()
                         : promos.take(u, ctx.org().id, saved.id, saved.offer, null, order.actor()))
-                .flatMap(sub -> provider.create(new BillingProvider.NewSubscription(sub.id.toString(),
-                                reason(ctx.offer(), order.period()), sub.payerEmail, sub.currentAmount, sub.currency,
-                                order.period().months, cardToken, sub.id.toString()))
+                .flatMap(sub -> (mayExist ? provider.findByReference(reference)
+                                : Uni.createFrom().<BillingProvider.RemoteSubscription>nullItem())
+                        .flatMap(found -> found != null && found.state() == BillingProvider.SubscriptionState.AUTHORIZED
+                                ? Uni.createFrom().item(new BillingProvider.CreatedSubscription(found.externalId(),
+                                        found.rawStatus()))
+                                : provider.create(new BillingProvider.NewSubscription(reference,
+                                        reason(ctx.offer(), order.period()), sub.payerEmail, sub.currentAmount,
+                                        sub.currency, order.period().months, cardToken, idempotencyKey)))
                         .flatMap(created -> {
+                            Instant now = clock.instant();
                             sub.externalId = created.externalId();
                             sub.providerStatus = created.rawStatus();
+                            sub.status = Status.ACTIVE;
+                            sub.paidUntil = now.plus(firstChargeGrace);
+                            sub.updatedAt = now;
                             return audit(ctx.org(), order.actor(), AUDIT_CHECKOUT, sub, null).replaceWith(sub);
                         }));
     }
@@ -203,11 +221,11 @@ public class Subscriptions {
         return Discount.introAmount(u.coupon(), price.amount, price.currency);
     }
 
-    private ProductSubscription newSubscription(Order order, Context ctx) {
+    private ProductSubscription newSubscription(Order order, Context ctx, UUID id) {
         PromotionCodes.Usable u = ctx.usable();
         Instant now = clock.instant();
         ProductSubscription sub = new ProductSubscription();
-        sub.id = UUID.randomUUID();
+        sub.id = id;
         sub.organizationId = ctx.org().id;
         sub.product = order.product();
         sub.offer = ctx.offer().code();
@@ -253,10 +271,14 @@ public class Subscriptions {
                 .onFailure(BillingProviderException.class).transform(Subscriptions::refused);
     }
 
-    /** Marks the subscription CANCELED; a PENDING one gives back its code redemption. Flushes. */
+    /**
+     * Marks the subscription CANCELED; one without an approved charge gives back its code redemption and its access.
+     * Flushes.
+     */
     private Uni<ProductSubscription> cancelLocal(ProductSubscription sub) {
         return PromotionCodes.release(sub).map(n -> {
             Instant now = clock.instant();
+            sub.endProvisionalAccess(now);
             sub.status = Status.CANCELED;
             sub.canceledAt = now;
             sub.updatedAt = now;

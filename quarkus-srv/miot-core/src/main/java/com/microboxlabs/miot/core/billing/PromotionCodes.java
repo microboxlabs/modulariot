@@ -189,11 +189,11 @@ public class PromotionCodes {
     }
 
     /**
-     * Gives back the redemption a subscription took at checkout, when it is canceled before it was paid. Needs a
-     * transaction.
+     * Gives back the redemption a subscription took at checkout, when it is canceled before any approved charge.
+     * Needs a transaction.
      */
     static Uni<Void> release(ProductSubscription sub) {
-        if (sub.status != ProductSubscription.Status.PENDING || sub.promotionCodeId == null) {
+        if (!sub.provisional() || sub.promotionCodeId == null) {
             return Uni.createFrom().voidItem();
         }
         return PromotionRedemption.<PromotionRedemption>find("subscriptionId", sub.id).firstResult()

@@ -213,7 +213,7 @@ class PromotionCodesApiTest {
         code(intro, code, Map.of("email", owner(A), "maxRedemptions", 1));
 
         checkout(A, code, owner(B)).then().statusCode(422).body("code", is("promo_code_invalid"));
-        checkout(A, code).then().statusCode(200).body("status", is("PENDING"));
+        checkout(A, code).then().statusCode(200).body("status", is("ACTIVE"));
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
     }
 

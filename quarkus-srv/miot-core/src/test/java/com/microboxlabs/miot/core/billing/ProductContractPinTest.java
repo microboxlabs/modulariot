@@ -136,7 +136,7 @@ class ProductContractPinTest {
                 .body(Map.of("offer", "PRO", "promoCode", "pin-intro"))
                 .when().post(base() + "/checkout-sessions")
                 .then().statusCode(201).body("size()", is(2)).extract().path("id");
-        assertEquals("{\"status\":\"PENDING\"}", CardCheckout.pay(session, OWNER).then().statusCode(200).extract()
+        assertEquals("{\"status\":\"ACTIVE\"}", CardCheckout.pay(session, OWNER).then().statusCode(200).extract()
                 .asString());
 
         given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL))

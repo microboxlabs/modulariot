@@ -64,8 +64,14 @@ public class CheckoutSession extends PanacheEntityBase {
     @Column(nullable = false)
     public int attempts;
 
-    @Column(name = "subscription_id")
+    @Column(name = "subscription_id", nullable = false)
     public UUID subscriptionId;
+
+    @Column(name = "outcome_unknown", nullable = false)
+    public boolean outcomeUnknown;
+
+    @Column(nullable = false)
+    public int rejections;
 
     @Column(name = "created_by", nullable = false)
     public String createdBy;
@@ -85,6 +91,19 @@ public class CheckoutSession extends PanacheEntityBase {
 
     static Uni<CheckoutSession> lockByHash(String tokenHash) {
         return find("tokenHash", tokenHash).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+    }
+
+    static Uni<Integer> markOutcomeUnknown(String tokenHash) {
+        return update("outcomeUnknown = true where tokenHash = ?1", tokenHash);
+    }
+
+    static Uni<Integer> countRejection(String tokenHash) {
+        return update("rejections = rejections + 1 where tokenHash = ?1", tokenHash);
+    }
+
+    /** The provider's idempotency key: the same for every attempt until a card is refused. */
+    String idempotencyKey() {
+        return rejections == 0 ? subscriptionId.toString() : subscriptionId + "-" + rejections;
     }
 
     static Uni<Long> deleteOpen(Long organizationId, String product) {

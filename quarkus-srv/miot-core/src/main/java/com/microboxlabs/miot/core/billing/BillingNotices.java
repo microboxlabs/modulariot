@@ -118,12 +118,14 @@ public class BillingNotices {
             }
             if (remote.state() == SubscriptionState.CANCELED) {
                 return PromotionCodes.release(sub).flatMap(n -> {
+                    sub.endProvisionalAccess(now);
                     sub.status = Status.CANCELED;
                     sub.canceledAt = now;
                     return audit(sub, "subscription.canceled-by-provider");
                 });
             }
             if (remote.state() == SubscriptionState.PAUSED && sub.status == Status.ACTIVE) {
+                sub.endProvisionalAccess(now);
                 sub.status = Status.PAST_DUE;
                 return audit(sub, "subscription.past-due");
             }
@@ -166,9 +168,12 @@ public class BillingNotices {
         charge.status = BillingCharge.Status.APPROVED;
         Instant when = charge.chargedAt != null ? charge.chargedAt : now;
         charge.intro = introPriced(sub, charge);
+        boolean first = sub.provisional();
+        if (first) {
+            sub.paidUntil = null;
+        }
         extend(sub, when, charge.intro && sub.introChargesLeft > 0);
         sub.updatedAt = now;
-        boolean first = sub.activatedAt == null;
         if (first) {
             sub.activatedAt = now;
         }
@@ -222,6 +227,7 @@ public class BillingNotices {
         boolean current = sub.lastChargeAt == null || charge.chargedAt == null
                 || !charge.chargedAt.isBefore(sub.lastChargeAt);
         if (sub.status == Status.ACTIVE && current) {
+            sub.endProvisionalAccess(clock.instant());
             sub.status = Status.PAST_DUE;
             sub.updatedAt = clock.instant();
             return audit(sub, "subscription.past-due");

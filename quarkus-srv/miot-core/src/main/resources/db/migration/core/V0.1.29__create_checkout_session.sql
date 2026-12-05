@@ -1,5 +1,7 @@
 -- A card checkout an organization owner opened for the product's web page. Only the token's SHA-256 is stored.
--- At most one OPEN per organization and product.
+-- At most one OPEN per organization and product. subscription_id is the id the subscription gets, also its
+-- reference at the provider; outcome_unknown marks a provider call that failed without an answer; rejections
+-- counts refused cards, so the next card gets another idempotency key.
 CREATE TABLE miot_core.checkout_session (
     id               UUID          PRIMARY KEY,
     token_hash       VARCHAR(64)   NOT NULL,
@@ -15,7 +17,9 @@ CREATE TABLE miot_core.checkout_session (
     payer_email      VARCHAR(320)  NOT NULL,
     status           VARCHAR(8)    NOT NULL,
     attempts         INTEGER       NOT NULL DEFAULT 0,
-    subscription_id  UUID          REFERENCES miot_core.product_subscription (id) ON DELETE SET NULL,
+    subscription_id  UUID          NOT NULL,
+    outcome_unknown  BOOLEAN       NOT NULL DEFAULT false,
+    rejections       INTEGER       NOT NULL DEFAULT 0,
     created_by       VARCHAR(320)  NOT NULL,
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT now(),
     expires_at       TIMESTAMPTZ   NOT NULL,

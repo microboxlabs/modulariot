@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /** Starts the one free trial a top-level organization gets of a product. Off unless configured. */
@@ -57,7 +58,9 @@ public class ProductTrials {
                             if (existing != null) {
                                 throw ProductRefused.conflict("trial_used", "The organization already had a trial");
                             }
-                            return ProductSubscription.everActivated(org.id, product);
+                            return ProductSubscription.everActivated(org.id, product)
+                                    .flatMap(paid -> Boolean.TRUE.equals(paid) ? Uni.createFrom().item(true)
+                                            : ProductSubscription.findLive(org.id, product).map(Objects::nonNull));
                         }).flatMap(subscribed -> {
                             if (Boolean.TRUE.equals(subscribed)) {
                                 throw ProductRefused.conflict("trial_not_eligible",

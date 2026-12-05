@@ -128,6 +128,7 @@ public class CheckoutSessions {
                     s.introMonths = ctx.usable() == null ? null : ctx.usable().coupon().months;
                     s.payerEmail = order.payer();
                     s.status = CheckoutSession.Status.OPEN;
+                    s.subscriptionId = UUID.randomUUID();
                     s.createdBy = actor;
                     s.createdAt = now;
                     s.expiresAt = now.plus(TTL);
@@ -156,8 +157,10 @@ public class CheckoutSessions {
     }
 
     /**
-     * Pays the session: creates the subscription authorized on the card. A refused card leaves the session open;
-     * at most {@value #MAX_ATTEMPTS} attempts per session.
+     * Pays the session: creates the subscription authorized on the card, with access at once. A refused card leaves
+     * the session open; at most {@value #MAX_ATTEMPTS} attempts per session. Every attempt uses the session's
+     * subscription id as the provider's reference, and the same idempotency key until a card is refused; after an
+     * attempt without an answer, the next one adopts the subscription the provider already has.
      */
     public Uni<PayResult> pay(String product, String id, PayRequest body, String address) {
         String hash;
@@ -200,13 +203,17 @@ public class CheckoutSessions {
                             throw ProductRefused.conflict("session_outdated",
                                     "The price changed; open a new checkout");
                         }
-                        return subscriptions.subscribe(order, ctx, body.cardToken()).map(sub -> {
-                            locked.status = CheckoutSession.Status.PAID;
-                            locked.subscriptionId = sub.id;
-                            locked.paidAt = clock.instant();
-                            return sub;
-                        });
-                    })));
+                        return subscriptions.subscribe(order, ctx, locked.subscriptionId, locked.idempotencyKey(),
+                                body.cardToken(), locked.outcomeUnknown).map(sub -> {
+                                    locked.status = CheckoutSession.Status.PAID;
+                                    locked.paidAt = clock.instant();
+                                    return sub;
+                                });
+                    })))
+                    .onFailure(CheckoutSessions::outcomeUnknown)
+                    .call(e -> Panache.withTransaction(() -> CheckoutSession.markOutcomeUnknown(hash)))
+                    .onFailure(e -> e instanceof BillingProviderException p && p.rejected())
+                    .call(e -> Panache.withTransaction(() -> CheckoutSession.countRejection(hash)));
         })
                 .onFailure(BillingProviderException.class).transform(CheckoutSessions::refused)
                 .map(sub -> new PayResult(sub.status == ProductSubscription.Status.ACTIVE ? "ACTIVE" : "PENDING"));
@@ -244,6 +251,11 @@ public class CheckoutSessions {
                 new OfferRef(s.offer, offer == null ? s.offer : offer.name, offer == null ? null : offer.description),
                 s.period, s.currency, s.listAmount, s.firstAmount, intro, s.promoCode, s.payerEmail, publicKey,
                 LOCALE);
+    }
+
+    /** A failure after which the provider may hold the subscription: anything but a refusal or a rejection. */
+    private static boolean outcomeUnknown(Throwable e) {
+        return !(e instanceof ProductRefused) && !(e instanceof BillingProviderException p && p.rejected());
     }
 
     private static ProductRefused refused(Throwable e) {

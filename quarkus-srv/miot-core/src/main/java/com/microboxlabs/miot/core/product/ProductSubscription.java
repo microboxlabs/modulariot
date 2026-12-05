@@ -126,6 +126,18 @@ public class ProductSubscription extends PanacheEntityBase {
         return status != Status.CANCELED;
     }
 
+    /** Authorized on the card but no charge approved yet: access only until {@code paidUntil}, without grace. */
+    public boolean provisional() {
+        return activatedAt == null;
+    }
+
+    /** Ends the access of a provisional subscription at {@code now}. */
+    public void endProvisionalAccess(Instant now) {
+        if (provisional() && paidUntil != null && paidUntil.isAfter(now)) {
+            paidUntil = now;
+        }
+    }
+
     public static Uni<ProductSubscription> findLive(Long organizationId, String product) {
         return find("organizationId = ?1 and product = ?2 and status in ?3", organizationId, product,
                 List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).firstResult();
@@ -145,7 +157,8 @@ public class ProductSubscription extends PanacheEntityBase {
 
     /**
      * The subscription giving access at {@code now}, preferring ACTIVE, then the latest paid period. An ACTIVE one
-     * whose renewal was never reported stops giving access {@link #ACTIVE_GRACE} after its paid period.
+     * whose renewal was never reported stops giving access {@link #ACTIVE_GRACE} after its paid period; a provisional
+     * one at its paid period.
      */
     public static Uni<ProductSubscription> findGranting(Long organizationId, String product, Instant now) {
         return find("organizationId = ?1 and product = ?2 and paidUntil > ?3", organizationId, product,
@@ -154,9 +167,9 @@ public class ProductSubscription extends PanacheEntityBase {
 
     /** The one of {@code rows} giving access at {@code now}, by the rule of {@link #findGranting}; else null. */
     public static ProductSubscription granting(List<ProductSubscription> rows, Instant now) {
-        return rows.stream().filter(s -> s.paidUntil != null && (s.status == Status.ACTIVE
+        return rows.stream().filter(s -> s.paidUntil != null && (s.status == Status.ACTIVE && !s.provisional()
                         ? s.paidUntil.isAfter(now.minus(ACTIVE_GRACE))
-                        : (s.status == Status.PAST_DUE || s.status == Status.CANCELED) && s.paidUntil.isAfter(now)))
+                        : s.status != Status.PENDING && s.paidUntil.isAfter(now)))
                 .min(Comparator.<ProductSubscription>comparingInt(s -> s.status == Status.ACTIVE ? 0 : 1)
                         .thenComparing(s -> s.paidUntil, Comparator.reverseOrder()))
                 .orElse(null);

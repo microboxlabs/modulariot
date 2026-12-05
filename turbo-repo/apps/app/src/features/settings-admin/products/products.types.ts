@@ -93,11 +93,9 @@ export interface Offer {
   readonly prices: readonly Price[];
 }
 
+/** Carries no prices: the backend keeps them, and the prices editor changes them. */
 export interface UpdateOfferRequest {
   readonly name: string;
-  /** The offer's prices in its own currency; null removes one. */
-  readonly monthlyPrice: number | null;
-  readonly annualPrice: number | null;
   readonly limits: Readonly<Record<string, number | null>>;
   readonly features: Readonly<Record<string, boolean>>;
   readonly sortOrder?: number;
@@ -109,6 +107,8 @@ export interface CreateOfferRequest extends UpdateOfferRequest {
   readonly code: string;
   /** Fixed once created. */
   readonly currency: string;
+  readonly monthlyPrice: number | null;
+  readonly annualPrice: number | null;
 }
 
 export const COUPON_TYPES = [

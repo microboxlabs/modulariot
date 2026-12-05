@@ -165,8 +165,6 @@ describe("offers and prices proxy", () => {
 describe("offer writes and currencies proxy", () => {
   const body = {
     name: "Pro",
-    monthlyPrice: 19990,
-    annualPrice: null,
     limits: { members: 10 },
     features: { teams: true },
     sortOrder: 2,
@@ -175,7 +173,13 @@ describe("offer writes and currencies proxy", () => {
   };
 
   it("forwards an offer creation with its body", async () => {
-    const created = { ...body, code: "PRO", currency: "CLP" };
+    const created = {
+      ...body,
+      code: "PRO",
+      currency: "CLP",
+      monthlyPrice: 19990,
+      annualPrice: null,
+    };
 
     await createOffer(jsonRequest("POST", created), product);
 

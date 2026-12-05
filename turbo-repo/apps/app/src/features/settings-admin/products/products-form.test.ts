@@ -163,14 +163,22 @@ describe("plan form", () => {
     ).toEqual({ ok: false, error: "limit:members" });
   });
 
-  it("needs a monthly price to sell online", () => {
-    expect(toUpdateOffer({ ...draft, monthlyPrice: "" }, [], [])).toEqual({
+  it("needs a monthly price to sell a new plan online", () => {
+    expect(toCreateOffer({ ...draft, monthlyPrice: "" }, [], [])).toEqual({
       ok: false,
       error: "monthlyPrice",
     });
     expect(
-      toUpdateOffer({ ...draft, monthlyPrice: "", purchasable: false }, [], [])
+      toCreateOffer({ ...draft, monthlyPrice: "", purchasable: false }, [], [])
     ).toMatchObject({ ok: true, value: { monthlyPrice: null } });
+  });
+
+  it("sends no prices on an edit, so the backend keeps them", () => {
+    const result = toUpdateOffer({ ...draft, monthlyPrice: "" }, [], []);
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.value).not.toHaveProperty("monthlyPrice");
+    expect(result.ok && result.value).not.toHaveProperty("annualPrice");
   });
 
   it("refuses a code with a slash or a currency off the list", () => {

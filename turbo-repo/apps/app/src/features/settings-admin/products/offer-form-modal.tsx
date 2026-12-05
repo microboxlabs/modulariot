@@ -302,21 +302,19 @@ function OfferForm({
             </Field>
           )}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)]">
-            <Field
-              id="offer-currency"
-              label={tr("form.currency", dict)}
-              error={errorFor("currency")}
-              className="col-span-2 sm:col-span-1"
-            >
-              {editing ? (
-                <TextInput
-                  id="offer-currency"
-                  value={editing.currency}
-                  disabled
-                />
-              ) : (
+        {editing ? (
+          <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-gray-700/50 dark:text-gray-300">
+            {tr("form.pricesElsewhere", dict, { currency: editing.currency })}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)]">
+              <Field
+                id="offer-currency"
+                label={tr("form.currency", dict)}
+                error={errorFor("currency")}
+                className="col-span-2 sm:col-span-1"
+              >
                 <CurrencyPicker
                   id="offer-currency"
                   currencies={currencies}
@@ -328,34 +326,35 @@ function OfferForm({
                   disabled={saving}
                   invalid={problem === "currency"}
                 />
-              )}
-            </Field>
-            <PriceInput
-              id="offer-monthly"
-              label={tr("form.monthlyPrice", dict)}
-              value={draft.monthlyPrice}
-              invalid={problem === "monthlyPrice"}
-              disabled={saving}
-              onChange={(monthlyPrice) => setDraft({ ...draft, monthlyPrice })}
-            />
-            <PriceInput
-              id="offer-annual"
-              label={tr("form.annualPrice", dict)}
-              value={draft.annualPrice}
-              invalid={problem === "annualPrice"}
-              disabled={saving}
-              onChange={(annualPrice) => setDraft({ ...draft, annualPrice })}
-            />
+              </Field>
+              <PriceInput
+                id="offer-monthly"
+                label={tr("form.monthlyPrice", dict)}
+                value={draft.monthlyPrice}
+                invalid={problem === "monthlyPrice"}
+                disabled={saving}
+                onChange={(monthlyPrice) =>
+                  setDraft({ ...draft, monthlyPrice })
+                }
+              />
+              <PriceInput
+                id="offer-annual"
+                label={tr("form.annualPrice", dict)}
+                value={draft.annualPrice}
+                invalid={problem === "annualPrice"}
+                disabled={saving}
+                onChange={(annualPrice) => setDraft({ ...draft, annualPrice })}
+              />
+            </div>
+            {problem === "monthlyPrice" || problem === "annualPrice" ? (
+              <ErrorText>{trDynamic(`form.errors.${problem}`, dict)}</ErrorText>
+            ) : (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {tr("form.pricesHelp", dict)} {tr("form.currencyHelp", dict)}
+              </p>
+            )}
           </div>
-          {problem === "monthlyPrice" || problem === "annualPrice" ? (
-            <ErrorText>{trDynamic(`form.errors.${problem}`, dict)}</ErrorText>
-          ) : (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {tr("form.pricesHelp", dict)}
-              {!editing && ` ${tr("form.currencyHelp", dict)}`}
-            </p>
-          )}
-        </div>
+        )}
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
           <Field
             id="offer-order"

@@ -449,11 +449,6 @@ function offerFields(
 ): FormResult<UpdateOfferRequest, OfferDraftError> {
   const name = draft.name.trim();
   if (!name || name.length > MAX_NAME) return fail("name");
-  const monthlyPrice = optionalPrice(draft.monthlyPrice);
-  if (monthlyPrice === undefined) return fail("monthlyPrice");
-  if (monthlyPrice === null && draft.purchasable) return fail("monthlyPrice");
-  const annualPrice = optionalPrice(draft.annualPrice);
-  if (annualPrice === undefined) return fail("annualPrice");
   let sortOrder: number | undefined;
   if (draft.sortOrder.trim()) {
     const order = inRange(draft.sortOrder, 0, MAX_INT);
@@ -477,8 +472,6 @@ function offerFields(
     ok: true,
     value: {
       name,
-      monthlyPrice,
-      annualPrice,
       limits,
       features,
       ...(sortOrder === undefined ? {} : { sortOrder }),
@@ -488,6 +481,7 @@ function offerFields(
   };
 }
 
+/** An edit carries no prices, so the backend keeps them; the prices editor changes them. */
 export function toUpdateOffer(
   draft: OfferDraft,
   limitKeys: readonly string[],
@@ -506,9 +500,17 @@ export function toCreateOffer(
   if (!OFFER_CODE.test(code)) return fail("code");
   const currency = draft.currency.trim().toUpperCase();
   if (!knownCurrency(currency, currencies)) return fail("currency");
+  const monthlyPrice = optionalPrice(draft.monthlyPrice);
+  if (monthlyPrice === undefined) return fail("monthlyPrice");
+  if (monthlyPrice === null && draft.purchasable) return fail("monthlyPrice");
+  const annualPrice = optionalPrice(draft.annualPrice);
+  if (annualPrice === undefined) return fail("annualPrice");
   const fields = offerFields(draft, limitKeys, featureKeys);
   if (!fields.ok) return fields;
-  return { ok: true, value: { code, currency, ...fields.value } };
+  return {
+    ok: true,
+    value: { code, currency, monthlyPrice, annualPrice, ...fields.value },
+  };
 }
 
 export interface DefinitionRow {

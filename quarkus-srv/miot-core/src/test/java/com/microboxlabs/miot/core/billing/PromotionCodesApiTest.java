@@ -1,9 +1,7 @@
 package com.microboxlabs.miot.core.billing;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
-import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static io.restassured.RestAssured.given;
@@ -65,11 +63,7 @@ class PromotionCodesApiTest {
             }
         }
         mp().resetAll();
-        mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(201)
-                .withHeader("Content-Type", "application/json")
-                .withBody("{\"id\":\"{{jsonPath request.body '$.external_reference'}}\","
-                        + "\"init_point\":\"https://mp.test/pay/{{jsonPath request.body '$.external_reference'}}\"}")
-                .withTransformers("response-template")));
+        CardCheckout.stubAuthorized(mp());
     }
 
     @AfterEach
@@ -210,7 +204,7 @@ class PromotionCodesApiTest {
     }
 
     @Test
-    void onlyTheRestrictedEmailCanReuseThePendingCheckout() throws SQLException {
+    void onlyTheRestrictedEmailCanUseTheCode() throws SQLException {
         try (Connection c = ds.getConnection()) {
             TestMembers.addMember(c, A, owner(B), "OWNER");
         }
@@ -218,9 +212,8 @@ class PromotionCodesApiTest {
         String code = "PT-CHECKOUT";
         code(intro, code, Map.of("email", owner(A), "maxRedemptions", 1));
 
-        String url = checkout(A, code).then().statusCode(200).extract().path("url");
         checkout(A, code, owner(B)).then().statusCode(422).body("code", is("promo_code_invalid"));
-        checkout(A, code).then().statusCode(200).body("url", is(url));
+        checkout(A, code).then().statusCode(200).body("status", is("PENDING"));
         mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
     }
 
@@ -353,9 +346,7 @@ class PromotionCodesApiTest {
     }
 
     private static Response checkout(String org, String code, String actor) {
-        return given().header("Authorization", bearer(actor)).contentType(ContentType.JSON)
-                .body(Map.of("offer", "PRO", "promoCode", code, "payerEmail", owner(org)))
-                .when().post(base(org) + "/checkout");
+        return CardCheckout.checkout(actor, org, Map.of("offer", "PRO", "promoCode", code, "payerEmail", owner(org)));
     }
 
     private static Response redeem(String org, String code, String offer) {

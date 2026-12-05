@@ -19,12 +19,15 @@ public interface BillingProvider {
 
     enum NoticeKind { SUBSCRIPTION, CHARGE, PAYMENT }
 
-    /** A recurring charge to create; {@code reference} is our subscription id. */
+    /**
+     * A recurring charge to create on a card; {@code reference} is our subscription id and {@code cardToken} the
+     * provider's one-use token for the card.
+     */
     record NewSubscription(String reference, String reason, String payerEmail, long amount, String currency,
-            int frequencyMonths, String idempotencyKey) {
+            int frequencyMonths, String cardToken, String idempotencyKey) {
     }
 
-    record CreatedSubscription(String externalId, String checkoutUrl) {
+    record CreatedSubscription(String externalId, String rawStatus) {
     }
 
     enum SubscriptionState { PENDING, AUTHORIZED, PAUSED, CANCELED, UNKNOWN }
@@ -47,6 +50,10 @@ public interface BillingProvider {
     record Notice(NoticeKind kind, String resourceId) {
     }
 
+    /**
+     * Creates the subscription authorized on the card; the provider charges the first period soon after. A refused
+     * card fails with a rejected {@link BillingProviderException}.
+     */
     Uni<CreatedSubscription> create(NewSubscription request);
 
     Uni<RemoteSubscription> subscription(String externalId);

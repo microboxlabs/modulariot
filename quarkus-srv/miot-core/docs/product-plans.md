@@ -93,19 +93,32 @@ Only holders of `billing:manage` use these endpoints: the organization's owners.
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `POST /checkout` | `{offer, period, promoCode, payerEmail}` | 200 `{url}`: open it for the buyer |
+| `POST /checkout-sessions` | `{offer, period, promoCode}` | 201 `{id, expiresAt}`: give `id` to the payment page |
 | `GET /subscription` | | The live subscription, else the latest |
 | `POST /subscription/cancel` | | The subscription, `CANCELED` |
 | `POST /trial` | | 201, the plan in force |
 | `POST /promo-codes/check` | `{code, offer}` | 200 `{code, offers, introPrice, introMonths}` |
 
-`period` is `MONTHLY` (default) or `ANNUAL`. `payerEmail` defaults to the caller's email; the provider refuses the payment when the buyer's account has another email. A discount code applies only to `MONTHLY`.
+`period` is `MONTHLY` (default) or `ANNUAL`. A discount code applies only to `MONTHLY`.
 
-At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. A repeated checkout with the same offer, period, payer and code answers the same URL. A checkout with other values replaces a `PENDING` subscription. A `PENDING` subscription is canceled after 2 days (`miot.billing.pending-ttl`). With an `ACTIVE` or `PAST_DUE` one, checkout answers 409 `subscription_exists`: cancel first.
+At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. With one, a checkout session answers 409 `subscription_exists`: cancel first.
+
+### Card checkout
+
+The product's web page collects the card with the provider's card form and pays the session. A session lives 15 minutes; a new one for the same organization and product replaces the open one. Only the SHA-256 of `id` is stored (`miot_core.checkout_session`).
+
+These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and need no token. CORS is allowed only for `MIOT_BILLING_CHECKOUT_ORIGINS`, without credentials; the same applies to `GET /api/v1/products/{product}/offers`. `intro` is the amount of the first `months` monthly charges; a session with a code and `ANNUAL` is refused with 422 `promo_code_invalid`.
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `GET` | | `{status, organization:{name}, offer:{code,name,description}, period, currency, listAmount, firstAmount, intro:{amount,months}\|null, promoCode, payerEmail, publicKey, locale}` |
+| `POST /pay` | `{cardToken, payerEmail, paymentMethodId, issuerId, identification}` | `{status}`: `PENDING` until the first charge is approved, then `ACTIVE` |
+
+Paying creates the subscription authorized on the card (`status: authorized`, `card_token_id`); the provider charges the first period within an hour. A refused card answers 422 `card_rejected` and leaves the session open. Errors: 404 `session_not_found` (unknown or expired; a paid session is readable for one day), 409 `session_used`, 409 `session_outdated` (the price changed after the session was opened), 429 `too_many_attempts` (5 payments per session; `miot.billing.checkout.address-rate-limit` per address and minute, `miot.billing.checkout.session-rate-limit` per session in 10 minutes), 502 `billing_provider_error`.
 
 | Status | Meaning |
 |---|---|
-| `PENDING` | Created, not paid yet. No access |
+| `PENDING` | Authorized on the card, first charge not approved yet. No access |
 | `ACTIVE` | First charge approved. Access until 3 days after `validUntil` when no renewal is reported |
 | `PAST_DUE` | A renewal was rejected or the provider paused it. Access until `validUntil` |
 | `CANCELED` | Canceled by the owner or the provider. Access until `validUntil` |
@@ -115,11 +128,11 @@ At most one subscription per organization and product is `PENDING`, `ACTIVE` or 
 ```json
 {"id":"…","product":"trama","status":"ACTIVE","offer":{"code":"PRO","name":"Pro"},"period":"MONTHLY",
  "currency":"CLP","amount":450,"listAmount":19990,"payerEmail":"…","validUntil":"…",
- "introPrice":450,"introChargesLeft":2,"introUntil":"…","checkoutUrl":null,
+ "introPrice":450,"introChargesLeft":2,"introUntil":"…",
  "createdAt":"…","activatedAt":"…","canceledAt":null}
 ```
 
-`amount` is what the provider charges now. `checkoutUrl` is set only while `PENDING`.
+`amount` is what the provider charges now.
 
 ### Errors
 
@@ -153,9 +166,9 @@ A coupon is the discount. A promotion code is the text a customer types; one cou
 
 After the last discounted charge the service changes the amount at the provider to the list price. Discounts apply only to `MONTHLY`. A coupon whose result is zero or less, or whose currency differs from the price, is refused at checkout.
 
-A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Replacing or canceling a `PENDING` checkout gives them back.
+A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Canceling a `PENDING` subscription gives them back.
 
-A `COURTESY` code is redeemed with `POST /api/v1/orgs/{org}/products/{product}/promo-codes/redeem` `{code, offer}`. It answers 201 with the plan in force. A `PROMO` plan of the same offer is extended. With an `ACTIVE` or `PAST_DUE` subscription it answers 409 `subscription_exists`; with a `MANUAL` plan in force, 409 `plan_exists`. At checkout a `COURTESY` code answers 422 `promo_code_invalid`.
+A `COURTESY` code is redeemed with `POST /api/v1/orgs/{org}/products/{product}/promo-codes/redeem` `{code, offer}`. It answers 201 with the plan in force. A `PROMO` plan of the same offer is extended. With a live subscription it answers 409 `subscription_exists`; with a `MANUAL` plan in force, 409 `plan_exists`. At checkout a `COURTESY` code answers 422 `promo_code_invalid`.
 
 `POST /promo-codes/check` answers `{code, offers, introPrice, introMonths}` and adds `type` for every type except `INTRO_PRICE`. For `PERCENT_OFF` and `AMOUNT_OFF`, `introPrice` is the charge for the requested offer. For `COURTESY` it is 0.
 
@@ -231,11 +244,15 @@ Approved charges and `CANCELED` are final. A rejected charge older than the last
 |---|---|---|
 | `MIOT_MERCADOPAGO_ACCESS_TOKEN` | empty | Provider access token |
 | `MIOT_MERCADOPAGO_WEBHOOK_SECRET` | empty | Secret that signs notices |
-| `MIOT_BILLING_BACK_URL` | empty | Where the provider sends the buyer after paying |
+| `MIOT_BILLING_BACK_URL` | empty | Required by the provider on every subscription |
+| `MIOT_MERCADOPAGO_PUBLIC_KEY` | empty | Public key the card form uses |
+| `MIOT_BILLING_CHECKOUT_ORIGINS` | `https://trama.modulariot.com` | Web origins that read and pay checkout sessions |
 | `MIOT_MERCADOPAGO_BASE_URL` | `https://api.mercadopago.com` | Provider API |
 | `MIOT_BILLING_TRIAL_ENABLED` | `false` | Offer the trial |
 
-Without the token, the secret or the back URL, checkout answers 503 `billing_unavailable`, the webhook answers 503 and the workers do nothing. Other settings: `miot.billing.trial.days` (14, at least 1), `miot.billing.trial.offer` (`PRO`), `miot.billing.pending-ttl` (`P2D`), `miot.billing.notices.every` (10s), `miot.billing.intro-end.every` (5m), `miot.billing.pending-expiry.every` (1h).
+Without the token, the secret, the back URL or the public key, checkout sessions answer 503 `billing_unavailable`. Without the first three the webhook answers 503 and the workers do nothing. Other settings: `miot.billing.trial.days` (14, at least 1), `miot.billing.trial.offer` (`PRO`), `miot.billing.notices.every` (10s), `miot.billing.intro-end.every` (5m).
+
+The per-address limit counts the address the service sees. Behind a proxy, enable `quarkus.http.proxy.proxy-address-forwarding` or it counts the proxy.
 
 In the provider's panel, set the webhook URL to `https://<public host>/webhooks/billing/mercadopago` and select the topics `subscription_preapproval`, `subscription_authorized_payment` and `payment`.
 

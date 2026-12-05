@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
-/** Mercado Pago subscriptions without a plan ({@code /preapproval}), charged monthly or yearly. */
+/** Mercado Pago subscriptions without a plan ({@code /preapproval}), authorized on a card. */
 @ApplicationScoped
 public class MercadoPagoProvider implements BillingProvider {
 
@@ -41,6 +41,7 @@ public class MercadoPagoProvider implements BillingProvider {
     private static final String PAYMENT = "payment";
     private static final String CANCELED = "canceled";
     private static final String CANCELLED = "cancelled";
+    private static final String AUTHORIZED = "authorized";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -80,20 +81,27 @@ public class MercadoPagoProvider implements BillingProvider {
         body.put("external_reference", request.reference());
         body.put("payer_email", request.payerEmail());
         body.put("back_url", backUrl);
-        body.put(STATUS, "pending");
+        body.put(STATUS, AUTHORIZED);
+        body.put("card_token_id", request.cardToken());
         ObjectNode recurring = body.putObject(RECURRING);
         recurring.put("frequency", request.frequencyMonths());
         recurring.put("frequency_type", "months");
         recurring.put(AMOUNT, request.amount());
         recurring.put(CURRENCY, request.currency());
+        String token = request.cardToken();
         return call(() -> api.createPreapproval(bearer(), request.idempotencyKey(), body.toString()), json -> {
             String id = text(json, "id");
-            String url = text(json, "init_point");
-            if (id == null || url == null) {
-                throw new BillingProviderException(false, "Mercado Pago answered without id or init_point");
+            String status = text(json, STATUS);
+            if (id == null) {
+                throw new BillingProviderException(false, "Mercado Pago answered without id");
             }
-            return new CreatedSubscription(id, url);
-        });
+            if (!AUTHORIZED.equals(status)) {
+                throw new BillingProviderException(true, "The card was not authorized");
+            }
+            return new CreatedSubscription(id, status);
+        }).onFailure(BillingProviderException.class).transform(e -> token == null || token.isEmpty() ? e
+                : new BillingProviderException(((BillingProviderException) e).rejected(),
+                        e.getMessage().replace(token, "<card>")));
     }
 
     @Override
@@ -235,7 +243,7 @@ public class MercadoPagoProvider implements BillingProvider {
     private static SubscriptionState state(String status) {
         return switch (status == null ? "" : status) {
             case "pending" -> SubscriptionState.PENDING;
-            case "authorized" -> SubscriptionState.AUTHORIZED;
+            case AUTHORIZED -> SubscriptionState.AUTHORIZED;
             case "paused" -> SubscriptionState.PAUSED;
             case CANCELED, CANCELLED -> SubscriptionState.CANCELED;
             default -> SubscriptionState.UNKNOWN;

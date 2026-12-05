@@ -259,8 +259,8 @@ class ProductPlanApiTest {
                 .when().post("/api/v1/orgs/" + ORG + "/products/trama/trial")
                 .then().statusCode(409).body("code", is("trial_disabled"));
         given().header("Authorization", bearer(OWNER)).contentType(ContentType.JSON)
-                .body(Map.of("offer", "PRO", "payerEmail", OWNER))
-                .when().post("/api/v1/orgs/" + ORG + "/products/trama/checkout")
+                .body(Map.of("offer", "PRO"))
+                .when().post("/api/v1/orgs/" + ORG + "/products/trama/checkout-sessions")
                 .then().statusCode(503).body("code", is("billing_unavailable"));
         get(MEMBER, ORG).then().body("status", is("NONE"));
     }

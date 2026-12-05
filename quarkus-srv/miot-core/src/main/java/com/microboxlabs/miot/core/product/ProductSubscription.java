@@ -68,9 +68,6 @@ public class ProductSubscription extends PanacheEntityBase {
     @Column(name = "provider_status")
     public String providerStatus;
 
-    @Column(name = "checkout_url")
-    public String checkoutUrl;
-
     @Column(nullable = false)
     public String currency;
 
@@ -167,10 +164,6 @@ public class ProductSubscription extends PanacheEntityBase {
 
     public static Uni<List<ProductSubscription>> ofProduct(String product) {
         return find("product = ?1 order by createdAt desc", product).list();
-    }
-
-    public static Uni<List<ProductSubscription>> findPendingBefore(Instant cutoff) {
-        return find("status = ?1 and createdAt < ?2", Status.PENDING, cutoff).list();
     }
 
     public static Uni<Boolean> everActivated(Long organizationId, String product) {

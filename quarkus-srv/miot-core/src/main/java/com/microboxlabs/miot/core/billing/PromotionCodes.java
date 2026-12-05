@@ -207,7 +207,7 @@ public class PromotionCodes {
     /**
      * Redeems a COURTESY code: the organization gets the coupon's offer as a platform plan (source PROMO) for the
      * coupon's months, with no provider subscription. A PROMO plan in force is extended. 409
-     * {@code subscription_exists} while a subscription is ACTIVE or PAST_DUE, 409 {@code plan_exists} while a MANUAL
+     * {@code subscription_exists} while a subscription is live, 409 {@code plan_exists} while a MANUAL
      * plan is in force. Any other code answers {@value #INVALID_CODE}: discount codes are redeemed at checkout.
      */
     public Uni<ProductPlans.PlanView> redeem(String slug, String product, RedeemRequest body, String actor) {
@@ -235,7 +235,7 @@ public class PromotionCodes {
         String offerCode = requestedOffer == null ? offers.get(0) : requestedOffer.trim().toUpperCase(Locale.ROOT);
         Instant now = clock.instant();
         return ProductSubscription.findLive(org.id, product).flatMap(live -> {
-            if (live != null && live.status != ProductSubscription.Status.PENDING) {
+            if (live != null) {
                 throw ProductRefused.conflict("subscription_exists", "The organization already has a subscription");
             }
             return ProductPlan.find(org.id, product);

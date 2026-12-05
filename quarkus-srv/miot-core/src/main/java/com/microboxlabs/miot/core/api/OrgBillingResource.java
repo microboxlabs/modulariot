@@ -1,5 +1,6 @@
 package com.microboxlabs.miot.core.api;
 
+import com.microboxlabs.miot.core.billing.CheckoutSessions;
 import com.microboxlabs.miot.core.billing.PromotionCodes;
 import com.microboxlabs.miot.core.billing.Subscriptions;
 import com.microboxlabs.miot.core.iam.Caller;
@@ -48,16 +49,18 @@ public class OrgBillingResource {
     }
 
     private final Subscriptions subscriptions;
+    private final CheckoutSessions sessions;
     private final ProductTrials trials;
     private final PromotionCodes promos;
     private final SecurityIdentity identity;
     private final List<String> clientIdClaims;
 
     @Inject
-    public OrgBillingResource(Subscriptions subscriptions, ProductTrials trials, PromotionCodes promos,
-            SecurityIdentity identity,
+    public OrgBillingResource(Subscriptions subscriptions, CheckoutSessions sessions, ProductTrials trials,
+            PromotionCodes promos, SecurityIdentity identity,
             @ConfigProperty(name = "miot.auth.client-id-claims", defaultValue = "aud,azp") List<String> clientIdClaims) {
         this.subscriptions = subscriptions;
+        this.sessions = sessions;
         this.trials = trials;
         this.promos = promos;
         this.identity = identity;
@@ -65,15 +68,17 @@ public class OrgBillingResource {
     }
 
     @POST
-    @Path("/checkout")
-    @Operation(operationId = "checkoutProduct", summary = "Start paying an offer; answers the provider's payment URL",
-            description = "Body {offer, period, promoCode, payerEmail}. 503 billing_unavailable without provider"
-                    + " credentials.")
+    @Path("/checkout-sessions")
+    @Operation(operationId = "createCheckoutSession", summary = "Open a card checkout for the product's payment page",
+            description = "Body {offer, period, promoCode}. Answers 201 {id, expiresAt}; the session lives 15 minutes"
+                    + " and replaces an open one. 409 subscription_exists; 503 billing_unavailable without provider"
+                    + " credentials or public key.")
     @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
-    public Uni<Response> checkout(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
-            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail,
-            Subscriptions.CheckoutRequest body) {
-        return ProductResponses.ok(() -> subscriptions.checkout(organizationId, product, body, user(devEmail)));
+    public Uni<Response> createCheckoutSession(@PathParam(ORG) String organizationId,
+            @PathParam(PRODUCT) String product, @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail,
+            CheckoutSessions.CreateRequest body) {
+        return ProductResponses.respond(() -> sessions.create(organizationId, product, body, user(devEmail)),
+                Response.Status.CREATED);
     }
 
     @GET

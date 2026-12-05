@@ -11,21 +11,18 @@ import com.microboxlabs.miot.core.product.ProductSubscription;
 import com.microboxlabs.miot.core.product.ProductSubscription.Period;
 import com.microboxlabs.miot.core.product.ProductSubscription.Status;
 import io.quarkus.hibernate.reactive.panache.Panache;
-import io.quarkus.scheduler.Scheduled;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.jboss.logging.Logger;
+import java.util.function.Supplier;
 
-/** An organization owner's subscription to a product: checkout, read and cancel. */
+/** An organization's subscription to a product: create on a card, read and cancel. */
 @ApplicationScoped
 public class Subscriptions {
 
@@ -34,93 +31,100 @@ public class Subscriptions {
     public static final String AUDIT_CANCELED_BY_PLATFORM = "subscription.canceled-by-platform";
     static final int MAX_REASON = 500;
 
-    private static final Logger LOG = Logger.getLogger(Subscriptions.class);
     private static final int MAX_EMAIL = 320;
-
-    /** {@code period} is MONTHLY (default) or ANNUAL. {@code payerEmail} defaults to the caller's email. */
-    public record CheckoutRequest(String offer, String period, String promoCode, String payerEmail) {
-    }
-
-    public record CheckoutView(String url) {
-    }
 
     public record SubscriptionView(UUID id, String product, Status status, ProductPlans.OfferRef offer,
             Period period, String currency, long amount, long listAmount, String payerEmail, Instant validUntil,
-            Long introPrice, int introChargesLeft, Instant introUntil, String checkoutUrl, Instant createdAt,
-            Instant activatedAt, Instant canceledAt) {
+            Long introPrice, int introChargesLeft, Instant introUntil, Instant createdAt, Instant activatedAt,
+            Instant canceledAt) {
     }
 
     private final BillingProvider provider;
     private final PromotionCodes promos;
-    private final Duration pendingTtl;
     private final Clock clock;
 
     @Inject
-    public Subscriptions(BillingProvider provider, PromotionCodes promos,
-            @ConfigProperty(name = "miot.billing.pending-ttl", defaultValue = "P2D") Duration pendingTtl) {
-        this(provider, promos, pendingTtl, Clock.systemUTC());
+    public Subscriptions(BillingProvider provider, PromotionCodes promos) {
+        this(provider, promos, Clock.systemUTC());
     }
 
-    Subscriptions(BillingProvider provider, PromotionCodes promos, Duration pendingTtl, Clock clock) {
+    Subscriptions(BillingProvider provider, PromotionCodes promos, Clock clock) {
         this.provider = provider;
         this.promos = promos;
-        this.pendingTtl = pendingTtl;
         this.clock = clock;
     }
 
-    /** A validated checkout request. {@code code} is the normalized discount code or null. */
-    private record Order(String product, String offerCode, Period period, String payer, String code,
-            String actor) {
+    /** A validated order. {@code code} is the normalized discount code or null. */
+    record Order(String product, String offerCode, Period period, String payer, String code, String actor) {
     }
 
-    /** What checkout resolved inside its transaction. */
-    private record Context(Organization org, ProductOffer offer, ProductPrice price, ProductSubscription live,
-            PromotionCode known) {
+    /** What an order resolved inside its transaction; {@code usable} is null without a code. */
+    record Context(Organization org, ProductOffer offer, ProductPrice price, PromotionCodes.Usable usable) {
+
+        long firstAmount() {
+            return usable == null ? price.amount : introAmount(usable, price);
+        }
     }
 
     /**
-     * Creates the subscription PENDING and its counterpart at the provider; answers the provider's checkout URL.
-     * A repeated request with the same offer, period, payer and code answers the same URL.
+     * Validates an order. {@code period} is MONTHLY (default) or ANNUAL; a discount code is for MONTHLY only. 503
+     * {@code billing_unavailable} without provider credentials.
      */
-    public Uni<CheckoutView> checkout(String slug, String product, CheckoutRequest body, String actorEmail) {
-        Order order;
-        try {
-            order = order(product, body, actorEmail);
-        } catch (ProductRefused e) {
-            return Uni.createFrom().failure(e);
-        }
-        return Panache.withTransaction(() -> context(slug, order).flatMap(ctx -> start(order, ctx, true)))
-                .flatMap(view -> view != null ? Uni.createFrom().item(view)
-                        : Panache.withTransaction(() -> context(slug, order).flatMap(ctx -> start(order, ctx, false))));
-    }
-
-    /** Locks the organization and its live subscription. Needs a transaction. */
-    private Uni<Context> context(String slug, Order order) {
-        return ProductOffers.lockOnSaleForSelection(order.product())
-                .flatMap(p -> ProductOffers.requireSelectable(order.product(), order.offerCode()))
-                .flatMap(offer -> ProductOffers.salePrice(offer, order.period(), provider.name())
-                        .flatMap(price -> ProductOffers.organization(slug)
-                                .flatMap(ProductPlans::lockedTopLevel)
-                                .flatMap(org -> ProductSubscription.lockLive(org.id, order.product())
-                                        .flatMap(live -> (order.code() == null
-                                                ? Uni.createFrom().<PromotionCode>nullItem()
-                                                : PromotionCode.findByCode(order.code()))
-                                                .map(known -> new Context(org, offer, price, live, known))))));
-    }
-
-    private Order order(String product, CheckoutRequest body, String actorEmail) {
+    Order order(String product, String offer, String period, String promoCode, String payer, String actor) {
         if (!provider.configured()) {
             throw unavailable();
         }
-        if (body == null || body.offer() == null || body.offer().isBlank()) {
+        if (offer == null || offer.isBlank()) {
             throw ProductRefused.badRequest("offer is required");
         }
-        Period period = period(body.period());
-        String code = PromotionCodes.normalize(body.promoCode());
-        if (code != null && period != Period.MONTHLY) {
+        Period p = period(period);
+        String code = PromotionCodes.normalize(promoCode);
+        if (code != null && p != Period.MONTHLY) {
             throw PromotionCodes.invalidCode();
         }
-        return new Order(product, body.offer(), period, payerEmail(body.payerEmail(), actorEmail), code, actorEmail);
+        return new Order(product, offer, p, payerEmail(payer), code, actor);
+    }
+
+    /**
+     * Locks the product against archival, the organization and its live subscription. 409
+     * {@code subscription_exists} while the organization has a live subscription; 422 for an offer not sold online or
+     * a code it may not use. Needs a transaction.
+     */
+    Uni<Context> context(Supplier<Uni<Organization>> organization, Order order) {
+        return ProductOffers.lockOnSaleForSelection(order.product())
+                .flatMap(p -> ProductOffers.requireSelectable(order.product(), order.offerCode()))
+                .flatMap(offer -> ProductOffers.salePrice(offer, order.period(), provider.name())
+                        .flatMap(price -> organization.get()
+                                .flatMap(ProductPlans::lockedTopLevel)
+                                .flatMap(org -> ProductSubscription.lockLive(org.id, order.product())
+                                        .flatMap(live -> {
+                                            if (live != null) {
+                                                throw ProductRefused.conflict("subscription_exists",
+                                                        "The organization already has a subscription");
+                                            }
+                                            return usable(order, org, price);
+                                        })
+                                        .map(u -> new Context(org, offer, price, u)))));
+    }
+
+    /**
+     * Creates the subscription PENDING, takes its code's redemption and has the provider charge the card; the first
+     * approved charge activates it. Needs the transaction {@link #context} ran in.
+     */
+    Uni<ProductSubscription> subscribe(Order order, Context ctx, String cardToken) {
+        PromotionCodes.Usable u = ctx.usable();
+        return newSubscription(order, ctx).<ProductSubscription>persist()
+                .call(saved -> Panache.flush())
+                .call(saved -> u == null ? Uni.createFrom().voidItem()
+                        : promos.take(u, ctx.org().id, saved.id, saved.offer, null, order.actor()))
+                .flatMap(sub -> provider.create(new BillingProvider.NewSubscription(sub.id.toString(),
+                                reason(ctx.offer(), order.period()), sub.payerEmail, sub.currentAmount, sub.currency,
+                                order.period().months, cardToken, sub.id.toString()))
+                        .flatMap(created -> {
+                            sub.externalId = created.externalId();
+                            sub.providerStatus = created.rawStatus();
+                            return audit(ctx.org(), order.actor(), AUDIT_CHECKOUT, sub, null).replaceWith(sub);
+                        }));
     }
 
     public Uni<SubscriptionView> current(String slug, String product) {
@@ -183,61 +187,13 @@ public class Subscriptions {
         return ProductRefused.notFound("subscription_not_found", "No such live subscription");
     }
 
-    /**
-     * Answers the checkout URL. A PENDING checkout with other values is canceled in its own transaction first, and
-     * the answer is null: the caller starts again in a new transaction.
-     */
-    private Uni<CheckoutView> start(Order order, Context ctx, boolean mayReplace) {
-        ProductSubscription live = ctx.live();
-        if (live != null && (live.status != Status.PENDING || !mayReplace) && !sameCheckout(live, order, ctx)) {
-            throw ProductRefused.conflict("subscription_exists", "The organization already has a subscription");
-        }
-        if (sameCheckout(live, order, ctx)) {
-            if (ctx.known() != null && !ctx.known().matchesEmail(order.actor())) {
-                throw PromotionCodes.invalidCode();
-            }
-            return Uni.createFrom().item(new CheckoutView(live.checkoutUrl));
-        }
-        if (live != null) {
-            return cancelLive(live).replaceWith((CheckoutView) null);
-        }
-        return usable(order, ctx)
-                .flatMap(u -> newSubscription(order, ctx, u).<ProductSubscription>persist()
-                        .call(saved -> Panache.flush())
-                        .call(saved -> u == null ? Uni.createFrom().voidItem()
-                                : promos.take(u, ctx.org().id, saved.id, saved.offer, null, order.actor())))
-                .flatMap(sub -> provider.create(new BillingProvider.NewSubscription(sub.id.toString(),
-                                reason(ctx.offer(), order.period()), sub.payerEmail, sub.currentAmount, sub.currency,
-                                order.period().months, sub.id.toString()))
-                        .onFailure(BillingProviderException.class).transform(Subscriptions::refused)
-                        .flatMap(created -> {
-                            sub.externalId = created.externalId();
-                            sub.checkoutUrl = created.checkoutUrl();
-                            sub.providerStatus = "pending";
-                            return audit(ctx.org(), order.actor(), AUDIT_CHECKOUT, sub, null)
-                                    .replaceWith(new CheckoutView(sub.checkoutUrl));
-                        }));
-    }
-
-    private static boolean sameCheckout(ProductSubscription live, Order order, Context ctx) {
-        if (live == null || live.status != Status.PENDING || live.checkoutUrl == null) {
-            return false;
-        }
-        boolean sameCode = order.code() == null
-                ? live.promotionCodeId == null
-                : ctx.known() != null && ctx.known().id.equals(live.promotionCodeId);
-        return sameCode && live.offer.equals(ctx.offer().code()) && live.period == order.period()
-                && live.payerEmail.equals(order.payer());
-    }
-
-    /** The order's code when the organization may use it on the offer, or null without a code. */
-    private Uni<PromotionCodes.Usable> usable(Order order, Context ctx) {
+    private Uni<PromotionCodes.Usable> usable(Order order, Organization org, ProductPrice price) {
         if (order.code() == null) {
             return Uni.createFrom().nullItem();
         }
-        return promos.usable(ctx.org().id, order.product(), order.code(), ctx.offer().code(), order.actor())
+        return promos.usable(org.id, order.product(), order.code(), order.offerCode(), order.actor())
                 .invoke(u -> {
-                    if (introAmount(u, ctx.price()) == Discount.NOT_APPLICABLE) {
+                    if (introAmount(u, price) == Discount.NOT_APPLICABLE) {
                         throw PromotionCodes.invalidCode();
                     }
                 });
@@ -247,7 +203,8 @@ public class Subscriptions {
         return Discount.introAmount(u.coupon(), price.amount, price.currency);
     }
 
-    private ProductSubscription newSubscription(Order order, Context ctx, PromotionCodes.Usable u) {
+    private ProductSubscription newSubscription(Order order, Context ctx) {
+        PromotionCodes.Usable u = ctx.usable();
         Instant now = clock.instant();
         ProductSubscription sub = new ProductSubscription();
         sub.id = UUID.randomUUID();
@@ -296,34 +253,6 @@ public class Subscriptions {
                 .onFailure(BillingProviderException.class).transform(Subscriptions::refused);
     }
 
-    @Scheduled(every = "${miot.billing.pending-expiry.every:1h}", delayed = "5m",
-            concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
-    Uni<Void> scheduledExpiry() {
-        if (!provider.configured()) {
-            return Uni.createFrom().voidItem();
-        }
-        return expireStale().replaceWithVoid();
-    }
-
-    /** Cancels checkouts left PENDING longer than {@code miot.billing.pending-ttl}; answers how many. */
-    public Uni<Integer> expireStale() {
-        Instant cutoff = clock.instant().minus(pendingTtl);
-        return Panache.withSession(() -> ProductSubscription.findPendingBefore(cutoff)).flatMap(rows -> {
-            Uni<Integer> chain = Uni.createFrom().item(0);
-            for (ProductSubscription row : rows) {
-                chain = chain.flatMap(n -> Panache.withTransaction(() -> ProductSubscription.lockById(row.id)
-                                .flatMap(sub -> sub == null || sub.status != Status.PENDING
-                                        ? Uni.createFrom().item(n)
-                                        : cancelLive(sub).replaceWith(n + 1)))
-                        .onFailure().recoverWithItem(e -> {
-                            LOG.warnf("Expiring checkout %s failed: %s", row.id, e.getMessage());
-                            return n;
-                        }));
-            }
-            return chain;
-        });
-    }
-
     /** Marks the subscription CANCELED; a PENDING one gives back its code redemption. Flushes. */
     private Uni<ProductSubscription> cancelLocal(ProductSubscription sub) {
         return PromotionCodes.release(sub).map(n -> {
@@ -357,8 +286,7 @@ public class Subscriptions {
         return ProductOffer.byCode(s.product, s.offer).map(offer -> new SubscriptionView(s.id, s.product, s.status,
                 new ProductPlans.OfferRef(s.offer, offer == null ? s.offer : offer.name), s.period, s.currency,
                 s.currentAmount, s.listAmount, s.payerEmail, s.paidUntil, s.introPrice, s.introChargesLeft,
-                s.introUntil, s.status == Status.PENDING ? s.checkoutUrl : null, s.createdAt, s.activatedAt,
-                s.canceledAt));
+                s.introUntil, s.createdAt, s.activatedAt, s.canceledAt));
     }
 
     private static Uni<Void> audit(Organization org, String actor, String action, ProductSubscription sub,
@@ -396,8 +324,8 @@ public class Subscriptions {
         }
     }
 
-    private static String payerEmail(String given, String actorEmail) {
-        String email = given == null || given.isBlank() ? actorEmail : given.trim();
+    private static String payerEmail(String given) {
+        String email = given == null ? null : given.trim();
         if (!looksLikeEmail(email)) {
             throw ProductRefused.badRequest("payerEmail must be an email address");
         }

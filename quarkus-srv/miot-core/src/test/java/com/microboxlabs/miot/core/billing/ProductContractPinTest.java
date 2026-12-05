@@ -26,7 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * The JSON the desktop app and the site read: the public offers, the code check, checkout and the platform's
+ * The JSON the desktop app and the site read: the public offers, the code check, card checkout and the platform's
  * discount code endpoints. These literals were taken from trunk before the billing model changed.
  */
 @QuarkusTest
@@ -73,7 +73,7 @@ class ProductContractPinTest {
         BillingTestProfile.MercadoPagoMock.server().resetAll();
         BillingTestProfile.MercadoPagoMock.server().stubFor(post(urlEqualTo("/preapproval"))
                 .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
-                        .withBody("{\"id\":\"pin-1\",\"init_point\":\"https://mp.test/pay/pin-1\"}")));
+                        .withBody("{\"id\":\"pin-1\",\"status\":\"authorized\"}")));
     }
 
     @AfterEach
@@ -132,11 +132,12 @@ class ProductContractPinTest {
         assertEquals(Map.of("error", "The code is not valid", "code", "promo_code_invalid"),
                 JsonPath.from(refused).getMap(""));
 
-        given().header("Authorization", bearer(OWNER)).contentType(ContentType.JSON)
-                .body(Map.of("offer", "PRO", "promoCode", "pin-intro", "payerEmail", OWNER))
-                .when().post(base() + "/checkout")
-                .then().statusCode(200).body("url", is("https://mp.test/pay/pin-1"))
-                .body("size()", is(1));
+        String session = given().header("Authorization", bearer(OWNER)).contentType(ContentType.JSON)
+                .body(Map.of("offer", "PRO", "promoCode", "pin-intro"))
+                .when().post(base() + "/checkout-sessions")
+                .then().statusCode(201).body("size()", is(2)).extract().path("id");
+        assertEquals("{\"status\":\"PENDING\"}", CardCheckout.pay(session, OWNER).then().statusCode(200).extract()
+                .asString());
 
         given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL))
                 .when().get("/api/v1/platform/products/trama/promo-codes")

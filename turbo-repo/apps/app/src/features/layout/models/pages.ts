@@ -124,6 +124,9 @@ export function visiblePages(
 
 const HARNESS_SETTINGS_HREF = "/users/settings/harness";
 const PLATFORM_SETTINGS_HREF = "/users/settings/platform";
+const PRODUCTS_SETTINGS_HREF = "/users/settings/products";
+/** Settings entries only platform owners may open. */
+const PLATFORM_OWNER_HREFS = [PLATFORM_SETTINGS_HREF, PRODUCTS_SETTINGS_HREF];
 const GPS_SETTINGS_HREF = "/users/settings/gps";
 const FLEET_HREF = "/fleet";
 export const HARNESS_LEARNING_HREF = "/harness/learning";
@@ -197,7 +200,9 @@ export function filterSettings(
       if (!gates.harness && item.href === HARNESS_SETTINGS_HREF) return false;
       if (!gates.trainer && item.href === HARNESS_LEARNING_HREF) return false;
       if (!gates.gps && item.href === GPS_SETTINGS_HREF) return false;
-      return gates.platformOwner || item.href !== PLATFORM_SETTINGS_HREF;
+      return (
+        gates.platformOwner || !PLATFORM_OWNER_HREFS.includes(item.href ?? "")
+      );
     }),
   }));
 }

@@ -8,27 +8,23 @@ import {
 } from "../../product-route";
 
 /**
- * GET  /api/admin/platform/products/[product]/promo-codes — the product's discount codes
- * POST /api/admin/platform/products/[product]/promo-codes — create one
+ * GET  /api/admin/platform/products/[product]/coupons — the product's coupons
+ * POST … — create one
  *
- * Proxies to Quarkus `/api/v1/platform/products/{product}/promo-codes`. Platform owners only.
+ * Proxies to Quarkus `/api/v1/platform/products/{product}/coupons`. Platform owners only.
  */
 interface RouteParams {
   params: Promise<{ product: string }>;
 }
 
-const CONTEXT = "/api/admin/platform/products/promo-codes";
-
-function upstream(product: string): string {
-  return `/api/v1/platform/products/${product}/promo-codes`;
-}
+const CONTEXT = "/api/admin/platform/products/coupons";
 
 export async function GET(_request: Request, { params }: RouteParams) {
   const refused = await refusedUnlessOwner(CONTEXT);
   if (refused) return refused;
   const { product } = await params;
   if (!validProduct(product)) return invalidPath();
-  return forwardToQuarkus(upstream(product));
+  return forwardToQuarkus(`/api/v1/platform/products/${product}/coupons`);
 }
 
 export async function POST(request: Request, { params }: RouteParams) {
@@ -38,7 +34,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   if (!validProduct(product)) return invalidPath();
   const parsed = await readJson(request);
   if (!parsed) return invalidJson();
-  return forwardToQuarkus(upstream(product), {
+  return forwardToQuarkus(`/api/v1/platform/products/${product}/coupons`, {
     method: "POST",
     body: parsed.body,
   });

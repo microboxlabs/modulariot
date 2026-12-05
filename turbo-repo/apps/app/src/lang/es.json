@@ -1455,8 +1455,7 @@
           "access": "Acceso",
           "ai": "IA",
           "geocoding": "Geocodificación",
-          "telephony": "Telefonía",
-          "products": "Productos"
+          "telephony": "Telefonía"
         },
         "notOwnerTitle": "No tienes acceso a esta sección",
         "notOwnerBody": "Solo quienes administran la plataforma pueden ver y cambiar estos ajustes.",
@@ -2138,57 +2137,6 @@
               "CHARGE_DESC": "Mayor cobro"
             }
           }
-        },
-        "products": {
-          "promoCodes": {
-            "menuTitle": "Códigos de descuento",
-            "menuHint": "Códigos de Trama con precio de entrada",
-            "title": "Códigos de descuento de Trama",
-            "description": "Un código da un precio de entrada por algunos meses en las ofertas que nombra. Una organización lo usa una sola vez.",
-            "columns": {
-              "code": "Código",
-              "offers": "Ofertas",
-              "introPrice": "Precio de entrada",
-              "introMonths": "Meses",
-              "redemptions": "Usos / máximo",
-              "validity": "Vigencia",
-              "status": "Estado"
-            },
-            "active": "Activo",
-            "inactive": "Inactivo",
-            "deactivate": "Desactivar",
-            "deactivateConfirm": "Confirmar desactivación",
-            "cancel": "Cancelar",
-            "deactivated": "Se desactivó {code}.",
-            "deactivateError": "No se pudo desactivar.",
-            "empty": "Aún no hay códigos.",
-            "loadError": "No se pudieron cargar los códigos.",
-            "createTitle": "Nuevo código",
-            "fields": {
-              "code": "Código",
-              "offers": "Ofertas",
-              "introPrice": "Precio de entrada (mensual, entero)",
-              "introMonths": "Meses con precio de entrada (1 a 24)",
-              "maxRedemptions": "Usos máximos (vacío: sin límite)",
-              "validFrom": "Vigente desde",
-              "validUntil": "Vigente hasta"
-            },
-            "datesHelp": "Las fechas son en UTC: desde el inicio del día de \"Vigente desde\" hasta el final del día de \"Vigente hasta\". Vacías: sin límite.",
-            "noOffers": "Trama no tiene ofertas que se vendan en línea.",
-            "offersLoadError": "No se pudieron cargar las ofertas.",
-            "create": "Crear código",
-            "creating": "Creando…",
-            "created": "Se creó {code}.",
-            "createError": "No se pudo crear el código.",
-            "errors": {
-              "code": "El código tiene 3 a 40 letras, dígitos, guiones o guiones bajos.",
-              "offers": "Elige al menos una oferta.",
-              "introPrice": "El precio de entrada debe ser un entero mayor que cero.",
-              "introMonths": "Los meses deben ser un entero entre 1 y 24.",
-              "maxRedemptions": "Los usos máximos deben ser un entero mayor que cero, o quedar vacíos.",
-              "window": "\"Vigente hasta\" debe ser posterior a \"Vigente desde\"."
-            }
-          }
         }
       },
       "organizations": {
@@ -2430,19 +2378,10 @@
             "SUBSCRIPTION": "Suscripción",
             "TRIAL": "Prueba"
           },
-          "chooseOffer": "Elige una oferta",
-          "formHelp": "Asignar un plan manual. Fecha en UTC, hasta el final del día; vacía: sin término.",
           "subAccount": "Es una subcuenta y usa el plan de {parent}. Asigna el plan en la organización padre.",
-          "save": "Asignar plan",
-          "saving": "Guardando…",
-          "saved": "Se asignó el plan.",
-          "saveError": "No se pudo asignar el plan.",
           "loadError": "No se pudo cargar el plan.",
-          "offersLoadError": "No se pudieron cargar las ofertas.",
-          "errors": {
-            "offer": "Elige una oferta.",
-            "validUntil": "La fecha debe ser hoy o posterior."
-          }
+          "manage": "Gestionar en Productos",
+          "readOnlyHelp": "El plan se asigna en Ajustes › Productos › Trama › Suscriptores."
         }
       },
       "mailTemplates": {
@@ -2828,7 +2767,8 @@
         "communications": "Comunicaciones",
         "gps": "GPS",
         "symptomTemplates": "Plantillas de síntomas",
-        "messageTemplates": "Plantillas de mensajes"
+        "messageTemplates": "Plantillas de mensajes",
+        "products": "Productos"
       },
       "symptoms": {
         "config": {
@@ -5441,6 +5381,432 @@
             "WHATSAPP_TEMPLATE": "Plantilla WhatsApp"
           }
         }
+      },
+      "products": {
+        "title": "Productos",
+        "description": "Los productos de la plataforma: planes y precios, promociones y suscriptores.",
+        "notOwnerTitle": "Solo para dueños de la plataforma",
+        "notOwnerBody": "Esta sección administra productos de toda la plataforma. Pide acceso a un dueño de la plataforma.",
+        "viewCards": "Tarjetas",
+        "viewList": "Lista",
+        "add": "Nuevo producto",
+        "search": "Buscar por código, nombre o descripción",
+        "loadError": "No se pudieron cargar los productos.",
+        "empty": "Aún no hay productos.",
+        "noMatches": "Ningún producto coincide con los filtros.",
+        "open": "Abrir",
+        "edit": "Editar",
+        "back": "Productos",
+        "notFound": "No existe el producto {code}.",
+        "filters": {
+          "status": "Estado",
+          "type": "Tipo",
+          "state": "Vigencia",
+          "plan": "Plan",
+          "source": "Origen"
+        },
+        "statuses": {
+          "ACTIVE": "Activo",
+          "ARCHIVED": "Archivado"
+        },
+        "columns": {
+          "code": "Código",
+          "name": "Nombre",
+          "description": "Descripción",
+          "status": "Estado",
+          "updated": "Actualizado"
+        },
+        "form": {
+          "createTitle": "Nuevo producto",
+          "editTitle": "Editar {name}",
+          "code": "Código",
+          "codeHelp": "2 a 32 minúsculas, dígitos o guiones; empieza con una letra. No cambia después.",
+          "name": "Nombre",
+          "description": "Descripción",
+          "status": "Estado",
+          "archivedHelp": "Un producto archivado no se vende ni se canjea; los planes y suscripciones vigentes siguen.",
+          "save": "Guardar",
+          "create": "Crear producto",
+          "cancel": "Cancelar",
+          "created": "Se creó {name}.",
+          "saved": "Se guardó {name}.",
+          "saveError": "No se pudo guardar el producto.",
+          "errors": {
+            "code": "El código tiene 2 a 32 minúsculas, dígitos o guiones y empieza con una letra.",
+            "name": "El nombre es obligatorio, hasta 80 caracteres.",
+            "description": "La descripción tiene hasta 500 caracteres."
+          }
+        },
+        "tabs": {
+          "summary": "Resumen",
+          "plans": "Planes y precios",
+          "promotions": "Promociones",
+          "subscribers": "Suscriptores"
+        },
+        "summary": {
+          "organizations": "Organizaciones con plan",
+          "activeSubscriptions": "Suscripciones activas",
+          "monthlyRecurring": "Ingreso mensual recurrente",
+          "monthlyRecurringHelp": "Suma de los cobros actuales de las suscripciones activas; una anual cuenta como un doceavo.",
+          "byOffer": "Organizaciones por plan",
+          "bySource": "Organizaciones por origen del plan",
+          "redemptions": "Canjes por cupón",
+          "none": "Sin datos.",
+          "loadError": "No se pudo cargar el resumen."
+        },
+        "plans": {
+          "loadError": "No se pudieron cargar los planes.",
+          "empty": "El producto no tiene planes.",
+          "limits": "Límites",
+          "features": "Funciones",
+          "prices": "Precios",
+          "noPrices": "Sin precios activos.",
+          "unlimited": "Sin límite",
+          "visible": "Visible",
+          "hidden": "Oculto",
+          "purchasable": "Se vende en línea",
+          "notPurchasable": "No se vende en línea",
+          "editPrices": "Editar precios",
+          "limitNames": {
+            "members": "Miembros",
+            "sharedBoards": "Tableros compartidos",
+            "invitedReaders": "Lectores invitados",
+            "minRefreshSeconds": "Refresco mínimo (s)"
+          },
+          "featureNames": {
+            "platformConnection": "Conexión a la plataforma",
+            "teams": "Equipos",
+            "earlyAccess": "Acceso anticipado",
+            "saml": "SAML",
+            "emailSupport": "Soporte por correo",
+            "prioritySupport": "Soporte prioritario",
+            "invoice": "Factura"
+          },
+          "periods": {
+            "MONTHLY": "Mensual",
+            "ANNUAL": "Anual"
+          },
+          "columns": {
+            "currency": "Moneda",
+            "period": "Periodo",
+            "amount": "Monto",
+            "providers": "Medios de pago",
+            "active": "Estado"
+          },
+          "active": "Activo",
+          "inactive": "Inactivo",
+          "editor": {
+            "title": "Precios de {offer}",
+            "help": "Estos son los precios activos del plan. Un precio que quites se desactiva; las suscripciones vigentes conservan el precio con que se compraron.",
+            "currency": "Moneda",
+            "period": "Periodo",
+            "amount": "Monto (entero)",
+            "providers": "Medios de pago",
+            "add": "Agregar precio",
+            "remove": "Quitar",
+            "save": "Guardar precios",
+            "cancel": "Cancelar",
+            "saved": "Se guardaron los precios de {offer}.",
+            "saveError": "No se pudieron guardar los precios.",
+            "changed": "Los precios cambiaron. Cierra el editor y vuelve a abrirlo para cargar los precios actuales.",
+            "errors": {
+              "currency": "Fila {row}: la moneda es un código de tres letras.",
+              "amount": "Fila {row}: el monto es un entero mayor que cero.",
+              "providers": "Fila {row}: elige al menos un medio de pago.",
+              "duplicate": "Fila {row}: ya hay un precio con esa moneda y periodo."
+            }
+          }
+        },
+        "coupons": {
+          "add": "Nuevo cupón",
+          "search": "Buscar cupón por nombre o plan",
+          "loadError": "No se pudieron cargar los cupones.",
+          "empty": "Aún no hay cupones.",
+          "noMatches": "Ningún cupón coincide con los filtros.",
+          "types": {
+            "INTRO_PRICE": "Precio de entrada",
+            "PERCENT_OFF": "Porcentaje de descuento",
+            "AMOUNT_OFF": "Monto de descuento",
+            "COURTESY": "Cortesía"
+          },
+          "states": {
+            "active": "Activo",
+            "inactive": "Inactivo"
+          },
+          "amountOff": "menos",
+          "courtesyValue": "Plan sin cobro",
+          "months": "{months} meses",
+          "columns": {
+            "name": "Cupón",
+            "type": "Tipo",
+            "value": "Valor",
+            "months": "Meses",
+            "offers": "Planes",
+            "validity": "Vigencia",
+            "uses": "Canjes / máximo",
+            "state": "Estado"
+          },
+          "open": "Ver códigos",
+          "edit": "Editar",
+          "deactivate": "Desactivar",
+          "deactivateTitle": "¿Desactivar el cupón {name}?",
+          "deactivateBody": "Ningún código del cupón se podrá canjear de nuevo. Los canjes hechos se mantienen.",
+          "deactivated": "Se desactivó {name}.",
+          "deactivateError": "No se pudo desactivar el cupón.",
+          "form": {
+            "createTitle": "Nuevo cupón",
+            "editTitle": "Editar {name}",
+            "name": "Nombre",
+            "type": "Tipo",
+            "typeHelp": {
+              "INTRO_PRICE": "Los primeros meses se cobra el valor indicado.",
+              "PERCENT_OFF": "Los primeros meses se cobra el precio menos el porcentaje.",
+              "AMOUNT_OFF": "Los primeros meses se cobra el precio menos el monto.",
+              "COURTESY": "Da el plan por los meses indicados, sin suscripción ni cobro."
+            },
+            "value": "Valor",
+            "percent": "Porcentaje (1 a 99)",
+            "currency": "Moneda",
+            "months": "Meses (1 a 36)",
+            "offers": "Planes",
+            "validFrom": "Vigente desde",
+            "validUntil": "Vigente hasta",
+            "maxRedemptions": "Canjes máximos (vacío: sin límite)",
+            "datesHelp": "Fechas en UTC: desde el inicio del día de \"Vigente desde\" hasta el final del día de \"Vigente hasta\". Vacías: sin límite.",
+            "fixedHelp": "El tipo, el valor, la moneda y los meses no cambian después de crear el cupón.",
+            "noOffers": "El producto no tiene planes.",
+            "create": "Crear cupón",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "created": "Se creó {name}.",
+            "saved": "Se guardó {name}.",
+            "saveError": "No se pudo guardar el cupón.",
+            "errors": {
+              "name": "El nombre es obligatorio, hasta 80 caracteres.",
+              "value": "El valor no es válido para este tipo de cupón.",
+              "currency": "La moneda es un código de tres letras.",
+              "months": "Los meses deben ser un entero entre 1 y 36.",
+              "offers": "Elige al menos un plan.",
+              "maxRedemptions": "Los canjes máximos deben ser un entero mayor que cero, o quedar vacíos.",
+              "window": "\"Vigente hasta\" debe ser posterior a \"Vigente desde\"."
+            }
+          }
+        },
+        "codes": {
+          "title": "Códigos de {name}",
+          "close": "Cerrar",
+          "tabCodes": "Códigos",
+          "tabRedemptions": "Canjes",
+          "add": "Nuevo código",
+          "generate": "Generar lote",
+          "search": "Buscar código",
+          "state": "Estado",
+          "states": {
+            "true": "Activos",
+            "false": "Inactivos"
+          },
+          "loadError": "No se pudieron cargar los códigos.",
+          "empty": "El cupón aún no tiene códigos.",
+          "noMatches": "Ningún código coincide con los filtros.",
+          "columns": {
+            "code": "Código",
+            "uses": "Canjes / máximo",
+            "restriction": "Restringido a",
+            "expires": "Vence",
+            "state": "Estado"
+          },
+          "anyone": "Cualquiera",
+          "sharedLimit": "{used} / {limit} compartidos",
+          "active": "Activo",
+          "inactive": "Inactivo",
+          "copy": "Copiar",
+          "copied": "Se copió {code}.",
+          "deactivate": "Desactivar",
+          "deactivateTitle": "¿Desactivar el código {code}?",
+          "deactivateBody": "El código no se podrá canjear de nuevo. Los canjes hechos se mantienen.",
+          "deactivated": "Se desactivó {code}.",
+          "deactivateError": "No se pudo desactivar el código.",
+          "inactiveCoupon": "El cupón está inactivo: sus códigos no se canjean y no se pueden crear nuevos.",
+          "form": {
+            "title": "Nuevo código",
+            "code": "Código (vacío: se genera)",
+            "codeHelp": "3 a 40 letras, dígitos, guiones o guiones bajos. Se guarda en mayúsculas.",
+            "maxRedemptions": "Canjes máximos (vacío: los del cupón)",
+            "restriction": "¿Quién puede canjearlo?",
+            "restrictions": {
+              "none": "Cualquier organización",
+              "organization": "Una organización",
+              "email": "Un correo"
+            },
+            "organization": "Organización",
+            "chooseOrganization": "Elige una organización",
+            "noMatches": "Ninguna organización coincide.",
+            "refine": "Hay {count} más; escribe para acotar.",
+            "email": "Correo",
+            "expiresAt": "Vence (fin del día UTC; vacío: no vence)",
+            "create": "Crear código",
+            "cancel": "Cancelar",
+            "created": "Se creó {code}.",
+            "saveError": "No se pudo crear el código.",
+            "errors": {
+              "code": "El código tiene 3 a 40 letras, dígitos, guiones o guiones bajos.",
+              "maxRedemptions": "Los canjes máximos deben ser un entero mayor que cero, o quedar vacíos.",
+              "organization": "Elige una organización.",
+              "email": "Escribe un correo válido.",
+              "expiresAt": "La fecha debe ser hoy o posterior."
+            }
+          },
+          "batch": {
+            "title": "Generar códigos de un uso",
+            "count": "Cantidad (1 a 500)",
+            "prefix": "Prefijo (opcional, hasta 20 letras o dígitos)",
+            "expiresAt": "Vencen (fin del día UTC; vacío: no vencen)",
+            "help": "Cada código se canjea una sola vez.",
+            "generate": "Generar",
+            "cancel": "Cancelar",
+            "generated": "Se generaron {count} códigos.",
+            "saveError": "No se pudieron generar los códigos.",
+            "resultTitle": "Códigos generados",
+            "copyAll": "Copiar todos",
+            "copiedAll": "Se copiaron {count} códigos.",
+            "done": "Listo",
+            "errors": {
+              "count": "La cantidad es un entero entre 1 y 500.",
+              "prefix": "El prefijo tiene hasta 20 letras o dígitos.",
+              "expiresAt": "La fecha debe ser hoy o posterior."
+            }
+          },
+          "redemptions": {
+            "search": "Buscar por código",
+            "loadError": "No se pudieron cargar los canjes.",
+            "empty": "El cupón aún no tiene canjes.",
+            "columns": {
+              "code": "Código",
+              "organization": "Organización",
+              "offer": "Plan",
+              "result": "Resultado",
+              "by": "Canjeado por",
+              "at": "Fecha"
+            },
+            "subscription": "Suscripción",
+            "planUntil": "Plan hasta {date}"
+          }
+        },
+        "subscribers": {
+          "search": "Buscar organización por nombre o identificador",
+          "assign": "Asignar plan",
+          "loadError": "No se pudieron cargar los suscriptores.",
+          "empty": "Ninguna organización tiene plan, suscripción o prueba de este producto.",
+          "noMatches": "Ninguna organización coincide con los filtros.",
+          "columns": {
+            "organization": "Organización",
+            "members": "Miembros",
+            "plan": "Plan",
+            "subscription": "Suscripción",
+            "amount": "Monto",
+            "paidUntil": "Pagado hasta",
+            "lastCharge": "Último cobro"
+          },
+          "members": "{count} miembros",
+          "noSubscription": "Sin suscripción",
+          "planStatuses": {
+            "NONE": "Sin plan",
+            "TRIAL": "Prueba",
+            "ACTIVE": "Activo",
+            "PAST_DUE": "Pago pendiente",
+            "CANCELED": "Cancelado",
+            "PENDING": "Pago no completado"
+          },
+          "subscriptionStatuses": {
+            "PENDING": "Pago no completado",
+            "ACTIVE": "Activa",
+            "PAST_DUE": "Pago pendiente",
+            "CANCELED": "Cancelada"
+          },
+          "sources": {
+            "SUBSCRIPTION": "Suscripción",
+            "TRIAL": "Prueba",
+            "MANUAL": "Manual (cortesía)",
+            "PROMO": "Promoción"
+          },
+          "pager": "{from}–{to} de {total}",
+          "previous": "Anterior",
+          "next": "Siguiente",
+          "open": "Ver detalle"
+        },
+        "subscriber": {
+          "close": "Cerrar",
+          "plan": "Plan",
+          "subscription": "Suscripción",
+          "usage": "Uso",
+          "facts": {
+            "offer": "Plan",
+            "status": "Estado",
+            "source": "Origen",
+            "validUntil": "Vigente hasta",
+            "members": "Miembros",
+            "period": "Periodo",
+            "amount": "Cobro actual",
+            "listAmount": "Precio de lista",
+            "paidUntil": "Pagado hasta",
+            "lastCharge": "Último cobro",
+            "promotionCode": "Código usado",
+            "createdAt": "Creada",
+            "canceledAt": "Cancelada",
+            "canceledBy": "Cancelada por",
+            "cancelReason": "Motivo"
+          },
+          "noEnd": "Sin término",
+          "noSubscription": "La organización no tiene suscripción de este producto.",
+          "cancel": "Cancelar suscripción",
+          "cancelTitle": "Cancelar la suscripción de {org}",
+          "cancelBody": "Se cancela la suscripción al plan {plan} en el medio de pago. La organización mantiene el acceso hasta el fin del periodo pagado ({date}). No se puede deshacer.",
+          "cancelBodyWithoutPaidPeriod": "Se cancela la suscripción al plan {plan} en el medio de pago. No se puede deshacer.",
+          "reason": "Motivo (obligatorio, queda registrado)",
+          "reasonError": "Escribe el motivo, hasta 500 caracteres.",
+          "confirmCancel": "Cancelar suscripción",
+          "keep": "Volver",
+          "canceled": "Se canceló la suscripción de {org}.",
+          "cancelError": "No se pudo cancelar la suscripción.",
+          "range": "Periodo",
+          "ranges": {
+            "7": "Últimos 7 días",
+            "30": "Últimos 30 días",
+            "90": "Últimos 90 días",
+            "365": "Último año"
+          },
+          "usageHelp": "El último reporte de cada usuario e instalación en el periodo.",
+          "usageEmpty": "Sin reportes de uso en el periodo.",
+          "usageError": "No se pudo cargar el uso.",
+          "usageColumns": {
+            "day": "Día",
+            "user": "Usuario",
+            "installation": "Instalación",
+            "app": "Versión",
+            "counters": "Contadores"
+          },
+          "planForm": {
+            "title": "Asignar plan manual",
+            "help": "Un plan manual tiene prioridad sobre la suscripción y la prueba. Fecha en UTC, hasta el final del día; vacía: sin término.",
+            "organization": "Organización",
+            "chooseOrganization": "Elige una organización",
+            "noMatches": "Ninguna organización coincide.",
+            "refine": "Hay {count} más; escribe para acotar.",
+            "offer": "Plan",
+            "chooseOffer": "Elige un plan",
+            "source": "Origen",
+            "validUntil": "Vigente hasta",
+            "save": "Asignar plan",
+            "cancel": "Cancelar",
+            "saved": "Se asignó el plan a {org}.",
+            "saveError": "No se pudo asignar el plan.",
+            "errors": {
+              "organization": "Elige una organización.",
+              "offer": "Elige un plan.",
+              "validUntil": "La fecha debe ser hoy o posterior."
+            }
+          }
+        }
       }
     },
     "integrationJobs": {
@@ -6523,7 +6889,8 @@
         "geocoding": "Geocodificación",
         "communications": "Comunicaciones",
         "gps": "GPS",
-        "fleet": "Flota"
+        "fleet": "Flota",
+        "products": "Productos"
       }
     },
     "calendar": {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { HiX } from "react-icons/hi";
 
@@ -39,12 +39,18 @@ export function SettingsDrawerShell({
   widthClassName = "w-[30rem]",
   children,
 }: Readonly<SettingsDrawerShellProps>) {
+  const drawer = useRef<HTMLElement>(null);
   // Escape closes, as a modal dialog should; bound only while open so a page
   // with a closed drawer doesn't swallow the key.
   useEffect(() => {
     if (!show) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      const activeDialog =
+        event.target instanceof Element
+          ? event.target.closest('[role="dialog"]')
+          : null;
+      if (!activeDialog || activeDialog === drawer.current) onClose();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -68,6 +74,7 @@ export function SettingsDrawerShell({
       />
 
       <aside
+        ref={drawer}
         role="dialog"
         aria-modal="true"
         aria-label={title}

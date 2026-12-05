@@ -88,7 +88,7 @@ describe("visiblePages", () => {
 });
 
 describe("filterSettings", () => {
-  it("hides Platform from anyone who does not hold PLATFORM_OWNER", () => {
+  it("hides Platform and Products from anyone who does not hold PLATFORM_OWNER", () => {
     const filtered = filterSettings(pages, {
       harness: true,
       platformOwner: false,
@@ -98,6 +98,7 @@ describe("filterSettings", () => {
     });
 
     expect(settingsHrefs(filtered)).not.toContain("/users/settings/platform");
+    expect(settingsHrefs(filtered)).not.toContain("/users/settings/products");
     expect(settingsHrefs(filtered)).toContain("/users/settings/harness");
   });
 
@@ -188,6 +189,7 @@ describe("filterSettings", () => {
     ]);
     expect(settingsHrefs(filtered)).toEqual([
       "/users/settings/platform",
+      "/users/settings/products",
       "/users/settings/organizations",
       "/users/settings/symptoms",
       "/users/settings/communications",

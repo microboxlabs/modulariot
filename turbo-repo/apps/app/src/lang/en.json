@@ -1455,8 +1455,7 @@
           "access": "Access",
           "ai": "AI",
           "geocoding": "Geocoding",
-          "telephony": "Telephony",
-          "products": "Products"
+          "telephony": "Telephony"
         },
         "notOwnerTitle": "You don't have access to this section",
         "notOwnerBody": "Only platform administrators can see and change these settings.",
@@ -2138,57 +2137,6 @@
               "CHARGE_DESC": "Highest charge"
             }
           }
-        },
-        "products": {
-          "promoCodes": {
-            "menuTitle": "Discount codes",
-            "menuHint": "Trama codes with an intro price",
-            "title": "Trama discount codes",
-            "description": "A code gives an intro price for some months on the offers it names. An organization uses it once.",
-            "columns": {
-              "code": "Code",
-              "offers": "Offers",
-              "introPrice": "Intro price",
-              "introMonths": "Months",
-              "redemptions": "Used / max",
-              "validity": "Validity",
-              "status": "Status"
-            },
-            "active": "Active",
-            "inactive": "Inactive",
-            "deactivate": "Deactivate",
-            "deactivateConfirm": "Confirm deactivation",
-            "cancel": "Cancel",
-            "deactivated": "{code} was deactivated.",
-            "deactivateError": "Could not deactivate.",
-            "empty": "No codes yet.",
-            "loadError": "Could not load the codes.",
-            "createTitle": "New code",
-            "fields": {
-              "code": "Code",
-              "offers": "Offers",
-              "introPrice": "Intro price (monthly, whole number)",
-              "introMonths": "Months at the intro price (1 to 24)",
-              "maxRedemptions": "Maximum uses (empty: no limit)",
-              "validFrom": "Valid from",
-              "validUntil": "Valid until"
-            },
-            "datesHelp": "Dates are UTC: from the start of the \"Valid from\" day to the end of the \"Valid until\" day. Empty: no limit.",
-            "noOffers": "Trama has no offers sold online.",
-            "offersLoadError": "Could not load the offers.",
-            "create": "Create code",
-            "creating": "Creating…",
-            "created": "{code} was created.",
-            "createError": "Could not create the code.",
-            "errors": {
-              "code": "The code has 3 to 40 letters, digits, hyphens or underscores.",
-              "offers": "Choose at least one offer.",
-              "introPrice": "The intro price must be a whole number above zero.",
-              "introMonths": "Months must be a whole number from 1 to 24.",
-              "maxRedemptions": "Maximum uses must be a whole number above zero, or empty.",
-              "window": "\"Valid until\" must be after \"Valid from\"."
-            }
-          }
         }
       },
       "organizations": {
@@ -2430,19 +2378,10 @@
             "SUBSCRIPTION": "Subscription",
             "TRIAL": "Trial"
           },
-          "chooseOffer": "Choose an offer",
-          "formHelp": "Set a manual plan. Date in UTC, to the end of the day; empty: no end.",
           "subAccount": "This is a sub-account and uses the plan of {parent}. Set the plan on the parent organization.",
-          "save": "Set plan",
-          "saving": "Saving…",
-          "saved": "The plan was set.",
-          "saveError": "Could not set the plan.",
           "loadError": "Could not load the plan.",
-          "offersLoadError": "Could not load the offers.",
-          "errors": {
-            "offer": "Choose an offer.",
-            "validUntil": "The date must be today or later."
-          }
+          "manage": "Manage in Products",
+          "readOnlyHelp": "The plan is assigned in Settings › Products › Trama › Subscribers."
         }
       },
       "mailTemplates": {
@@ -2828,7 +2767,8 @@
         "communications": "Communications",
         "gps": "GPS",
         "symptomTemplates": "Symptom templates",
-        "messageTemplates": "Message templates"
+        "messageTemplates": "Message templates",
+        "products": "Products"
       },
       "symptoms": {
         "config": {
@@ -5441,6 +5381,432 @@
             "WHATSAPP_TEMPLATE": "WhatsApp template"
           }
         }
+      },
+      "products": {
+        "title": "Products",
+        "description": "The platform's products: plans and prices, promotions and subscribers.",
+        "notOwnerTitle": "Platform owners only",
+        "notOwnerBody": "This section manages products for the whole platform. Ask a platform owner for access.",
+        "viewCards": "Cards",
+        "viewList": "List",
+        "add": "New product",
+        "search": "Search by code, name or description",
+        "loadError": "The products could not be loaded.",
+        "empty": "No products yet.",
+        "noMatches": "No product matches the filters.",
+        "open": "Open",
+        "edit": "Edit",
+        "back": "Products",
+        "notFound": "There is no product {code}.",
+        "filters": {
+          "status": "Status",
+          "type": "Type",
+          "state": "State",
+          "plan": "Plan",
+          "source": "Source"
+        },
+        "statuses": {
+          "ACTIVE": "Active",
+          "ARCHIVED": "Archived"
+        },
+        "columns": {
+          "code": "Code",
+          "name": "Name",
+          "description": "Description",
+          "status": "Status",
+          "updated": "Updated"
+        },
+        "form": {
+          "createTitle": "New product",
+          "editTitle": "Edit {name}",
+          "code": "Code",
+          "codeHelp": "2 to 32 lower-case letters, digits or hyphens; starts with a letter. It does not change later.",
+          "name": "Name",
+          "description": "Description",
+          "status": "Status",
+          "archivedHelp": "An archived product is not sold or redeemed; plans and subscriptions in force continue.",
+          "save": "Save",
+          "create": "Create product",
+          "cancel": "Cancel",
+          "created": "{name} was created.",
+          "saved": "{name} was saved.",
+          "saveError": "The product could not be saved.",
+          "errors": {
+            "code": "The code has 2 to 32 lower-case letters, digits or hyphens and starts with a letter.",
+            "name": "The name is required, up to 80 characters.",
+            "description": "The description has up to 500 characters."
+          }
+        },
+        "tabs": {
+          "summary": "Summary",
+          "plans": "Plans and prices",
+          "promotions": "Promotions",
+          "subscribers": "Subscribers"
+        },
+        "summary": {
+          "organizations": "Organizations with a plan",
+          "activeSubscriptions": "Active subscriptions",
+          "monthlyRecurring": "Monthly recurring revenue",
+          "monthlyRecurringHelp": "Sum of the current charges of active subscriptions; an annual one counts as a twelfth.",
+          "byOffer": "Organizations by plan",
+          "bySource": "Organizations by plan source",
+          "redemptions": "Redemptions by coupon",
+          "none": "No data.",
+          "loadError": "The summary could not be loaded."
+        },
+        "plans": {
+          "loadError": "The plans could not be loaded.",
+          "empty": "The product has no plans.",
+          "limits": "Limits",
+          "features": "Features",
+          "prices": "Prices",
+          "noPrices": "No active prices.",
+          "unlimited": "Unlimited",
+          "visible": "Visible",
+          "hidden": "Hidden",
+          "purchasable": "Sold online",
+          "notPurchasable": "Not sold online",
+          "editPrices": "Edit prices",
+          "limitNames": {
+            "members": "Members",
+            "sharedBoards": "Shared boards",
+            "invitedReaders": "Invited readers",
+            "minRefreshSeconds": "Minimum refresh (s)"
+          },
+          "featureNames": {
+            "platformConnection": "Platform connection",
+            "teams": "Teams",
+            "earlyAccess": "Early access",
+            "saml": "SAML",
+            "emailSupport": "E-mail support",
+            "prioritySupport": "Priority support",
+            "invoice": "Invoice"
+          },
+          "periods": {
+            "MONTHLY": "Monthly",
+            "ANNUAL": "Annual"
+          },
+          "columns": {
+            "currency": "Currency",
+            "period": "Period",
+            "amount": "Amount",
+            "providers": "Payment providers",
+            "active": "Status"
+          },
+          "active": "Active",
+          "inactive": "Inactive",
+          "editor": {
+            "title": "Prices of {offer}",
+            "help": "These are the plan's active prices. A price you remove is deactivated; subscriptions in force keep the price they were bought at.",
+            "currency": "Currency",
+            "period": "Period",
+            "amount": "Amount (whole number)",
+            "providers": "Payment providers",
+            "add": "Add price",
+            "remove": "Remove",
+            "save": "Save prices",
+            "cancel": "Cancel",
+            "saved": "The prices of {offer} were saved.",
+            "saveError": "The prices could not be saved.",
+            "changed": "The prices changed. Close this editor and reopen it to load the current prices.",
+            "errors": {
+              "currency": "Row {row}: the currency is a three-letter code.",
+              "amount": "Row {row}: the amount is a whole number above zero.",
+              "providers": "Row {row}: choose at least one payment provider.",
+              "duplicate": "Row {row}: there is already a price with that currency and period."
+            }
+          }
+        },
+        "coupons": {
+          "add": "New coupon",
+          "search": "Search coupons by name or plan",
+          "loadError": "The coupons could not be loaded.",
+          "empty": "No coupons yet.",
+          "noMatches": "No coupon matches the filters.",
+          "types": {
+            "INTRO_PRICE": "Intro price",
+            "PERCENT_OFF": "Percent off",
+            "AMOUNT_OFF": "Amount off",
+            "COURTESY": "Courtesy"
+          },
+          "states": {
+            "active": "Active",
+            "inactive": "Inactive"
+          },
+          "amountOff": "off",
+          "courtesyValue": "Plan with no charge",
+          "months": "{months} months",
+          "columns": {
+            "name": "Coupon",
+            "type": "Type",
+            "value": "Value",
+            "months": "Months",
+            "offers": "Plans",
+            "validity": "Validity",
+            "uses": "Redemptions / max",
+            "state": "Status"
+          },
+          "open": "See codes",
+          "edit": "Edit",
+          "deactivate": "Deactivate",
+          "deactivateTitle": "Deactivate the coupon {name}?",
+          "deactivateBody": "No code of the coupon can be redeemed again. Past redemptions stay.",
+          "deactivated": "{name} was deactivated.",
+          "deactivateError": "The coupon could not be deactivated.",
+          "form": {
+            "createTitle": "New coupon",
+            "editTitle": "Edit {name}",
+            "name": "Name",
+            "type": "Type",
+            "typeHelp": {
+              "INTRO_PRICE": "The first months are charged the given value.",
+              "PERCENT_OFF": "The first months are charged the price minus the percentage.",
+              "AMOUNT_OFF": "The first months are charged the price minus the amount.",
+              "COURTESY": "Grants the plan for the given months, with no subscription or charge."
+            },
+            "value": "Value",
+            "percent": "Percentage (1 to 99)",
+            "currency": "Currency",
+            "months": "Months (1 to 36)",
+            "offers": "Plans",
+            "validFrom": "Valid from",
+            "validUntil": "Valid until",
+            "maxRedemptions": "Maximum redemptions (empty: no limit)",
+            "datesHelp": "Dates are UTC: from the start of the \"Valid from\" day to the end of the \"Valid until\" day. Empty: no limit.",
+            "fixedHelp": "The type, value, currency and months do not change after the coupon is created.",
+            "noOffers": "The product has no plans.",
+            "create": "Create coupon",
+            "save": "Save",
+            "cancel": "Cancel",
+            "created": "{name} was created.",
+            "saved": "{name} was saved.",
+            "saveError": "The coupon could not be saved.",
+            "errors": {
+              "name": "The name is required, up to 80 characters.",
+              "value": "The value is not valid for this coupon type.",
+              "currency": "The currency is a three-letter code.",
+              "months": "The months must be a whole number from 1 to 36.",
+              "offers": "Choose at least one plan.",
+              "maxRedemptions": "The maximum redemptions must be a whole number above zero, or empty.",
+              "window": "\"Valid until\" must be after \"Valid from\"."
+            }
+          }
+        },
+        "codes": {
+          "title": "Codes of {name}",
+          "close": "Close",
+          "tabCodes": "Codes",
+          "tabRedemptions": "Redemptions",
+          "add": "New code",
+          "generate": "Generate batch",
+          "search": "Search code",
+          "state": "Status",
+          "states": {
+            "true": "Active",
+            "false": "Inactive"
+          },
+          "loadError": "The codes could not be loaded.",
+          "empty": "The coupon has no codes yet.",
+          "noMatches": "No code matches the filters.",
+          "columns": {
+            "code": "Code",
+            "uses": "Redemptions / max",
+            "restriction": "Restricted to",
+            "expires": "Expires",
+            "state": "Status"
+          },
+          "anyone": "Anyone",
+          "sharedLimit": "{used} / {limit} shared",
+          "active": "Active",
+          "inactive": "Inactive",
+          "copy": "Copy",
+          "copied": "{code} was copied.",
+          "deactivate": "Deactivate",
+          "deactivateTitle": "Deactivate the code {code}?",
+          "deactivateBody": "The code cannot be redeemed again. Past redemptions stay.",
+          "deactivated": "{code} was deactivated.",
+          "deactivateError": "The code could not be deactivated.",
+          "inactiveCoupon": "The coupon is inactive: its codes are not redeemed and new ones cannot be created.",
+          "form": {
+            "title": "New code",
+            "code": "Code (empty: generated)",
+            "codeHelp": "3 to 40 letters, digits, hyphens or underscores. Stored in upper case.",
+            "maxRedemptions": "Maximum redemptions (empty: the coupon's)",
+            "restriction": "Who can redeem it?",
+            "restrictions": {
+              "none": "Any organization",
+              "organization": "One organization",
+              "email": "One e-mail"
+            },
+            "organization": "Organization",
+            "chooseOrganization": "Choose an organization",
+            "noMatches": "No organization matches.",
+            "refine": "{count} more; type to narrow down.",
+            "email": "E-mail",
+            "expiresAt": "Expires (end of the UTC day; empty: never)",
+            "create": "Create code",
+            "cancel": "Cancel",
+            "created": "{code} was created.",
+            "saveError": "The code could not be created.",
+            "errors": {
+              "code": "The code has 3 to 40 letters, digits, hyphens or underscores.",
+              "maxRedemptions": "The maximum redemptions must be a whole number above zero, or empty.",
+              "organization": "Choose an organization.",
+              "email": "Type a valid e-mail.",
+              "expiresAt": "The date must be today or later."
+            }
+          },
+          "batch": {
+            "title": "Generate single-use codes",
+            "count": "Count (1 to 500)",
+            "prefix": "Prefix (optional, up to 20 letters or digits)",
+            "expiresAt": "Expire (end of the UTC day; empty: never)",
+            "help": "Each code is redeemed once.",
+            "generate": "Generate",
+            "cancel": "Cancel",
+            "generated": "{count} codes were generated.",
+            "saveError": "The codes could not be generated.",
+            "resultTitle": "Generated codes",
+            "copyAll": "Copy all",
+            "copiedAll": "{count} codes were copied.",
+            "done": "Done",
+            "errors": {
+              "count": "The count is a whole number from 1 to 500.",
+              "prefix": "The prefix has up to 20 letters or digits.",
+              "expiresAt": "The date must be today or later."
+            }
+          },
+          "redemptions": {
+            "search": "Search by code",
+            "loadError": "The redemptions could not be loaded.",
+            "empty": "The coupon has no redemptions yet.",
+            "columns": {
+              "code": "Code",
+              "organization": "Organization",
+              "offer": "Plan",
+              "result": "Result",
+              "by": "Redeemed by",
+              "at": "Date"
+            },
+            "subscription": "Subscription",
+            "planUntil": "Plan until {date}"
+          }
+        },
+        "subscribers": {
+          "search": "Search organizations by name or identifier",
+          "assign": "Assign plan",
+          "loadError": "The subscribers could not be loaded.",
+          "empty": "No organization has a plan, subscription or trial of this product.",
+          "noMatches": "No organization matches the filters.",
+          "columns": {
+            "organization": "Organization",
+            "members": "Members",
+            "plan": "Plan",
+            "subscription": "Subscription",
+            "amount": "Amount",
+            "paidUntil": "Paid until",
+            "lastCharge": "Last charge"
+          },
+          "members": "{count} members",
+          "noSubscription": "No subscription",
+          "planStatuses": {
+            "NONE": "No plan",
+            "TRIAL": "Trial",
+            "ACTIVE": "Active",
+            "PAST_DUE": "Past due",
+            "CANCELED": "Canceled",
+            "PENDING": "Payment not completed"
+          },
+          "subscriptionStatuses": {
+            "PENDING": "Payment not completed",
+            "ACTIVE": "Active",
+            "PAST_DUE": "Past due",
+            "CANCELED": "Canceled"
+          },
+          "sources": {
+            "SUBSCRIPTION": "Subscription",
+            "TRIAL": "Trial",
+            "MANUAL": "Manual (courtesy)",
+            "PROMO": "Promotion"
+          },
+          "pager": "{from}–{to} of {total}",
+          "previous": "Previous",
+          "next": "Next",
+          "open": "See details"
+        },
+        "subscriber": {
+          "close": "Close",
+          "plan": "Plan",
+          "subscription": "Subscription",
+          "usage": "Usage",
+          "facts": {
+            "offer": "Plan",
+            "status": "Status",
+            "source": "Source",
+            "validUntil": "Valid until",
+            "members": "Members",
+            "period": "Period",
+            "amount": "Current charge",
+            "listAmount": "List price",
+            "paidUntil": "Paid until",
+            "lastCharge": "Last charge",
+            "promotionCode": "Code used",
+            "createdAt": "Created",
+            "canceledAt": "Canceled",
+            "canceledBy": "Canceled by",
+            "cancelReason": "Reason"
+          },
+          "noEnd": "No end",
+          "noSubscription": "The organization has no subscription to this product.",
+          "cancel": "Cancel subscription",
+          "cancelTitle": "Cancel the subscription of {org}",
+          "cancelBody": "The subscription to the {plan} plan is canceled at the payment provider. The organization keeps access until the end of the paid period ({date}). This cannot be undone.",
+          "cancelBodyWithoutPaidPeriod": "The subscription to the {plan} plan is canceled at the payment provider. This cannot be undone.",
+          "reason": "Reason (required, it is recorded)",
+          "reasonError": "Type the reason, up to 500 characters.",
+          "confirmCancel": "Cancel subscription",
+          "keep": "Go back",
+          "canceled": "The subscription of {org} was canceled.",
+          "cancelError": "The subscription could not be canceled.",
+          "range": "Period",
+          "ranges": {
+            "7": "Last 7 days",
+            "30": "Last 30 days",
+            "90": "Last 90 days",
+            "365": "Last year"
+          },
+          "usageHelp": "The latest report of each user and installation in the period.",
+          "usageEmpty": "No usage reports in the period.",
+          "usageError": "The usage could not be loaded.",
+          "usageColumns": {
+            "day": "Day",
+            "user": "User",
+            "installation": "Installation",
+            "app": "Version",
+            "counters": "Counters"
+          },
+          "planForm": {
+            "title": "Assign a manual plan",
+            "help": "A manual plan has priority over the subscription and the trial. Date in UTC, to the end of the day; empty: no end.",
+            "organization": "Organization",
+            "chooseOrganization": "Choose an organization",
+            "noMatches": "No organization matches.",
+            "refine": "{count} more; type to narrow down.",
+            "offer": "Plan",
+            "chooseOffer": "Choose a plan",
+            "source": "Source",
+            "validUntil": "Valid until",
+            "save": "Assign plan",
+            "cancel": "Cancel",
+            "saved": "The plan was assigned to {org}.",
+            "saveError": "The plan could not be assigned.",
+            "errors": {
+              "organization": "Choose an organization.",
+              "offer": "Choose a plan.",
+              "validUntil": "The date must be today or later."
+            }
+          }
+        }
       }
     },
     "integrationJobs": {
@@ -6523,7 +6889,8 @@
         "geocoding": "Geocoding",
         "communications": "Communications",
         "gps": "GPS",
-        "fleet": "Fleet"
+        "fleet": "Fleet",
+        "products": "Products"
       }
     },
     "calendar": {

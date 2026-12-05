@@ -137,6 +137,7 @@ value you have confirmed; never emit a literal placeholder.
 | `/users/settings/contact-book` | contact book, libreta de contactos, contactos, contacts, directorio | Contacts the Control Tower calls: people, tags and contact channels | — |
 | `/users/settings/selectables` | selectables, seleccionables, option lists, listas de opciones, dropdown options, opciones de selección | Organization option lists that form fields offer: values, labels per language, groups, and system or connection sources | — |
 | `/users/settings/platform` | platform settings, ajustes de plataforma, branding, marca, logo, logotipo, logo por dominio, superusers, superusuarios, platform administrators, administradores de la plataforma | Platform-scope settings: per-domain logos and the superusers who may set them (platform administrators only) | — |
+| `/users/settings/products` | products, productos, plans, planes, prices, precios, coupons, cupones, discount codes, códigos de descuento, subscribers, suscriptores, subscriptions, suscripciones | Platform products: plans and prices, coupons and their codes, subscribers with usage, manual plans and cancellation (platform administrators only) | — |
 | `/admin/console/logs` | admin logs, logs, registros (admins only) | Operational logs | — |
 | `/admin/console/message-templates` | message templates, plantillas de mensaje (admins only) | Message templates | — |
 

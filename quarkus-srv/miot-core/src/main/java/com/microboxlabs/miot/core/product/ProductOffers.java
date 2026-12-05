@@ -598,7 +598,11 @@ public class ProductOffers {
         if (name.isEmpty() || name.length() > MAX_NAME) {
             throw ProductRefused.badRequest("name is required, at most " + MAX_NAME + " characters");
         }
-        String description = body.description() == null ? "" : body.description().trim();
+        String rawDescription = body.description() == null ? "" : body.description();
+        if (rawDescription.indexOf('\0') >= 0) {
+            throw ProductRefused.badRequest("description cannot contain NUL");
+        }
+        String description = rawDescription.trim();
         if (description.codePointCount(0, description.length()) > MAX_DESCRIPTION) {
             throw ProductRefused.badRequest("description is at most " + MAX_DESCRIPTION + " characters");
         }

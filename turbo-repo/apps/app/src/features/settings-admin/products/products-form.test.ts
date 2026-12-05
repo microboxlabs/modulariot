@@ -200,6 +200,17 @@ describe("plan form", () => {
     ).toMatchObject({ ok: true, value: { description: "x".repeat(280) } });
   });
 
+  it("counts each Unicode code point once", () => {
+    const description = "😀".repeat(280);
+    expect(toUpdateOffer({ ...draft, description }, [], [])).toMatchObject({
+      ok: true,
+      value: { description },
+    });
+    expect(
+      toUpdateOffer({ ...draft, description: description + "😀" }, [], [])
+    ).toEqual({ ok: false, error: "description" });
+  });
+
   it.each(["a/b", "PRO-1", "1PRO", "A".repeat(33)])(
     "refuses an invalid offer code %j",
     (code) => {

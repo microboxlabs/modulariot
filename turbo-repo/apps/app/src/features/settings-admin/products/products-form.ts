@@ -410,6 +410,10 @@ export interface LimitDraft {
   readonly value: string;
 }
 
+export function offerDescriptionLength(description: string): number {
+  return Array.from(description).length;
+}
+
 export interface OfferDraft {
   readonly code: string;
   readonly name: string;
@@ -448,7 +452,9 @@ function offerFields(
   const name = draft.name.trim();
   if (!name || name.length > MAX_NAME) return fail("name");
   const description = draft.description.trim();
-  if (description.length > MAX_OFFER_DESCRIPTION) return fail("description");
+  if (offerDescriptionLength(description) > MAX_OFFER_DESCRIPTION) {
+    return fail("description");
+  }
   let sortOrder: number | undefined;
   if (draft.sortOrder.trim()) {
     const order = inRange(draft.sortOrder, 0, MAX_INT);

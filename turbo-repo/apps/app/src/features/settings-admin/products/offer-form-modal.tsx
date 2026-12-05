@@ -9,6 +9,7 @@ import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { refusalText } from "./products-api";
 import {
   MAX_OFFER_DESCRIPTION,
+  offerDescriptionLength,
   toCreateOffer,
   toUpdateOffer,
   type LimitDraft,
@@ -309,7 +310,8 @@ function OfferForm({
             <span className="flex justify-between gap-3">
               <span>{tr("form.descriptionHelp", dict)}</span>
               <span className="shrink-0 tabular-nums">
-                {draft.description.length}/{MAX_OFFER_DESCRIPTION}
+                {offerDescriptionLength(draft.description.trim())}/
+                {MAX_OFFER_DESCRIPTION}
               </span>
             </span>
           }
@@ -317,7 +319,6 @@ function OfferForm({
           <Textarea
             id="offer-description"
             rows={2}
-            maxLength={MAX_OFFER_DESCRIPTION}
             value={draft.description}
             disabled={saving}
             color={problem === "description" ? "failure" : undefined}

@@ -91,4 +91,19 @@ describe("OfferFormModal", () => {
     expect(screen.getByLabelText("Monthly price")).toBeInTheDocument();
     expect(screen.getByLabelText("Annual price")).toBeInTheDocument();
   });
+
+  it("saves an existing description with 280 Unicode code points", async () => {
+    const description = "😀".repeat(280);
+    const { onUpdate } = renderForm({ ...offer, description });
+
+    expect(screen.getByText("280/280")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+
+    expect(onUpdate).toHaveBeenCalledWith(
+      "PRO",
+      expect.objectContaining({ description })
+    );
+  });
 });

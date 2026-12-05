@@ -2,6 +2,7 @@
 
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import { Badge, Button, Label, Spinner } from "flowbite-react";
+import { twMerge } from "tailwind-merge";
 import { SelectFilterBadge } from "@/features/dashboard/components/dashboard-filters-card/select-filter-badge";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -39,6 +40,28 @@ export function SingleFilter({
       dictionary={rootDict}
     />
   );
+}
+
+/** A plan's name with its code beside it, muted. */
+export function PlanLabel({
+  name,
+  code,
+}: Readonly<{ name: string; code: string }>) {
+  return (
+    <span className="inline-flex min-w-0 items-baseline gap-1.5">
+      <span className="truncate">{name}</span>
+      {name !== code && (
+        <span className="shrink-0 font-mono text-[11px] text-gray-500 dark:text-gray-400">
+          {code}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** For a `<option>` or a joined list, where markup cannot go. */
+export function planText(name: string, code: string): string {
+  return name === code ? code : `${name} · ${code}`;
 }
 
 export function StateBadge({
@@ -182,9 +205,20 @@ export function Panel({
   title,
   actions,
   children,
-}: Readonly<{ title?: ReactNode; actions?: ReactNode; children: ReactNode }>) {
+  className,
+}: Readonly<{
+  title?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}>) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
+    <section
+      className={twMerge(
+        "rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800",
+        className
+      )}
+    >
       {(title || actions) && (
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-white">

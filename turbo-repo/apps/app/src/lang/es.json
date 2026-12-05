@@ -5442,7 +5442,12 @@
           "bySource": "Organizaciones por origen del plan",
           "redemptions": "Canjes por cupón",
           "none": "Sin datos.",
-          "loadError": "No se pudo cargar el resumen."
+          "loadError": "No se pudo cargar el resumen.",
+          "paying": "Pagan",
+          "payingHelp": "{paying} de {total} organizaciones con suscripción activa",
+          "redemptionsEmptyTitle": "Sin canjes todavía",
+          "redemptionsEmptyBody": "Cuando una organización use un código de promoción, el canje aparece aquí.",
+          "openPromotions": "Ver promociones"
         },
         "plans": {
           "loadError": "No se pudieron cargar los planes.",
@@ -5545,7 +5550,8 @@
             "currencyHelp": "No cambia después de crear el plan.",
             "monthlyPrice": "Precio mensual",
             "annualPrice": "Precio anual",
-            "pricesHelp": "Montos enteros en la moneda del plan. Vacío: sin ese precio. Un plan que se vende en línea necesita precio mensual. Otras monedas se agregan en Editar precios."
+            "pricesHelp": "Montos enteros en la moneda del plan. Vacío: sin ese precio. Un plan que se vende en línea necesita precio mensual. Otras monedas se agregan en Editar precios.",
+            "pricesElsewhere": "Los precios se cambian en Editar precios. Moneda del plan: {currency}."
           },
           "notIncluded": "no incluida"
         },

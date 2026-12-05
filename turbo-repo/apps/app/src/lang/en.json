@@ -5442,7 +5442,12 @@
           "bySource": "Organizations by plan source",
           "redemptions": "Redemptions by coupon",
           "none": "No data.",
-          "loadError": "The summary could not be loaded."
+          "loadError": "The summary could not be loaded.",
+          "paying": "Paying",
+          "payingHelp": "{paying} of {total} organizations with an active subscription",
+          "redemptionsEmptyTitle": "No redemptions yet",
+          "redemptionsEmptyBody": "When an organization uses a promotion code, the redemption shows here.",
+          "openPromotions": "View promotions"
         },
         "plans": {
           "loadError": "The plans could not be loaded.",
@@ -5545,7 +5550,8 @@
             "currencyHelp": "Fixed once the plan is created.",
             "monthlyPrice": "Monthly price",
             "annualPrice": "Annual price",
-            "pricesHelp": "Whole amounts in the plan's currency. Empty: no such price. A plan sold online needs a monthly price. Add other currencies in Edit prices."
+            "pricesHelp": "Whole amounts in the plan's currency. Empty: no such price. A plan sold online needs a monthly price. Add other currencies in Edit prices.",
+            "pricesElsewhere": "Change prices in Edit prices. Plan currency: {currency}."
           },
           "notIncluded": "not included"
         },

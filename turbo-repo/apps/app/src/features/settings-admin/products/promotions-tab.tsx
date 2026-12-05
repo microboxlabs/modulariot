@@ -27,7 +27,13 @@ import {
 } from "./products-view";
 import type { Coupon } from "./products.types";
 import { useAmountFormat } from "./amount-format";
-import { CARD_GRID, EmptyCard, Loading, StateBadge } from "./products-ui";
+import {
+  CARD_GRID,
+  EmptyCard,
+  Loading,
+  PlanLabel,
+  StateBadge,
+} from "./products-ui";
 
 interface PromotionsTabProps {
   readonly product: string;
@@ -112,6 +118,9 @@ export default function PromotionsTab({
           coupons={visible}
           layout={layout}
           actions={row}
+          offerName={(code) =>
+            offers.find((offer) => offer.code === code)?.name ?? code
+          }
           dict={couponsDict}
           lang={lang}
         />
@@ -184,12 +193,14 @@ function CouponsList({
   coupons,
   layout,
   actions,
+  offerName,
   dict,
   lang,
 }: Readonly<{
   coupons: readonly Coupon[];
   layout: CatalogLayout;
   actions: RowActions;
+  offerName: (code: string) => string;
   /** `products.coupons` subtree. */
   dict: I18nRecord;
   lang: string;
@@ -260,7 +271,13 @@ function CouponsList({
             </td>
             <td className="px-4 py-2">{value(coupon)}</td>
             <td className="px-4 py-2">{coupon.months}</td>
-            <td className="px-4 py-2">{coupon.offers.join(", ")}</td>
+            <td className="px-4 py-2">
+              <span className="flex flex-col gap-0.5">
+                {coupon.offers.map((code) => (
+                  <PlanLabel key={code} name={offerName(code)} code={code} />
+                ))}
+              </span>
+            </td>
             <td className="px-4 py-2">{validity(coupon, lang)}</td>
             <td className="px-4 py-2">
               {usesText(coupon.redemptions, coupon.maxRedemptions)}
@@ -328,9 +345,9 @@ function CouponsList({
             {value(coupon)}
           </p>
           <div className="flex flex-wrap gap-1">
-            {coupon.offers.map((offer) => (
-              <Badge key={offer} color="info">
-                {offer}
+            {coupon.offers.map((code) => (
+              <Badge key={code} color="info">
+                <PlanLabel name={offerName(code)} code={code} />
               </Badge>
             ))}
           </div>

@@ -20,7 +20,7 @@ import {
   type Offer,
   type OrganizationRef,
 } from "./products.types";
-import { ErrorText, todayUtc } from "./products-ui";
+import { ErrorText, todayUtc, planText } from "./products-ui";
 
 interface PlanModalProps {
   readonly show: boolean;
@@ -141,7 +141,7 @@ function PlanForm({
                 )
                 .map((offer) => (
                   <option key={offer.code} value={offer.code}>
-                    {offer.name} ({offer.code})
+                    {planText(offer.name, offer.code)}
                   </option>
                 ))}
             </Select>

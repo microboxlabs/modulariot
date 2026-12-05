@@ -26,7 +26,7 @@ import {
   type Offer,
   type UpdateCouponRequest,
 } from "./products.types";
-import { ErrorText, Field, Loading } from "./products-ui";
+import { ErrorText, Field, Loading, PlanLabel } from "./products-ui";
 
 function draftOf(coupon: Coupon | null): CouponDraft {
   if (!coupon) return EMPTY_COUPON_DRAFT;
@@ -313,7 +313,7 @@ function CouponForm({
                   }
                   onChange={() => toggleOffer(offer.code)}
                 />
-                {offer.name} ({offer.code})
+                <PlanLabel name={offer.name} code={offer.code} />
               </label>
             ))}
           </div>

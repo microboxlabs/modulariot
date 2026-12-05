@@ -106,6 +106,13 @@ function offersKey(product: string) {
   return ["platform-product-offers", product] as const;
 }
 
+/** A plan's name by its code; an unknown code is its own name. */
+export function useOfferNames(product: string): (code: string) => string {
+  const { offers } = useOffers(product);
+  const names = new Map(offers.map((offer) => [offer.code, offer.name]));
+  return (code) => names.get(code) ?? code;
+}
+
 /** Every plan of the product, archived ones too, with creating, editing and archiving. */
 export function useOffers(product: string) {
   const { mutate: mutateKey } = useSWRConfig();

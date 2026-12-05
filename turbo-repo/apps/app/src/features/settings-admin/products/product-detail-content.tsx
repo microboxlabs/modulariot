@@ -308,7 +308,14 @@ export default function ProductDetailContent({
   };
 
   const panels: Record<ProductSection, ReactNode> = {
-    summary: <SummaryTab product={product} dict={productsDict} lang={lang} />,
+    summary: (
+      <SummaryTab
+        product={product}
+        dict={productsDict}
+        lang={lang}
+        onOpenPromotions={() => setSection("promotions")}
+      />
+    ),
     plans: current && (
       <PlansTab
         product={current}
@@ -425,7 +432,7 @@ export default function ProductDetailContent({
           </Alert>
         )}
         {current && (
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 max-md:overflow-y-auto md:grid-cols-[320px_1fr]">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 max-md:content-start max-md:overflow-y-auto md:grid-cols-[320px_1fr]">
             <SectionMenu
               title={tr("title", sectionsDict)}
               sections={sections}

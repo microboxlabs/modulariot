@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useDebounce } from "use-debounce";
 import { Alert, Badge } from "flowbite-react";
 import { twMerge } from "tailwind-merge";
@@ -26,7 +26,14 @@ import { formatDate, formatDateTime } from "./products-view";
 import type { OrganizationRef, Subscriber } from "./products.types";
 import SubscriberDrawer from "./subscriber-drawer";
 import { useAmountFormat } from "./amount-format";
-import { CARD_GRID, EmptyCard, Facts, Loading, Pager } from "./products-ui";
+import {
+  CARD_GRID,
+  EmptyCard,
+  Facts,
+  Loading,
+  Pager,
+  PlanLabel,
+} from "./products-ui";
 
 interface SubscribersTabProps {
   readonly product: string;
@@ -160,9 +167,9 @@ function SubscribersPages({
   );
 }
 
-function planText(subscriber: Subscriber): string {
+function planOf(subscriber: Subscriber): ReactNode {
   const offer = subscriber.plan.offer;
-  return offer ? offer.name : "—";
+  return offer ? <PlanLabel name={offer.name} code={offer.code} /> : "—";
 }
 
 function amountText(
@@ -241,7 +248,7 @@ function SubscribersList({
             <td className="px-4 py-2">{subscriber.members}</td>
             <td className="px-4 py-2">
               <div className="flex flex-col gap-1">
-                <span>{planText(subscriber)}</span>
+                <span>{planOf(subscriber)}</span>
                 {planBadge(subscriber)}
               </div>
             </td>
@@ -287,7 +294,7 @@ function SubscribersList({
           </div>
           <Facts
             facts={[
-              { label: tr("columns.plan", dict), value: planText(subscriber) },
+              { label: tr("columns.plan", dict), value: planOf(subscriber) },
               {
                 label: tr("columns.subscription", dict),
                 value: subscriptionText(subscriber),

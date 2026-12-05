@@ -28,6 +28,7 @@ import {
   PAGE_SIZE,
   SEARCH_DELAY_MS,
   refusalText,
+  useOfferNames,
   usePromotionCodes,
   useRedemptions,
   type CodeFilters,
@@ -39,7 +40,14 @@ import {
   usesText,
 } from "./products-view";
 import type { Coupon, PromotionCode, Redemption } from "./products.types";
-import { EmptyCard, Facts, Loading, Pager, StateBadge } from "./products-ui";
+import {
+  EmptyCard,
+  Facts,
+  Loading,
+  Pager,
+  PlanLabel,
+  StateBadge,
+} from "./products-ui";
 
 interface CouponCodesDrawerProps {
   readonly product: string;
@@ -107,6 +115,7 @@ function CouponCodes({
   const couponsDict = (dict?.coupons as I18nRecord) ?? {};
   const [tab, setTab] = useState<DrawerTab>("codes");
   const { decimals } = useAmountFormat(lang);
+  const offerName = useOfferNames(product);
   const value =
     coupon.type === "COURTESY"
       ? tr("courtesyValue", couponsDict)
@@ -129,7 +138,13 @@ function CouponCodes({
           },
           {
             label: tr("columns.offers", couponsDict),
-            value: coupon.offers.join(", "),
+            value: (
+              <span className="flex flex-col gap-0.5">
+                {coupon.offers.map((code) => (
+                  <PlanLabel key={code} name={offerName(code)} code={code} />
+                ))}
+              </span>
+            ),
           },
           {
             label: tr("columns.uses", couponsDict),
@@ -523,6 +538,7 @@ function RedemptionsPanel({
 }>) {
   const redemptionsDict =
     ((dict?.codes as I18nRecord)?.redemptions as I18nRecord) ?? {};
+  const offerName = useOfferNames(product);
   const [text, setText] = useState("");
   const [searchText] = useDebounce(text, SEARCH_DELAY_MS);
   const [page, setPage] = useState(0);
@@ -578,7 +594,16 @@ function RedemptionsPanel({
                   ({redemption.organization.slug})
                 </span>
               </td>
-              <td className="px-4 py-2">{redemption.offer ?? "—"}</td>
+              <td className="px-4 py-2">
+                {redemption.offer ? (
+                  <PlanLabel
+                    name={offerName(redemption.offer)}
+                    code={redemption.offer}
+                  />
+                ) : (
+                  "—"
+                )}
+              </td>
               <td className="px-4 py-2">
                 {redemptionResult(redemption, redemptionsDict, lang)}
               </td>

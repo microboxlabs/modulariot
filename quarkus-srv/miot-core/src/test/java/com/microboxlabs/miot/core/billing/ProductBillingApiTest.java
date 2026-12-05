@@ -144,7 +144,7 @@ class ProductBillingApiTest {
                 .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("199900")))
                 .withRequestBody(matchingJsonPath("$.auto_recurring.frequency", equalTo("12"))));
         mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id))
-                .withRequestBody(matchingJsonPath("$.status", equalTo("canceled"))));
+                .withRequestBody(matchingJsonPath("$.status", equalTo("cancelled"))));
         assertEquals("1", live(ORG));
         assertEquals("CANCELED", query("SELECT status FROM miot_core.product_subscription WHERE id = '" + id + "'"));
         assertNotEquals(url, annual);
@@ -383,7 +383,7 @@ class ProductBillingApiTest {
         given().header("Authorization", bearer(OWNER)).when().post(base(ORG) + "/subscription/cancel")
                 .then().log().ifValidationFails().statusCode(200).body("status", is("CANCELED"));
         mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id))
-                .withRequestBody(matchingJsonPath("$.status", equalTo("canceled"))));
+                .withRequestBody(matchingJsonPath("$.status", equalTo("cancelled"))));
         plan(MEMBER, ORG).then().body("status", is("CANCELED")).body("offer.code", is("PRO"));
 
         stubPreapproval(id, "authorized");
@@ -415,7 +415,7 @@ class ProductBillingApiTest {
         assertEquals("CANCELED", status(id));
         assertEquals("0", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-STALE'"));
         mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id))
-                .withRequestBody(matchingJsonPath("$.status", equalTo("canceled"))));
+                .withRequestBody(matchingJsonPath("$.status", equalTo("cancelled"))));
     }
 
     @Test

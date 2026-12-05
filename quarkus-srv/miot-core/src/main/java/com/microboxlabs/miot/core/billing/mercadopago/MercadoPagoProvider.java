@@ -140,7 +140,7 @@ public class MercadoPagoProvider implements BillingProvider {
 
     @Override
     public Uni<Void> cancel(String externalId) {
-        ObjectNode body = JSON.createObjectNode().put(STATUS, CANCELED);
+        ObjectNode body = JSON.createObjectNode().put(STATUS, CANCELLED);
         return call(() -> api.updatePreapproval(bearer(), id(externalId), body.toString()), json -> null);
     }
 

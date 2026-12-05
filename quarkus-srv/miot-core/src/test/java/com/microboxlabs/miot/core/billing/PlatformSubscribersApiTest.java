@@ -163,7 +163,7 @@ class PlatformSubscribersApiTest {
                 .when().post(PLATFORM + "/subscriptions/" + subscription + "/cancel").then().log().ifValidationFails()
                 .statusCode(200).body("status", is("CANCELED"));
         mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/mp-" + subscription))
-                .withRequestBody(matchingJsonPath("$.status", equalTo("canceled"))));
+                .withRequestBody(matchingJsonPath("$.status", equalTo("cancelled"))));
         assertEquals(PlatformTestProfile.OWNER_EMAIL + "|Fraudulent use", sql("SELECT canceled_by || '|' ||"
                 + " cancel_reason FROM miot_core.product_subscription WHERE id = '" + subscription + "'"));
         assertEquals(PlatformTestProfile.OWNER_EMAIL + "|Fraudulent use", sql("SELECT string_agg(actor || '|' ||"

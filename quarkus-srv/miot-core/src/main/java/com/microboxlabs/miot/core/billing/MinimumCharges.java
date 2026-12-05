@@ -35,4 +35,10 @@ public class MinimumCharges {
                     "The amount is below the minimum charge of " + currency + " " + minimum);
         }
     }
+
+    /** {@code amount}, raised to the minimum of {@code currency}. */
+    public long atLeast(long amount, String currency) {
+        Long minimum = currency == null ? null : amounts.get(currency);
+        return minimum == null ? amount : Math.max(amount, minimum);
+    }
 }

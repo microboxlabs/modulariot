@@ -8,6 +8,7 @@ import com.microboxlabs.miot.core.iam.FixedWindowLimiter;
 import com.microboxlabs.miot.core.model.Organization;
 import com.microboxlabs.miot.core.product.ProductOffer;
 import com.microboxlabs.miot.core.product.ProductOffers;
+import com.microboxlabs.miot.core.product.ProductPlans;
 import com.microboxlabs.miot.core.product.ProductRefused;
 import com.microboxlabs.miot.core.product.ProductSubscription;
 import com.microboxlabs.miot.core.product.ProductSubscription.Period;
@@ -63,9 +64,13 @@ public class CheckoutSessions {
     public record Intro(long amount, int months) {
     }
 
+    /** An upgrade: the offer it replaces and the credit taken off the first amount. */
+    public record Change(ProductPlans.OfferRef from, long credit) {
+    }
+
     public record SessionView(CheckoutSession.Status status, OrganizationRef organization, OfferRef offer,
             Period period, String currency, long listAmount, long firstAmount, Intro intro, String promoCode,
-            String payerEmail, String publicKey, String locale) {
+            String payerEmail, String publicKey, String locale, Change change) {
     }
 
     public record Identification(String type, String number) {
@@ -119,7 +124,7 @@ public class CheckoutSessions {
         }
         String id = newId();
         Instant now = clock.instant();
-        return Panache.withTransaction(() -> subscriptions.context(() -> ProductOffers.organization(slug), order)
+        return Panache.withTransaction(() -> subscriptions.context(() -> ProductOffers.organization(slug), order, null)
                 .flatMap(ctx -> CheckoutSession.deleteOpen(ctx.org().id, product).flatMap(n -> {
                     CheckoutSession s = new CheckoutSession();
                     s.id = UUID.randomUUID();
@@ -133,6 +138,8 @@ public class CheckoutSessions {
                     s.listAmount = ctx.price().amount;
                     s.firstAmount = ctx.firstAmount();
                     s.introMonths = ctx.usable() == null ? null : ctx.usable().coupon().months;
+                    s.replacesSubscriptionId = ctx.replaced() == null ? null : ctx.replaced().id;
+                    s.credit = ctx.replaced() == null ? null : ctx.credit();
                     s.payerEmail = order.payer();
                     s.status = CheckoutSession.Status.OPEN;
                     s.subscriptionId = UUID.randomUUID();
@@ -159,7 +166,7 @@ public class CheckoutSessions {
                 throw notFound();
             }
             return Organization.byId(s.organizationId).flatMap(org -> ProductOffer.byCode(s.product, s.offer)
-                    .map(offer -> view(s, org, offer)));
+                    .flatMap(offer -> change(s).map(change -> view(s, org, offer, change))));
         }));
     }
 
@@ -199,13 +206,15 @@ public class CheckoutSessions {
                 body.payerEmail(), s.createdBy);
         // Commit the subscription and its redemption before sending the one-use card token.
         Uni<NewSubscription> reservation = Panache.withTransaction(() ->
-                subscriptions.context(() -> Organization.byId(s.organizationId), order)
+                subscriptions.context(() -> Organization.byId(s.organizationId), order, s)
                         .flatMap(ctx -> CheckoutSession.lockByHash(hash)
                                 .flatMap(locked -> reserve(locked, order, ctx, body.cardToken()))));
         return reservation.flatMap(request -> provider.create(request)
                 .onFailure(e -> e instanceof BillingProviderException p && p.authorizationAbsent())
                 .call(e -> releaseReservation(s.subscriptionId))
-                .flatMap(remote -> Panache.withTransaction(() -> settle(s.subscriptionId, remote, null))));
+                .flatMap(remote -> Panache.withTransaction(() -> settle(s.subscriptionId, remote, null))))
+                .call(sub -> s.replacesSubscriptionId == null ? Uni.createFrom().voidItem()
+                        : subscriptions.cancelReplacedNow(s.replacesSubscriptionId));
     }
 
     private Uni<NewSubscription> reserve(CheckoutSession s, Subscriptions.Order order, Subscriptions.Context ctx,
@@ -217,7 +226,7 @@ public class CheckoutSessions {
         Integer introMonths = ctx.usable() == null ? null : ctx.usable().coupon().months;
         if (!s.currency.equals(ctx.price().currency) || s.listAmount != ctx.price().amount
                 || s.firstAmount != ctx.firstAmount() || !Objects.equals(s.introMonths, introMonths)) {
-            throw ProductRefused.conflict("session_outdated", "The price changed; open a new checkout");
+            throw outdated();
         }
         s.outcomeUnknown = true;
         return subscriptions.reserve(order, ctx, s.subscriptionId)
@@ -235,8 +244,19 @@ public class CheckoutSessions {
                     }
                     session.outcomeUnknown = false;
                     session.rejections++;
-                    return PromotionCodes.release(sub).chain(sub::delete);
+                    return PromotionCodes.release(sub).chain(sub::delete).call(v -> restore(session));
                 })));
+    }
+
+    private static Uni<Void> restore(CheckoutSession session) {
+        if (session.replacesSubscriptionId == null) {
+            return Uni.createFrom().voidItem();
+        }
+        return ProductSubscription.lockById(session.replacesSubscriptionId).invoke(old -> {
+            if (old != null && session.subscriptionId.equals(old.replacedBy)) {
+                old.replacedBy = null;
+            }
+        }).replaceWithVoid();
     }
 
     private Uni<ProductSubscription> recover(UUID subscriptionId) {
@@ -296,7 +316,10 @@ public class CheckoutSessions {
                     session.status = CheckoutSession.Status.PAID;
                     session.paidAt = clock.instant();
                     session.outcomeUnknown = false;
-                    return subscriptions.activate(sub, created).replaceWith(sub);
+                    return subscriptions.activate(sub, created)
+                            .call(v -> session.replacesSubscriptionId == null ? Uni.createFrom().voidItem()
+                                    : subscriptions.replace(session.replacesSubscriptionId, sub))
+                            .replaceWith(sub);
                 }));
     }
 
@@ -340,12 +363,22 @@ public class CheckoutSessions {
                 : s.paidAt != null && now.isBefore(s.paidAt.plus(PAID_VISIBLE));
     }
 
-    private SessionView view(CheckoutSession s, Organization org, ProductOffer offer) {
+    private SessionView view(CheckoutSession s, Organization org, ProductOffer offer, Change change) {
         Intro intro = s.introMonths == null ? null : new Intro(s.firstAmount, s.introMonths);
         return new SessionView(s.status, new OrganizationRef(org.name),
                 new OfferRef(s.offer, offer == null ? s.offer : offer.name, offer == null ? null : offer.description),
                 s.period, s.currency, s.listAmount, s.firstAmount, intro, s.promoCode, s.payerEmail, publicKey,
-                LOCALE);
+                LOCALE, change);
+    }
+
+    private static Uni<Change> change(CheckoutSession s) {
+        if (s.replacesSubscriptionId == null) {
+            return Uni.createFrom().nullItem();
+        }
+        return ProductSubscription.byId(s.replacesSubscriptionId).flatMap(old -> old == null
+                ? Uni.createFrom().<Change>nullItem()
+                : ProductOffer.byCode(old.product, old.offer).map(offer -> new Change(
+                        Subscriptions.offerRef(old.offer, offer), s.credit == null ? 0 : s.credit)));
     }
 
     private static ProductRefused refused(Throwable e) {
@@ -364,6 +397,10 @@ public class CheckoutSessions {
 
     private static ProductRefused used() {
         return ProductRefused.conflict("session_used", "This checkout was already paid");
+    }
+
+    static ProductRefused outdated() {
+        return ProductRefused.conflict("session_outdated", "The price or the subscription changed; open a new checkout");
     }
 
     static ProductRefused pending() {

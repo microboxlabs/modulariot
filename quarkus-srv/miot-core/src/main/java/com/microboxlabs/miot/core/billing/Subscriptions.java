@@ -33,6 +33,7 @@ public class Subscriptions {
     public static final String AUDIT_CHECKOUT = "subscription.checkout";
     public static final String AUDIT_CANCELED = "subscription.canceled";
     public static final String AUDIT_CANCELED_BY_PLATFORM = "subscription.canceled-by-platform";
+    public static final String AUDIT_REPLACED = "subscription.replaced";
     static final int MAX_REASON = 500;
 
     private static final Logger LOG = Logger.getLogger(Subscriptions.class);
@@ -41,28 +42,34 @@ public class Subscriptions {
     public record SubscriptionView(UUID id, String product, Status status, ProductPlans.OfferRef offer,
             Period period, String currency, long amount, long listAmount, String payerEmail, Instant validUntil,
             Long introPrice, int introChargesLeft, Instant introUntil, Instant createdAt, Instant activatedAt,
-            Instant canceledAt) {
+            Instant canceledAt, ScheduledChange scheduledChange) {
+    }
+
+    /** A downgrade waiting for the charge at {@code effectiveAt}. */
+    public record ScheduledChange(ProductPlans.OfferRef offer, long amount, Instant effectiveAt) {
     }
 
     private final BillingProvider provider;
     private final PromotionCodes promos;
     private final MinimumCharges minimum;
+    private final PlanChanges changes;
     private final Duration firstChargeGrace;
     private final Duration pendingTtl;
     private final Clock clock;
 
     @Inject
-    public Subscriptions(BillingProvider provider, PromotionCodes promos, MinimumCharges minimum,
+    public Subscriptions(BillingProvider provider, PromotionCodes promos, MinimumCharges minimum, PlanChanges changes,
             @ConfigProperty(name = "miot.billing.first-charge-grace", defaultValue = "P3D") Duration firstChargeGrace,
             @ConfigProperty(name = "miot.billing.pending-ttl", defaultValue = "P2D") Duration pendingTtl) {
-        this(provider, promos, minimum, firstChargeGrace, pendingTtl, Clock.systemUTC());
+        this(provider, promos, minimum, changes, firstChargeGrace, pendingTtl, Clock.systemUTC());
     }
 
-    Subscriptions(BillingProvider provider, PromotionCodes promos, MinimumCharges minimum, Duration firstChargeGrace,
-            Duration pendingTtl, Clock clock) {
+    Subscriptions(BillingProvider provider, PromotionCodes promos, MinimumCharges minimum, PlanChanges changes,
+            Duration firstChargeGrace, Duration pendingTtl, Clock clock) {
         this.provider = provider;
         this.promos = promos;
         this.minimum = minimum;
+        this.changes = changes;
         this.firstChargeGrace = firstChargeGrace;
         this.pendingTtl = pendingTtl;
         this.clock = clock;
@@ -72,12 +79,12 @@ public class Subscriptions {
     record Order(String product, String offerCode, Period period, String payer, String code, String actor) {
     }
 
-    /** What an order resolved inside its transaction; {@code usable} is null without a code. */
-    record Context(Organization org, ProductOffer offer, ProductPrice price, PromotionCodes.Usable usable) {
-
-        long firstAmount() {
-            return usable == null ? price.amount : introAmount(usable, price);
-        }
+    /**
+     * What an order resolved inside its transaction; {@code usable} is null without a code, {@code replaced} null
+     * unless the order is an upgrade of the live subscription.
+     */
+    record Context(Organization org, ProductOffer offer, ProductPrice price, PromotionCodes.Usable usable,
+            ProductSubscription replaced, long credit, long firstAmount) {
     }
 
     /**
@@ -100,25 +107,53 @@ public class Subscriptions {
     }
 
     /**
-     * Locks the product against archival, the organization and its live subscription. 409
-     * {@code subscription_exists} while the organization has a live subscription; 422 for an offer not sold online,
-     * a code it may not use, or a first or list amount below {@link MinimumCharges}. Needs a transaction.
+     * Locks the product against archival, the organization and its live subscription. With a live subscription an
+     * order opening a session ({@code session} null) is an upgrade: 409 {@code change_not_upgrade} otherwise, and
+     * the refusals of {@link PlanChanges#requireChangeable}. Paying a session needs the subscription it was opened
+     * against: 409 {@code subscription_exists} or {@code session_outdated}. 422 for an offer not sold online, a code
+     * it may not use, or a first or list amount below {@link MinimumCharges}. Needs a transaction.
      */
-    Uni<Context> context(Supplier<Uni<Organization>> organization, Order order) {
+    Uni<Context> context(Supplier<Uni<Organization>> organization, Order order, CheckoutSession session) {
         return ProductOffers.lockOnSaleForSelection(order.product())
                 .flatMap(p -> ProductOffers.requireSelectable(order.product(), order.offerCode()))
                 .flatMap(offer -> ProductOffers.salePrice(offer, order.period(), provider.name())
                         .flatMap(price -> organization.get()
                                 .flatMap(ProductPlans::lockedTopLevel)
                                 .flatMap(org -> ProductSubscription.lockLive(org.id, order.product())
-                                        .flatMap(live -> {
-                                            if (live != null) {
-                                                throw ProductRefused.conflict("subscription_exists",
-                                                        "The organization already has a subscription");
-                                            }
-                                            return usable(order, org, price);
-                                        })
-                                        .map(u -> chargeable(new Context(org, offer, price, u))))));
+                                        .flatMap(live -> resolve(order, org, offer, price, live, session))
+                                        .map(this::chargeable))));
+    }
+
+    private Uni<Context> resolve(Order order, Organization org, ProductOffer offer, ProductPrice price,
+            ProductSubscription live, CheckoutSession session) {
+        if (session != null && live != null && live.id.equals(session.subscriptionId)) {
+            throw CheckoutSessions.pending();
+        }
+        if (session != null && session.replacesSubscriptionId != null) {
+            if (live == null || !live.id.equals(session.replacesSubscriptionId) || live.status != Status.ACTIVE
+                    || live.replacedBy != null) {
+                throw CheckoutSessions.outdated();
+            }
+            long credit = session.credit == null ? 0 : session.credit;
+            return Uni.createFrom().item(new Context(org, offer, price, null, live, credit,
+                    changes.firstAmount(price, credit)));
+        }
+        if (live == null) {
+            return usable(order, org, price).map(u -> new Context(org, offer, price, u, null, 0,
+                    u == null ? price.amount : introAmount(u, price)));
+        }
+        if (session != null) {
+            throw ProductRefused.conflict("subscription_exists", "The organization already has a subscription");
+        }
+        PlanChanges.requireChangeable(live, offer, order.period());
+        if (!PlanChanges.upgrade(live, order.period(), price.amount)) {
+            throw ProductRefused.conflict("change_not_upgrade", "A downgrade is scheduled with subscription/change");
+        }
+        if (order.code() != null) {
+            throw PromotionCodes.invalidCode();
+        }
+        return changes.credit(live).map(credit -> new Context(org, offer, price, null, live, credit,
+                changes.firstAmount(price, credit)));
     }
 
     private Context chargeable(Context ctx) {
@@ -129,7 +164,13 @@ public class Subscriptions {
 
     Uni<ProductSubscription> reserve(Order order, Context ctx, UUID id) {
         PromotionCodes.Usable u = ctx.usable();
-        return newSubscription(order, ctx, id).<ProductSubscription>persist()
+        Uni<Void> replacing = Uni.createFrom().voidItem();
+        if (ctx.replaced() != null) {
+            ctx.replaced().replacedBy = id;
+            // Hibernate inserts before it updates: the replaced row must leave the live index first.
+            replacing = Panache.flush();
+        }
+        return replacing.flatMap(v -> newSubscription(order, ctx, id).<ProductSubscription>persist())
                 .call(saved -> Panache.flush())
                 .call(saved -> u == null ? Uni.createFrom().voidItem()
                         : promos.take(u, ctx.org().id, saved.id, saved.offer, null, order.actor()));
@@ -144,6 +185,52 @@ public class Subscriptions {
         sub.updatedAt = now;
         return Organization.byId(sub.organizationId)
                 .flatMap(org -> audit(org, sub.createdBy, AUDIT_CHECKOUT, sub, null));
+    }
+
+    /**
+     * Ends the subscription {@code by} replaced: CANCELED, access and schedule end now, and its provider
+     * subscription queued for cancellation. Needs a transaction.
+     */
+    Uni<Void> replace(UUID replacedId, ProductSubscription by) {
+        return ProductSubscription.lockById(replacedId).flatMap(old -> {
+            if (old == null) {
+                return Uni.createFrom().voidItem();
+            }
+            Instant now = clock.instant();
+            old.replacedBy = by.id;
+            old.clearScheduledChange();
+            if (old.status != Status.CANCELED) {
+                old.status = Status.CANCELED;
+                old.canceledAt = now;
+                old.canceledBy = by.createdBy;
+            }
+            if (old.paidUntil != null && old.paidUntil.isAfter(now)) {
+                old.paidUntil = now;
+            }
+            old.updatedAt = now;
+            return BillingNotice.queue(provider.name(), BillingNotice.REPLACED, old.id.toString())
+                    .flatMap(n -> Organization.byId(old.organizationId))
+                    .flatMap(org -> audit(org, by.createdBy, AUDIT_REPLACED, old, null));
+        });
+    }
+
+    /** Cancels the provider subscription of a replaced subscription; done when the provider shows it canceled. */
+    Uni<Void> cancelReplaced(UUID id) {
+        return Panache.withSession(() -> ProductSubscription.byId(id)).flatMap(old ->
+                old == null || old.replacedBy == null || old.externalId == null ? Uni.createFrom().voidItem()
+                        : cancelAtProvider(old));
+    }
+
+    /** {@link #cancelReplaced} at once; on failure the queued notice retries it. */
+    Uni<Void> cancelReplacedNow(UUID id) {
+        return cancelReplaced(id)
+                .call(v -> Panache.withTransaction(() -> BillingNotice.markDone(provider.name(), BillingNotice.REPLACED,
+                        id.toString(), clock.instant())))
+                .onFailure().recoverWithItem(e -> {
+                    LOG.errorf("Could not cancel the provider subscription of replaced subscription %s; retry queued:"
+                            + " %s", id, e.getMessage());
+                    return null;
+                });
     }
 
     public Uni<SubscriptionView> current(String slug, String product) {
@@ -245,6 +332,12 @@ public class Subscriptions {
             sub.introMonths = u.coupon().months;
             sub.introChargesLeft = u.coupon().months;
         }
+        if (ctx.replaced() != null && ctx.firstAmount() != ctx.price().amount) {
+            sub.currentAmount = ctx.firstAmount();
+            sub.introPrice = ctx.firstAmount();
+            sub.introMonths = order.period().months;
+            sub.introChargesLeft = 1;
+        }
         sub.createdBy = order.actor();
         sub.createdAt = now;
         sub.updatedAt = now;
@@ -259,17 +352,20 @@ public class Subscriptions {
         return cancelRemote(sub).flatMap(v -> cancelLocal(sub));
     }
 
-    /** A refused cancel counts as done when the provider already shows the subscription canceled. */
     private Uni<Void> cancelRemote(ProductSubscription sub) {
         if (sub.externalId == null) {
             return Uni.createFrom().failure(CheckoutSessions.pending());
         }
+        return cancelAtProvider(sub).onFailure(BillingProviderException.class).transform(Subscriptions::refused);
+    }
+
+    /** A refused cancel counts as done when the provider already shows the subscription canceled. */
+    private Uni<Void> cancelAtProvider(ProductSubscription sub) {
         return provider.cancel(sub.externalId)
                 .onFailure(e -> e instanceof BillingProviderException p && p.rejected())
                 .recoverWithUni(e -> provider.subscription(sub.externalId).flatMap(remote ->
                         remote.state() == BillingProvider.SubscriptionState.CANCELED
-                                ? Uni.createFrom().voidItem() : Uni.createFrom().<Void>failure(e)))
-                .onFailure(BillingProviderException.class).transform(Subscriptions::refused);
+                                ? Uni.createFrom().voidItem() : Uni.createFrom().<Void>failure(e)));
     }
 
     @Scheduled(every = "${miot.billing.pending-expiry.every:1h}", delayed = "5m",
@@ -304,6 +400,7 @@ public class Subscriptions {
         return PromotionCodes.releaseAfterCancellation(sub, provider).map(n -> {
             Instant now = clock.instant();
             sub.endProvisionalAccess(now);
+            sub.clearScheduledChange();
             sub.status = Status.CANCELED;
             sub.canceledAt = now;
             sub.updatedAt = now;
@@ -322,18 +419,25 @@ public class Subscriptions {
         return new ProductRefused(503, "billing_unavailable", "Payments are not configured");
     }
 
-    private static Uni<ProductSubscription> required(ProductSubscription sub) {
+    static Uni<ProductSubscription> required(ProductSubscription sub) {
         if (sub == null) {
             throw ProductRefused.notFound("subscription_not_found", "The organization has no subscription");
         }
         return Uni.createFrom().item(sub);
     }
 
-    private static Uni<SubscriptionView> view(ProductSubscription s) {
-        return ProductOffer.byCode(s.product, s.offer).map(offer -> new SubscriptionView(s.id, s.product, s.status,
-                new ProductPlans.OfferRef(s.offer, offer == null ? s.offer : offer.name), s.period, s.currency,
-                s.currentAmount, s.listAmount, s.payerEmail, s.paidUntil, s.introPrice, s.introChargesLeft,
-                s.introUntil, s.createdAt, s.activatedAt, s.canceledAt));
+    static Uni<SubscriptionView> view(ProductSubscription s) {
+        return ProductOffer.byCode(s.product, s.offer).flatMap(offer -> (s.scheduledOffer == null
+                ? Uni.createFrom().<ProductOffer>nullItem() : ProductOffer.byCode(s.product, s.scheduledOffer))
+                .map(next -> new SubscriptionView(s.id, s.product, s.status, offerRef(s.offer, offer), s.period,
+                        s.currency, s.currentAmount, s.listAmount, s.payerEmail, s.paidUntil, s.introPrice,
+                        s.introChargesLeft, s.introUntil, s.createdAt, s.activatedAt, s.canceledAt,
+                        s.scheduledOffer == null ? null : new ScheduledChange(offerRef(s.scheduledOffer, next),
+                                s.scheduledAmount, s.paidUntil))));
+    }
+
+    static ProductPlans.OfferRef offerRef(String code, ProductOffer offer) {
+        return new ProductPlans.OfferRef(code, offer == null ? code : offer.name);
     }
 
     private static Uni<Void> audit(Organization org, String actor, String action, ProductSubscription sub,
@@ -360,7 +464,7 @@ public class Subscriptions {
         return at > 0 && at <= 64 && at == email.lastIndexOf('@') && dot > at + 1 && dot < email.length() - 1;
     }
 
-    private static Period period(String value) {
+    static Period period(String value) {
         if (value == null || value.isBlank()) {
             return Period.MONTHLY;
         }

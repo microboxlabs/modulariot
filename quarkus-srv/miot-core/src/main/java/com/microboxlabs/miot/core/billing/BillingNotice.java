@@ -21,6 +21,8 @@ public class BillingNotice extends PanacheEntityBase {
     public static final String DONE = "DONE";
     public static final String FAILED = "FAILED";
     static final String CHECKOUT = "CHECKOUT";
+    /** The provider subscription of a subscription an upgrade replaced, still to cancel. */
+    static final String REPLACED = "REPLACED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -78,6 +80,18 @@ public class BillingNotice extends PanacheEntityBase {
                 .setParameter(1, id)
                 .setParameter(2, generation)
                 .setParameter(3, now)
+                .executeUpdate());
+    }
+
+    /** Marks the pending notice for the resource DONE. Needs a transaction. */
+    static Uni<Integer> markDone(String provider, String kind, String resourceId, Instant now) {
+        return Panache.getSession().flatMap(session -> session.createNativeQuery(
+                        "UPDATE miot_core.billing_notice SET status = 'DONE', processed_at = ?4, last_error = NULL"
+                                + " WHERE provider = ?1 AND kind = ?2 AND resource_id = ?3 AND status = 'PENDING'")
+                .setParameter(1, provider)
+                .setParameter(2, kind)
+                .setParameter(3, resourceId)
+                .setParameter(4, now)
                 .executeUpdate());
     }
 

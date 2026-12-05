@@ -50,8 +50,9 @@ public class CheckoutSessionsResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(operationId = "payCheckoutSession", summary = "Pay a card checkout with a card token",
             description = "Body {cardToken, payerEmail, paymentMethodId, issuerId, identification}. Answers"
-                    + " {status: ACTIVE}. 422 card_rejected, 409 session_used or checkout_pending, 404 session_not_found,"
-                    + " 429 too_many_attempts, 502 billing_provider_error.")
+                    + " {status: ACTIVE}. 422 card_rejected (the card was not authorized), charge_rejected (Mercado Pago"
+                    + " refused the charge) or amount_below_minimum; 409 session_used, checkout_pending or"
+                    + " session_outdated; 404 session_not_found; 429 too_many_attempts; 502 billing_provider_error.")
     public Uni<Response> pay(@PathParam("product") String product, @PathParam("id") String id,
             @Context HttpServerRequest request, CheckoutSessions.PayRequest body) {
         return ProductResponses.ok(() -> sessions.pay(product, id, body, address(request)))

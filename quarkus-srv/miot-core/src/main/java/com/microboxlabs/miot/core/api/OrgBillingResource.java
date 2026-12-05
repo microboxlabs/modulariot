@@ -71,7 +71,8 @@ public class OrgBillingResource {
     @Path("/checkout-sessions")
     @Operation(operationId = "createCheckoutSession", summary = "Open a card checkout for the product's payment page",
             description = "Body {offer, period, promoCode}. Answers 201 {id, expiresAt}; the session lives 15 minutes"
-                    + " and replaces an open one. 409 subscription_exists; 503 billing_unavailable without provider"
+                    + " and replaces an open one. 409 subscription_exists; 422 amount_below_minimum when the first or"
+                    + " list amount is below the currency's minimum charge; 503 billing_unavailable without provider"
                     + " credentials or public key.")
     @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
     public Uni<Response> createCheckoutSession(@PathParam(ORG) String organizationId,
@@ -115,7 +116,8 @@ public class OrgBillingResource {
     @POST
     @Path("/promo-codes/check")
     @Operation(operationId = "checkPromoCode", summary = "Check a discount code before paying",
-            description = "422 promo_code_invalid for any code that cannot be used; 429 too_many_attempts.")
+            description = "422 promo_code_invalid for any code that cannot be used; 422 amount_below_minimum when the"
+                    + " discounted amount is known and below the currency's minimum charge; 429 too_many_attempts.")
     @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
     public Uni<Response> checkPromo(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
             @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail, PromoCheckRequest body) {

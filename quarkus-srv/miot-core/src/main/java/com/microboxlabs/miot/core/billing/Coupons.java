@@ -13,6 +13,7 @@ import io.quarkus.hibernate.reactive.panache.Panache;
 import io.quarkus.panache.common.Parameters;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -54,6 +55,12 @@ public class Coupons {
     private static final String EXPIRES_AT = "expiresAt";
 
     private final SecureRandom random = new SecureRandom();
+    private final MinimumCharges minimum;
+
+    @Inject
+    public Coupons(MinimumCharges minimum) {
+        this.minimum = minimum;
+    }
 
     /** {@code value} and {@code currency} as {@link Coupon} describes them. */
     public record CouponRequest(String name, String type, Long value, String currency, Integer months,
@@ -121,6 +128,9 @@ public class Coupons {
         return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
                 .flatMap(p -> offers(product, body.offers(), type != Coupon.Type.COURTESY, List.of()))
                 .flatMap(offers -> {
+                    if (type == Coupon.Type.INTRO_PRICE) {
+                        minimum.require(value, currency);
+                    }
                     Instant now = Instant.now();
                     Coupon row = new Coupon();
                     row.product = product;

@@ -61,41 +61,54 @@ public class PromotionCodes {
     private final FixedWindowLimiter limiter;
     private final ProductPlans plans;
     private final BillingProvider provider;
+    private final MinimumCharges minimum;
     private final Clock clock;
 
     @Inject
     public PromotionCodes(@ConfigProperty(name = "miot.billing.promo.rate-limit", defaultValue = "10") int limit,
             @ConfigProperty(name = "miot.billing.promo.rate-window", defaultValue = "PT1H") Duration window,
-            ProductPlans plans, BillingProvider provider) {
-        this(limit, window, plans, provider, Clock.systemUTC());
+            ProductPlans plans, BillingProvider provider, MinimumCharges minimum) {
+        this(limit, window, plans, provider, minimum, Clock.systemUTC());
     }
 
-    PromotionCodes(int limit, Duration window, ProductPlans plans, BillingProvider provider, Clock clock) {
+    PromotionCodes(int limit, Duration window, ProductPlans plans, BillingProvider provider, MinimumCharges minimum,
+            Clock clock) {
         this.limiter = new FixedWindowLimiter(limit, window, clock);
         this.plans = plans;
         this.provider = provider;
+        this.minimum = minimum;
         this.clock = clock;
     }
 
-    /** An owner checks a code for the organization before paying. Counts against the organization's limit. */
+    /**
+     * An owner checks a code for the organization before paying. Counts against the organization's limit. 422
+     * {@value MinimumCharges#BELOW_MINIMUM} when the discounted amount is known and below the minimum charge.
+     */
     public Uni<Check> check(String slug, String product, String code, String offer, String email) {
         return Panache.withSession(() -> ProductOffers.requireOnSale(product)
                 .flatMap(p -> ProductOffers.organization(slug))
                 .map(ProductPlans::topLevel)
                 .flatMap(org -> usable(org.id, product, code, offer, email))
-                .flatMap(u -> offer == null || u.coupon().type == Coupon.Type.COURTESY
-                        || u.coupon().type == Coupon.Type.INTRO_PRICE
-                        ? Uni.createFrom().item(check(u, null))
-                        : ProductOffers.require(product, offer)
-                                .flatMap(o -> ProductOffers.salePrice(o, Period.MONTHLY, provider.name())
-                                        .onFailure(ProductRefused.class).transform(e -> invalidCode()))
-                                .map(price -> {
-                                    long amount = Discount.introAmount(u.coupon(), price.amount, price.currency);
-                                    if (amount == Discount.NOT_APPLICABLE) {
-                                        throw invalidCode();
-                                    }
-                                    return check(u, amount);
-                                })));
+                .flatMap(u -> {
+                    Coupon c = u.coupon();
+                    if (c.type == Coupon.Type.INTRO_PRICE) {
+                        minimum.require(c.value, c.currency);
+                    }
+                    if (offer == null || c.type == Coupon.Type.COURTESY || c.type == Coupon.Type.INTRO_PRICE) {
+                        return Uni.createFrom().item(check(u, null));
+                    }
+                    return ProductOffers.require(product, offer)
+                            .flatMap(o -> ProductOffers.salePrice(o, Period.MONTHLY, provider.name())
+                                    .onFailure(ProductRefused.class).transform(e -> invalidCode()))
+                            .map(price -> {
+                                long amount = Discount.introAmount(c, price.amount, price.currency);
+                                if (amount == Discount.NOT_APPLICABLE) {
+                                    throw invalidCode();
+                                }
+                                minimum.require(amount, price.currency);
+                                return check(u, amount);
+                            });
+                }));
     }
 
     private static Check check(Usable u, Long amount) {

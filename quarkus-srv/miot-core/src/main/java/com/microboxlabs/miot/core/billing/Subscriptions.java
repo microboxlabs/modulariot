@@ -46,21 +46,23 @@ public class Subscriptions {
 
     private final BillingProvider provider;
     private final PromotionCodes promos;
+    private final MinimumCharges minimum;
     private final Duration firstChargeGrace;
     private final Duration pendingTtl;
     private final Clock clock;
 
     @Inject
-    public Subscriptions(BillingProvider provider, PromotionCodes promos,
+    public Subscriptions(BillingProvider provider, PromotionCodes promos, MinimumCharges minimum,
             @ConfigProperty(name = "miot.billing.first-charge-grace", defaultValue = "P3D") Duration firstChargeGrace,
             @ConfigProperty(name = "miot.billing.pending-ttl", defaultValue = "P2D") Duration pendingTtl) {
-        this(provider, promos, firstChargeGrace, pendingTtl, Clock.systemUTC());
+        this(provider, promos, minimum, firstChargeGrace, pendingTtl, Clock.systemUTC());
     }
 
-    Subscriptions(BillingProvider provider, PromotionCodes promos, Duration firstChargeGrace, Duration pendingTtl,
-            Clock clock) {
+    Subscriptions(BillingProvider provider, PromotionCodes promos, MinimumCharges minimum, Duration firstChargeGrace,
+            Duration pendingTtl, Clock clock) {
         this.provider = provider;
         this.promos = promos;
+        this.minimum = minimum;
         this.firstChargeGrace = firstChargeGrace;
         this.pendingTtl = pendingTtl;
         this.clock = clock;
@@ -99,8 +101,8 @@ public class Subscriptions {
 
     /**
      * Locks the product against archival, the organization and its live subscription. 409
-     * {@code subscription_exists} while the organization has a live subscription; 422 for an offer not sold online or
-     * a code it may not use. Needs a transaction.
+     * {@code subscription_exists} while the organization has a live subscription; 422 for an offer not sold online,
+     * a code it may not use, or a first or list amount below {@link MinimumCharges}. Needs a transaction.
      */
     Uni<Context> context(Supplier<Uni<Organization>> organization, Order order) {
         return ProductOffers.lockOnSaleForSelection(order.product())
@@ -116,7 +118,13 @@ public class Subscriptions {
                                             }
                                             return usable(order, org, price);
                                         })
-                                        .map(u -> new Context(org, offer, price, u)))));
+                                        .map(u -> chargeable(new Context(org, offer, price, u))))));
+    }
+
+    private Context chargeable(Context ctx) {
+        minimum.require(ctx.firstAmount(), ctx.price().currency);
+        minimum.require(ctx.price().amount, ctx.price().currency);
+        return ctx;
     }
 
     Uni<ProductSubscription> reserve(Order order, Context ctx, UUID id) {

@@ -350,8 +350,11 @@ public class CheckoutSessions {
 
     private static ProductRefused refused(Throwable e) {
         BillingProviderException p = (BillingProviderException) e;
+        if (p.cardDeclined()) {
+            return new ProductRefused(422, "card_rejected", "The card was not authorized");
+        }
         return p.rejected()
-                ? new ProductRefused(422, "card_rejected", "The card was not authorized")
+                ? new ProductRefused(422, "charge_rejected", "The charge was not accepted")
                 : new ProductRefused(502, "billing_provider_error", "Mercado Pago could not confirm the payment");
     }
 

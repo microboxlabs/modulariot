@@ -98,7 +98,7 @@ class ProductContractPinTest {
     void theCodeCheckCheckoutAndPlatformCodesAnswerTheSameJson() throws SQLException {
         String created = given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL))
                 .contentType(ContentType.JSON)
-                .body(Map.of("code", "pin-intro", "offers", List.of("STARTER", "PRO"), "introPrice", 450,
+                .body(Map.of("code", "pin-intro", "offers", List.of("STARTER", "PRO"), "introPrice", 4500,
                         "introMonths", 3, "maxRedemptions", 5, "validUntil", "2099-01-01T00:00:00Z"))
                 .when().post("/api/v1/platform/products/trama/promo-codes")
                 .then().statusCode(201).extract().asString();
@@ -109,7 +109,7 @@ class ProductContractPinTest {
         assertEquals(CODE, promo.getString("code"));
         assertEquals("trama", promo.getString("product"));
         assertEquals(List.of("STARTER", "PRO"), promo.getList("offers"));
-        assertEquals(450, promo.getInt("introPrice"));
+        assertEquals(4500, promo.getInt("introPrice"));
         assertEquals(3, promo.getInt("introMonths"));
         assertEquals(5, promo.getInt("maxRedemptions"));
         assertEquals(0, promo.getInt("redemptions"));
@@ -118,7 +118,7 @@ class ProductContractPinTest {
         assertEquals(true, promo.getBoolean("active"));
 
         var checkBody = Map.of("code", "pin-intro", "offer", "PRO");
-        String checkJson = "{\"code\":\"PIN-INTRO\",\"offers\":[\"STARTER\",\"PRO\"],\"introPrice\":450,\"introMonths\":3}";
+        String checkJson = "{\"code\":\"PIN-INTRO\",\"offers\":[\"STARTER\",\"PRO\"],\"introPrice\":4500,\"introMonths\":3}";
         assertEquals(checkJson, check(checkBody).then().statusCode(200).extract().asString());
         try {
             exec("UPDATE miot_core.product_offer SET purchasable = false WHERE product = 'trama' AND code = 'PRO'");

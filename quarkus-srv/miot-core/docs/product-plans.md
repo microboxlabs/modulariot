@@ -114,7 +114,7 @@ These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and n
 | `GET` | | `{status, organization:{name}, offer:{code,name,description}, period, currency, listAmount, firstAmount, intro:{amount,months}\|null, promoCode, payerEmail, publicKey, locale}` |
 | `POST /pay` | `{cardToken, payerEmail, paymentMethodId, issuerId, identification}` | `{status}`: `ACTIVE` |
 
-The platform saves a `PENDING` subscription before sending the card token to Mercado Pago. Authorization makes it `ACTIVE` for three days (`miot.billing.first-charge-grace`). The first approved charge sets `validUntil` for the paid period. A card refusal returns 422 `card_rejected` and leaves the session open.
+The platform saves a `PENDING` subscription before sending the card token to Mercado Pago. Authorization makes it `ACTIVE` for three days (`miot.billing.first-charge-grace`). The first approved charge sets `validUntil` for the paid period. When Mercado Pago does not authorize the card, the request returns 422 `card_rejected`. When Mercado Pago refuses the request (400 or 422), it returns 422 `charge_rejected`. Both leave the session open.
 
 If the request fails before authorization, the platform releases the reservation and the buyer can retry. When the authorization result is unknown, the request returns 502 `billing_provider_error`. The worker and provider notices can finish the payment even after the session expires. A retry checks for the original authorization. While it remains unconfirmed, retrying or canceling returns 409 `checkout_pending`. The platform blocks new authorizations for that organization and product until the attempt is resolved.
 
@@ -148,7 +148,7 @@ Body `{"error": "<message>", "code": "<code>"}`.
 | 403 | `user_token_required` (not a person's token); other 403s have no body code |
 | 404 | `organization_not_found`, `product_not_found`, `offer_not_found`, `subscription_not_found`, `promo_code_not_found`, `coupon_not_found` |
 | 409 | `not_top_level`, `subscription_exists`, `plan_exists`, `trial_disabled`, `trial_used`, `trial_not_eligible`, `promo_code_exists`, `product_exists` |
-| 422 | `offer_not_purchasable`, `promo_code_invalid`, `billing_provider_rejected` (the message is the provider's reason) |
+| 422 | `offer_not_purchasable`, `promo_code_invalid`, `amount_below_minimum`, `card_rejected`, `charge_rejected`, `billing_provider_rejected` (the message is the provider's reason) |
 | 429 | `too_many_attempts` |
 | 502 | `billing_provider_error` |
 | 503 | `billing_unavailable` (provider not configured) |
@@ -169,6 +169,14 @@ A coupon is the discount. A promotion code is the text a customer types; one cou
 | `COURTESY` | none | A `PROMO` plan of the offer for `months` months, with no subscription and no charge |
 
 After the last discounted charge the service changes the amount at the provider to the list price. Discounts apply only to `MONTHLY`. A coupon whose result is zero or less, or whose currency differs from the price, is refused at checkout.
+
+Mercado Pago does not charge less than a minimum per currency. `miot.billing.minimum-charge.<currency>` sets it; the default is `CLP` 950 (`MIOT_BILLING_MINIMUM_CHARGE_CLP`). A currency not listed has no minimum. Below the minimum the request answers 422 `amount_below_minimum`:
+
+| Request | Refused when |
+|---|---|
+| Create an `INTRO_PRICE` coupon or a discount code | `value` or `introPrice` is below the minimum |
+| Open a checkout session | The first amount or the list amount is below the minimum |
+| `POST /promo-codes/check` | The discounted amount is known (`INTRO_PRICE`, or an `offer` given) and below the minimum |
 
 A code can restrict the coupon further: its own `maxRedemptions`, `expiresAt`, one organization or one e-mail. A checkout takes one redemption from the code and from the coupon. Cancellation returns the redemption when Mercado Pago confirms that the subscription has no approved or unsettled charges.
 

@@ -180,7 +180,8 @@ public class PlatformProductBillingResource {
     @POST
     @Path("/{product}/coupons")
     @Operation(summary = "Create a coupon",
-            description = "Body {name, type, value, currency, months, offers, validFrom, validUntil, maxRedemptions}.")
+            description = "Body {name, type, value, currency, months, offers, validFrom, validUntil, maxRedemptions}."
+                    + " 422 amount_below_minimum for an INTRO_PRICE value below the currency's minimum charge.")
     public Uni<Response> createCoupon(@PathParam(PRODUCT) String product, Coupons.CouponRequest body) {
         return authorizer.requirePlatformOwner().flatMap(actor -> ProductResponses.respond(
                 () -> coupons.create(product, body, actor), Response.Status.CREATED));
@@ -257,7 +258,8 @@ public class PlatformProductBillingResource {
     @POST
     @Path("/{product}/promo-codes")
     @Operation(summary = "Create a discount code: an INTRO_PRICE coupon with one code of the same text",
-            description = "Body {code, offers, introPrice, introMonths, maxRedemptions, validFrom, validUntil}.")
+            description = "Body {code, offers, introPrice, introMonths, maxRedemptions, validFrom, validUntil}."
+                    + " 422 amount_below_minimum for an introPrice below the currency's minimum charge.")
     public Uni<Response> createPromo(@PathParam(PRODUCT) String product, PromoCodes.CreateRequest body) {
         return authorizer.requirePlatformOwner().flatMap(actor -> ProductResponses.respond(
                 () -> promos.create(product, body, actor), Response.Status.CREATED));

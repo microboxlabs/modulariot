@@ -79,7 +79,7 @@ class PromotionCodesApiTest {
 
     @Test
     void eachDiscountTypeSetsTheAmountOfTheFirstCharges() throws SQLException {
-        long intro = coupon("pt intro", "INTRO_PRICE", 450L, "CLP", 3);
+        long intro = coupon("pt intro", "INTRO_PRICE", 4500L, "CLP", 3);
         long percent = coupon("pt percent", "PERCENT_OFF", 50L, null, 2);
         long amount = coupon("pt amount", "AMOUNT_OFF", 5000L, "CLP", 1);
         code(intro, "PT-INTRO", Map.of());
@@ -90,13 +90,13 @@ class PromotionCodesApiTest {
                 .body("type", is("PERCENT_OFF"));
         check(A, "PT-AMOUNT", "PRO").then().statusCode(200).body("introPrice", is(14990))
                 .body("type", is("AMOUNT_OFF"));
-        check(A, "PT-INTRO", "PRO").then().statusCode(200).body("introPrice", is(450)).body("type", nullValue());
+        check(A, "PT-INTRO", "PRO").then().statusCode(200).body("introPrice", is(4500)).body("type", nullValue());
 
         checkout(A, "PT-INTRO").then().statusCode(200);
         checkout(B, "PT-PERCENT").then().statusCode(200);
         checkout(C, "PT-AMOUNT").then().statusCode(200);
         mp().verify(postRequestedFor(urlEqualTo("/preapproval"))
-                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("450"))));
+                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("4500"))));
         mp().verify(postRequestedFor(urlEqualTo("/preapproval"))
                 .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("9995"))));
         mp().verify(postRequestedFor(urlEqualTo("/preapproval"))
@@ -134,14 +134,14 @@ class PromotionCodesApiTest {
         assertEquals("TEAM", sql("SELECT r.offer FROM miot_core.promotion_redemption r JOIN miot_core.organizations o"
                 + " ON o.id = r.organization_id WHERE o.slug = '" + A + "' AND r.subscription_id IS NULL"));
 
-        long intro = coupon("pt intro2", "INTRO_PRICE", 450L, "CLP", 3);
+        long intro = coupon("pt intro2", "INTRO_PRICE", 4500L, "CLP", 3);
         code(intro, "PT-NOTGIFT", Map.of());
         redeem(B, "PT-NOTGIFT", "PRO").then().statusCode(422).body("code", is("promo_code_invalid"));
     }
 
     @Test
     void aSingleUseCodeServesOneOrganization() {
-        long intro = coupon("pt batch", "INTRO_PRICE", 450L, "CLP", 3);
+        long intro = coupon("pt batch", "INTRO_PRICE", 4500L, "CLP", 3);
         List<String> codes = platform().contentType(ContentType.JSON)
                 .body(Map.of("coupon", intro, "count", 3, "prefix", "pt"))
                 .when().post(PLATFORM + "/promotion-codes/batch").then().log().ifValidationFails().statusCode(201)
@@ -161,7 +161,7 @@ class PromotionCodesApiTest {
 
     @Test
     void everyRefusalAnswersTheSame() {
-        long intro = coupon("pt refusals", "INTRO_PRICE", 450L, "CLP", 3);
+        long intro = coupon("pt refusals", "INTRO_PRICE", 4500L, "CLP", 3);
         code(intro, "PT-OK", Map.of());
         code(intro, "PT-FORB", Map.of("organization", B));
         code(intro, "PT-FORMAIL", Map.of("email", owner(B)));
@@ -185,7 +185,7 @@ class PromotionCodesApiTest {
 
     @Test
     void editingAndDeactivatingACouponPreservesItsRedemptions() {
-        long intro = coupon("pt edit", "INTRO_PRICE", 450L, "CLP", 3);
+        long intro = coupon("pt edit", "INTRO_PRICE", 4500L, "CLP", 3);
         code(intro, "PT-OK", Map.of());
         code(intro, "PT-USED", Map.of());
         checkout(A, "PT-OK").then().statusCode(200);
@@ -208,7 +208,7 @@ class PromotionCodesApiTest {
         try (Connection c = ds.getConnection()) {
             TestMembers.addMember(c, A, owner(B), "OWNER");
         }
-        long intro = coupon("pt restricted checkout", "INTRO_PRICE", 450L, "CLP", 3);
+        long intro = coupon("pt restricted checkout", "INTRO_PRICE", 4500L, "CLP", 3);
         String code = "PT-CHECKOUT";
         code(intro, code, Map.of("email", owner(A), "maxRedemptions", 1));
 

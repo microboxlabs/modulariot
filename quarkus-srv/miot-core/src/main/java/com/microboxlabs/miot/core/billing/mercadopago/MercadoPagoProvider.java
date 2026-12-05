@@ -111,8 +111,9 @@ public class MercadoPagoProvider implements BillingProvider {
                         throw new BillingProviderException(false, "Mercado Pago answered without id");
                     }
                     if (!AUTHORIZED.equals(status)) {
-                        LOG.warnf("Mercado Pago created preapproval %s with status %s instead of authorized", id, status);
-                        throw new BillingProviderException("pending".equals(status), "The card was not authorized");
+                        LOG.errorf("Mercado Pago created preapproval %s with status %s instead of authorized", id, status);
+                        throw new BillingProviderException("pending".equals(status) ? Outcome.CARD_DECLINED
+                                : Outcome.UNKNOWN, "The card was not authorized");
                     }
                     return new CreatedSubscription(id, status);
                 }, MercadoPagoProvider::creationFailure);
@@ -120,13 +121,13 @@ public class MercadoPagoProvider implements BillingProvider {
 
     private static BillingProviderException creationFailure(int status, String body) {
         JsonNode json = parseOrEmpty(body);
-        LOG.warnf("Mercado Pago refused the preapproval: %d %s (code %s)", status, reason(body, status), text(json, "code"));
+        LOG.errorf("Mercado Pago refused the preapproval: %d %s (code %s)", status, reason(body, status), text(json, "code"));
         Outcome outcome = switch (status) {
             case 400, 422 -> Outcome.REJECTED;
             case 401, 403 -> Outcome.NO_AUTHORIZATION;
             default -> Outcome.UNKNOWN;
         };
-        return new BillingProviderException(outcome, "Mercado Pago did not authorize the card");
+        return new BillingProviderException(outcome, "Mercado Pago refused the preapproval");
     }
 
     private static boolean failedToConnect(Throwable failure) {

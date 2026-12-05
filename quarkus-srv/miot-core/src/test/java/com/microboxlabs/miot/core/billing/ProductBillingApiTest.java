@@ -33,6 +33,7 @@ import io.quarkus.vertx.VertxContextSupport;
 import io.restassured.http.ContentType;
 import io.smallrye.mutiny.Uni;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -73,6 +74,7 @@ class ProductBillingApiTest {
     private static final String OFFERS = "/api/v1/products/trama/offers";
     private static final String CHARGE_TOPIC = "subscription_authorized_payment";
     private static final String SUBSCRIPTION_TOPIC = "subscription_preapproval";
+    private static final String PLATFORM = "/api/v1/platform/products/trama";
 
     @Inject
     AgroalDataSource ds;
@@ -255,14 +257,14 @@ class ProductBillingApiTest {
     }
 
     @Test
-    void aRejectedCardLeavesTheSessionOpenForAnotherCard() throws SQLException {
+    void aRefusedChargeOrADeclinedCardLeavesTheSessionOpenForAnotherCard() throws SQLException {
         mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(400)
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"message\":\"Card cardREJECTED123 refused for document 11111111-1\",\"status\":400}")));
         String session = open(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(201).extract().path("id");
         CardCheckout.pay(session, Map.of("cardToken", "cardREJECTED123", "payerEmail", OWNER))
-                .then().statusCode(422).body("code", is("card_rejected"))
-                .body("error", is("The card was not authorized"));
+                .then().statusCode(422).body("code", is("charge_rejected"))
+                .body("error", is("The charge was not accepted"));
         assertEquals("0", query("SELECT count(*) FROM miot_core.product_subscription s JOIN miot_core.organizations o"
                 + " ON o.id = s.organization_id WHERE o.slug = '" + ORG + "'"));
         CardCheckout.read(session).then().statusCode(200).body("status", is("OPEN"));
@@ -270,7 +272,8 @@ class ProductBillingApiTest {
         mp().stubFor(post(urlEqualTo("/preapproval")).willReturn(aResponse().withStatus(201)
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"id\":\"mp-pending\",\"status\":\"pending\"}")));
-        CardCheckout.pay(session, OWNER).then().statusCode(422).body("code", is("card_rejected"));
+        CardCheckout.pay(session, OWNER).then().statusCode(422).body("code", is("card_rejected"))
+                .body("error", is("The card was not authorized"));
 
         assertEquals("0", live(ORG));
 
@@ -425,19 +428,19 @@ class ProductBillingApiTest {
         open(OWNER, ORG, Map.of("offer", "PRO", "period", "ANNUAL", "promoCode", "BILL-BETA"))
                 .then().statusCode(422).body("code", is("promo_code_invalid"));
 
-        checkPromo("bill-beta").then().statusCode(200).body("code", is("BILL-BETA")).body("introPrice", is(450))
+        checkPromo("bill-beta").then().statusCode(200).body("code", is("BILL-BETA")).body("introPrice", is(4500))
                 .body("introMonths", is(3));
         String session = open(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "bill-beta")).then().statusCode(201)
                 .extract().path("id");
         CardCheckout.read(session).then().statusCode(200).body("listAmount", is(19990))
-                .body("firstAmount", is(450)).body("intro.amount", is(450)).body("intro.months", is(3))
+                .body("firstAmount", is(4500)).body("intro.amount", is(4500)).body("intro.months", is(3))
                 .body("promoCode", is("BILL-BETA"));
         assertEquals("0", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-BETA'"));
         CardCheckout.pay(session, OWNER).then().statusCode(200);
         mp().verify(postRequestedFor(urlEqualTo("/preapproval"))
-                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("450")))
+                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("4500")))
                 .withRequestBody(matchingJsonPath("$.status", equalTo("authorized"))));
-        subscription(OWNER).then().body("amount", is(450)).body("listAmount", is(19990))
+        subscription(OWNER).then().body("amount", is(4500)).body("listAmount", is(19990))
                 .body("introChargesLeft", is(3));
         assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-BETA'"));
 
@@ -445,6 +448,61 @@ class ProductBillingApiTest {
                 .when().get("/api/v1/platform/products/trama/promo-codes").then().statusCode(200);
         given().header("Authorization", bearer(OWNER))
                 .when().get("/api/v1/platform/products/trama/promo-codes").then().statusCode(403);
+    }
+
+    @Test
+    void anIntroPriceBelowTheMinimumChargeIsRefusedAtCreation() {
+        Map<String, Object> coupon = new HashMap<>(Map.of("name", "BILL-MIN", "type", "INTRO_PRICE", "value", 949,
+                "currency", "CLP", "months", 3, "offers", List.of("PRO")));
+        platform().body(coupon).when().post(PLATFORM + "/coupons").then().statusCode(422)
+                .body("code", is("amount_below_minimum"))
+                .body("error", is("The amount is below the minimum charge of CLP 950"));
+        coupon.put("value", 950);
+        platform().body(coupon).when().post(PLATFORM + "/coupons").then().statusCode(201);
+        coupon.putAll(Map.of("name", "BILL-MIN-USD", "value", 1, "currency", "USD"));
+        platform().body(coupon).when().post(PLATFORM + "/coupons").then().statusCode(201);
+
+        platform().body(Map.of("code", "BILL-LOW", "offers", List.of("PRO"), "introPrice", 450, "introMonths", 3))
+                .when().post(PLATFORM + "/promo-codes").then().statusCode(422)
+                .body("code", is("amount_below_minimum"));
+        platform().when().get(PLATFORM + "/promo-codes").then().statusCode(200)
+                .body("findAll { it.code == 'BILL-LOW' }.size()", is(0));
+    }
+
+    @Test
+    void aDiscountBelowTheMinimumChargeIsRefusedWhereTheAmountIsKnown() throws SQLException {
+        long coupon = ((Number) platform().body(Map.of("name", "BILL-DEEP", "type", "AMOUNT_OFF", "value", 19500,
+                        "currency", "CLP", "months", 1, "offers", List.of("PRO")))
+                .when().post(PLATFORM + "/coupons").then().statusCode(201).extract().path("id")).longValue();
+        platform().body(Map.of("coupon", coupon, "code", "BILL-DEEP"))
+                .when().post(PLATFORM + "/promotion-codes").then().statusCode(201);
+
+        checkPromo("BILL-DEEP").then().statusCode(422).body("code", is("amount_below_minimum"));
+        given().header("Authorization", bearer(OWNER)).contentType(ContentType.JSON)
+                .body(Map.of("code", "BILL-DEEP")).when().post(base(ORG) + "/promo-codes/check")
+                .then().statusCode(200).body("introPrice", nullValue());
+        open(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-DEEP")).then().statusCode(422)
+                .body("code", is("amount_below_minimum"));
+
+        createPromo("BILL-LEGACY", 3, Map.of());
+        exec("UPDATE miot_core.coupon SET value = 450 WHERE name = 'BILL-LEGACY'");
+        checkPromo("BILL-LEGACY").then().statusCode(422).body("code", is("amount_below_minimum"));
+        open(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-LEGACY")).then().statusCode(422)
+                .body("code", is("amount_below_minimum"));
+
+        String starter = " WHERE product = 'trama' AND offer = 'STARTER' AND currency = 'CLP'"
+                + " AND period = 'MONTHLY' AND active";
+        String list = query("SELECT amount FROM miot_core.product_price" + starter);
+        try {
+            exec("UPDATE miot_core.product_price SET amount = 900" + starter);
+            open(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(422)
+                    .body("code", is("amount_below_minimum"));
+        } finally {
+            exec("UPDATE miot_core.product_price SET amount = " + list + starter);
+        }
+        assertEquals("0", query("SELECT count(*) FROM miot_core.checkout_session s JOIN miot_core.organizations o"
+                + " ON o.id = s.organization_id WHERE o.slug = '" + ORG + "'"));
+        mp().verify(0, postRequestedFor(urlEqualTo("/preapproval")));
     }
 
     @Test
@@ -553,7 +611,7 @@ class ProductBillingApiTest {
                 .then().statusCode(200).body("status", is("CANCELED"));
         assertEquals("1", query("SELECT redemptions FROM miot_core.promotion_code WHERE code = 'BILL-LATE'"));
 
-        stubCharge("ch-late", id, "processed", "approved", 450, "CLP", Instant.now());
+        stubCharge("ch-late", id, "processed", "approved", 4500, "CLP", Instant.now());
         notice(CHARGE_TOPIC, "ch-late").then().statusCode(200);
         process();
         subscription(OWNER).then().statusCode(200).body("status", is("CANCELED"))
@@ -744,18 +802,18 @@ class ProductBillingApiTest {
         String id = subscriptionOf(ORG);
         Instant start = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         for (int i = 1; i <= 2; i++) {
-            stubCharge("ch-i" + i, id, "processed", "approved", 450, "CLP", start.plusSeconds(i));
+            stubCharge("ch-i" + i, id, "processed", "approved", 4500, "CLP", start.plusSeconds(i));
             notice(CHARGE_TOPIC, "ch-i" + i);
         }
         process();
-        plan(MEMBER, ORG).then().body("status", is("ACTIVE")).body("introPrice", is(450))
+        plan(MEMBER, ORG).then().body("status", is("ACTIVE")).body("introPrice", is(4500))
                 .body("introUntil", notNullValue());
         assertEquals(0, (int) await(() -> introEnd.run()));
 
-        stubCharge("ch-i3", id, "processed", "approved", 450, "CLP", start.plusSeconds(3));
+        stubCharge("ch-i3", id, "processed", "approved", 4500, "CLP", start.plusSeconds(3));
         notice(CHARGE_TOPIC, "ch-i3");
         process();
-        assertEquals("0|450", query("SELECT intro_charges_left || '|' || current_amount "
+        assertEquals("0|4500", query("SELECT intro_charges_left || '|' || current_amount "
                 + "FROM miot_core.product_subscription WHERE id = '" + id + "'"));
 
         stubCharge("ch-early", id, "processed", "approved", 19990, "CLP", start.plusSeconds(3));
@@ -771,7 +829,7 @@ class ProductBillingApiTest {
         assertEquals("19990", query("SELECT current_amount FROM miot_core.product_subscription WHERE id = '"
                 + id + "'"));
 
-        stubCharge("ch-late", id, "processed", "approved", 450, "CLP", start.plusSeconds(2));
+        stubCharge("ch-late", id, "processed", "approved", 4500, "CLP", start.plusSeconds(2));
         notice(CHARGE_TOPIC, "ch-late");
         process();
         assertEquals("APPROVED", query("SELECT status FROM miot_core.billing_charge WHERE external_id = 'ch-late'"));
@@ -947,11 +1005,15 @@ class ProductBillingApiTest {
         Map<String, Object> body = new HashMap<>(extra);
         body.put("code", code);
         body.put("offers", List.of("STARTER", "PRO"));
-        body.put("introPrice", 450);
+        body.put("introPrice", 4500);
         body.put("introMonths", months);
         given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL)).contentType(ContentType.JSON)
                 .body(body).when().post("/api/v1/platform/products/trama/promo-codes")
                 .then().log().ifValidationFails().statusCode(201).body("code", is(code));
+    }
+
+    private static RequestSpecification platform() {
+        return given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL)).contentType(ContentType.JSON);
     }
 
     private static Response checkPromo(String code) {

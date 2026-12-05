@@ -3,7 +3,8 @@ package com.microboxlabs.miot.core.billing;
 /** A provider call that failed. */
 public final class BillingProviderException extends RuntimeException {
 
-    public enum Outcome { UNKNOWN, NO_AUTHORIZATION, REJECTED }
+    /** {@code CARD_DECLINED}: the provider took the request but did not authorize the card. */
+    public enum Outcome { UNKNOWN, NO_AUTHORIZATION, REJECTED, CARD_DECLINED }
 
     private final Outcome outcome;
 
@@ -17,7 +18,11 @@ public final class BillingProviderException extends RuntimeException {
     }
 
     public boolean rejected() {
-        return outcome == Outcome.REJECTED;
+        return outcome == Outcome.REJECTED || outcome == Outcome.CARD_DECLINED;
+    }
+
+    public boolean cardDeclined() {
+        return outcome == Outcome.CARD_DECLINED;
     }
 
     public boolean authorizationAbsent() {

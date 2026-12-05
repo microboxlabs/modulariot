@@ -7,6 +7,7 @@ import com.microboxlabs.miot.core.product.ProductRefused;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,6 +38,13 @@ public class PromoCodes {
             Instant createdAt) {
     }
 
+    private final MinimumCharges minimum;
+
+    @Inject
+    public PromoCodes(MinimumCharges minimum) {
+        this.minimum = minimum;
+    }
+
     public Uni<PromoView> create(String product, CreateRequest body, String actor) {
         if (body == null) {
             throw ProductRefused.badRequest("A body is required");
@@ -63,6 +71,7 @@ public class PromoCodes {
                     if (existing != null) {
                         throw PromotionCode.codeExists();
                     }
+                    minimum.require(body.introPrice(), offers.get(0).currency);
                     Instant now = Instant.now();
                     Coupon coupon = new Coupon();
                     coupon.product = product;

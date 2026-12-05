@@ -189,11 +189,11 @@ public class PromotionCodes {
     }
 
     /**
-     * Gives back the redemption a subscription took at checkout, when it is canceled before it was paid. Needs a
-     * transaction.
+     * Gives back the redemption a subscription took at checkout, when it is canceled before any approved charge.
+     * Needs a transaction.
      */
     static Uni<Void> release(ProductSubscription sub) {
-        if (sub.status != ProductSubscription.Status.PENDING || sub.promotionCodeId == null) {
+        if (!sub.provisional() || sub.promotionCodeId == null) {
             return Uni.createFrom().voidItem();
         }
         return PromotionRedemption.<PromotionRedemption>find("subscriptionId", sub.id).firstResult()
@@ -204,10 +204,19 @@ public class PromotionCodes {
                                 .replaceWithVoid());
     }
 
+    static Uni<Void> releaseAfterCancellation(ProductSubscription sub, BillingProvider provider) {
+        if (!sub.provisional() || sub.promotionCodeId == null) {
+            return Uni.createFrom().voidItem();
+        }
+        return provider.canReleaseRedemption(sub.externalId)
+                .onFailure(BillingProviderException.class).recoverWithItem(false)
+                .flatMap(canRelease -> Boolean.TRUE.equals(canRelease) ? release(sub) : Uni.createFrom().voidItem());
+    }
+
     /**
      * Redeems a COURTESY code: the organization gets the coupon's offer as a platform plan (source PROMO) for the
      * coupon's months, with no provider subscription. A PROMO plan in force is extended. 409
-     * {@code subscription_exists} while a subscription is ACTIVE or PAST_DUE, 409 {@code plan_exists} while a MANUAL
+     * {@code subscription_exists} while a subscription is live, 409 {@code plan_exists} while a MANUAL
      * plan is in force. Any other code answers {@value #INVALID_CODE}: discount codes are redeemed at checkout.
      */
     public Uni<ProductPlans.PlanView> redeem(String slug, String product, RedeemRequest body, String actor) {
@@ -235,7 +244,7 @@ public class PromotionCodes {
         String offerCode = requestedOffer == null ? offers.get(0) : requestedOffer.trim().toUpperCase(Locale.ROOT);
         Instant now = clock.instant();
         return ProductSubscription.findLive(org.id, product).flatMap(live -> {
-            if (live != null && live.status != ProductSubscription.Status.PENDING) {
+            if (live != null) {
                 throw ProductRefused.conflict("subscription_exists", "The organization already has a subscription");
             }
             return ProductPlan.find(org.id, product);

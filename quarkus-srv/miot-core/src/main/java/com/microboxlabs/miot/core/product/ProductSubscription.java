@@ -68,9 +68,6 @@ public class ProductSubscription extends PanacheEntityBase {
     @Column(name = "provider_status")
     public String providerStatus;
 
-    @Column(name = "checkout_url")
-    public String checkoutUrl;
-
     @Column(nullable = false)
     public String currency;
 
@@ -129,6 +126,18 @@ public class ProductSubscription extends PanacheEntityBase {
         return status != Status.CANCELED;
     }
 
+    /** Authorized on the card but no charge approved yet: access only until {@code paidUntil}, without grace. */
+    public boolean provisional() {
+        return activatedAt == null;
+    }
+
+    /** Ends the access of a provisional subscription at {@code now}. */
+    public void endProvisionalAccess(Instant now) {
+        if (provisional() && paidUntil != null && paidUntil.isAfter(now)) {
+            paidUntil = now;
+        }
+    }
+
     public static Uni<ProductSubscription> findLive(Long organizationId, String product) {
         return find("organizationId = ?1 and product = ?2 and status in ?3", organizationId, product,
                 List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).firstResult();
@@ -148,7 +157,8 @@ public class ProductSubscription extends PanacheEntityBase {
 
     /**
      * The subscription giving access at {@code now}, preferring ACTIVE, then the latest paid period. An ACTIVE one
-     * whose renewal was never reported stops giving access {@link #ACTIVE_GRACE} after its paid period.
+     * whose renewal was never reported stops giving access {@link #ACTIVE_GRACE} after its paid period; a provisional
+     * one at its paid period.
      */
     public static Uni<ProductSubscription> findGranting(Long organizationId, String product, Instant now) {
         return find("organizationId = ?1 and product = ?2 and paidUntil > ?3", organizationId, product,
@@ -157,9 +167,9 @@ public class ProductSubscription extends PanacheEntityBase {
 
     /** The one of {@code rows} giving access at {@code now}, by the rule of {@link #findGranting}; else null. */
     public static ProductSubscription granting(List<ProductSubscription> rows, Instant now) {
-        return rows.stream().filter(s -> s.paidUntil != null && (s.status == Status.ACTIVE
+        return rows.stream().filter(s -> s.paidUntil != null && (s.status == Status.ACTIVE && !s.provisional()
                         ? s.paidUntil.isAfter(now.minus(ACTIVE_GRACE))
-                        : (s.status == Status.PAST_DUE || s.status == Status.CANCELED) && s.paidUntil.isAfter(now)))
+                        : s.status != Status.PENDING && s.paidUntil.isAfter(now)))
                 .min(Comparator.<ProductSubscription>comparingInt(s -> s.status == Status.ACTIVE ? 0 : 1)
                         .thenComparing(s -> s.paidUntil, Comparator.reverseOrder()))
                 .orElse(null);
@@ -169,12 +179,9 @@ public class ProductSubscription extends PanacheEntityBase {
         return find("product = ?1 order by createdAt desc", product).list();
     }
 
-    public static Uni<List<ProductSubscription>> findPendingBefore(Instant cutoff) {
-        return find("status = ?1 and createdAt < ?2", Status.PENDING, cutoff).list();
-    }
-
-    public static Uni<Boolean> everActivated(Long organizationId, String product) {
-        return count("organizationId = ?1 and product = ?2 and activatedAt is not null", organizationId, product)
+    public static Uni<Boolean> hasLiveOrPaid(Long organizationId, String product) {
+        return count("organizationId = ?1 and product = ?2 and (activatedAt is not null or status in ?3)",
+                organizationId, product, List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE))
                 .map(n -> n > 0);
     }
 
@@ -190,7 +197,15 @@ public class ProductSubscription extends PanacheEntityBase {
                 .list();
     }
 
+    public static Uni<ProductSubscription> byId(UUID id) {
+        return findById(id);
+    }
+
     public static Uni<ProductSubscription> lockById(UUID id) {
         return findById(id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    public static Uni<List<ProductSubscription>> findLegacyPendingBefore(Instant cutoff) {
+        return find("status = ?1 and createdAt < ?2 and externalId is not null", Status.PENDING, cutoff).list();
     }
 }

@@ -195,8 +195,8 @@ class ProductCatalogApiTest {
         setPlan(ORG_A, "GOLD").then().statusCode(200).body("offer.code", is("GOLD"))
                 .body("limits.seats", is(1));
         given().header("Authorization", bearer("owner-b" + DOMAIN)).contentType(ContentType.JSON)
-                .body(Map.of("offer", "GOLD", "payerEmail", "owner-b" + DOMAIN))
-                .when().post("/api/v1/orgs/" + ORG_B + "/products/" + PRODUCT + "/checkout")
+                .body(Map.of("offer", "GOLD"))
+                .when().post("/api/v1/orgs/" + ORG_B + "/products/" + PRODUCT + "/checkout-sessions")
                 .then().statusCode(409).body("code", is("offer_archived"));
         platform().contentType(ContentType.JSON).body(Map.of("name", "pc gift", "type", "COURTESY", "months", 1,
                 "offers", List.of("GOLD"))).when().post(PRODUCTS + "/" + PRODUCT + "/coupons")

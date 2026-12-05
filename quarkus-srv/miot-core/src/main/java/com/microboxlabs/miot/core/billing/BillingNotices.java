@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.jboss.logging.Logger;
 
 /**
@@ -42,15 +43,17 @@ public class BillingNotices {
     public enum Receipt { QUEUED, IGNORED }
 
     private final BillingProvider provider;
+    private final CheckoutSessions sessions;
     private final Clock clock;
 
     @Inject
-    public BillingNotices(BillingProvider provider) {
-        this(provider, Clock.systemUTC());
+    public BillingNotices(BillingProvider provider, CheckoutSessions sessions) {
+        this(provider, sessions, Clock.systemUTC());
     }
 
-    BillingNotices(BillingProvider provider, Clock clock) {
+    BillingNotices(BillingProvider provider, CheckoutSessions sessions, Clock clock) {
         this.provider = provider;
+        this.sessions = sessions;
         this.clock = clock;
     }
 
@@ -98,6 +101,9 @@ public class BillingNotices {
     }
 
     private Uni<Void> apply(String kind, String resourceId) {
+        if (BillingNotice.CHECKOUT.equals(kind)) {
+            return sessions.reconcilePending(UUID.fromString(resourceId));
+        }
         return switch (BillingProvider.NoticeKind.valueOf(kind)) {
             case SUBSCRIPTION -> provider.subscription(resourceId)
                     .flatMap(remote -> Panache.withTransaction(() -> applySubscription(remote)));
@@ -109,26 +115,32 @@ public class BillingNotices {
     }
 
     private Uni<Void> applySubscription(RemoteSubscription remote) {
-        return locked(remote.externalId()).flatMap(sub -> {
-            Instant now = clock.instant();
-            sub.providerStatus = remote.rawStatus();
-            sub.updatedAt = now;
-            if (sub.status == Status.CANCELED) {
-                return Uni.createFrom().voidItem();
-            }
-            if (remote.state() == SubscriptionState.CANCELED) {
-                return PromotionCodes.release(sub).flatMap(n -> {
-                    sub.status = Status.CANCELED;
-                    sub.canceledAt = now;
-                    return audit(sub, "subscription.canceled-by-provider");
-                });
-            }
-            if (remote.state() == SubscriptionState.PAUSED && sub.status == Status.ACTIVE) {
-                sub.status = Status.PAST_DUE;
-                return audit(sub, "subscription.past-due");
-            }
+        return ProductSubscription.lockByExternalId(provider.name(), remote.externalId())
+                .flatMap(sub -> sub == null ? sessions.reconcile(remote) : Uni.createFrom().item(sub))
+                .flatMap(sub -> applySubscriptionState(sub, remote));
+    }
+
+    private Uni<Void> applySubscriptionState(ProductSubscription sub, RemoteSubscription remote) {
+        Instant now = clock.instant();
+        sub.providerStatus = remote.rawStatus();
+        sub.updatedAt = now;
+        if (sub.status == Status.CANCELED) {
             return Uni.createFrom().voidItem();
-        });
+        }
+        if (remote.state() == SubscriptionState.CANCELED) {
+            return PromotionCodes.releaseAfterCancellation(sub, provider).flatMap(n -> {
+                sub.endProvisionalAccess(now);
+                sub.status = Status.CANCELED;
+                sub.canceledAt = now;
+                return audit(sub, "subscription.canceled-by-provider");
+            });
+        }
+        if (remote.state() == SubscriptionState.PAUSED && sub.status == Status.ACTIVE) {
+            sub.endProvisionalAccess(now);
+            sub.status = Status.PAST_DUE;
+            return audit(sub, "subscription.past-due");
+        }
+        return Uni.createFrom().voidItem();
     }
 
     private Uni<Void> applyCharge(RemoteCharge remote) {
@@ -166,9 +178,12 @@ public class BillingNotices {
         charge.status = BillingCharge.Status.APPROVED;
         Instant when = charge.chargedAt != null ? charge.chargedAt : now;
         charge.intro = introPriced(sub, charge);
+        boolean first = sub.provisional();
+        if (first) {
+            sub.paidUntil = null;
+        }
         extend(sub, when, charge.intro && sub.introChargesLeft > 0);
         sub.updatedAt = now;
-        boolean first = sub.activatedAt == null;
         if (first) {
             sub.activatedAt = now;
         }
@@ -222,6 +237,7 @@ public class BillingNotices {
         boolean current = sub.lastChargeAt == null || charge.chargedAt == null
                 || !charge.chargedAt.isBefore(sub.lastChargeAt);
         if (sub.status == Status.ACTIVE && current) {
+            sub.endProvisionalAccess(clock.instant());
             sub.status = Status.PAST_DUE;
             sub.updatedAt = clock.instant();
             return audit(sub, "subscription.past-due");

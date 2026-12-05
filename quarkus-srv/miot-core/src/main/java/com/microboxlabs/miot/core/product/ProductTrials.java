@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.core.product;
 
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
+import com.microboxlabs.miot.core.model.Organization;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -57,29 +58,30 @@ public class ProductTrials {
                             if (existing != null) {
                                 throw ProductRefused.conflict("trial_used", "The organization already had a trial");
                             }
-                            return ProductSubscription.everActivated(org.id, product);
-                        }).flatMap(subscribed -> {
-                            if (Boolean.TRUE.equals(subscribed)) {
-                                throw ProductRefused.conflict("trial_not_eligible",
-                                        "The organization already had a subscription");
-                            }
-                            Instant now = clock.instant();
-                            ProductTrial trial = new ProductTrial();
-                            trial.organizationId = org.id;
-                            trial.product = product;
-                            trial.offer = trialOffer.code();
-                            trial.startedAt = now;
-                            trial.endsAt = now.plus(Duration.ofDays(days));
-                            trial.startedBy = actor;
-                            Map<String, Object> detail = new LinkedHashMap<>();
-                            detail.put("product", product);
-                            detail.put("offer", trial.offer);
-                            detail.put("endsAt", trial.endsAt.toString());
-                            return trial.persist()
-                                    .call(saved -> IamAuditEvent.of(org.id, actor, AUDIT_ACTION, org.slug, detail)
-                                            .persist())
-                                    .call(saved -> Panache.flush())
-                                    .flatMap(saved -> plans.effective(org.id, product));
-                        }))));
+                            return ProductSubscription.hasLiveOrPaid(org.id, product);
+                        }).flatMap(subscribed -> grant(org, trialOffer, actor, Boolean.TRUE.equals(subscribed))))));
+    }
+
+    private Uni<ProductPlans.PlanView> grant(Organization org, ProductOffer trialOffer, String actor,
+            boolean subscribed) {
+        if (subscribed) {
+            throw ProductRefused.conflict("trial_not_eligible", "The organization already had a subscription");
+        }
+        Instant now = clock.instant();
+        ProductTrial trial = new ProductTrial();
+        trial.organizationId = org.id;
+        trial.product = trialOffer.product();
+        trial.offer = trialOffer.code();
+        trial.startedAt = now;
+        trial.endsAt = now.plus(Duration.ofDays(days));
+        trial.startedBy = actor;
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("product", trial.product);
+        detail.put("offer", trial.offer);
+        detail.put("endsAt", trial.endsAt.toString());
+        return trial.persist()
+                .call(saved -> IamAuditEvent.of(org.id, actor, AUDIT_ACTION, org.slug, detail).persist())
+                .call(saved -> Panache.flush())
+                .flatMap(saved -> plans.effective(org.id, trial.product));
     }
 }

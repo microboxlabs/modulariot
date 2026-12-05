@@ -12,7 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.List;
 
-/** A provider resource to read and apply. One row per resource; a repeated notice sets it PENDING again. */
+/** A provider resource or checkout to reconcile. A repeated notice sets it PENDING again. */
 @Entity
 @Table(name = "billing_notice", schema = "miot_core")
 public class BillingNotice extends PanacheEntityBase {
@@ -20,6 +20,7 @@ public class BillingNotice extends PanacheEntityBase {
     public static final String PENDING = "PENDING";
     public static final String DONE = "DONE";
     public static final String FAILED = "FAILED";
+    static final String CHECKOUT = "CHECKOUT";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

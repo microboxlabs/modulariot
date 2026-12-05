@@ -375,10 +375,11 @@ public class CheckoutSessions {
         if (s.replacesSubscriptionId == null) {
             return Uni.createFrom().nullItem();
         }
+        long credit = s.credit == null ? 0 : s.credit;
         return ProductSubscription.byId(s.replacesSubscriptionId).flatMap(old -> old == null
                 ? Uni.createFrom().<Change>nullItem()
                 : ProductOffer.byCode(old.product, old.offer).map(offer -> new Change(
-                        Subscriptions.offerRef(old.offer, offer), s.credit == null ? 0 : s.credit)));
+                        Subscriptions.offerRef(old.offer, offer), credit)));
     }
 
     private static ProductRefused refused(Throwable e) {

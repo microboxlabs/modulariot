@@ -130,13 +130,7 @@ public class Subscriptions {
             throw CheckoutSessions.pending();
         }
         if (session != null && session.replacesSubscriptionId != null) {
-            if (live == null || !live.id.equals(session.replacesSubscriptionId) || live.status != Status.ACTIVE
-                    || live.replacedBy != null) {
-                throw CheckoutSessions.outdated();
-            }
-            long credit = session.credit == null ? 0 : session.credit;
-            return Uni.createFrom().item(new Context(org, offer, price, null, live, credit,
-                    changes.firstAmount(price, credit)));
+            return Uni.createFrom().item(paidChange(org, offer, price, live, session));
         }
         if (live == null) {
             return usable(order, org, price).map(u -> new Context(org, offer, price, u, null, 0,
@@ -145,6 +139,22 @@ public class Subscriptions {
         if (session != null) {
             throw ProductRefused.conflict("subscription_exists", "The organization already has a subscription");
         }
+        return openedChange(order, org, offer, price, live);
+    }
+
+    /** Paying an upgrade session: the live subscription must still be the one it was opened against. */
+    private Context paidChange(Organization org, ProductOffer offer, ProductPrice price, ProductSubscription live,
+            CheckoutSession session) {
+        if (live == null || !live.id.equals(session.replacesSubscriptionId) || live.status != Status.ACTIVE
+                || live.replacedBy != null) {
+            throw CheckoutSessions.outdated();
+        }
+        long credit = session.credit == null ? 0 : session.credit;
+        return new Context(org, offer, price, null, live, credit, changes.firstAmount(price, credit));
+    }
+
+    private Uni<Context> openedChange(Order order, Organization org, ProductOffer offer, ProductPrice price,
+            ProductSubscription live) {
         PlanChanges.requireChangeable(live, offer, order.period());
         if (!PlanChanges.upgrade(live, order.period(), price.amount)) {
             throw ProductRefused.conflict("change_not_upgrade", "A downgrade is scheduled with subscription/change");

@@ -94,7 +94,7 @@ public class PlanChanges {
         long unused = Math.min(Duration.between(now, paidUntil).toMillis(), length);
         BigDecimal credit = charged.multiply(BigDecimal.valueOf(unused))
                 .divide(BigDecimal.valueOf(length), 0, RoundingMode.FLOOR);
-        return Math.max(0, Math.min(credit.longValue(), charged.setScale(0, RoundingMode.FLOOR).longValue()));
+        return Math.clamp(credit.longValue(), 0L, charged.setScale(0, RoundingMode.FLOOR).longValue());
     }
 
     /** The credit for replacing {@code current} now. Needs a session. */

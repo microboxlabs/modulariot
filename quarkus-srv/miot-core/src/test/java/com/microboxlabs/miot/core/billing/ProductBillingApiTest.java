@@ -1098,7 +1098,7 @@ class ProductBillingApiTest {
     }
 
     @Test
-    void aScheduledChangeEndsTheIntroductoryPrice() throws SQLException {
+    void aScheduledChangeEndsTheIntroductoryPrice() {
         createPromo("BILL-DOWN", 3, Map.of());
         checkout(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-DOWN")).then().statusCode(200);
         String id = subscriptionOf(ORG);

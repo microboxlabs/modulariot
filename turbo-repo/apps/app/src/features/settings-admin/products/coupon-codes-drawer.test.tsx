@@ -113,7 +113,7 @@ describe("CouponCodesDrawer", () => {
     renderDrawer();
 
     fireEvent.click(screen.getByRole("button", { name: "New code" }));
-    fireEvent.change(screen.getByLabelText("Code (empty: generated)"), {
+    fireEvent.change(screen.getByLabelText("Code"), {
       target: { value: "vip-one" },
     });
     fireEvent.click(screen.getByLabelText("One e-mail"));
@@ -146,13 +146,12 @@ describe("CouponCodesDrawer", () => {
     renderDrawer();
 
     fireEvent.click(screen.getByRole("button", { name: "Generate batch" }));
-    fireEvent.change(screen.getByLabelText("Count (1 to 500)"), {
+    fireEvent.change(screen.getByLabelText("Count"), {
       target: { value: "2" },
     });
-    fireEvent.change(
-      screen.getByLabelText("Prefix (optional, up to 20 letters or digits)"),
-      { target: { value: "go" } }
-    );
+    fireEvent.change(screen.getByLabelText("Prefix"), {
+      target: { value: "go" },
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Generate" }));
     });
@@ -173,7 +172,7 @@ describe("CouponCodesDrawer", () => {
     renderDrawer(onClose);
     fireEvent.click(screen.getByRole("button", { name: "Generate batch" }));
 
-    const count = screen.getByLabelText("Count (1 to 500)");
+    const count = screen.getByLabelText("Count");
     fireEvent.change(count, { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Generate" }));
     fireEvent.keyDown(count, { key: "Escape" });
@@ -217,7 +216,7 @@ describe("CouponCodesDrawer", () => {
     renderDrawer();
 
     fireEvent.click(screen.getByRole("button", { name: "New code" }));
-    fireEvent.change(screen.getByLabelText("Code (empty: generated)"), {
+    fireEvent.change(screen.getByLabelText("Code"), {
       target: { value: "TAKEN" },
     });
     await act(async () => {

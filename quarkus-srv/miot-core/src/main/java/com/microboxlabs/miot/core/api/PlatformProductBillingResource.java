@@ -5,6 +5,7 @@ import com.microboxlabs.miot.core.billing.Coupons;
 import com.microboxlabs.miot.core.billing.PromoCodes;
 import com.microboxlabs.miot.core.billing.Subscribers;
 import com.microboxlabs.miot.core.billing.Subscriptions;
+import com.microboxlabs.miot.core.product.Currencies;
 import com.microboxlabs.miot.core.product.ProductOffers;
 import com.microboxlabs.miot.core.product.Products;
 import com.microboxlabs.miot.core.usage.ProductUsage;
@@ -75,8 +76,17 @@ public class PlatformProductBillingResource {
         return authorizer.requirePlatformOwner().flatMap(actor -> ProductResponses.ok(products::list));
     }
 
+    @GET
+    @Path("/catalog/currencies")
+    @Operation(summary = "The ISO 4217 currencies prices and coupons may use, by code")
+    public Uni<Response> listCurrencies() {
+        return authorizer.requirePlatformOwner()
+                .flatMap(actor -> ProductResponses.ok(() -> Uni.createFrom().item(Currencies.list())));
+    }
+
     @POST
-    @Operation(summary = "Create a product", description = "Body {code, name, description}. 409 product_exists.")
+    @Operation(summary = "Create a product",
+            description = "Body {code, name, description, limitDefinitions, featureDefinitions}. 409 product_exists.")
     public Uni<Response> createProduct(Products.CreateRequest body) {
         return authorizer.requirePlatformOwner().flatMap(actor -> ProductResponses.respond(
                 () -> products.create(body, actor), Response.Status.CREATED));
@@ -84,7 +94,10 @@ public class PlatformProductBillingResource {
 
     @PUT
     @Path("/{product}")
-    @Operation(summary = "Rename, describe or archive a product", description = "Body {name, description, status}.")
+    @Operation(summary = "Rename, describe or archive a product, or change its limit and feature keys",
+            description = "Body {name, description, status, limitDefinitions, featureDefinitions, expectedUpdatedAt}."
+                    + " A removed key is dropped from every offer; an added limit is unlimited and an added feature"
+                    + " false. A stale expectedUpdatedAt returns 409 product_changed.")
     public Uni<Response> updateProduct(@PathParam(PRODUCT) String product, Products.UpdateRequest body) {
         return authorizer.requirePlatformOwner()
                 .flatMap(actor -> ProductResponses.ok(() -> products.update(product, body, actor)));
@@ -92,17 +105,46 @@ public class PlatformProductBillingResource {
 
     @GET
     @Path("/{product}/offers")
-    @Operation(summary = "Every offer of the product, hidden ones too, with its active prices")
+    @Operation(summary = "Every offer of the product, hidden and archived ones too, with its active prices")
     public Uni<Response> listOffers(@PathParam(PRODUCT) String product) {
         return authorizer.requirePlatformOwner()
                 .flatMap(actor -> ProductResponses.ok(() -> offers.listForPlatform(product)));
+    }
+
+    @POST
+    @Path("/{product}/offers")
+    @Operation(summary = "Create an offer",
+            description = "Body {code, name, currency, monthlyPrice, annualPrice, limits, features, sortOrder, visible,"
+                    + " purchasable}. 409 offer_exists.")
+    public Uni<Response> createOffer(@PathParam(PRODUCT) String product, ProductOffers.CreateOfferRequest body) {
+        return authorizer.requirePlatformOwner().flatMap(actor -> ProductResponses.respond(
+                () -> offers.create(product, body, actor), Response.Status.CREATED));
+    }
+
+    @POST
+    @Path("/{product}/offers/{code}/archive")
+    @Consumes(MediaType.WILDCARD)
+    @Operation(summary = "Archive an offer: hidden, not sold and not chosen again; organizations that have it keep it")
+    public Uni<Response> archiveOffer(@PathParam(PRODUCT) String product, @PathParam(CODE) String code) {
+        return authorizer.requirePlatformOwner()
+                .flatMap(actor -> ProductResponses.ok(() -> offers.archive(product, code, true, actor)));
+    }
+
+    @POST
+    @Path("/{product}/offers/{code}/unarchive")
+    @Consumes(MediaType.WILDCARD)
+    @Operation(summary = "Restore an archived offer; it stays hidden and not purchasable until edited")
+    public Uni<Response> unarchiveOffer(@PathParam(PRODUCT) String product, @PathParam(CODE) String code) {
+        return authorizer.requirePlatformOwner()
+                .flatMap(actor -> ProductResponses.ok(() -> offers.archive(product, code, false, actor)));
     }
 
     @PUT
     @Path("/{product}/offers/{code}")
     @Operation(summary = "Create or replace an offer",
             description = "Body {name, monthlyPrice, annualPrice, limits, features, sortOrder, visible, purchasable}."
-                    + " The prices are the offer's MONTHLY and ANNUAL prices in its currency.")
+                    + " When both price fields are null or omitted, prices stay. A non-null price replaces both"
+                    + " periods in the offer's currency and clears a null or omitted period.")
     public Uni<Response> putOffer(@PathParam(PRODUCT) String product, @PathParam(CODE) String code,
             ProductOffers.OfferRequest body) {
         return authorizer.requirePlatformOwner()

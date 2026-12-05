@@ -7,10 +7,15 @@ import CatalogTable from "@/features/common/components/catalog-table";
 import { SettingsDrawerShell } from "@/features/common/components/settings-drawer/settings-drawer-shell";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import { refusalText, useOrganizationUsage } from "./products-api";
-import { formatAmount, formatDate, formatDateTime } from "./products-view";
+import { useAmountFormat } from "./amount-format";
+import {
+  refusalText,
+  useOfferNames,
+  useOrganizationUsage,
+} from "./products-api";
+import { formatDate, formatDateTime } from "./products-view";
 import type { Subscriber, UsageReport } from "./products.types";
-import { EmptyCard, Facts, Loading, Panel } from "./products-ui";
+import { EmptyCard, Facts, Loading, Panel, PlanLabel } from "./products-ui";
 
 interface SubscriberDrawerProps {
   readonly product: string;
@@ -84,6 +89,8 @@ function SubscriberDetail({
   const subscribersDict = (dict?.subscribers as I18nRecord) ?? {};
   const plansDict = (dict?.plans as I18nRecord) ?? {};
   const { plan, subscription } = subscriber;
+  const offerName = useOfferNames(product);
+  const { format } = useAmountFormat(lang);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -100,9 +107,11 @@ function SubscriberDetail({
           facts={[
             {
               label: tr("facts.offer", subscriberDict),
-              value: plan.offer
-                ? `${plan.offer.name} (${plan.offer.code})`
-                : "—",
+              value: plan.offer ? (
+                <PlanLabel name={plan.offer.name} code={plan.offer.code} />
+              ) : (
+                "—"
+              ),
             },
             {
               label: tr("facts.status", subscriberDict),
@@ -152,7 +161,12 @@ function SubscriberDetail({
               },
               {
                 label: tr("facts.offer", subscriberDict),
-                value: subscription.offer,
+                value: (
+                  <PlanLabel
+                    name={offerName(subscription.offer)}
+                    code={subscription.offer}
+                  />
+                ),
               },
               {
                 label: tr("facts.period", subscriberDict),
@@ -160,19 +174,11 @@ function SubscriberDetail({
               },
               {
                 label: tr("facts.amount", subscriberDict),
-                value: formatAmount(
-                  subscription.amount,
-                  subscription.currency,
-                  lang
-                ),
+                value: format(subscription.amount, subscription.currency),
               },
               {
                 label: tr("facts.listAmount", subscriberDict),
-                value: formatAmount(
-                  subscription.listAmount,
-                  subscription.currency,
-                  lang
-                ),
+                value: format(subscription.listAmount, subscription.currency),
               },
               {
                 label: tr("facts.promotionCode", subscriberDict),

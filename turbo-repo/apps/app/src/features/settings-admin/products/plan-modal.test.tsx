@@ -26,6 +26,7 @@ const offer: Offer = {
   sortOrder: 1,
   visible: true,
   purchasable: false,
+  archived: false,
   prices: [],
 };
 

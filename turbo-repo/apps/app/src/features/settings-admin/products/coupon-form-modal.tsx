@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Checkbox, Label, Select, TextInput } from "flowbite-react";
+import { Checkbox, Select, TextInput } from "flowbite-react";
 import { toast } from "sonner";
 import FormModal from "@/features/common/components/form-modal/form-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import { refusalText } from "./products-api";
+import CurrencyPicker from "./currency-picker";
+import { refusalText, useCurrencies } from "./products-api";
 import {
   EMPTY_COUPON_DRAFT,
   hasCurrency,
@@ -24,7 +25,7 @@ import {
   type Offer,
   type UpdateCouponRequest,
 } from "./products.types";
-import { ErrorText, Loading } from "./products-ui";
+import { ErrorText, Field, Loading, PlanLabel } from "./products-ui";
 
 function draftOf(coupon: Coupon | null): CouponDraft {
   if (!coupon) return EMPTY_COUPON_DRAFT;
@@ -57,6 +58,19 @@ interface CouponFormModalProps {
   ) => Promise<Coupon>;
   /** `products.coupons` subtree. */
   readonly dict: I18nRecord;
+  /** `products.currency` subtree. */
+  readonly currencyDict: I18nRecord;
+  readonly lang: string;
+}
+
+/** Plans a coupon can name: current ones, plus any it already names. */
+export function couponOffers(
+  offers: readonly Offer[],
+  selected: readonly string[]
+): Offer[] {
+  return offers.filter(
+    (offer) => !offer.archived || selected.includes(offer.code)
+  );
 }
 
 /** Create a coupon, or change its name, plans, window and cap. */
@@ -74,9 +88,14 @@ function CouponForm({
   onCreate,
   onUpdate,
   dict: couponsDict,
+  currencyDict,
+  lang,
 }: CouponFormModalProps) {
   const dict = (couponsDict?.form as I18nRecord) ?? {};
   const [draft, setDraft] = useState<CouponDraft>(() => draftOf(editing));
+  const [initialOffers] = useState(() => draft.offers);
+  const choices = couponOffers(offers, initialOffers);
+  const { currencies, error: currenciesError } = useCurrencies();
   const [problem, setProblem] = useState<CouponDraftError | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -108,7 +127,10 @@ function CouponForm({
     setRefusal(null);
     const result = editing
       ? toUpdateCoupon(draft, editing)
-      : toCreateCoupon(draft);
+      : toCreateCoupon(
+          draft,
+          new Map(currencies.map((c) => [c.code, c.decimals]))
+        );
     if (!result.ok) {
       setProblem(result.error);
       return;
@@ -133,6 +155,8 @@ function CouponForm({
 
   const valueLabel =
     draft.type === "PERCENT_OFF" ? tr("percent", dict) : tr("value", dict);
+  const errorFor = (field: CouponDraftError) =>
+    problem === field ? trDynamic(`errors.${field}`, dict) : null;
 
   return (
     <FormModal
@@ -152,18 +176,26 @@ function CouponForm({
       size="3xl"
     >
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <Label htmlFor="coupon-name">{tr("name", dict)}</Label>
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+          <Field
+            id="coupon-name"
+            label={tr("name", dict)}
+            error={errorFor("name")}
+          >
             <TextInput
               id="coupon-name"
               value={draft.name}
+              maxLength={80}
               disabled={saving}
+              color={problem === "name" ? "failure" : undefined}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
-          </div>
-          <div>
-            <Label htmlFor="coupon-type">{tr("type", dict)}</Label>
+          </Field>
+          <Field
+            id="coupon-type"
+            label={tr("type", dict)}
+            help={trDynamic(`typeHelp.${draft.type}`, dict)}
+          >
             <Select
               id="coupon-type"
               value={draft.type}
@@ -176,48 +208,73 @@ function CouponForm({
                 </option>
               ))}
             </Select>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {trDynamic(`typeHelp.${draft.type}`, dict)}
-            </p>
-          </div>
+          </Field>
         </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-2 items-start gap-4 md:grid-cols-3">
           {draft.type !== "COURTESY" && (
-            <div>
-              <Label htmlFor="coupon-value">{valueLabel}</Label>
+            <Field
+              id="coupon-value"
+              label={valueLabel}
+              help={
+                draft.type === "PERCENT_OFF"
+                  ? tr("percentHelp", dict)
+                  : undefined
+              }
+              error={errorFor("value")}
+            >
               <TextInput
                 id="coupon-value"
                 inputMode="numeric"
                 value={draft.value}
                 disabled={fixed}
+                color={problem === "value" ? "failure" : undefined}
+                className="tabular-nums"
                 onChange={(e) => setDraft({ ...draft, value: e.target.value })}
               />
-            </div>
+            </Field>
           )}
           {hasCurrency(draft.type) && (
-            <div>
-              <Label htmlFor="coupon-currency">{tr("currency", dict)}</Label>
-              <TextInput
+            <Field
+              id="coupon-currency"
+              label={tr("currency", dict)}
+              error={
+                errorFor("currency") ??
+                (currenciesError ? tr("loadError", currencyDict) : null)
+              }
+            >
+              <CurrencyPicker
                 id="coupon-currency"
-                maxLength={3}
+                currencies={currencies}
+                lang={lang}
                 value={draft.currency}
+                onChange={(currency) => setDraft({ ...draft, currency })}
+                placeholder={tr("placeholder", currencyDict)}
+                noMatches={tr("noMatches", currencyDict)}
                 disabled={fixed}
-                onChange={(e) =>
-                  setDraft({ ...draft, currency: e.target.value.toUpperCase() })
-                }
+                invalid={problem === "currency"}
               />
-            </div>
+            </Field>
           )}
-          <div>
-            <Label htmlFor="coupon-months">{tr("months", dict)}</Label>
+          <Field
+            id="coupon-months"
+            label={tr("months", dict)}
+            help={tr("monthsHelp", dict)}
+            error={errorFor("months")}
+          >
             <TextInput
               id="coupon-months"
               inputMode="numeric"
               value={draft.months}
               disabled={fixed}
-              onChange={(e) => setDraft({ ...draft, months: e.target.value })}
+              color={problem === "months" ? "failure" : undefined}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  months: e.target.value,
+                })
+              }
             />
-          </div>
+          </Field>
         </div>
         {editing && (
           <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -230,11 +287,11 @@ function CouponForm({
           </legend>
           {offersLoading && <Loading />}
           {offersError && <ErrorText>{offersError}</ErrorText>}
-          {!offersLoading && !offersError && offers.length === 0 && (
+          {!offersLoading && !offersError && choices.length === 0 && (
             <p className="text-sm text-gray-500">{tr("noOffers", dict)}</p>
           )}
           <div className="flex flex-wrap gap-4">
-            {offers.map((offer) => (
+            {choices.map((offer) => (
               <label
                 key={offer.code}
                 className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
@@ -249,14 +306,13 @@ function CouponForm({
                   }
                   onChange={() => toggleOffer(offer.code)}
                 />
-                {offer.name} ({offer.code})
+                <PlanLabel name={offer.name} code={offer.code} />
               </label>
             ))}
           </div>
         </fieldset>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div>
-            <Label htmlFor="coupon-from">{tr("validFrom", dict)}</Label>
+        <div className="grid grid-cols-2 items-start gap-4 md:grid-cols-3">
+          <Field id="coupon-from" label={tr("validFrom", dict)}>
             <TextInput
               id="coupon-from"
               type="date"
@@ -266,9 +322,12 @@ function CouponForm({
                 setDraft({ ...draft, validFrom: e.target.value })
               }
             />
-          </div>
-          <div>
-            <Label htmlFor="coupon-until">{tr("validUntil", dict)}</Label>
+          </Field>
+          <Field
+            id="coupon-until"
+            label={tr("validUntil", dict)}
+            error={errorFor("window")}
+          >
             <TextInput
               id="coupon-until"
               type="date"
@@ -278,24 +337,33 @@ function CouponForm({
                 setDraft({ ...draft, validUntil: e.target.value })
               }
             />
-          </div>
-          <div>
-            <Label htmlFor="coupon-max">{tr("maxRedemptions", dict)}</Label>
+          </Field>
+          <Field
+            id="coupon-max"
+            label={tr("maxRedemptions", dict)}
+            help={tr("maxRedemptionsHelp", dict)}
+            error={errorFor("maxRedemptions")}
+            className="col-span-2 md:col-span-1"
+          >
             <TextInput
               id="coupon-max"
               inputMode="numeric"
               value={draft.maxRedemptions}
               disabled={saving}
+              color={problem === "maxRedemptions" ? "failure" : undefined}
               onChange={(e) =>
-                setDraft({ ...draft, maxRedemptions: e.target.value })
+                setDraft({
+                  ...draft,
+                  maxRedemptions: e.target.value,
+                })
               }
             />
-          </div>
+          </Field>
         </div>
         <p className="text-xs text-gray-500 dark:text-gray-400">
           {tr("datesHelp", dict)}
         </p>
-        {problem && (
+        {problem === "offers" && (
           <ErrorText>{trDynamic(`errors.${problem}`, dict)}</ErrorText>
         )}
         {refusal && <ErrorText>{refusal}</ErrorText>}

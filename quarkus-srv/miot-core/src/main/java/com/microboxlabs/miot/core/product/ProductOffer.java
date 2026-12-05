@@ -50,6 +50,9 @@ public class ProductOffer extends PanacheEntityBase {
     @Column(nullable = false)
     public boolean purchasable;
 
+    @Column(nullable = false)
+    public boolean archived;
+
     @Column(name = "updated_by")
     public String updatedBy;
 

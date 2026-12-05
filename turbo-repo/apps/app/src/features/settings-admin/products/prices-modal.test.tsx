@@ -11,11 +11,16 @@ import en from "@/lang/en.json";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import PricesModal from "./prices-modal";
 import { usePrices } from "./products-api";
-import type { Price } from "./products.types";
+import type { Currency, Price } from "./products.types";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const dict = en.pages.userSettings.products.plans as unknown as I18nRecord;
+
+const CURRENCIES: Currency[] = [
+  { code: "CLP", name: "Chilean Peso", decimals: 0 },
+  { code: "USD", name: "US Dollar", decimals: 2 },
+];
 
 const prices: Price[] = [
   {
@@ -43,15 +48,50 @@ function renderModal(onSave = vi.fn().mockResolvedValue(true)) {
     <PricesModal
       offer={{ code: "PRO", name: "Pro" }}
       prices={prices}
+      currencies={CURRENCIES}
+      lang="en"
       onClose={vi.fn()}
       onSave={onSave}
       dict={dict}
+      currencyDict={
+        en.pages.userSettings.products.currency as unknown as I18nRecord
+      }
     />
   );
   return onSave;
 }
 
 describe("PricesModal", () => {
+  it.each(["24.50", "-5"])(
+    "keeps and rejects an invalid price %j",
+    async (value) => {
+      const onSave = renderModal();
+      const amount = screen.getByLabelText("Amount (whole number)");
+      fireEvent.change(amount, { target: { value } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+      });
+
+      expect(amount).toHaveValue(value);
+      expect(onSave).not.toHaveBeenCalled();
+    }
+  );
+
+  it("names the payment provider and offers only listed currencies", async () => {
+    renderModal();
+
+    expect(screen.getByText("Mercado Pago")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Currency 1"), {
+      target: { value: "peso" },
+    });
+
+    expect(
+      await screen.findByRole("option", { name: /CLP/ })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /USD/ })).toBeNull();
+  });
+
   it("edits the active prices and adds one", async () => {
     const onSave = renderModal();
 

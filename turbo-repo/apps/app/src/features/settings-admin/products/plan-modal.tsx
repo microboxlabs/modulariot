@@ -20,7 +20,7 @@ import {
   type Offer,
   type OrganizationRef,
 } from "./products.types";
-import { ErrorText, todayUtc } from "./products-ui";
+import { ErrorText, todayUtc, planText } from "./products-ui";
 
 interface PlanModalProps {
   readonly show: boolean;
@@ -135,11 +135,15 @@ function PlanForm({
               onChange={(e) => setDraft({ ...draft, offer: e.target.value })}
             >
               <option value="">{tr("chooseOffer", dict)}</option>
-              {offers.map((offer) => (
-                <option key={offer.code} value={offer.code}>
-                  {offer.name} ({offer.code})
-                </option>
-              ))}
+              {offers
+                .filter(
+                  (offer) => !offer.archived || offer.code === draft.offer
+                )
+                .map((offer) => (
+                  <option key={offer.code} value={offer.code}>
+                    {planText(offer.name, offer.code)}
+                  </option>
+                ))}
             </Select>
           </div>
           <div>

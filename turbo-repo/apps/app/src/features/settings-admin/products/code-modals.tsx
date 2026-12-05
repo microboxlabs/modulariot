@@ -26,7 +26,7 @@ import type {
   CreateCodeRequest,
   PromotionCode,
 } from "./products.types";
-import { ErrorText, todayUtc } from "./products-ui";
+import { ErrorText, Field, todayUtc } from "./products-ui";
 
 /** Top-level organizations, the ones a code or a plan can name. */
 export function useTopLevelOrgs() {
@@ -100,33 +100,47 @@ function CodeForm({
       size="2xl"
     >
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <Label htmlFor="code-text">{tr("code", dict)}</Label>
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <Field
+            id="code-text"
+            label={tr("code", dict)}
+            help={tr("codeHelp", dict)}
+            error={problem === "code" ? tr("errors.code", dict) : null}
+          >
             <TextInput
               id="code-text"
               value={draft.code}
+              maxLength={40}
               disabled={saving}
+              className="font-mono"
               onChange={(e) =>
                 setDraft({ ...draft, code: e.target.value.toUpperCase() })
               }
             />
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {tr("codeHelp", dict)}
-            </p>
-          </div>
-          <div>
-            <Label htmlFor="code-max">{tr("maxRedemptions", dict)}</Label>
+          </Field>
+          <Field
+            id="code-max"
+            label={tr("maxRedemptions", dict)}
+            help={tr("maxRedemptionsHelp", dict)}
+            error={
+              problem === "maxRedemptions"
+                ? tr("errors.maxRedemptions", dict)
+                : null
+            }
+          >
             <TextInput
               id="code-max"
               inputMode="numeric"
               value={draft.maxRedemptions}
               disabled={saving}
               onChange={(e) =>
-                setDraft({ ...draft, maxRedemptions: e.target.value })
+                setDraft({
+                  ...draft,
+                  maxRedemptions: e.target.value,
+                })
               }
             />
-          </div>
+          </Field>
         </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium text-gray-900 dark:text-white">
@@ -176,8 +190,12 @@ function CodeForm({
             />
           </div>
         )}
-        <div className="md:w-1/2">
-          <Label htmlFor="code-expires">{tr("expiresAt", dict)}</Label>
+        <Field
+          id="code-expires"
+          label={tr("expiresAt", dict)}
+          help={tr("expiresAtHelp", dict)}
+          className="sm:w-1/2 sm:pr-2"
+        >
           <TextInput
             id="code-expires"
             type="date"
@@ -185,8 +203,8 @@ function CodeForm({
             disabled={saving}
             onChange={(e) => setDraft({ ...draft, expiresAt: e.target.value })}
           />
-        </div>
-        {problem && (
+        </Field>
+        {problem && problem !== "code" && problem !== "maxRedemptions" && (
           <ErrorText>{trDynamic(`errors.${problem}`, dict)}</ErrorText>
         )}
         {refusal && <ErrorText>{refusal}</ErrorText>}
@@ -294,9 +312,12 @@ function BatchForm({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <Label htmlFor="batch-count">{tr("count", dict)}</Label>
+          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+            <Field
+              id="batch-count"
+              label={tr("count", dict)}
+              help={tr("countHelp", dict)}
+            >
               <TextInput
                 id="batch-count"
                 inputMode="numeric"
@@ -304,30 +325,38 @@ function BatchForm({
                 disabled={saving}
                 onChange={(e) => setDraft({ ...draft, count: e.target.value })}
               />
-            </div>
-            <div>
-              <Label htmlFor="batch-prefix">{tr("prefix", dict)}</Label>
+            </Field>
+            <Field
+              id="batch-prefix"
+              label={tr("prefix", dict)}
+              help={tr("prefixHelp", dict)}
+            >
               <TextInput
                 id="batch-prefix"
                 value={draft.prefix}
+                maxLength={20}
                 disabled={saving}
+                className="font-mono"
                 onChange={(e) =>
                   setDraft({ ...draft, prefix: e.target.value.toUpperCase() })
                 }
               />
-            </div>
-          </div>
-          <div className="md:w-1/2">
-            <Label htmlFor="batch-expires">{tr("expiresAt", dict)}</Label>
-            <TextInput
+            </Field>
+            <Field
               id="batch-expires"
-              type="date"
-              value={draft.expiresAt}
-              disabled={saving}
-              onChange={(e) =>
-                setDraft({ ...draft, expiresAt: e.target.value })
-              }
-            />
+              label={tr("expiresAt", dict)}
+              help={tr("expiresAtHelp", dict)}
+            >
+              <TextInput
+                id="batch-expires"
+                type="date"
+                value={draft.expiresAt}
+                disabled={saving}
+                onChange={(e) =>
+                  setDraft({ ...draft, expiresAt: e.target.value })
+                }
+              />
+            </Field>
           </div>
           {problem && (
             <ErrorText>{trDynamic(`errors.${problem}`, dict)}</ErrorText>

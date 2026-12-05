@@ -8,7 +8,9 @@ import type {
   Coupon,
   CreateCodeRequest,
   CreateCouponRequest,
+  CreateOfferRequest,
   CreateProductRequest,
+  Currency,
   Offer,
   OrganizationUsage,
   Page,
@@ -22,6 +24,7 @@ import type {
   SubscriberSubscription,
   Summary,
   UpdateCouponRequest,
+  UpdateOfferRequest,
   UpdateProductRequest,
 } from "./products.types";
 
@@ -50,9 +53,25 @@ export function withParams(
   return qs ? `${path}?${qs}` : path;
 }
 
+const PRODUCTS_KEY = "platform-products";
+
+/** The PUT body that keeps everything of `product` except `patch`. */
+export function productUpdate(
+  product: Product,
+  patch: Partial<UpdateProductRequest>
+): UpdateProductRequest {
+  return {
+    name: product.name,
+    description: product.description,
+    status: product.status,
+    expectedUpdatedAt: product.updatedAt,
+    ...patch,
+  };
+}
+
 export function useProducts() {
   const { data, error, isLoading, mutate } = useSWR<Product[], ApiError>(
-    "platform-products",
+    PRODUCTS_KEY,
     () => getJson<Product[]>(ROOT),
     SWR_OPTIONS
   );
@@ -62,9 +81,16 @@ export function useProducts() {
     return created;
   };
   const update = async (code: string, request: UpdateProductRequest) => {
-    const updated = await sendJson<Product>("PUT", productUrl(code), request);
-    await mutate();
-    return updated;
+    try {
+      const updated = await sendJson<Product>("PUT", productUrl(code), request);
+      await mutate();
+      return updated;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "product_changed") {
+        void mutate();
+      }
+      throw error;
+    }
   };
   return {
     products: data ?? [],
@@ -88,13 +114,54 @@ function offersKey(product: string) {
   return ["platform-product-offers", product] as const;
 }
 
+/** A plan's name by its code; an unknown code is its own name. */
+export function useOfferNames(product: string): (code: string) => string {
+  const { offers } = useOffers(product);
+  const names = new Map(offers.map((offer) => [offer.code, offer.name]));
+  return (code) => names.get(code) ?? code;
+}
+
+/** Every plan of the product, archived ones too, with creating, editing and archiving. */
 export function useOffers(product: string) {
-  const { data, error, isLoading } = useSWR<Offer[], ApiError>(
+  const { mutate: mutateKey } = useSWRConfig();
+  const url = `${productUrl(product)}/offers`;
+  const { data, error, isLoading, mutate } = useSWR<Offer[], ApiError>(
     offersKey(product),
-    () => getJson<Offer[]>(`${productUrl(product)}/offers`),
+    () => getJson<Offer[]>(url),
     SWR_OPTIONS
   );
-  return { offers: data ?? [], isLoading, error: error ?? null };
+  const after = async <T>(result: T) => {
+    await Promise.all([mutate(), mutateKey(PRODUCTS_KEY)]);
+    return result;
+  };
+  const offerUrl = (code: string) => `${url}/${encodeURIComponent(code)}`;
+  return {
+    offers: data ?? [],
+    isLoading,
+    error: error ?? null,
+    create: async (request: CreateOfferRequest) =>
+      after(await sendJson<Offer>("POST", url, request)),
+    update: async (code: string, request: UpdateOfferRequest) =>
+      after(await sendJson<Offer>("PUT", offerUrl(code), request)),
+    setArchived: async (code: string, archived: boolean) =>
+      after(
+        await sendJson<Offer>(
+          "POST",
+          `${offerUrl(code)}/${archived ? "archive" : "unarchive"}`,
+          {}
+        )
+      ),
+  };
+}
+
+/** The currencies a price or a coupon may use, with their decimals. */
+export function useCurrencies() {
+  const { data, error, isLoading } = useSWR<Currency[], ApiError>(
+    "platform-currencies",
+    () => getJson<Currency[]>(`${ROOT}/catalog/currencies`),
+    { ...SWR_OPTIONS, revalidateIfStale: false }
+  );
+  return { currencies: data ?? [], isLoading, error: error ?? null };
 }
 
 /** Every price of one plan, inactive ones too, with the replacement of its active prices. */
@@ -122,18 +189,29 @@ export function usePrices(product: string, offer: string) {
       return false;
     }
     await sendJson<Price[]>("PUT", url, { prices });
-    await Promise.all([mutate(), mutateKey(offersKey(product))]);
+    await Promise.all([
+      mutate(),
+      mutateKey(offersKey(product)),
+      mutateKey(PRODUCTS_KEY),
+    ]);
     return true;
   };
   return { prices: data ?? [], isLoading, error: error ?? null, save };
 }
 
 export function useCoupons(product: string) {
-  const { data, error, isLoading, mutate } = useSWR<Coupon[], ApiError>(
+  const { mutate: mutateKey } = useSWRConfig();
+  const {
+    data,
+    error,
+    isLoading,
+    mutate: mutateCoupons,
+  } = useSWR<Coupon[], ApiError>(
     ["platform-product-coupons", product],
     () => getJson<Coupon[]>(`${productUrl(product)}/coupons`),
     SWR_OPTIONS
   );
+  const mutate = () => Promise.all([mutateCoupons(), mutateKey(PRODUCTS_KEY)]);
   const create = async (request: CreateCouponRequest) => {
     const created = await sendJson<Coupon>(
       "POST",

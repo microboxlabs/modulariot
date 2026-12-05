@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useDebounce } from "use-debounce";
-import { Alert, Badge, Button } from "flowbite-react";
+import { Alert, Badge } from "flowbite-react";
+import { twMerge } from "tailwind-merge";
+import {
+  CARD,
+  CARD_BUTTON,
+} from "@/features/integration-config/components/integration-row";
 import CatalogTable from "@/features/common/components/catalog-table";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -17,10 +22,18 @@ import {
   useSubscribers,
   type SubscriberFilters,
 } from "./products-api";
-import { formatAmount, formatDate, formatDateTime } from "./products-view";
+import { formatDate, formatDateTime } from "./products-view";
 import type { OrganizationRef, Subscriber } from "./products.types";
 import SubscriberDrawer from "./subscriber-drawer";
-import { EmptyCard, Facts, Loading, Pager } from "./products-ui";
+import { useAmountFormat } from "./amount-format";
+import {
+  CARD_GRID,
+  EmptyCard,
+  Facts,
+  Loading,
+  Pager,
+  PlanLabel,
+} from "./products-ui";
 
 interface SubscribersTabProps {
   readonly product: string;
@@ -154,15 +167,18 @@ function SubscribersPages({
   );
 }
 
-function planText(subscriber: Subscriber): string {
+function planOf(subscriber: Subscriber): ReactNode {
   const offer = subscriber.plan.offer;
-  return offer ? offer.name : "—";
+  return offer ? <PlanLabel name={offer.name} code={offer.code} /> : "—";
 }
 
-function amountText(subscriber: Subscriber, lang: string): string {
+function amountText(
+  subscriber: Subscriber,
+  format: (amount: number, currency: string | null) => string
+): string {
   const subscription = subscriber.subscription;
   if (!subscription) return "—";
-  return formatAmount(subscription.amount, subscription.currency, lang);
+  return format(subscription.amount, subscription.currency);
 }
 
 function SubscribersList({
@@ -179,6 +195,7 @@ function SubscribersList({
   dict: I18nRecord;
   lang: string;
 }>) {
+  const { format } = useAmountFormat(lang);
   const planBadge = (subscriber: Subscriber) => (
     <Badge
       color={PLAN_COLORS[subscriber.plan.status] ?? "gray"}
@@ -231,12 +248,12 @@ function SubscribersList({
             <td className="px-4 py-2">{subscriber.members}</td>
             <td className="px-4 py-2">
               <div className="flex flex-col gap-1">
-                <span>{planText(subscriber)}</span>
+                <span>{planOf(subscriber)}</span>
                 {planBadge(subscriber)}
               </div>
             </td>
             <td className="px-4 py-2">{subscriptionText(subscriber)}</td>
-            <td className="px-4 py-2">{amountText(subscriber, lang)}</td>
+            <td className="px-4 py-2">{amountText(subscriber, format)}</td>
             <td className="px-4 py-2">
               {formatDate(subscriber.subscription?.paidUntil ?? null, lang)}
             </td>
@@ -253,17 +270,21 @@ function SubscribersList({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+    <div className={CARD_GRID}>
       {subscribers.map((subscriber) => (
-        <div
+        <article
           key={subscriber.organization.slug}
-          className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+          className={twMerge(CARD, "gap-3 p-4")}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="truncate text-base font-semibold text-gray-900 dark:text-white">
+              <button
+                type="button"
+                onClick={() => onOpen(subscriber)}
+                className={CARD_BUTTON}
+              >
                 {subscriber.organization.name}
-              </h3>
+              </button>
               <p className="truncate text-xs text-gray-500 dark:text-gray-400">
                 {subscriber.organization.slug} ·{" "}
                 {tr("members", dict, { count: String(subscriber.members) })}
@@ -273,14 +294,14 @@ function SubscribersList({
           </div>
           <Facts
             facts={[
-              { label: tr("columns.plan", dict), value: planText(subscriber) },
+              { label: tr("columns.plan", dict), value: planOf(subscriber) },
               {
                 label: tr("columns.subscription", dict),
                 value: subscriptionText(subscriber),
               },
               {
                 label: tr("columns.amount", dict),
-                value: amountText(subscriber, lang),
+                value: amountText(subscriber, format),
               },
               {
                 label: tr("columns.paidUntil", dict),
@@ -291,12 +312,7 @@ function SubscribersList({
               },
             ]}
           />
-          <div>
-            <Button size="xs" color="blue" onClick={() => onOpen(subscriber)}>
-              {tr("open", dict)}
-            </Button>
-          </div>
-        </div>
+        </article>
       ))}
     </div>
   );

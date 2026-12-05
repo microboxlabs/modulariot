@@ -17,6 +17,8 @@ import FilterSearch from "@/features/common/components/filter-search";
 import LayoutToggle, {
   type CatalogLayout,
 } from "@/features/common/components/layout-toggle";
+import { useAmountFormat } from "./amount-format";
+import { useStoredLayout } from "./use-stored-layout";
 import { SegmentedControl } from "@/features/common/components/segmented-control";
 import { SettingsDrawerShell } from "@/features/common/components/settings-drawer/settings-drawer-shell";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -26,6 +28,7 @@ import {
   PAGE_SIZE,
   SEARCH_DELAY_MS,
   refusalText,
+  useOfferNames,
   usePromotionCodes,
   useRedemptions,
   type CodeFilters,
@@ -37,7 +40,14 @@ import {
   usesText,
 } from "./products-view";
 import type { Coupon, PromotionCode, Redemption } from "./products.types";
-import { EmptyCard, Facts, Loading, Pager, StateBadge } from "./products-ui";
+import {
+  EmptyCard,
+  Facts,
+  Loading,
+  Pager,
+  PlanLabel,
+  StateBadge,
+} from "./products-ui";
 
 interface CouponCodesDrawerProps {
   readonly product: string;
@@ -104,10 +114,20 @@ function CouponCodes({
   const codesDict = (dict?.codes as I18nRecord) ?? {};
   const couponsDict = (dict?.coupons as I18nRecord) ?? {};
   const [tab, setTab] = useState<DrawerTab>("codes");
+  const { decimals } = useAmountFormat(lang);
+  const offerName = useOfferNames(product);
+  const currencyDecimals = coupon.currency
+    ? decimals.get(coupon.currency)
+    : undefined;
   const value =
     coupon.type === "COURTESY"
       ? tr("courtesyValue", couponsDict)
-      : couponValueText(coupon, lang, tr("amountOff", couponsDict));
+      : couponValueText(
+          coupon,
+          lang,
+          tr("amountOff", couponsDict),
+          currencyDecimals
+        );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -121,7 +141,13 @@ function CouponCodes({
           },
           {
             label: tr("columns.offers", couponsDict),
-            value: coupon.offers.join(", "),
+            value: (
+              <span className="flex flex-col gap-0.5">
+                {coupon.offers.map((code) => (
+                  <PlanLabel key={code} name={offerName(code)} code={code} />
+                ))}
+              </span>
+            ),
           },
           {
             label: tr("columns.uses", couponsDict),
@@ -203,7 +229,7 @@ function CodesPanel({
   });
   const [searchText] = useDebounce(filters.text, SEARCH_DELAY_MS);
   const [page, setPage] = useState(0);
-  const [layout, setLayout] = useState<CatalogLayout>("list");
+  const [layout, setLayout] = useStoredLayout("codes", "list");
   const [creating, setCreating] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [deactivating, setDeactivating] = useState<PromotionCode | null>(null);
@@ -453,7 +479,7 @@ function CodesList({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
       {codes.map((code) => (
         <div
           key={code.id}
@@ -515,6 +541,7 @@ function RedemptionsPanel({
 }>) {
   const redemptionsDict =
     ((dict?.codes as I18nRecord)?.redemptions as I18nRecord) ?? {};
+  const offerName = useOfferNames(product);
   const [text, setText] = useState("");
   const [searchText] = useDebounce(text, SEARCH_DELAY_MS);
   const [page, setPage] = useState(0);
@@ -570,7 +597,16 @@ function RedemptionsPanel({
                   ({redemption.organization.slug})
                 </span>
               </td>
-              <td className="px-4 py-2">{redemption.offer ?? "—"}</td>
+              <td className="px-4 py-2">
+                {redemption.offer ? (
+                  <PlanLabel
+                    name={offerName(redemption.offer)}
+                    code={redemption.offer}
+                  />
+                ) : (
+                  "—"
+                )}
+              </td>
               <td className="px-4 py-2">
                 {redemptionResult(redemption, redemptionsDict, lang)}
               </td>

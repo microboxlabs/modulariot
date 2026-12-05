@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microboxlabs.miot.core.iam.model.IamAuditEvent;
 import com.microboxlabs.miot.core.model.Organization;
+import com.microboxlabs.miot.core.product.Currencies;
 import com.microboxlabs.miot.core.product.ProductOffers;
 import com.microboxlabs.miot.core.product.ProductPlans;
 import com.microboxlabs.miot.core.product.ProductRefused;
@@ -44,7 +45,6 @@ public class Coupons {
     static final int MAX_MONTHS = 36;
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
     private static final Pattern PREFIX = Pattern.compile("[A-Z0-9]{1,20}");
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int RANDOM_LENGTH = 10;
@@ -118,8 +118,8 @@ public class Coupons {
         Instant from = instant(body.validFrom(), "validFrom");
         Instant until = window(from, instant(body.validUntil(), "validUntil"));
         Integer max = maxRedemptions(body.maxRedemptions());
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
-                .flatMap(p -> offers(product, body.offers(), type != Coupon.Type.COURTESY))
+        return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
+                .flatMap(p -> offers(product, body.offers(), type != Coupon.Type.COURTESY, List.of()))
                 .flatMap(offers -> {
                     Instant now = Instant.now();
                     Coupon row = new Coupon();
@@ -152,21 +152,23 @@ public class Coupons {
         Instant from = instant(body.validFrom(), "validFrom");
         Instant until = window(from, instant(body.validUntil(), "validUntil"));
         Integer max = maxRedemptions(body.maxRedemptions());
-        return Panache.withTransaction(() -> lockCoupon(product, id)
-                .flatMap(row -> offers(product, body.offers(), row.type != Coupon.Type.COURTESY).map(offers -> {
-                    if (max != null && max < row.redemptions) {
-                        throw ProductRefused.badRequest("maxRedemptions is below the " + row.redemptions
-                                + " redemptions already taken");
-                    }
-                    row.name = name;
-                    row.offers = toJson(offers);
-                    row.validFrom = from;
-                    row.validUntil = until;
-                    row.maxRedemptions = max;
-                    row.updatedBy = actor;
-                    row.updatedAt = Instant.now();
-                    return row;
-                }))
+        return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
+                .flatMap(p -> lockCoupon(product, id))
+                .flatMap(row -> offers(product, body.offers(), row.type != Coupon.Type.COURTESY, offers(row))
+                        .map(offers -> {
+                            if (max != null && max < row.redemptions) {
+                                throw ProductRefused.badRequest("maxRedemptions is below the " + row.redemptions
+                                        + " redemptions already taken");
+                            }
+                            row.name = name;
+                            row.offers = toJson(offers);
+                            row.validFrom = from;
+                            row.validUntil = until;
+                            row.maxRedemptions = max;
+                            row.updatedBy = actor;
+                            row.updatedAt = Instant.now();
+                            return row;
+                        }))
                 .call(row -> audit(actor, AUDIT_COUPON_UPDATED, row)))
                 .map(Coupons::view);
     }
@@ -408,15 +410,19 @@ public class Coupons {
         return ProductOffers.organization(slug.trim()).map(ProductPlans::topLevel);
     }
 
-    /** The offers named, each of the product; sold online when {@code sold}. Needs a session. */
-    private static Uni<List<String>> offers(String product, List<String> requested, boolean sold) {
+    /**
+     * The offers named, each of the product; sold online when {@code sold}; not archived unless in {@code kept}.
+     * Needs a session.
+     */
+    private static Uni<List<String>> offers(String product, List<String> requested, boolean sold,
+            List<String> kept) {
         if (requested == null || requested.isEmpty()) {
             throw ProductRefused.badRequest("offers must name at least one offer");
         }
         Uni<List<String>> chain = Uni.createFrom().item(new ArrayList<>());
         for (String code : requested) {
-            chain = chain.flatMap(found -> ProductOffers.require(product, code).map(offer -> {
-                if (sold && !offer.purchasable) {
+            chain = chain.flatMap(found -> ProductOffers.requireSelectable(product, code, kept).map(offer -> {
+                if (sold && !offer.purchasable && !kept.contains(offer.code())) {
                     throw ProductRefused.badRequest("Offer " + offer.code() + " is not sold online");
                 }
                 if (!found.contains(offer.code())) {
@@ -544,11 +550,7 @@ public class Coupons {
             }
             return null;
         }
-        String currency = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
-        if (!CURRENCY.matcher(currency).matches()) {
-            throw ProductRefused.badRequest("currency is a three-letter code");
-        }
-        return currency;
+        return Currencies.require(value, "currency");
     }
 
     private static int months(Integer months) {

@@ -57,7 +57,7 @@ public class PromoCodes {
         }
         Instant from = Coupons.instant(body.validFrom(), "validFrom");
         Instant until = Coupons.window(from, Coupons.instant(body.validUntil(), "validUntil"));
-        return Panache.withTransaction(() -> ProductOffers.requireProduct(product)
+        return Panache.withTransaction(() -> ProductOffers.lockForSelection(product)
                 .flatMap(p -> soldOffers(product, body.offers()))
                 .flatMap(offers -> PromotionCode.findByCode(code).flatMap(existing -> {
                     if (existing != null) {
@@ -122,7 +122,7 @@ public class PromoCodes {
     private static Uni<List<ProductOffer>> soldOffers(String product, List<String> requested) {
         Uni<List<ProductOffer>> chain = Uni.createFrom().item(new ArrayList<>());
         for (String code : requested) {
-            chain = chain.flatMap(found -> ProductOffers.require(product, code).map(offer -> {
+            chain = chain.flatMap(found -> ProductOffers.requireSelectable(product, code).map(offer -> {
                 if (!offer.purchasable) {
                     throw ProductRefused.badRequest("Offer " + offer.code() + " is not sold online");
                 }

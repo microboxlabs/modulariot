@@ -85,6 +85,13 @@ public class CheckoutSession extends PanacheEntityBase {
     @Column(name = "paid_at")
     public Instant paidAt;
 
+    /** The live subscription an upgrade replaces; null for a first purchase. */
+    @Column(name = "replaces_subscription_id")
+    public UUID replacesSubscriptionId;
+
+    /** Unused part of the replaced subscription's last charge, taken off the first amount. */
+    public Long credit;
+
     static Uni<CheckoutSession> findByHash(String tokenHash) {
         return find("tokenHash", tokenHash).firstResult();
     }

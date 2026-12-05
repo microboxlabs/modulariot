@@ -266,6 +266,26 @@ function Heading({ children }: Readonly<{ children: string }>) {
   );
 }
 
+function PlanStatusBadges({
+  offer,
+  dict,
+}: Readonly<{ offer: Offer; dict: I18nRecord }>) {
+  if (offer.archived) return <Badge color="gray">{tr("archived", dict)}</Badge>;
+
+  return (
+    <>
+      <Badge color={offer.visible ? "info" : "gray"}>
+        {offer.visible ? tr("visible", dict) : tr("hidden", dict)}
+      </Badge>
+      <Badge color={offer.purchasable ? "success" : "gray"}>
+        {offer.purchasable
+          ? tr("purchasable", dict)
+          : tr("notPurchasable", dict)}
+      </Badge>
+    </>
+  );
+}
+
 /** A plan: its prices first, then its limits and features. */
 export default function PlanCard({
   offer,
@@ -315,20 +335,7 @@ export default function PlanCard({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-          {offer.archived ? (
-            <Badge color="gray">{tr("archived", dict)}</Badge>
-          ) : (
-            <>
-              <Badge color={offer.visible ? "info" : "gray"}>
-                {offer.visible ? tr("visible", dict) : tr("hidden", dict)}
-              </Badge>
-              <Badge color={offer.purchasable ? "success" : "gray"}>
-                {offer.purchasable
-                  ? tr("purchasable", dict)
-                  : tr("notPurchasable", dict)}
-              </Badge>
-            </>
-          )}
+          <PlanStatusBadges offer={offer} dict={dict} />
           <RowMenu dict={menuDict}>
             <DropdownItem icon={HiPencil} onClick={onEdit}>
               {tr("edit", dict)}

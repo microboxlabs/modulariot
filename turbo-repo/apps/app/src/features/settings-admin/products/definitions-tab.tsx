@@ -73,14 +73,14 @@ export default function DefinitionsTab({
   const [features, setFeatures] = useState(() =>
     rowsOf(product.featureDefinitions)
   );
-  const [problem, setProblem] = useState<ReturnType<
-    typeof definitionsProblem
-  > | null>(null);
+  const [submitted, setSubmitted] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const result = toDefinitions(limits, features);
+  const problem =
+    submitted && !result.ok ? definitionsProblem(result.error) : null;
   const dirty =
     !result.ok ||
     JSON.stringify(result.value.limitDefinitions) !==
@@ -94,22 +94,19 @@ export default function DefinitionsTab({
   const discard = () => {
     setLimits(rowsOf(product.limitDefinitions));
     setFeatures(rowsOf(product.featureDefinitions));
-    setProblem(null);
+    setSubmitted(false);
     setRefusal(null);
   };
 
   const save = async () => {
     setRefusal(null);
-    if (!result.ok) {
-      setProblem(definitionsProblem(result.error));
-      return;
-    }
-    setProblem(null);
+    if (!result.ok) return;
     setSaving(true);
     try {
       await onSave(result.value);
       setLimits(rowsOf(result.value.limitDefinitions));
       setFeatures(rowsOf(result.value.featureDefinitions));
+      setSubmitted(false);
       setConfirming(false);
       toast.success(tr("saved", dict));
     } catch (error) {
@@ -121,10 +118,8 @@ export default function DefinitionsTab({
   };
 
   const requestSave = () => {
-    if (!result.ok) {
-      setProblem(definitionsProblem(result.error));
-      return;
-    }
+    setSubmitted(true);
+    if (!result.ok) return;
     if (removed.length > 0) setConfirming(true);
     else void save();
   };

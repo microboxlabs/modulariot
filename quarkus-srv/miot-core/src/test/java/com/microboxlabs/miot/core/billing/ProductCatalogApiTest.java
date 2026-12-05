@@ -321,7 +321,14 @@ class ProductCatalogApiTest {
                 .body("find { it.code == 'trama' }.featureDefinitions.key", contains("platformConnection", "teams",
                         "earlyAccess", "saml", "emailSupport", "prioritySupport", "invoice"));
         platform().when().get(PRODUCTS + "/" + PRODUCT + "/summary").then().statusCode(200)
-                .body("organizations", is(3)).body("monthlyRecurring.amount", contains(1000, 1000));
+                .body("organizations", is(3)).body("payingOrganizations", is(2))
+                .body("monthlyRecurring.amount", contains(1000, 1000));
+        subscription(ORG_D, "PLUS", "MONTHLY", "CLP", 1000);
+        exec("UPDATE miot_core.product_subscription SET paid_until = now() - interval '10 days'"
+                + " WHERE product = '" + PRODUCT + "' AND organization_id ="
+                + " (SELECT id FROM miot_core.organizations WHERE slug = '" + ORG_D + "')");
+        platform().when().get(PRODUCTS + "/" + PRODUCT + "/summary").then().statusCode(200)
+                .body("organizations", is(3)).body("activeSubscriptions", is(3)).body("payingOrganizations", is(2));
         updateProduct(Map.of("name", "Catalog")).then().statusCode(200).body("stats.organizations", is(3));
     }
 

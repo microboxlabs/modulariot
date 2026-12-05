@@ -286,6 +286,7 @@ export interface Summary {
   readonly byOffer: Readonly<Record<string, number>>;
   readonly bySource: Readonly<Record<string, number>>;
   readonly activeSubscriptions: number;
+  readonly payingOrganizations: number;
   readonly monthlyRecurring: readonly CurrencyAmount[];
   readonly redemptionsByCoupon: readonly {
     readonly couponId: number;

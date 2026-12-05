@@ -129,7 +129,7 @@ export default function SummaryTab({
 
   const none = tr("none", summaryDict);
   const total = summary.organizations;
-  const paying = summary.activeSubscriptions;
+  const paying = summary.payingOrganizations;
 
   return (
     <div className="flex flex-col gap-4">
@@ -138,7 +138,7 @@ export default function SummaryTab({
           {numbers.format(total)}
         </Kpi>
         <Kpi label={tr("activeSubscriptions", summaryDict)}>
-          {numbers.format(paying)}
+          {numbers.format(summary.activeSubscriptions)}
         </Kpi>
         <Kpi
           label={tr("paying", summaryDict)}

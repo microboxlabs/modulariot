@@ -100,7 +100,6 @@ function ProductForm({
           <TextInput
             id="product-code"
             value={draft.code}
-            maxLength={32}
             disabled={saving}
             color={problem === "code" ? "failure" : undefined}
             className="font-mono"

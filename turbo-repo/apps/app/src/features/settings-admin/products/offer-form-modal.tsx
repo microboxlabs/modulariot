@@ -79,8 +79,11 @@ interface OfferFormModalProps {
 }
 
 /** Create a plan or change its name, order, visibility, limits and features. */
-export default function OfferFormModal(props: OfferFormModalProps) {
-  if (!props.show) return null;
+export default function OfferFormModal({
+  show,
+  ...props
+}: OfferFormModalProps) {
+  if (!show) return null;
   return <OfferForm key={props.editing?.code ?? "new"} {...props} />;
 }
 
@@ -180,7 +183,7 @@ function OfferForm({
   onUpdate,
   dict,
   currencyDict,
-}: OfferFormModalProps) {
+}: Omit<OfferFormModalProps, "show">) {
   const [draft, setDraft] = useState<OfferDraft>(() =>
     offerDraftOf(editing, limitDefinitions, featureDefinitions, nextOrder)
   );
@@ -285,7 +288,6 @@ function OfferForm({
               <TextInput
                 id="offer-code"
                 value={draft.code}
-                maxLength={32}
                 disabled={saving}
                 className="font-mono"
                 color={problem === "code" ? "failure" : undefined}

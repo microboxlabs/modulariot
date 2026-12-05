@@ -208,7 +208,7 @@ export function ProductRow(props: ProductItemProps) {
           <Link
             href={productHref(lang, product.code)}
             aria-label={tr("card.open", dict, { name: product.name })}
-            className="after:absolute after:inset-0 focus:outline-none"
+            className="after:absolute after:inset-0 focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-blue-600"
           >
             <ProductMark
               name={product.name}

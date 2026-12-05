@@ -148,8 +148,8 @@ public class ProductOffers {
 
     /**
      * Creates or replaces an offer and its MONTHLY and ANNUAL prices in the offer's currency, and writes the audit
-     * event {@value #AUDIT_ACTION}. A null price deactivates that period. An archived offer stays hidden and not
-     * purchasable: asking for either is 409 {@code offer_archived}.
+     * event {@value #AUDIT_ACTION}. Both null prices preserve all prices. With either price set, a null price
+     * deactivates that period. Visibility or purchase on an archived offer returns 409 {@code offer_archived}.
      */
     public Uni<PlatformOfferView> put(String product, String code, OfferRequest body, String actor) {
         checkCodes(product, code);

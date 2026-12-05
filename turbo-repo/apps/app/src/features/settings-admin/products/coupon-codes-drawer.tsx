@@ -116,6 +116,9 @@ function CouponCodes({
   const [tab, setTab] = useState<DrawerTab>("codes");
   const { decimals } = useAmountFormat(lang);
   const offerName = useOfferNames(product);
+  const currencyDecimals = coupon.currency
+    ? decimals.get(coupon.currency)
+    : undefined;
   const value =
     coupon.type === "COURTESY"
       ? tr("courtesyValue", couponsDict)
@@ -123,7 +126,7 @@ function CouponCodes({
           coupon,
           lang,
           tr("amountOff", couponsDict),
-          coupon.currency === null ? undefined : decimals.get(coupon.currency)
+          currencyDecimals
         );
 
   return (

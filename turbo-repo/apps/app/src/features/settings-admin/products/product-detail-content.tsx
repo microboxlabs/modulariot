@@ -113,8 +113,9 @@ export default function ProductDetailContent({
   const section = productSectionOf(params);
   const setSection = (next: ProductSection) => {
     if (next === section) return;
-    const query = new URLSearchParams();
-    if (next !== "summary") query.set("section", next);
+    const query = new URLSearchParams(params);
+    if (next === "summary") query.delete("section");
+    else query.set("section", next);
     const qs = query.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
@@ -364,7 +365,7 @@ export default function ProductDetailContent({
   };
 
   const breadcrumbDict = {
-    ...((dict?.breadcrumb as I18nRecord) ?? {}),
+    ...(dict?.breadcrumb as I18nRecord),
     [PRODUCT_CRUMB]: current?.name ?? product,
   };
 
@@ -440,7 +441,8 @@ export default function ProductDetailContent({
               onSelect={setSection}
             />
             <div className="-m-1 flex min-h-0 flex-col gap-4 p-1 md:overflow-y-auto">
-              {panels[section]}
+              <div hidden={section !== "definitions"}>{panels.definitions}</div>
+              {section !== "definitions" && panels[section]}
             </div>
           </div>
         )}

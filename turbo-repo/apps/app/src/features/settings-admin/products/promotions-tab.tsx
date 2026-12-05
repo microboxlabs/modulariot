@@ -206,15 +206,18 @@ function CouponsList({
   lang: string;
 }>) {
   const { decimals } = useAmountFormat(lang);
-  const value = (coupon: Coupon) =>
-    coupon.type === "COURTESY"
-      ? tr("courtesyValue", dict)
-      : couponValueText(
-          coupon,
-          lang,
-          tr("amountOff", dict),
-          coupon.currency === null ? undefined : decimals.get(coupon.currency)
-        );
+  const value = (coupon: Coupon) => {
+    if (coupon.type === "COURTESY") return tr("courtesyValue", dict);
+    const currencyDecimals = coupon.currency
+      ? decimals.get(coupon.currency)
+      : undefined;
+    return couponValueText(
+      coupon,
+      lang,
+      tr("amountOff", dict),
+      currencyDecimals
+    );
+  };
   const state = (coupon: Coupon) => (
     <StateBadge active={coupon.active}>
       {trDynamic(`states.${coupon.active ? "active" : "inactive"}`, dict)}

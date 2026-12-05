@@ -59,8 +59,8 @@ public class Subscribers {
      * subscriptions' current amounts per currency, an annual one as a twelfth.
      */
     public record SummaryView(String product, long organizations, Map<String, Long> byOffer,
-            Map<String, Long> bySource, long activeSubscriptions, List<ProductStats.Amount> monthlyRecurring,
-            List<CouponRedemptions> redemptionsByCoupon) {
+            Map<String, Long> bySource, long activeSubscriptions, long payingOrganizations,
+            List<ProductStats.Amount> monthlyRecurring, List<CouponRedemptions> redemptionsByCoupon) {
     }
 
     private record Snapshot(List<SubscriberView> rows, List<ProductSubscription> subscriptions) {
@@ -101,10 +101,10 @@ public class Subscribers {
     public Uni<SummaryView> summary(String product) {
         return Panache.withSession(() -> ProductOffers.requireProduct(product)
                 .flatMap(p -> snapshot(product))
-                .flatMap(s -> Coupon.ofProduct(product).map(coupons -> summary(product, s, coupons))));
+                .flatMap(s -> Coupon.ofProduct(product).map(coupons -> summary(product, s, coupons, clock.instant()))));
     }
 
-    private static SummaryView summary(String product, Snapshot s, List<Coupon> coupons) {
+    private static SummaryView summary(String product, Snapshot s, List<Coupon> coupons, Instant now) {
         List<SubscriberView> withPlan = s.rows().stream()
                 .filter(r -> r.plan().status() != ProductPlans.Status.NONE).toList();
         Map<String, Long> byOffer = withPlan.stream().collect(Collectors.groupingBy(r -> r.plan().offer().code(),
@@ -113,7 +113,11 @@ public class Subscribers {
                 TreeMap::new, Collectors.counting()));
         long active = s.subscriptions().stream()
                 .filter(sub -> sub.status == ProductSubscription.Status.ACTIVE).count();
-        return new SummaryView(product, withPlan.size(), byOffer, bySource, active,
+        Instant paidCutoff = now.minus(ProductSubscription.ACTIVE_GRACE);
+        long paying = withPlan.stream().map(SubscriberView::subscription).filter(Objects::nonNull)
+                .filter(sub -> sub.status() == ProductSubscription.Status.ACTIVE && sub.paidUntil() != null
+                        && sub.paidUntil().isAfter(paidCutoff)).count();
+        return new SummaryView(product, withPlan.size(), byOffer, bySource, active, paying,
                 ProductStats.monthlyRecurring(s.subscriptions()), coupons.stream().map(c -> new CouponRedemptions(c.id, c.name, c.type, c.redemptions))
                         .toList());
     }

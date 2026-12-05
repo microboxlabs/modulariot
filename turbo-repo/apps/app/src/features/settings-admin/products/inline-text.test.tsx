@@ -144,10 +144,12 @@ describe("InlineText", () => {
     const { onSave } = renderText({ multiline: true, required: false });
 
     fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
-    fireEvent.keyDown(screen.getByRole("textbox"), {
-      key: "Enter",
-      shiftKey: true,
-    });
+    expect(
+      fireEvent.keyDown(screen.getByRole("textbox"), {
+        key: "Enter",
+        shiftKey: true,
+      })
+    ).toBe(true);
 
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox")).toBeInTheDocument();

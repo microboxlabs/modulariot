@@ -129,8 +129,8 @@ export default function InlineText({
   };
 
   const pressStart = (event: PointerEvent) => {
-    if (event.pointerType === "mouse") return;
     pressed.current = false;
+    if (event.pointerType === "mouse") return;
     pressTimer.current = setTimeout(() => {
       pressed.current = true;
       start();

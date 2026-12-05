@@ -64,4 +64,10 @@ public class BillingCharge extends PanacheEntityBase {
     public static Uni<BillingCharge> find(String provider, String externalId) {
         return find("provider = ?1 and externalId = ?2", provider, externalId).firstResult();
     }
+
+    /** The subscription's latest approved charge, or null. */
+    static Uni<BillingCharge> lastApproved(UUID subscriptionId) {
+        return find("subscriptionId = ?1 and status = ?2 order by coalesce(chargedAt, createdAt) desc, id desc",
+                subscriptionId, Status.APPROVED).firstResult();
+    }
 }

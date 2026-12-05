@@ -122,8 +122,28 @@ public class ProductSubscription extends PanacheEntityBase {
     @Column(name = "cancel_reason")
     public String cancelReason;
 
+    /** A downgrade applied at the first charge of {@code scheduledAmount} billed after {@code scheduledAt}. */
+    @Column(name = "scheduled_offer")
+    public String scheduledOffer;
+
+    @Column(name = "scheduled_amount")
+    public Long scheduledAmount;
+
+    @Column(name = "scheduled_at")
+    public Instant scheduledAt;
+
+    /** The subscription an upgrade replaces this one with. */
+    @Column(name = "replaced_by")
+    public UUID replacedBy;
+
     public boolean live() {
         return status != Status.CANCELED;
+    }
+
+    public void clearScheduledChange() {
+        scheduledOffer = null;
+        scheduledAmount = null;
+        scheduledAt = null;
     }
 
     /** Authorized on the card but no charge approved yet: access only until {@code paidUntil}, without grace. */
@@ -138,15 +158,18 @@ public class ProductSubscription extends PanacheEntityBase {
         }
     }
 
+    private static final List<Status> LIVE_STATUSES = List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE);
+
+    /** While an upgrade is authorized the replaced subscription is also live; the newest comes first. */
+    private static final String LIVE = "organizationId = ?1 and product = ?2 and status in ?3 order by createdAt desc";
+
     public static Uni<ProductSubscription> findLive(Long organizationId, String product) {
-        return find("organizationId = ?1 and product = ?2 and status in ?3", organizationId, product,
-                List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).firstResult();
+        return find(LIVE, organizationId, product, LIVE_STATUSES).firstResult();
     }
 
     /** The live subscription, row-locked against charge processing. Needs a transaction. */
     public static Uni<ProductSubscription> lockLive(Long organizationId, String product) {
-        return find("organizationId = ?1 and product = ?2 and status in ?3", organizationId, product,
-                List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).withLock(LockModeType.PESSIMISTIC_WRITE)
+        return find(LIVE, organizationId, product, LIVE_STATUSES).withLock(LockModeType.PESSIMISTIC_WRITE)
                 .firstResult();
     }
 
@@ -190,11 +213,14 @@ public class ProductSubscription extends PanacheEntityBase {
                 .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
     }
 
-    /** Live subscriptions past their introductory charges whose provider amount is still the introductory one. */
+    /**
+     * Live subscriptions past their introductory charges whose provider amount is still the introductory one, without
+     * a scheduled change.
+     */
     public static Uni<List<ProductSubscription>> findIntroEnded(String provider) {
         return find("introChargesLeft = 0 and currentAmount <> listAmount and status in ?1"
-                + " and externalId is not null and provider = ?2", List.of(Status.ACTIVE, Status.PAST_DUE), provider)
-                .list();
+                + " and externalId is not null and provider = ?2 and scheduledOffer is null",
+                List.of(Status.ACTIVE, Status.PAST_DUE), provider).list();
     }
 
     public static Uni<ProductSubscription> byId(UUID id) {

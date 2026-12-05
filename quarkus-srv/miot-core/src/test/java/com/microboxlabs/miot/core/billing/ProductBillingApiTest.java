@@ -26,6 +26,7 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.microboxlabs.miot.core.auth.PlatformTestProfile;
 import com.microboxlabs.miot.core.auth.TestMembers;
 import com.microboxlabs.miot.core.auth.TestTokenFactory;
+import com.microboxlabs.miot.core.product.ProductSubscription.Period;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -35,6 +36,7 @@ import io.smallrye.mutiny.Uni;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -132,7 +134,7 @@ class ProductBillingApiTest {
         assertEquals("{\"status\":\"OPEN\",\"organization\":{\"name\":\"Acme\"},\"offer\":{\"code\":\"PRO\","
                 + "\"name\":\"Pro\",\"description\":null},\"period\":\"MONTHLY\",\"currency\":\"CLP\","
                 + "\"listAmount\":19990,\"firstAmount\":19990,\"intro\":null,\"promoCode\":null,\"payerEmail\":\"" + OWNER + "\","
-                + "\"publicKey\":\"" + BillingTestProfile.PUBLIC_KEY + "\",\"locale\":\"es-CL\"}", body);
+                + "\"publicKey\":\"" + BillingTestProfile.PUBLIC_KEY + "\",\"locale\":\"es-CL\",\"change\":null}", body);
 
         CardCheckout.pay(session, Map.of("cardToken", "card0123456789abcdef", "payerEmail", "Payer@Bill.Test",
                         "paymentMethodId", "visa", "issuerId", "1", "identification",
@@ -202,7 +204,7 @@ class ProductBillingApiTest {
     @Test
     void anActiveOrPendingSubscriptionRefusesASession() {
         checkout(OWNER2, ORG2, Map.of("offer", "PRO")).then().statusCode(200);
-        open(OWNER2, ORG2, Map.of("offer", "TEAM")).then().statusCode(409).body("code", is("subscription_exists"));
+        open(OWNER2, ORG2, Map.of("offer", "PRO")).then().statusCode(409).body("code", is("subscription_exists"));
         paidSubscription(19990);
         open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(409).body("code", is("subscription_exists"));
     }
@@ -352,7 +354,8 @@ class ProductBillingApiTest {
     void theAccountEndpointsAnswerCorsWithAuthorizationForTheCheckoutOrigins() {
         String origin = BillingTestProfile.ORIGIN;
         List<String> paths = List.of("/api/v1/me/scopes", "/api/v1/me/organizations", base(ORG) + "/plan",
-                base(ORG) + "/subscription", base(ORG) + "/subscription/cancel", base(ORG) + "/checkout-sessions",
+                base(ORG) + "/subscription", base(ORG) + "/subscription/cancel", base(ORG) + "/subscription/change",
+                base(ORG) + "/subscription/change/cancel", base(ORG) + "/checkout-sessions",
                 base(ORG) + "/promo-codes/check", base(ORG) + "/trial");
         for (String path : paths) {
             given().header("Origin", origin).header("Access-Control-Request-Method", "POST")
@@ -919,6 +922,198 @@ class ProductBillingApiTest {
                 .when().put("/api/v1/platform/orgs/" + ORG + "/products/trama/plan").then().statusCode(200);
         plan(MEMBER, ORG).then().body("offer.code", is("ENTERPRISE")).body("source", is("MANUAL"))
                 .body("limits.members", nullValue());
+    }
+
+    @Test
+    void theCreditIsTheUnusedPartOfTheLastCharge() {
+        Instant paidUntil = Instant.parse("2027-02-01T00:00:00Z");
+        BigDecimal charged = BigDecimal.valueOf(19990);
+        assertEquals(19990, PlanChanges.credit(charged, paidUntil, Period.MONTHLY,
+                Instant.parse("2027-01-01T00:00:00Z")));
+        assertEquals(9995, PlanChanges.credit(charged, paidUntil, Period.MONTHLY,
+                Instant.parse("2027-01-16T12:00:00Z")));
+        assertEquals(0, PlanChanges.credit(charged, paidUntil, Period.MONTHLY, paidUntil));
+        assertEquals(0, PlanChanges.credit(charged, paidUntil, Period.MONTHLY, paidUntil.plusSeconds(60)));
+        assertEquals(19990, PlanChanges.credit(charged, paidUntil, Period.MONTHLY,
+                Instant.parse("2026-12-01T00:00:00Z")));
+        assertEquals(19990, PlanChanges.credit(new BigDecimal("19990.50"), paidUntil, Period.MONTHLY,
+                Instant.parse("2027-01-01T00:00:00Z")));
+        assertEquals(99950, PlanChanges.credit(BigDecimal.valueOf(199900), Instant.parse("2028-01-01T00:00:00Z"),
+                Period.ANNUAL, Instant.parse("2027-07-02T12:00:00Z")));
+        assertEquals(0, PlanChanges.credit(null, paidUntil, Period.MONTHLY, Instant.parse("2027-01-10T00:00:00Z")));
+    }
+
+    @Test
+    void anUpgradeChargesTheNewPriceLessTheCreditAndReplacesTheSubscription() throws SQLException {
+        String old = paidSubscription(19990);
+        Instant now = Instant.now();
+        Instant paidUntil = now.plus(15, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        exec("UPDATE miot_core.product_subscription SET paid_until = '" + paidUntil + "' WHERE id = '" + old + "'");
+        long expected = PlanChanges.credit(BigDecimal.valueOf(19990), paidUntil, Period.MONTHLY, now);
+        given().header("Authorization", bearer(OWNER)).contentType(ContentType.JSON).body(Map.of("offer", "STARTER"))
+                .when().post(base(ORG) + "/subscription/change").then().statusCode(200);
+
+        String session = open(OWNER, ORG, Map.of("offer", "team")).then().log().ifValidationFails().statusCode(201)
+                .extract().path("id");
+        Response view = CardCheckout.read(session).then().statusCode(200).body("offer.code", is("TEAM"))
+                .body("listAmount", is(59990)).body("intro", nullValue())
+                .body("change.from.code", is("PRO")).body("change.from.name", is("Pro")).extract().response();
+        int credit = view.path("change.credit");
+        assertTrue(credit <= expected && credit >= expected - 1, credit + " vs " + expected);
+        assertEquals(59990 - credit, (int) view.path("firstAmount"));
+
+        CardCheckout.pay(session, OWNER).then().log().ifValidationFails().statusCode(200).body("status", is("ACTIVE"));
+        String id = subscriptionOf(ORG);
+        mp().verify(postRequestedFor(urlEqualTo("/preapproval")).withHeader("X-Idempotency-Key", equalTo(id))
+                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount",
+                        equalTo(String.valueOf(59990 - credit)))));
+        mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + old))
+                .withRequestBody(matchingJsonPath("$.status", equalTo("cancelled"))));
+        assertEquals("CANCELED|" + id + "|true|null", query("SELECT status || '|' || replaced_by || '|'"
+                + " || (paid_until <= now()) || '|' || coalesce(scheduled_offer, 'null')"
+                + " FROM miot_core.product_subscription WHERE id = '" + old + "'"));
+        assertEquals("DONE", query("SELECT status FROM miot_core.billing_notice WHERE kind = 'REPLACED'"));
+        plan(MEMBER, ORG).then().body("status", is("ACTIVE")).body("offer.code", is("TEAM"))
+                .body("limits.members", is(5));
+        subscription(OWNER).then().body("offer.code", is("TEAM")).body("amount", is(59990 - credit))
+                .body("listAmount", is(59990)).body("introChargesLeft", is(1)).body("scheduledChange", nullValue());
+
+        stubCharge("ch-up", id, "processed", "approved", 59990 - credit, "CLP", Instant.now());
+        notice(CHARGE_TOPIC, "ch-up");
+        process();
+        assertEquals(1, (int) await(() -> introEnd.run()));
+        mp().verify(putRequestedFor(urlEqualTo("/preapproval/" + id))
+                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("59990"))));
+        subscription(OWNER).then().body("amount", is(59990)).body("status", is("ACTIVE"));
+    }
+
+    @Test
+    void anUpgradeChargesAtLeastTheMinimum() throws SQLException {
+        String old = paidSubscription(19990);
+        exec("UPDATE miot_core.billing_charge SET amount = 59500 WHERE subscription_id = '" + old + "'");
+        exec("UPDATE miot_core.product_subscription SET paid_until = now() + interval '1 month' WHERE id = '"
+                + old + "'");
+        String session = open(OWNER, ORG, Map.of("offer", "TEAM")).then().statusCode(201).extract().path("id");
+        CardCheckout.read(session).then().statusCode(200).body("firstAmount", is(950)).body("listAmount", is(59990));
+    }
+
+    @Test
+    void aChangeThatIsNotAnUpgradeOrNotAllowedIsRefused() throws SQLException {
+        String id = paidSubscription(19990);
+        open(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(409).body("code", is("change_not_upgrade"));
+        open(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(409).body("code", is("subscription_exists"));
+        createPromo("BILL-UP", 3, Map.of());
+        open(OWNER, ORG, Map.of("offer", "TEAM", "promoCode", "BILL-UP")).then().statusCode(422)
+                .body("code", is("promo_code_invalid"));
+        change(OWNER, ORG, Map.of("offer", "TEAM")).then().statusCode(409).body("code", is("change_requires_payment"));
+        change(OWNER, ORG, Map.of("offer", "PRO", "period", "ANNUAL")).then().statusCode(409)
+                .body("code", is("change_requires_payment"));
+        change(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(409).body("code", is("subscription_exists"));
+        change(ADMIN, ORG, Map.of("offer", "STARTER")).then().statusCode(403);
+        change(OWNER2, ORG2, Map.of("offer", "STARTER")).then().statusCode(404)
+                .body("code", is("subscription_not_found"));
+
+        exec("UPDATE miot_core.product_subscription SET period = 'ANNUAL', list_amount = 199900,"
+                + " current_amount = 199900 WHERE id = '" + id + "'");
+        open(OWNER, ORG, Map.of("offer", "TEAM")).then().statusCode(422).body("code", is("period_change_unsupported"));
+        change(OWNER, ORG, Map.of("offer", "STARTER", "period", "MONTHLY")).then().statusCode(422)
+                .body("code", is("period_change_unsupported"));
+
+        exec("UPDATE miot_core.product_subscription SET status = 'PAST_DUE' WHERE id = '" + id + "'");
+        open(OWNER, ORG, Map.of("offer", "TEAM", "period", "ANNUAL")).then().statusCode(409)
+                .body("code", is("subscription_not_active"));
+        change(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(409)
+                .body("code", is("subscription_not_active"));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
+        mp().verify(0, putRequestedFor(urlPathMatching("/preapproval/.*")));
+    }
+
+    @Test
+    void anUpgradeSessionIsOutdatedWhenTheSubscriptionChanged() {
+        paidSubscription(19990);
+        String session = open(OWNER, ORG, Map.of("offer", "TEAM")).then().statusCode(201).extract().path("id");
+        given().header("Authorization", bearer(OWNER)).when().post(base(ORG) + "/subscription/cancel")
+                .then().statusCode(200);
+        CardCheckout.pay(session, OWNER).then().statusCode(409).body("code", is("session_outdated"));
+        mp().verify(1, postRequestedFor(urlEqualTo("/preapproval")));
+    }
+
+    @Test
+    void aFailedCancelOfTheReplacedSubscriptionIsRetriedByTheWorker() throws SQLException {
+        String old = paidSubscription(19990);
+        mp().stubFor(put(urlEqualTo("/preapproval/" + old)).willReturn(aResponse().withStatus(500)));
+        String session = open(OWNER, ORG, Map.of("offer", "TEAM")).then().statusCode(201).extract().path("id");
+        CardCheckout.pay(session, OWNER).then().statusCode(200).body("status", is("ACTIVE"));
+        assertEquals("CANCELED", status(old));
+        assertEquals("PENDING", query("SELECT status FROM miot_core.billing_notice WHERE kind = 'REPLACED'"
+                + " AND resource_id = '" + old + "'"));
+        plan(MEMBER, ORG).then().body("offer.code", is("TEAM"));
+
+        mp().stubFor(put(urlEqualTo("/preapproval/" + old)).willReturn(okJson("{}")));
+        exec("UPDATE miot_core.billing_notice SET next_attempt_at = now() WHERE kind = 'REPLACED'");
+        process();
+        assertEquals("DONE", query("SELECT status FROM miot_core.billing_notice WHERE kind = 'REPLACED'"));
+        mp().verify(2, putRequestedFor(urlEqualTo("/preapproval/" + old))
+                .withRequestBody(matchingJsonPath("$.status", equalTo("cancelled"))));
+    }
+
+    @Test
+    void aDowngradeIsScheduledAndAppliedAtTheNextCharge() throws SQLException {
+        String id = paidSubscription(19990);
+        String validUntil = subscription(OWNER).then().extract().path("validUntil");
+        change(OWNER, ORG, Map.of("offer", "starter")).then().log().ifValidationFails().statusCode(200)
+                .body("offer.code", is("PRO")).body("amount", is(9990)).body("listAmount", is(19990))
+                .body("scheduledChange.offer.code", is("STARTER")).body("scheduledChange.offer.name", is("Starter"))
+                .body("scheduledChange.amount", is(9990)).body("scheduledChange.effectiveAt", is(validUntil));
+        mp().verify(putRequestedFor(urlEqualTo("/preapproval/" + id))
+                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("9990"))));
+        plan(MEMBER, ORG).then().body("offer.code", is("PRO"));
+        assertEquals(0, (int) await(() -> introEnd.run()));
+
+        stubCharge("ch-down", id, "processed", "approved", 9990, "CLP", Instant.now().plusSeconds(60));
+        notice(CHARGE_TOPIC, "ch-down");
+        process();
+        plan(MEMBER, ORG).then().body("offer.code", is("STARTER")).body("limits.sharedBoards", is(3));
+        subscription(OWNER).then().body("offer.code", is("STARTER")).body("amount", is(9990))
+                .body("listAmount", is(9990)).body("scheduledChange", nullValue());
+        assertEquals("1", query("SELECT count(*) FROM miot_iam.iam_audit_event WHERE action = 'subscription.changed'"
+                + " AND target = '" + id + "'"));
+    }
+
+    @Test
+    void aScheduledChangeIsCanceledByTheOwnerOrWithTheSubscription() throws SQLException {
+        String id = paidSubscription(19990);
+        change(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(200);
+        given().header("Authorization", bearer(OWNER)).when().post(base(ORG) + "/subscription/change/cancel")
+                .then().log().ifValidationFails().statusCode(200).body("scheduledChange", nullValue())
+                .body("amount", is(19990)).body("offer.code", is("PRO"));
+        mp().verify(putRequestedFor(urlEqualTo("/preapproval/" + id))
+                .withRequestBody(matchingJsonPath("$.auto_recurring.transaction_amount", equalTo("19990"))));
+
+        change(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(200);
+        given().header("Authorization", bearer(OWNER)).when().post(base(ORG) + "/subscription/cancel")
+                .then().statusCode(200).body("status", is("CANCELED")).body("scheduledChange", nullValue());
+        assertEquals("null", query("SELECT coalesce(scheduled_offer, 'null') FROM miot_core.product_subscription"
+                + " WHERE id = '" + id + "'"));
+    }
+
+    @Test
+    void aScheduledChangeEndsTheIntroductoryPrice() {
+        createPromo("BILL-DOWN", 3, Map.of());
+        checkout(OWNER, ORG, Map.of("offer", "PRO", "promoCode", "BILL-DOWN")).then().statusCode(200);
+        String id = subscriptionOf(ORG);
+        stubCharge("ch-d1", id, "processed", "approved", 4500, "CLP", Instant.now());
+        notice(CHARGE_TOPIC, "ch-d1");
+        process();
+        change(OWNER, ORG, Map.of("offer", "STARTER")).then().statusCode(200).body("amount", is(9990))
+                .body("introChargesLeft", is(0));
+        assertEquals(0, (int) await(() -> introEnd.run()));
+        mp().verify(1, putRequestedFor(urlEqualTo("/preapproval/" + id)));
+    }
+
+    private static Response change(String email, String slug, Map<String, String> body) {
+        return given().header("Authorization", bearer(email)).contentType(ContentType.JSON).body(body)
+                .when().post(base(slug) + "/subscription/change");
     }
 
     private String paidSubscription(long amount) {

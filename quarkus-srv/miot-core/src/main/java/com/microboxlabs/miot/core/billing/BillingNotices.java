@@ -44,16 +44,18 @@ public class BillingNotices {
 
     private final BillingProvider provider;
     private final CheckoutSessions sessions;
+    private final Subscriptions subscriptions;
     private final Clock clock;
 
     @Inject
-    public BillingNotices(BillingProvider provider, CheckoutSessions sessions) {
-        this(provider, sessions, Clock.systemUTC());
+    public BillingNotices(BillingProvider provider, CheckoutSessions sessions, Subscriptions subscriptions) {
+        this(provider, sessions, subscriptions, Clock.systemUTC());
     }
 
-    BillingNotices(BillingProvider provider, CheckoutSessions sessions, Clock clock) {
+    BillingNotices(BillingProvider provider, CheckoutSessions sessions, Subscriptions subscriptions, Clock clock) {
         this.provider = provider;
         this.sessions = sessions;
+        this.subscriptions = subscriptions;
         this.clock = clock;
     }
 
@@ -104,6 +106,9 @@ public class BillingNotices {
         if (BillingNotice.CHECKOUT.equals(kind)) {
             return sessions.reconcilePending(UUID.fromString(resourceId));
         }
+        if (BillingNotice.REPLACED.equals(kind)) {
+            return subscriptions.cancelReplaced(UUID.fromString(resourceId));
+        }
         return switch (BillingProvider.NoticeKind.valueOf(kind)) {
             case SUBSCRIPTION -> provider.subscription(resourceId)
                     .flatMap(remote -> Panache.withTransaction(() -> applySubscription(remote)));
@@ -130,6 +135,7 @@ public class BillingNotices {
         if (remote.state() == SubscriptionState.CANCELED) {
             return PromotionCodes.releaseAfterCancellation(sub, provider).flatMap(n -> {
                 sub.endProvisionalAccess(now);
+                sub.clearScheduledChange();
                 sub.status = Status.CANCELED;
                 sub.canceledAt = now;
                 return audit(sub, "subscription.canceled-by-provider");
@@ -191,7 +197,9 @@ public class BillingNotices {
         if (changes) {
             sub.status = Status.ACTIVE;
         }
-        return first || changes ? audit(sub, "subscription.activated") : Uni.createFrom().voidItem();
+        String replacedOffer = PlanChanges.applyScheduled(sub, charge, now);
+        Uni<Void> activated = first || changes ? audit(sub, "subscription.activated") : Uni.createFrom().voidItem();
+        return replacedOffer == null ? activated : activated.call(v -> audit(sub, PlanChanges.AUDIT_CHANGED));
     }
 
     /**
@@ -282,7 +290,10 @@ public class BillingNotices {
         String message = String.valueOf(failure.getMessage());
         String error = message.length() > MAX_ERROR ? message.substring(0, MAX_ERROR) : message;
         boolean last = attempts >= MAX_ATTEMPTS;
-        if (last) {
+        if (BillingNotice.REPLACED.equals(notice.kind)) {
+            LOG.errorf("Canceling the provider subscription of replaced subscription %s failed (attempt %d%s): %s",
+                    notice.resourceId, attempts, last ? ", giving up" : "", error);
+        } else if (last) {
             LOG.warnf("Billing notice %d (%s) failed after %d attempts: %s", notice.id, notice.kind, attempts, error);
         }
         Instant next = clock.instant().plus(backoff(attempts));

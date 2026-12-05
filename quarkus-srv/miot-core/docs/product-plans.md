@@ -96,29 +96,53 @@ Only holders of `billing:manage` use these endpoints: the organization's owners.
 | `POST /checkout-sessions` | `{offer, period, promoCode}` | 201 `{id, expiresAt}`: give `id` to the payment page |
 | `GET /subscription` | | The live subscription, else the latest |
 | `POST /subscription/cancel` | | The subscription, `CANCELED` |
+| `POST /subscription/change` | `{offer, period}` | Schedules a downgrade. The subscription |
+| `POST /subscription/change/cancel` | | Removes the scheduled downgrade. The subscription |
 | `POST /trial` | | 201, the plan in force |
 | `POST /promo-codes/check` | `{code, offer}` | 200 `{code, offers, introPrice, introMonths}` |
 
 `period` is `MONTHLY` (default) or `ANNUAL`. A discount code applies only to `MONTHLY`.
 
-At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. While one exists, opening a checkout session returns 409 `subscription_exists`.
+At most one subscription per organization and product is `PENDING`, `ACTIVE` or `PAST_DUE`. While one exists, a checkout session is an upgrade; see [Change of plan](#change-of-plan).
+
+### Change of plan
+
+The charge amount of an offer is its list price for a period. A change is an upgrade when the target's charge amount is greater than the subscription's list amount, or when the period goes from `MONTHLY` to `ANNUAL`. Otherwise it is a downgrade.
+
+| Case | Answer |
+|---|---|
+| Same offer and period | 409 `subscription_exists` |
+| Subscription `PENDING` (checkout not confirmed) | 409 `subscription_exists` |
+| Subscription `PAST_DUE` | 409 `subscription_not_active` |
+| `ANNUAL` to `MONTHLY` | 422 `period_change_unsupported` |
+| Checkout session for a downgrade | 409 `change_not_upgrade` |
+| Checkout session for an upgrade with `promoCode` | 422 `promo_code_invalid` |
+| `subscription/change` for an upgrade | 409 `change_requires_payment` |
+
+**Upgrade.** Open a checkout session with `{offer, period}`. The session stores a credit: the last approved charge × time left until `validUntil` ÷ the period's length, rounded down, between 0 and that charge. A subscription with no approved charge has no credit. The first amount is the list amount less the credit, raised to the minimum charge. Paying creates a new subscription for the first amount, cancels the old one at Mercado Pago and gives the new offer at once. The new subscription records the first amount as an introductory price for one charge; after that charge the amount at Mercado Pago becomes the list amount. The old subscription becomes `CANCELED` with `validUntil` set to the payment time, and any scheduled downgrade is removed. If Mercado Pago does not cancel the old subscription, the request still answers `ACTIVE`; the worker retries the cancellation with the notice backoff (kind `REPLACED` in `miot_core.billing_notice`) and logs each failure at `ERROR`. When the subscription was canceled or replaced after the session opened, paying answers 409 `session_outdated`.
+
+**Downgrade.** `POST /subscription/change` `{offer}` changes the amount at Mercado Pago now; it applies from the next charge. `period` is optional and defaults to the subscription's. The offer, limits and features stay until a charge at the new amount, billed after the change, is approved. Then the subscription takes the new offer. Scheduling again replaces the change. `POST /subscription/change/cancel` sets the amount back to the list amount. Canceling the subscription removes the change. A scheduled change ends an introductory price: the next charge is the new offer's list price, and removing the change does not restore the introductory price.
+
+A smaller plan deletes and blocks nothing. The product applies the new limits.
 
 ### Card checkout
 
 The product's web page collects the card with the provider's card form and pays the session. A session lives 15 minutes; a new one for the same organization and product replaces the open one. Only the SHA-256 of `id` is stored (`miot_core.checkout_session`).
 
-These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and need no token. CORS is allowed only for `MIOT_BILLING_CHECKOUT_ORIGINS`, without credentials; the same applies to `GET /api/v1/products/{product}/offers`. The account page calls these with a bearer token and the same CORS rule, with `Authorization` allowed: `GET /api/v1/me/scopes`, `POST /api/v1/me/organizations`, and under `/api/v1/orgs/{org}/products/{product}`: `GET plan`, `GET subscription`, `POST subscription/cancel`, `POST checkout-sessions`, `POST promo-codes/check`, `POST trial`. Preflights need no token; 401 and 403 answers carry the CORS headers. `intro` is the amount of the first `months` monthly charges; a session with a code and `ANNUAL` is refused with 422 `promo_code_invalid`.
+These paths start with `/api/v1/products/{product}/checkout-sessions/{id}` and need no token. CORS is allowed only for `MIOT_BILLING_CHECKOUT_ORIGINS`, without credentials; the same applies to `GET /api/v1/products/{product}/offers`. The account page calls these with a bearer token and the same CORS rule, with `Authorization` allowed: `GET /api/v1/me/scopes`, `POST /api/v1/me/organizations`, and under `/api/v1/orgs/{org}/products/{product}`: `GET plan`, `GET subscription`, `POST subscription/cancel`, `POST subscription/change`, `POST subscription/change/cancel`, `POST checkout-sessions`, `POST promo-codes/check`, `POST trial`. Preflights need no token; 401 and 403 answers carry the CORS headers. `intro` is the amount of the first `months` monthly charges; a session with a code and `ANNUAL` is refused with 422 `promo_code_invalid`.
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `GET` | | `{status, organization:{name}, offer:{code,name,description}, period, currency, listAmount, firstAmount, intro:{amount,months}\|null, promoCode, payerEmail, publicKey, locale}` |
+| `GET` | | `{status, organization:{name}, offer:{code,name,description}, period, currency, listAmount, firstAmount, intro:{amount,months}\|null, promoCode, payerEmail, publicKey, locale, change:{from:{code,name}, credit}\|null}` |
 | `POST /pay` | `{cardToken, payerEmail, paymentMethodId, issuerId, identification}` | `{status}`: `ACTIVE` |
 
 The platform saves a `PENDING` subscription before sending the card token to Mercado Pago. Authorization makes it `ACTIVE` for three days (`miot.billing.first-charge-grace`). The first approved charge sets `validUntil` for the paid period. When Mercado Pago does not authorize the card, the request returns 422 `card_rejected`. When Mercado Pago refuses the request (400 or 422), it returns 422 `charge_rejected`. Both leave the session open.
 
 If the request fails before authorization, the platform releases the reservation and the buyer can retry. When the authorization result is unknown, the request returns 502 `billing_provider_error`. The worker and provider notices can finish the payment even after the session expires. A retry checks for the original authorization. While it remains unconfirmed, retrying or canceling returns 409 `checkout_pending`. The platform blocks new authorizations for that organization and product until the attempt is resolved.
 
-Other errors are 404 `session_not_found` (unknown or expired), 409 `session_used` (already paid), 409 `session_outdated` (the price changed), and 429 `too_many_attempts` (five attempts per session). `miot.billing.checkout.address-rate-limit` sets the per-address limit per minute. `miot.billing.checkout.session-rate-limit` sets the per-session limit per 10 minutes. A paid session remains readable for one day.
+`firstAmount` is charged today and `listAmount` from then on. `change` is set for an upgrade.
+
+Other errors are 404 `session_not_found` (unknown or expired), 409 `session_used` (already paid), 409 `session_outdated` (the price or the subscription changed), and 429 `too_many_attempts` (five attempts per session). `miot.billing.checkout.address-rate-limit` sets the per-address limit per minute. `miot.billing.checkout.session-rate-limit` sets the per-session limit per 10 minutes. A paid session remains readable for one day.
 
 | Status | Meaning |
 |---|---|
@@ -133,10 +157,11 @@ Other errors are 404 `session_not_found` (unknown or expired), 409 `session_used
 {"id":"…","product":"trama","status":"ACTIVE","offer":{"code":"PRO","name":"Pro"},"period":"MONTHLY",
  "currency":"CLP","amount":450,"listAmount":19990,"payerEmail":"…","validUntil":"…",
  "introPrice":450,"introChargesLeft":2,"introUntil":"…",
- "createdAt":"…","activatedAt":"…","canceledAt":null}
+ "createdAt":"…","activatedAt":"…","canceledAt":null,
+ "scheduledChange":{"offer":{"code":"STARTER","name":"Starter"},"amount":9990,"effectiveAt":"…"}}
 ```
 
-`amount` is what the provider charges now.
+`amount` is what the provider charges at the next charge. `scheduledChange` is null without a scheduled downgrade; `effectiveAt` is the end of the paid period.
 
 ### Errors
 
@@ -147,8 +172,8 @@ Body `{"error": "<message>", "code": "<code>"}`.
 | 400 | `invalid_request` |
 | 403 | `user_token_required` (not a person's token); other 403s have no body code |
 | 404 | `organization_not_found`, `product_not_found`, `offer_not_found`, `subscription_not_found`, `promo_code_not_found`, `coupon_not_found` |
-| 409 | `not_top_level`, `subscription_exists`, `plan_exists`, `trial_disabled`, `trial_used`, `trial_not_eligible`, `promo_code_exists`, `product_exists` |
-| 422 | `offer_not_purchasable`, `promo_code_invalid`, `amount_below_minimum`, `card_rejected`, `charge_rejected`, `billing_provider_rejected` (the message is the provider's reason) |
+| 409 | `not_top_level`, `subscription_exists`, `subscription_not_active`, `change_not_upgrade`, `change_requires_payment`, `session_outdated`, `plan_exists`, `trial_disabled`, `trial_used`, `trial_not_eligible`, `promo_code_exists`, `product_exists` |
+| 422 | `offer_not_purchasable`, `period_change_unsupported`, `promo_code_invalid`, `amount_below_minimum`, `card_rejected`, `charge_rejected`, `billing_provider_rejected` (the message is the provider's reason) |
 | 429 | `too_many_attempts` |
 | 502 | `billing_provider_error` |
 | 503 | `billing_unavailable` (provider not configured) |
@@ -282,5 +307,8 @@ In the provider's panel, set the webhook URL to `https://<public host>/webhooks/
 | `promotion-code.redeemed` | A `COURTESY` code granted a plan |
 | `product-trial.started` | Trial started |
 | `subscription.checkout`, `subscription.canceled` | Owner actions |
+| `subscription.replaced` | An upgrade was paid; the old subscription ended |
+| `subscription.change-scheduled`, `subscription.change-canceled` | Downgrade scheduled or removed |
+| `subscription.changed` | A scheduled downgrade took effect at a charge |
 | `subscription.canceled-by-platform` | Platform cancellation, with `reason` |
 | `subscription.activated`, `subscription.past-due`, `subscription.canceled-by-provider`, `subscription.amount-changed` | Provider events and the end of the introductory price |

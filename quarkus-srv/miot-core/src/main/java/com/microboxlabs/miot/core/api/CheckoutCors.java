@@ -39,7 +39,8 @@ public class CheckoutCors {
                     PUBLIC_HEADERS, true),
             new Route(Pattern.compile("/api/v1/me/(scopes|organizations)"), GET_AND_POST, ACCOUNT_HEADERS, false),
             new Route(Pattern.compile("/api/v1/orgs/[^/]+/products/[^/]+/"
-                    + "(plan|subscription|subscription/cancel|checkout-sessions|promo-codes/check|trial)"),
+                    + "(plan|subscription|subscription/cancel|subscription/change|subscription/change/cancel"
+                    + "|checkout-sessions|promo-codes/check|trial)"),
                     GET_AND_POST, ACCOUNT_HEADERS, false));
 
     private final Set<String> origins;

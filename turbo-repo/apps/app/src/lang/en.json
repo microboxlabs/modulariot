@@ -5521,6 +5521,8 @@
             "createTitle": "New plan",
             "editTitle": "Edit {name}",
             "name": "Name",
+            "description": "Description",
+            "descriptionHelp": "Optional. Shown under the plan name.",
             "code": "Code",
             "codeHelp": "Start with a letter and use up to 32 letters, digits or underscores. The code cannot be changed.",
             "order": "Order",
@@ -5540,6 +5542,7 @@
             "errors": {
               "code": "Start the code with a letter and use up to 32 letters, digits or underscores.",
               "name": "The name is required, up to 80 characters.",
+              "description": "The description has at most 280 characters.",
               "sortOrder": "The order is a whole number from 0, or empty.",
               "limit": "Enter a whole number from 0 or check No limit.",
               "currency": "Choose a currency from the list.",

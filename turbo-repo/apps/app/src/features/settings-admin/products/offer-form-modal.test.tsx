@@ -14,6 +14,7 @@ const currencyDict = products.currency as unknown as I18nRecord;
 const offer: Offer = {
   code: "PRO",
   name: "Pro",
+  description: "For growing teams.",
   currency: "CLP",
   monthlyPrice: 19990,
   annualPrice: 199900,
@@ -58,8 +59,15 @@ describe("OfferFormModal", () => {
       screen.getByText("Change prices in Edit prices. Plan currency: CLP.")
     ).toBeInTheDocument();
 
+    expect(screen.getByLabelText("Description")).toHaveValue(
+      "For growing teams."
+    );
+    expect(screen.getByText("18/280")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Pro plus" },
+    });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "" },
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -70,6 +78,7 @@ describe("OfferFormModal", () => {
     expect(code).toBe("PRO");
     expect(request).toMatchObject({
       name: "Pro plus",
+      description: "",
       limits: { members: 10 },
     });
     expect(request).not.toHaveProperty("monthlyPrice");

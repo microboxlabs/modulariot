@@ -27,6 +27,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WHOLE = /^\d+$/;
 const MAX_NAME = 80;
 const MAX_DESCRIPTION = 500;
+export const MAX_OFFER_DESCRIPTION = 280;
 const MAX_MONTHS = 36;
 const MAX_BATCH = 500;
 const MAX_REASON = 500;
@@ -412,6 +413,7 @@ export interface LimitDraft {
 export interface OfferDraft {
   readonly code: string;
   readonly name: string;
+  readonly description: string;
   readonly currency: string;
   readonly monthlyPrice: string;
   readonly annualPrice: string;
@@ -425,6 +427,7 @@ export interface OfferDraft {
 export type OfferDraftError =
   | "code"
   | "name"
+  | "description"
   | "currency"
   | "monthlyPrice"
   | "annualPrice"
@@ -444,6 +447,8 @@ function offerFields(
 ): FormResult<UpdateOfferRequest, OfferDraftError> {
   const name = draft.name.trim();
   if (!name || name.length > MAX_NAME) return fail("name");
+  const description = draft.description.trim();
+  if (description.length > MAX_OFFER_DESCRIPTION) return fail("description");
   let sortOrder: number | undefined;
   if (draft.sortOrder.trim()) {
     const order = inRange(draft.sortOrder, 0, MAX_INT);
@@ -467,6 +472,7 @@ function offerFields(
     ok: true,
     value: {
       name,
+      description,
       limits,
       features,
       ...(sortOrder === undefined ? {} : { sortOrder }),

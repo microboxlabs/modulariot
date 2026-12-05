@@ -5521,6 +5521,8 @@
             "createTitle": "Nuevo plan",
             "editTitle": "Editar {name}",
             "name": "Nombre",
+            "description": "Descripción",
+            "descriptionHelp": "Opcional. Se muestra bajo el nombre del plan.",
             "code": "Código",
             "codeHelp": "Empieza con una letra y usa hasta 32 letras, dígitos o guiones bajos. El código no cambia después.",
             "order": "Orden",
@@ -5540,6 +5542,7 @@
             "errors": {
               "code": "Empieza el código con una letra y usa hasta 32 letras, dígitos o guiones bajos.",
               "name": "El nombre es obligatorio, hasta 80 caracteres.",
+              "description": "La descripción tiene hasta 280 caracteres.",
               "sortOrder": "El orden es un entero de 0 en adelante, o vacío.",
               "limit": "Escribe un entero de 0 en adelante o marca Sin límite.",
               "currency": "Elige una moneda de la lista.",

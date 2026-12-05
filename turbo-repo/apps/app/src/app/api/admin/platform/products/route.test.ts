@@ -12,7 +12,13 @@ vi.mock("@/features/auth/access/server-access", () => ({
 
 import { GET as listProducts, POST as createProduct } from "./route";
 import { PUT as updateProduct } from "./[product]/route";
-import { GET as listOffers } from "./[product]/offers/route";
+import {
+  GET as listOffers,
+  POST as createOffer,
+} from "./[product]/offers/route";
+import { PUT as updateOffer } from "./[product]/offers/[code]/route";
+import { POST as offerAction } from "./[product]/offers/[code]/[action]/route";
+import { GET as listCurrencies } from "./currencies/route";
 import {
   GET as listPrices,
   PUT as putPrices,
@@ -50,6 +56,8 @@ function route<T extends Record<string, string>>(params: T) {
 
 const product = route({ product: "trama" });
 const offer = route({ product: "trama", code: "PRO" });
+const archive = route({ product: "trama", code: "PRO", action: "archive" });
+const unarchive = route({ product: "trama", code: "PRO", action: "unarchive" });
 const coupon = route({ product: "trama", id: "42" });
 const code = route({ product: "trama", code: "BETA-2026" });
 const org = route({ product: "trama", slug: "acme sa" });
@@ -150,6 +158,87 @@ describe("offers and prices proxy", () => {
       2,
       `${BASE}/offers/PRO/prices`,
       { method: "PUT", body }
+    );
+  });
+});
+
+describe("offer writes and currencies proxy", () => {
+  const body = {
+    name: "Pro",
+    monthlyPrice: 19990,
+    annualPrice: null,
+    limits: { members: 10 },
+    features: { teams: true },
+    sortOrder: 2,
+    visible: true,
+    purchasable: true,
+  };
+
+  it("forwards an offer creation with its body", async () => {
+    const created = { ...body, code: "PRO", currency: "CLP" };
+
+    await createOffer(jsonRequest("POST", created), product);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(`${BASE}/offers`, {
+      method: "POST",
+      body: created,
+    });
+  });
+
+  it("forwards an offer edit with its body", async () => {
+    await updateOffer(jsonRequest("PUT", body), offer);
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(`${BASE}/offers/PRO`, {
+      method: "PUT",
+      body,
+    });
+  });
+
+  it("forwards archiving and unarchiving", async () => {
+    await offerAction(request, archive);
+    await offerAction(request, unarchive);
+
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(
+      1,
+      `${BASE}/offers/PRO/archive`,
+      { method: "POST", body: {} }
+    );
+    expect(forwardToQuarkus).toHaveBeenNthCalledWith(
+      2,
+      `${BASE}/offers/PRO/unarchive`,
+      { method: "POST", body: {} }
+    );
+  });
+
+  it("refuses an unknown offer action or a code that is not a plain segment", async () => {
+    const badAction = await offerAction(
+      request,
+      route({ product: "trama", code: "PRO", action: "delete" })
+    );
+    const badCode = await updateOffer(
+      jsonRequest("PUT", body),
+      route({ product: "trama", code: "../x" })
+    );
+
+    expect(badAction.status).toBe(400);
+    expect(badCode.status).toBe(400);
+    expect(forwardToQuarkus).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 to an unparseable offer body", async () => {
+    const bad = new Request("http://localhost", { method: "POST", body: "x" });
+
+    const response = await createOffer(bad, product);
+
+    expect(response.status).toBe(400);
+    expect(forwardToQuarkus).not.toHaveBeenCalled();
+  });
+
+  it("forwards the currencies list", async () => {
+    await listCurrencies();
+
+    expect(forwardToQuarkus).toHaveBeenCalledWith(
+      "/api/v1/platform/products/currencies"
     );
   });
 });
@@ -383,6 +472,11 @@ const CALLS: readonly [string, () => Promise<Response>][] = [
   ["product create", () => createProduct(jsonRequest("POST", {}))],
   ["product update", () => updateProduct(jsonRequest("PUT", {}), product)],
   ["offers", () => listOffers(request, product)],
+  ["offer create", () => createOffer(jsonRequest("POST", {}), product)],
+  ["offer update", () => updateOffer(jsonRequest("PUT", {}), offer)],
+  ["offer archive", () => offerAction(request, archive)],
+  ["offer unarchive", () => offerAction(request, unarchive)],
+  ["currencies", () => listCurrencies()],
   ["prices read", () => listPrices(request, offer)],
   ["prices write", () => putPrices(jsonRequest("PUT", {}), offer)],
   ["coupons list", () => listCoupons(request, product)],

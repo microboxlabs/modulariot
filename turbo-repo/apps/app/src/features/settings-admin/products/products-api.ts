@@ -106,10 +106,24 @@ export function usePrices(product: string, offer: string) {
     getJson<Price[]>,
     SWR_OPTIONS
   );
-  const save = async (prices: readonly PriceInput[]) => {
-    const saved = await sendJson<Price[]>("PUT", url, { prices });
+  const save = async (
+    prices: readonly PriceInput[],
+    initialIds: readonly number[]
+  ) => {
+    const current = await getJson<Price[]>(url);
+    const currentIds = current
+      .filter((price) => price.active)
+      .map((price) => price.id);
+    if (
+      currentIds.length !== initialIds.length ||
+      currentIds.some((id) => !initialIds.includes(id))
+    ) {
+      await mutate(current, { revalidate: false });
+      return false;
+    }
+    await sendJson<Price[]>("PUT", url, { prices });
     await Promise.all([mutate(), mutateKey(offersKey(product))]);
-    return saved;
+    return true;
   };
   return { prices: data ?? [], isLoading, error: error ?? null, save };
 }

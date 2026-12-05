@@ -43,11 +43,11 @@ const subscriber: Subscriber = {
   },
 };
 
-function renderModal(onCanceled = vi.fn()) {
+function renderModal(subject: Subscriber = subscriber, onCanceled = vi.fn()) {
   render(
     <CancelSubscriptionModal
       product="trama"
-      subscriber={subscriber}
+      subscriber={subject}
       onClose={vi.fn()}
       onCanceled={onCanceled}
       dict={dict}
@@ -68,6 +68,33 @@ describe("CancelSubscriptionModal", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/the Pro plan/)).toBeInTheDocument();
     expect(screen.getByText(/Jan 31, 2027/)).toBeInTheDocument();
+  });
+
+  it("names the contracted offer when a manual plan takes precedence", () => {
+    renderModal({
+      ...subscriber,
+      plan: {
+        ...subscriber.plan,
+        source: "MANUAL",
+        offer: { code: "TEAM", name: "Team" },
+      },
+    });
+
+    expect(screen.getByText(/the PRO plan/)).toBeInTheDocument();
+  });
+
+  it("omits the paid period when canceling an unpaid subscription", () => {
+    renderModal({
+      ...subscriber,
+      subscription: {
+        ...subscriber.subscription!,
+        status: "PENDING",
+        paidUntil: null,
+      },
+    });
+
+    expect(screen.getByText(/the Pro plan/)).toBeInTheDocument();
+    expect(screen.queryByText(/keeps access/)).not.toBeInTheDocument();
   });
 
   it("refuses to cancel without a reason", async () => {

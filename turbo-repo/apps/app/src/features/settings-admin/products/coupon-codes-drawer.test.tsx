@@ -11,7 +11,7 @@ import en from "@/lang/en.json";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { ApiError } from "../data/json-client";
 import CouponCodesDrawer from "./coupon-codes-drawer";
-import type { Coupon, PromotionCode } from "./products.types";
+import type { BatchResult, Coupon, PromotionCode } from "./products.types";
 
 const hook = vi.hoisted(() => ({
   codes: [] as PromotionCode[],
@@ -74,12 +74,12 @@ const code: PromotionCode = {
   createdAt: "2026-12-01T00:00:00Z",
 };
 
-function renderDrawer() {
+function renderDrawer(onClose = vi.fn()) {
   return render(
     <CouponCodesDrawer
       product="trama"
       coupon={coupon}
-      onClose={vi.fn()}
+      onClose={onClose}
       onChanged={vi.fn()}
       dict={dict}
       lang="en"
@@ -99,6 +99,13 @@ describe("CouponCodesDrawer", () => {
     expect(screen.getByText("Codes of Launch")).toBeInTheDocument();
     expect(screen.getByText("LAUNCH-ABC")).toBeInTheDocument();
     expect(screen.getByText("20 %")).toBeInTheDocument();
+  });
+
+  it("shows the shared coupon cap for a code without its own cap", () => {
+    hook.codes = [{ ...code, maxRedemptions: null }];
+    renderDrawer();
+
+    expect(screen.getByText("0 / 100 shared")).toBeInTheDocument();
   });
 
   it("creates a typed code restricted to one e-mail", async () => {
@@ -157,6 +164,25 @@ describe("CouponCodesDrawer", () => {
       expiresAt: null,
     });
     expect(screen.getByLabelText("Generated codes")).toHaveValue("GO-1\nGO-2");
+  });
+
+  it("keeps the batch dialog and drawer open when Escape is pressed during generation", async () => {
+    const generation = Promise.withResolvers<BatchResult>();
+    hook.generate.mockReturnValue(generation.promise);
+    const onClose = vi.fn();
+    renderDrawer(onClose);
+    fireEvent.click(screen.getByRole("button", { name: "Generate batch" }));
+
+    const count = screen.getByLabelText("Count (1 to 500)");
+    fireEvent.change(count, { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    fireEvent.keyDown(count, { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      generation.resolve({ coupon: code.coupon, codes: [code] });
+    });
+    expect(screen.getByLabelText("Generated codes")).toHaveValue(code.code);
   });
 
   it("deactivates a code after the confirmation", async () => {

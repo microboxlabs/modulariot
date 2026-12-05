@@ -5508,6 +5508,7 @@
             "cancel": "Cancel",
             "saved": "The prices of {offer} were saved.",
             "saveError": "The prices could not be saved.",
+            "changed": "The prices changed. Close this editor and reopen it to load the current prices.",
             "errors": {
               "currency": "Row {row}: the currency is a three-letter code.",
               "amount": "Row {row}: the amount is a whole number above zero.",
@@ -5615,6 +5616,7 @@
             "state": "Status"
           },
           "anyone": "Anyone",
+          "sharedLimit": "{used} / {limit} shared",
           "active": "Active",
           "inactive": "Inactive",
           "copy": "Copy",
@@ -5759,6 +5761,7 @@
           "cancel": "Cancel subscription",
           "cancelTitle": "Cancel the subscription of {org}",
           "cancelBody": "The subscription to the {plan} plan is canceled at the payment provider. The organization keeps access until the end of the paid period ({date}). This cannot be undone.",
+          "cancelBodyWithoutPaidPeriod": "The subscription to the {plan} plan is canceled at the payment provider. This cannot be undone.",
           "reason": "Reason (required, it is recorded)",
           "reasonError": "Type the reason, up to 500 characters.",
           "confirmCancel": "Cancel subscription",

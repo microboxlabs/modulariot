@@ -38,7 +38,10 @@ interface PricesModalProps {
   readonly offer: { readonly code: string; readonly name: string } | null;
   readonly prices: readonly Price[];
   readonly onClose: () => void;
-  readonly onSave: (prices: readonly PriceInput[]) => Promise<unknown>;
+  readonly onSave: (
+    prices: readonly PriceInput[],
+    initialIds: readonly number[]
+  ) => Promise<boolean>;
   /** `products.plans` subtree. */
   readonly dict: I18nRecord;
 }
@@ -58,6 +61,9 @@ function PricesForm({
 }: PricesModalProps) {
   const dict = (plansDict?.editor as I18nRecord) ?? {};
   const [rows, setRows] = useState<PriceDraft[]>(() => draftsOf(prices));
+  const [initialIds] = useState(() =>
+    prices.filter((price) => price.active).map((price) => price.id)
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -102,7 +108,10 @@ function PricesForm({
     setProblem(null);
     setSaving(true);
     try {
-      await onSave(result.value);
+      if (!(await onSave(result.value, initialIds))) {
+        setRefusal(tr("changed", dict));
+        return;
+      }
       toast.success(tr("saved", dict, { offer: name }));
       onClose();
     } catch (error) {

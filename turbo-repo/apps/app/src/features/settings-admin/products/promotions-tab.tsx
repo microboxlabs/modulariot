@@ -47,7 +47,12 @@ export default function PromotionsTab({
   const couponsDict = (dict?.coupons as I18nRecord) ?? {};
   const { coupons, isLoading, error, create, update, deactivate, reload } =
     useCoupons(product);
-  const { offers } = useOffers(product);
+  const {
+    offers,
+    isLoading: offersLoading,
+    error: offersError,
+  } = useOffers(product);
+  const plansDict = (dict?.plans as I18nRecord) ?? {};
   const [editing, setEditing] = useState<Coupon | null>(null);
   const [deactivating, setDeactivating] = useState<Coupon | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,6 +114,12 @@ export default function PromotionsTab({
         show={creating || editing !== null}
         editing={editing}
         offers={offers}
+        offersLoading={offersLoading}
+        offersError={
+          offersError
+            ? refusalText(offersError, tr("loadError", plansDict))
+            : null
+        }
         onClose={() => {
           setEditing(null);
           onCreatingDone();

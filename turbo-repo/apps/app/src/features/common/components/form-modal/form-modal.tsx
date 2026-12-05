@@ -26,6 +26,7 @@ export type FormModalProps = Readonly<{
   cancelLabel?: string;
   /** Whether form is processing */
   isProcessing?: boolean;
+  submitDisabled?: boolean;
   /** Error to display (supports both generic Error and Alfresco-specific errors) */
   error?: Error | ErrorWithAlfrescoError | null;
   /** Form submit handler */
@@ -78,6 +79,7 @@ export default function FormModal({
   submitLabel,
   cancelLabel = "Cancelar",
   isProcessing = false,
+  submitDisabled = false,
   error = null,
   onSubmit,
   size = "4xl",
@@ -87,6 +89,7 @@ export default function FormModal({
 }: FormModalProps) {
   const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isProcessing || submitDisabled) return;
     onSubmit();
   };
 
@@ -165,7 +168,11 @@ export default function FormModal({
                 {cancelLabel}
               </Button>
             )}
-            <Button color="blue" type="submit" disabled={isProcessing}>
+            <Button
+              color="blue"
+              type="submit"
+              disabled={isProcessing || submitDisabled}
+            >
               {submitLabel}
             </Button>
           </div>

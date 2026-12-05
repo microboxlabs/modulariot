@@ -123,6 +123,25 @@ describe("coupon form", () => {
       },
     });
   });
+
+  it("preserves exact UTC times for unchanged coupon dates", () => {
+    const validFrom = "2026-12-01T14:30:00Z";
+    const validUntil = "2026-12-31T12:00:00Z";
+    expect(
+      toUpdateCoupon(
+        {
+          ...base,
+          name: "Renamed",
+          validFrom: "2026-12-01",
+          validUntil: "2026-12-31",
+        },
+        { validFrom, validUntil }
+      )
+    ).toMatchObject({
+      ok: true,
+      value: { name: "Renamed", validFrom, validUntil },
+    });
+  });
 });
 
 describe("promotion code form", () => {

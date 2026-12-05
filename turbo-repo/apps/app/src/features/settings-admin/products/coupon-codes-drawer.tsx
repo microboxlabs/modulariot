@@ -325,6 +325,7 @@ function CodesPanel({
       {items.length > 0 && (
         <CodesList
           codes={items}
+          sharedLimit={coupon.maxRedemptions}
           layout={layout}
           onCopy={(code) => void copyCode(code)}
           onDeactivate={setDeactivating}
@@ -372,6 +373,7 @@ function CodesPanel({
 
 function CodesList({
   codes,
+  sharedLimit,
   layout,
   onCopy,
   onDeactivate,
@@ -379,6 +381,7 @@ function CodesList({
   lang,
 }: Readonly<{
   codes: readonly PromotionCode[];
+  sharedLimit: number | null;
   layout: CatalogLayout;
   onCopy: (code: string) => void;
   onDeactivate: (code: PromotionCode) => void;
@@ -387,6 +390,13 @@ function CodesList({
   lang: string;
 }>) {
   const anyone = tr("anyone", dict);
+  const usage = (code: PromotionCode) =>
+    code.maxRedemptions === null && sharedLimit !== null
+      ? tr("sharedLimit", dict, {
+          used: String(code.redemptions),
+          limit: String(sharedLimit),
+        })
+      : usesText(code.redemptions, code.maxRedemptions);
   const state = (code: PromotionCode) => (
     <StateBadge active={code.active}>
       {code.active ? tr("active", dict) : tr("inactive", dict)}
@@ -431,9 +441,7 @@ function CodesList({
             <td className="whitespace-nowrap px-4 py-2 font-mono text-gray-900 dark:text-white">
               {code.code}
             </td>
-            <td className="px-4 py-2">
-              {usesText(code.redemptions, code.maxRedemptions)}
-            </td>
+            <td className="px-4 py-2">{usage(code)}</td>
             <td className="px-4 py-2">{restrictionOf(code, anyone)}</td>
             <td className="px-4 py-2">{formatDate(code.expiresAt, lang)}</td>
             <td className="px-4 py-2">{state(code)}</td>
@@ -461,7 +469,7 @@ function CodesList({
             facts={[
               {
                 label: tr("columns.uses", dict),
-                value: usesText(code.redemptions, code.maxRedemptions),
+                value: usage(code),
               },
               {
                 label: tr("columns.expires", dict),

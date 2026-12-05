@@ -5508,6 +5508,7 @@
             "cancel": "Cancelar",
             "saved": "Se guardaron los precios de {offer}.",
             "saveError": "No se pudieron guardar los precios.",
+            "changed": "Los precios cambiaron. Cierra el editor y vuelve a abrirlo para cargar los precios actuales.",
             "errors": {
               "currency": "Fila {row}: la moneda es un código de tres letras.",
               "amount": "Fila {row}: el monto es un entero mayor que cero.",
@@ -5615,6 +5616,7 @@
             "state": "Estado"
           },
           "anyone": "Cualquiera",
+          "sharedLimit": "{used} / {limit} compartidos",
           "active": "Activo",
           "inactive": "Inactivo",
           "copy": "Copiar",
@@ -5759,6 +5761,7 @@
           "cancel": "Cancelar suscripción",
           "cancelTitle": "Cancelar la suscripción de {org}",
           "cancelBody": "Se cancela la suscripción al plan {plan} en el medio de pago. La organización mantiene el acceso hasta el fin del periodo pagado ({date}). No se puede deshacer.",
+          "cancelBodyWithoutPaidPeriod": "Se cancela la suscripción al plan {plan} en el medio de pago. No se puede deshacer.",
           "reason": "Motivo (obligatorio, queda registrado)",
           "reasonError": "Escribe el motivo, hasta 500 caracteres.",
           "confirmCancel": "Cancelar suscripción",

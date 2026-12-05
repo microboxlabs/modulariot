@@ -45,7 +45,17 @@ function CancelDialog({
   if (!subscriber?.subscription) return null;
   const subscription = subscriber.subscription;
   const org = subscriber.organization.name;
-  const plan = subscriber.plan.offer?.name ?? subscription.offer;
+  const activeOffer = subscriber.plan.offer;
+  const plan =
+    activeOffer?.code === subscription.offer
+      ? activeOffer.name
+      : subscription.offer;
+  const description = subscription.paidUntil
+    ? tr("cancelBody", dict, {
+        plan,
+        date: formatDate(subscription.paidUntil, lang),
+      })
+    : tr("cancelBodyWithoutPaidPeriod", dict, { plan });
 
   const confirm = async () => {
     const valid = toCancelReason(reason);
@@ -74,10 +84,7 @@ function CancelDialog({
       onClose={onClose}
       onConfirm={() => void confirm()}
       title={tr("cancelTitle", dict, { org })}
-      description={tr("cancelBody", dict, {
-        plan,
-        date: formatDate(subscription.paidUntil, lang),
-      })}
+      description={description}
       confirmLabel={tr("confirmCancel", dict)}
       isProcessing={busy}
       size="lg"

@@ -24,7 +24,7 @@ import {
   type Offer,
   type UpdateCouponRequest,
 } from "./products.types";
-import { ErrorText } from "./products-ui";
+import { ErrorText, Loading } from "./products-ui";
 
 function draftOf(coupon: Coupon | null): CouponDraft {
   if (!coupon) return EMPTY_COUPON_DRAFT;
@@ -47,6 +47,8 @@ interface CouponFormModalProps {
   /** The coupon being edited; null creates one. */
   readonly editing: Coupon | null;
   readonly offers: readonly Offer[];
+  readonly offersLoading: boolean;
+  readonly offersError: string | null;
   readonly onClose: () => void;
   readonly onCreate: (request: CreateCouponRequest) => Promise<Coupon>;
   readonly onUpdate: (
@@ -66,6 +68,8 @@ export default function CouponFormModal(props: CouponFormModalProps) {
 function CouponForm({
   editing,
   offers,
+  offersLoading,
+  offersError,
   onClose,
   onCreate,
   onUpdate,
@@ -86,9 +90,25 @@ function CouponForm({
         : [...draft.offers, code],
     });
 
+  const changeType = (type: CouponType) => {
+    const allowed = offers.filter(
+      (offer) => type === "COURTESY" || offer.purchasable
+    );
+    setDraft({
+      ...draft,
+      type,
+      offers: draft.offers.filter((code) =>
+        allowed.some((offer) => offer.code === code)
+      ),
+    });
+  };
+
   const submit = async () => {
+    if (offersLoading || offersError) return;
     setRefusal(null);
-    const result = editing ? toUpdateCoupon(draft) : toCreateCoupon(draft);
+    const result = editing
+      ? toUpdateCoupon(draft, editing)
+      : toCreateCoupon(draft);
     if (!result.ok) {
       setProblem(result.error);
       return;
@@ -127,6 +147,7 @@ function CouponForm({
       cancelLabel={tr("cancel", dict)}
       showCancelButton
       isProcessing={saving}
+      submitDisabled={offersLoading || offersError !== null}
       onSubmit={() => void submit()}
       size="3xl"
     >
@@ -147,9 +168,7 @@ function CouponForm({
               id="coupon-type"
               value={draft.type}
               disabled={fixed}
-              onChange={(e) =>
-                setDraft({ ...draft, type: e.target.value as CouponType })
-              }
+              onChange={(e) => changeType(e.target.value as CouponType)}
             >
               {COUPON_TYPES.map((type) => (
                 <option key={type} value={type}>
@@ -209,7 +228,9 @@ function CouponForm({
           <legend className="mb-1 text-sm font-medium text-gray-900 dark:text-white">
             {tr("offers", dict)}
           </legend>
-          {offers.length === 0 && (
+          {offersLoading && <Loading />}
+          {offersError && <ErrorText>{offersError}</ErrorText>}
+          {!offersLoading && !offersError && offers.length === 0 && (
             <p className="text-sm text-gray-500">{tr("noOffers", dict)}</p>
           )}
           <div className="flex flex-wrap gap-4">

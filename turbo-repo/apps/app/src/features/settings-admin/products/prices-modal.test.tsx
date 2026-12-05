@@ -1,8 +1,16 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import en from "@/lang/en.json";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import PricesModal from "./prices-modal";
+import { usePrices } from "./products-api";
 import type { Price } from "./products.types";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -30,7 +38,7 @@ const prices: Price[] = [
   },
 ];
 
-function renderModal(onSave = vi.fn().mockResolvedValue([])) {
+function renderModal(onSave = vi.fn().mockResolvedValue(true)) {
   render(
     <PricesModal
       offer={{ code: "PRO", name: "Pro" }}
@@ -60,20 +68,37 @@ describe("PricesModal", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
     });
 
-    expect(onSave).toHaveBeenCalledWith([
-      {
-        currency: "CLP",
-        period: "MONTHLY",
-        amount: 21990,
-        providers: ["MERCADOPAGO"],
-      },
-      {
-        currency: "CLP",
-        period: "ANNUAL",
-        amount: 199900,
-        providers: ["MERCADOPAGO"],
-      },
-    ]);
+    expect(onSave).toHaveBeenCalledWith(
+      [
+        {
+          currency: "CLP",
+          period: "MONTHLY",
+          amount: 21990,
+          providers: ["MERCADOPAGO"],
+        },
+        {
+          currency: "CLP",
+          period: "ANNUAL",
+          amount: 199900,
+          providers: ["MERCADOPAGO"],
+        },
+      ],
+      [1]
+    );
+  });
+
+  it("keeps the editor open when another edit changed the active prices", async () => {
+    renderModal(vi.fn().mockResolvedValue(false));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+    });
+
+    expect(
+      screen.getByText(
+        "The prices changed. Close this editor and reopen it to load the current prices."
+      )
+    ).toBeInTheDocument();
   });
 
   it("names the row with a duplicate currency and period", async () => {
@@ -93,4 +118,32 @@ describe("PricesModal", () => {
       )
     ).toBeInTheDocument();
   });
+});
+
+it("refuses a stale editor before sending a price replacement", async () => {
+  const monthly = prices[0]!;
+  const annual = { ...prices[1]!, active: true };
+  const fetchPrices = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json([monthly]))
+    .mockResolvedValueOnce(Response.json([monthly, annual]));
+  vi.stubGlobal("fetch", fetchPrices);
+  try {
+    const { result } = renderHook(() => usePrices("trama", "PRO"));
+    await waitFor(() => expect(result.current.prices).toEqual([monthly]));
+
+    await act(async () => {
+      await expect(
+        result.current.save([{ ...monthly, amount: 21990 }], [monthly.id])
+      ).resolves.toBe(false);
+    });
+
+    expect(fetchPrices.mock.calls).toEqual([
+      ["/app/api/admin/platform/products/trama/offers/PRO/prices"],
+      ["/app/api/admin/platform/products/trama/offers/PRO/prices"],
+    ]);
+    expect(result.current.prices).toEqual([monthly, annual]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

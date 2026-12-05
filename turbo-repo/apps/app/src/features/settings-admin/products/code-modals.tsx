@@ -266,7 +266,9 @@ function BatchForm({
     <FormModal
       aboveDrawer
       isOpen
-      onClose={onClose}
+      onClose={() => {
+        if (!saving) onClose();
+      }}
       title={result ? tr("resultTitle", dict) : tr("title", dict)}
       subtitle={result ? undefined : tr("help", dict)}
       submitLabel={result ? tr("done", dict) : tr("generate", dict)}

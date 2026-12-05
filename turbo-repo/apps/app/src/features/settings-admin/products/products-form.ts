@@ -162,7 +162,8 @@ function couponValue(
 }
 
 function couponWindow(
-  draft: CouponDraft
+  draft: CouponDraft,
+  original?: Pick<UpdateCouponRequest, "validFrom" | "validUntil">
 ): FormResult<UpdateCouponRequest, CouponDraftError> {
   const name = draft.name.trim();
   if (!name || name.length > MAX_NAME) return fail("name");
@@ -181,8 +182,14 @@ function couponWindow(
     value: {
       name,
       offers: draft.offers,
-      validFrom: dayStart(draft.validFrom),
-      validUntil: dayEnd(draft.validUntil),
+      validFrom:
+        original && draft.validFrom === utcDate(original.validFrom)
+          ? original.validFrom
+          : dayStart(draft.validFrom),
+      validUntil:
+        original && draft.validUntil === utcDate(original.validUntil)
+          ? original.validUntil
+          : dayEnd(draft.validUntil),
       maxRedemptions,
     },
   };
@@ -208,9 +215,10 @@ export function toCreateCoupon(
 }
 
 export function toUpdateCoupon(
-  draft: CouponDraft
+  draft: CouponDraft,
+  original?: Pick<UpdateCouponRequest, "validFrom" | "validUntil">
 ): FormResult<UpdateCouponRequest, CouponDraftError> {
-  return couponWindow(draft);
+  return couponWindow(draft, original);
 }
 
 export interface CodeDraft {

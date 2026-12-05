@@ -23,23 +23,24 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 @ApplicationScoped
 public class CheckoutCors {
 
-    static final String ORIGIN = "Origin";
+    private static final String ORIGIN = "Origin";
     private static final String VARY = "Vary";
     private static final String ALLOW_ORIGIN = "Access-Control-Allow-Origin";
     private static final String PUBLIC_HEADERS = "Content-Type";
     private static final String ACCOUNT_HEADERS = "Authorization, Content-Type";
+    private static final String GET_AND_POST = "GET, POST";
 
-    private record Route(Pattern path, String methods, String headers) {
+    private record Route(Pattern path, String methods, String headers, boolean allowPlainOptions) {
     }
 
     private static final List<Route> ROUTES = List.of(
-            new Route(Pattern.compile("/api/v1/products/[^/]+/offers"), "GET", PUBLIC_HEADERS),
-            new Route(Pattern.compile("/api/v1/products/[^/]+/checkout-sessions/[^/]+(/pay)?"), "GET, POST",
-                    PUBLIC_HEADERS),
-            new Route(Pattern.compile("/api/v1/me/(scopes|organizations)"), "GET, POST", ACCOUNT_HEADERS),
+            new Route(Pattern.compile("/api/v1/products/[^/]+/offers"), "GET", PUBLIC_HEADERS, true),
+            new Route(Pattern.compile("/api/v1/products/[^/]+/checkout-sessions/[^/]+(/pay)?"), GET_AND_POST,
+                    PUBLIC_HEADERS, true),
+            new Route(Pattern.compile("/api/v1/me/(scopes|organizations)"), GET_AND_POST, ACCOUNT_HEADERS, false),
             new Route(Pattern.compile("/api/v1/orgs/[^/]+/products/[^/]+/"
                     + "(plan|subscription|subscription/cancel|checkout-sessions|promo-codes/check|trial)"),
-                    "GET, POST", ACCOUNT_HEADERS));
+                    GET_AND_POST, ACCOUNT_HEADERS, false));
 
     private final Set<String> origins;
 
@@ -61,7 +62,12 @@ public class CheckoutCors {
         }
         String origin = context.request().getHeader(ORIGIN);
         if (context.request().method() == HttpMethod.OPTIONS) {
-            preflight(context.response(), route, origin);
+            boolean isPreflight = origin != null && context.request().getHeader("Access-Control-Request-Method") != null;
+            if (route.allowPlainOptions() || isPreflight) {
+                preflight(context.response(), route, origin);
+            } else {
+                context.next();
+            }
             return;
         }
         context.addHeadersEndHandler(v -> {
@@ -93,7 +99,8 @@ public class CheckoutCors {
         if (path == null) {
             return null;
         }
-        return ROUTES.stream().filter(r -> r.path().matcher(path).matches()).findFirst().orElse(null);
+        String resourcePath = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        return ROUTES.stream().filter(r -> r.path().matcher(resourcePath).matches()).findFirst().orElse(null);
     }
 
     private boolean allowed(String origin) {

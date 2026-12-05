@@ -15,6 +15,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -379,6 +380,27 @@ class ProductBillingApiTest {
                 .when().options(base(ORG) + "/promo-codes/redeem").then().statusCode(401)
                 .header("Access-Control-Allow-Origin", nullValue());
         given().header("Origin", origin).when().get("/api/v1/orgs/" + ORG + "/members").then().statusCode(401)
+                .header("Access-Control-Allow-Origin", nullValue());
+    }
+
+    @Test
+    void accountCorsAcceptsAPathWithATrailingSlash() {
+        String origin = BillingTestProfile.ORIGIN;
+        String path = "/api/v1/me/scopes/";
+        given().header("Origin", origin).header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "authorization")
+                .when().options(path).then().statusCode(204).header("Access-Control-Allow-Origin", origin);
+        given().header("Origin", origin).header("Authorization", bearer(OWNER))
+                .when().get(path).then().statusCode(200).header("Access-Control-Allow-Origin", origin);
+    }
+
+    @Test
+    void accountOptionsWithoutPreflightHeadersStillRequireAuthentication() {
+        String path = "/api/v1/me/scopes";
+        given().when().options(path).then().statusCode(401);
+        given().header("Authorization", bearer(OWNER)).when().options(path).then().statusCode(200)
+                .header("Allow", containsString("GET"));
+        given().header("Origin", BillingTestProfile.ORIGIN).when().options(path).then().statusCode(401)
                 .header("Access-Control-Allow-Origin", nullValue());
     }
 

@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -244,6 +245,52 @@ class ProductCatalogApiTest {
         platform().contentType(ContentType.JSON).body(edit).when().put(PRODUCTS + "/" + PRODUCT + "/offers/BASIC")
                 .then().statusCode(200).body("monthlyPrice", is(1500)).body("annualPrice", nullValue());
         assertEquals("CLP/MONTHLY=1500,USD/MONTHLY=2", activePrices());
+    }
+
+    @Test
+    void anOfferDescriptionIsOptionalKeptWhenOmittedAndClearedWhenEmpty() throws SQLException {
+        Map<String, Object> body = offerBody("Basic", Map.of("seats", 1), Map.of("export", false));
+        body.put("code", "BASIC");
+        body.put("description", "  For small teams.  ");
+        platform().contentType(ContentType.JSON).body(body).when().post(PRODUCTS + "/" + PRODUCT + "/offers")
+                .then().statusCode(201).body("description", is("For small teams."));
+        createOffer("PLUS", Map.of("seats", 2), Map.of("export", false)).then().statusCode(201)
+                .body("description", nullValue());
+        given().when().get("/api/v1/products/" + PRODUCT + "/offers").then().statusCode(200)
+                .body("find { it.code == 'BASIC' }.description", is("For small teams."))
+                .body("find { it.code == 'PLUS' }", hasKey("description"))
+                .body("find { it.code == 'PLUS' }.description", nullValue());
+
+        Map<String, Object> edit = offerBody("Basic", Map.of("seats", 1), Map.of("export", false));
+        edit.put("description", "For growing teams.");
+        putOffer("BASIC", edit).then().statusCode(200).body("description", is("For growing teams."));
+        edit.remove("description");
+        putOffer("BASIC", edit).then().statusCode(200).body("description", is("For growing teams."));
+        edit.put("description", null);
+        putOffer("BASIC", edit).then().statusCode(200).body("description", is("For growing teams."));
+        edit.put("description", "   ");
+        putOffer("BASIC", edit).then().statusCode(200).body("description", nullValue());
+        assertEquals(null, sql("SELECT description FROM miot_core.product_offer WHERE product = '" + PRODUCT
+                + "' AND code = 'BASIC'"));
+        edit.put("description", "");
+        putOffer("BASIC", edit).then().statusCode(200).body("description", nullValue());
+
+        edit.put("description", "x".repeat(280));
+        putOffer("BASIC", edit).then().statusCode(200).body("description.length()", is(280));
+        edit.put("description", "x".repeat(281));
+        putOffer("BASIC", edit).then().statusCode(400).body("code", is("invalid_request"));
+        body.put("code", "GOLD");
+        body.put("description", "x".repeat(281));
+        platform().contentType(ContentType.JSON).body(body).when().post(PRODUCTS + "/" + PRODUCT + "/offers")
+                .then().statusCode(400).body("code", is("invalid_request"));
+        platform().when().get(PRODUCTS + "/" + PRODUCT + "/offers").then().statusCode(200)
+                .body("find { it.code == 'BASIC' }.description.length()", is(280))
+                .body("code", contains("BASIC", "PLUS"));
+    }
+
+    private static Response putOffer(String code, Map<String, Object> body) {
+        return platform().contentType(ContentType.JSON).body(body).when()
+                .put(PRODUCTS + "/" + PRODUCT + "/offers/" + code);
     }
 
     private String activePrices() throws SQLException {

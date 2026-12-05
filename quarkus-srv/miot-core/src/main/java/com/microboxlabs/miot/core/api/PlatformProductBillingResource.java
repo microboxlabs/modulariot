@@ -114,8 +114,9 @@ public class PlatformProductBillingResource {
     @POST
     @Path("/{product}/offers")
     @Operation(summary = "Create an offer",
-            description = "Body {code, name, currency, monthlyPrice, annualPrice, limits, features, sortOrder, visible,"
-                    + " purchasable}. 409 offer_exists.")
+            description = "Body {code, name, description, currency, monthlyPrice, annualPrice, limits, features,"
+                    + " sortOrder, visible, purchasable}. description is optional, at most 280 characters."
+                    + " 409 offer_exists.")
     public Uni<Response> createOffer(@PathParam(PRODUCT) String product, ProductOffers.CreateOfferRequest body) {
         return authorizer.requirePlatformOwner().flatMap(actor -> ProductResponses.respond(
                 () -> offers.create(product, body, actor), Response.Status.CREATED));
@@ -142,8 +143,8 @@ public class PlatformProductBillingResource {
     @PUT
     @Path("/{product}/offers/{code}")
     @Operation(summary = "Create or replace an offer",
-            description = "Body {name, monthlyPrice, annualPrice, limits, features, sortOrder, visible, purchasable}."
-                    + " When both price fields are null or omitted, prices stay. A non-null price replaces both"
+            description = "Body {name, description, monthlyPrice, annualPrice, limits, features, sortOrder, visible,"
+                    + " purchasable}. An omitted or null description stays; an empty one clears it. When both price fields are null or omitted, prices stay. A non-null price replaces both"
                     + " periods in the offer's currency and clears a null or omitted period.")
     public Uni<Response> putOffer(@PathParam(PRODUCT) String product, @PathParam(CODE) String code,
             ProductOffers.OfferRequest body) {

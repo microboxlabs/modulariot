@@ -143,7 +143,8 @@ class PgTripWindowsTest {
                     ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000031', 'org-c'),
                     ('00000000-0000-0000-0000-000000000025', '00000000-0000-0000-0000-000000000032', 'org-c');
                 INSERT INTO pg_temp.trip_live VALUES
-                    ('org-c', '00000000-0000-0000-0000-000000000023', '[{"code": " C1 "}]')
+                    ('org-c', '00000000-0000-0000-0000-000000000023', '[{"code": " C1 "}]'),
+                    ('org-c', '00000000-0000-0000-0000-000000000021', '[{"code": " C4 "}]')
                 """);
     }
 
@@ -168,18 +169,29 @@ class PgTripWindowsTest {
         return rows.hasNext() ? Optional.of(rows.next()) : Optional.empty();
     }
 
-    private static Optional<UUID> tripOfCode(String tenant, String code, String asset) {
+    private static Optional<Row> findCode(String tenant, String code, String asset) {
         String sql = TripWindows.TRIP_OF_CODE.replace("miot_trips.", "pg_temp.").replace("miot_fleet.", "pg_temp.");
         var rows = connection.preparedQuery(sql).execute(Tuple.of(tenant, code, asset))
                 .await().atMost(WAIT).iterator();
-        return rows.hasNext() ? Optional.of(rows.next().getUUID("id")) : Optional.empty();
+        return rows.hasNext() ? Optional.of(rows.next()) : Optional.empty();
+    }
+
+    private static Optional<UUID> tripOfCode(String tenant, String code, String asset) {
+        return findCode(tenant, code, asset).map(row -> row.getUUID("id"));
     }
 
     @Test
     void aServiceCodeNamesItsLatestDepartedTripOnTheTruck() {
-        assertEquals(Optional.of(new UUID(0, 0x21)), tripOfCode("org-c", "C1", "AB12"));
+        var trip = findCode("org-c", "C1", "AB12").orElseThrow();
+        assertEquals(new UUID(0, 0x21), trip.getUUID("id"));
+        assertEquals(Instant.parse("2026-10-26T10:00:00Z"), trip.getOffsetDateTime("departed_at").toInstant());
         assertEquals(Optional.of(new UUID(0, 0x22)), tripOfCode("org-c", "C1", null));
         assertEquals(Optional.of(new UUID(0, 0x22)), tripOfCode("org-c", "C1", "CD34"));
+    }
+
+    @Test
+    void aCodeFoundOnlyInTheLiveTripResolvesTheTrip() {
+        assertEquals(Optional.of(new UUID(0, 0x21)), tripOfCode("org-c", "C4", "AB12"));
     }
 
     @Test

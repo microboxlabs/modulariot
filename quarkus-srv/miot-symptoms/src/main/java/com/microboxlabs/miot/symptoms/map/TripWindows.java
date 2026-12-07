@@ -28,18 +28,20 @@ public class TripWindows {
     private static final Logger LOG = Logger.getLogger(TripWindows.class);
     static final Duration AT_MOST = Duration.ofDays(7);
 
-    /** The truck was assigned to the trip at some time. */
+    private static final String ASSIGNED_TRUCK = """
+            EXISTS (SELECT 1 FROM miot_trips.trip_resource_assignment a
+                      JOIN miot_fleet.truck k ON k.id::text = a.resource_id::text
+                                             AND k.tenant_code = a.tenant_code AND k.version_of IS NULL
+                     WHERE a.tenant_code = t.tenant_code AND a.trip_id = t.id AND a.resource_type = 'truck'
+                       AND a.version_of IS NULL AND a.is_active AND k.license_plate = $3)""";
+
     static final String TRIP = """
             SELECT p.departed_at AS actual_start, t.actual_end, t.planned_start
               FROM miot_trips.trip t
               JOIN miot_trips.trip_progress p ON p.tenant_code = t.tenant_code AND p.trip_id = t.id
              WHERE t.tenant_code = $1 AND t.id = $2 AND t.version_of IS NULL AND t.is_active
-               AND EXISTS (SELECT 1 FROM miot_trips.trip_resource_assignment a
-                             JOIN miot_fleet.truck k ON k.id::text = a.resource_id::text
-                                                    AND k.tenant_code = a.tenant_code AND k.version_of IS NULL
-                            WHERE a.tenant_code = t.tenant_code AND a.trip_id = t.id AND a.resource_type = 'truck'
-                              AND a.version_of IS NULL AND a.is_active AND k.license_plate = $3)
-            """;
+               AND %s
+            """.formatted(ASSIGNED_TRUCK);
 
     /**
      * The trips-module trips whose client service code is $2: their feed service's, a current mandate's, or one of
@@ -60,23 +62,22 @@ public class TripWindows {
 
     /** Of the trips a service code names, on truck $3 when given: the latest departed, else the latest planned. */
     static final String TRIP_OF_CODE = """
-            SELECT t.id
+            SELECT t.id, p.departed_at, t.actual_end
               FROM miot_trips.trip t
               LEFT JOIN miot_trips.trip_progress p ON p.tenant_code = t.tenant_code AND p.trip_id = t.id
              WHERE t.tenant_code = $1 AND t.version_of IS NULL AND t.is_active
                AND t.id IN (SELECT c.trip_id::uuid FROM (%s) c(trip_id))
-               AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM miot_trips.trip_resource_assignment a
-                             JOIN miot_fleet.truck k ON k.id::text = a.resource_id::text
-                                                    AND k.tenant_code = a.tenant_code AND k.version_of IS NULL
-                            WHERE a.tenant_code = t.tenant_code AND a.trip_id = t.id AND a.resource_type = 'truck'
-                              AND a.version_of IS NULL AND a.is_active AND k.license_plate = $3))
+               AND ($3::text IS NULL OR %s)
              ORDER BY p.departed_at DESC NULLS LAST, t.planned_start DESC NULLS LAST, t.id
              LIMIT 1
-            """.formatted(TRIPS_OF_CODE);
+            """.formatted(TRIPS_OF_CODE, ASSIGNED_TRUCK);
     private static final String UNDEFINED_TABLE = "42P01";
 
     /** {@code from} is null while the trip has not departed: it has no positions yet. */
     public record Window(Instant from, Instant to) {
+    }
+
+    public record CodeTrip(UUID id, Instant departedAt, Instant endedAt) {
     }
 
     /**
@@ -93,7 +94,7 @@ public class TripWindows {
     public interface Codes {
         Codes NONE = (tenantCode, code, assetId) -> Optional.empty();
 
-        Optional<UUID> trip(String tenantCode, String code, String assetId);
+        Optional<CodeTrip> trip(String tenantCode, String code, String assetId);
     }
 
     private final Trips trips;
@@ -136,17 +137,17 @@ public class TripWindows {
     }
 
     /**
-     * The trips-module trip a client's service code names ({@link #TRIP_OF_CODE}), on the truck when
-     * {@code assetId} is given; empty when there is none, the trips module is not installed or the lookup fails, so
-     * the caller reads the GPS database's trip.
+     * The trips-module trip a client's service code names. With an asset, only a departed trip on that truck
+     * qualifies. An empty result lets the caller read the GPS database's trip.
      */
-    public Optional<UUID> tripOfCode(String tenantCode, String code, String assetId) {
+    public Optional<CodeTrip> tripOfCode(String tenantCode, String code, String assetId) {
         if (code == null || code.isBlank()) {
             return Optional.empty();
         }
         String asset = assetId == null || assetId.isBlank() ? null : assetId.trim();
         try {
-            return codes.trip(tenantCode, code.trim(), asset);
+            return codes.trip(tenantCode, code.trim(), asset)
+                    .filter(trip -> asset == null || trip.departedAt() != null);
         } catch (RuntimeException e) {
             LOG.warnf("Map: trip of service code not read, the GPS database's trip instead (%s)", e.toString());
             return Optional.empty();
@@ -162,8 +163,7 @@ public class TripWindows {
             return Optional.empty();
         }
         return tripOfCode(tenantCode, code, assetId)
-                .flatMap(id -> find(tenantCode, id, assetId))
-                .filter(w -> w.from() != null);
+                .map(trip -> window(trip.departedAt(), trip.endedAt(), clock.instant()));
     }
 
     /**
@@ -206,11 +206,16 @@ public class TripWindows {
                 instant(r.getOffsetDateTime("actual_end")), instant(r.getOffsetDateTime("planned_start"))});
     }
 
-    private static Optional<UUID> readCode(Pool pool, String tenantCode, String code, String assetId) {
+    private static Optional<CodeTrip> readCode(Pool pool, String tenantCode, String code, String assetId) {
         try {
             var rows = pool.preparedQuery(TRIP_OF_CODE).execute(Tuple.of(tenantCode, code, assetId))
                     .await().atMost(Duration.ofSeconds(10)).iterator();
-            return rows.hasNext() ? Optional.ofNullable(rows.next().getUUID("id")) : Optional.empty();
+            if (!rows.hasNext()) {
+                return Optional.empty();
+            }
+            Row row = rows.next();
+            return Optional.of(new CodeTrip(row.getUUID("id"), instant(row.getOffsetDateTime("departed_at")),
+                    instant(row.getOffsetDateTime("actual_end"))));
         } catch (PgException e) {
             if (UNDEFINED_TABLE.equals(e.getSqlState())) {
                 return Optional.empty();

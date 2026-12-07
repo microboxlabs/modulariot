@@ -547,18 +547,19 @@ public class OrgControlTowerMapResource extends ControlTowerResourceSupport {
     @GET
     @Path("/trips/{tripId}/geofences")
     @Operation(operationId = "listMapTripGeofences", summary = "The owning engine's trip geofences",
-            description = "A UUID is a trips-module trip. Any other id that is the client's service code of a "
-                    + "trips-module trip reads that trip's geofences (the latest departed when several); otherwise "
-                    + "the GPS database's, which need Control Tower view.")
+            description = "A UUID is a trips-module trip. A service code with assetId resolves the same trip as "
+                    + "listMapTripPositions. Without assetId, it resolves to the latest departed or planned "
+                    + "trips-module trip. A code without a match uses the GPS database. Service codes require "
+                    + "Control Tower view.")
     @PermissionsAllowed(value = {ControlTowerAccessCatalog.VIEW, "trips:view"}, permission = OrgPermission.class,
             params = "organizationId")
     public Uni<Response> tripGeofences(@PathParam("organizationId") String organizationId,
-            @PathParam("tripId") String tripId) {
+            @PathParam("tripId") String tripId, @QueryParam("assetId") String assetId) {
         String tenant = tenantCode(organizationId);
         var moduleTrip = TripWindows.tripsModuleId(tripId);
         if (moduleTrip.isEmpty()) {
             return access(organizationId).flatMap(access -> access.can(ControlTowerAccessCatalog.VIEW)
-                    ? answer(() -> codeGeofences(tenant, tripId))
+                    ? answer(() -> codeGeofences(tenant, tripId, assetId))
                     : Uni.createFrom().item(error(Response.Status.FORBIDDEN, "Control Tower view permission required")));
         }
         return answer(() -> moduleGeofences(tenant, moduleTrip.get()));
@@ -571,15 +572,14 @@ public class OrgControlTowerMapResource extends ControlTowerResourceSupport {
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
-    /** A service code of a trips-module trip reads that trip's geofences; any other id, the GPS database's. */
-    private Uni<JsonNode> codeGeofences(String tenant, String tripId) {
+    private Uni<JsonNode> codeGeofences(String tenant, String tripId, String assetId) {
         if (tripGeofences.isUnsatisfied()) {
             return treatments.tripGeofences(clientIds(), tripId);
         }
-        return Uni.createFrom().item(() -> tripWindows.tripOfCode(tenant, tripId, null))
+        return Uni.createFrom().item(() -> tripWindows.tripOfCode(tenant, tripId, assetId))
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                 .flatMap(trip -> trip.isPresent()
-                        ? moduleGeofences(tenant, trip.get())
+                        ? moduleGeofences(tenant, trip.get().id())
                         : treatments.tripGeofences(clientIds(), tripId));
     }
 

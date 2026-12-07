@@ -202,15 +202,19 @@ class OrgControlTowerMapResourceTest {
     }
 
     private static final Instant NOW = Instant.parse("2026-10-26T12:00:00Z");
+    private static final Instant DEPARTURE = Instant.parse("2026-10-26T09:00:00Z");
     private static final UUID DEPARTED = UUID.fromString("5c1f0a52-3a8e-4bb1-9c55-0d7d1e0e6a01");
     private static final UUID PLANNED = UUID.fromString("5c1f0a52-3a8e-4bb1-9c55-0d7d1e0e6a02");
+    private static final UUID OTHER_TRUCK = UUID.fromString("5c1f0a52-3a8e-4bb1-9c55-0d7d1e0e6a03");
     /** Trips-module trips by "trip/truck": their departure and end. */
     private final Map<String, Optional<Instant[]>> moduleTrips = Map.of(
-            DEPARTED + "/AB12", Optional.of(new Instant[] {Instant.parse("2026-10-26T09:00:00Z"), null}),
+            DEPARTED + "/AB12", Optional.of(new Instant[] {DEPARTURE, null}),
             PLANNED + "/AB12", Optional.of(new Instant[] {null, null}));
     /** Service codes by "code/truck" (truck null without one): the trips-module trip each names. */
-    private final Map<String, UUID> serviceCodes = new java.util.HashMap<>(Map.of(
-            "SVC-1/AB12", DEPARTED, "SVC-1/null", DEPARTED, "T1/AB12", PLANNED));
+    private final Map<String, TripWindows.CodeTrip> serviceCodes = Map.of(
+            "SVC-1/AB12", new TripWindows.CodeTrip(DEPARTED, DEPARTURE, null),
+            "SVC-1/null", new TripWindows.CodeTrip(OTHER_TRUCK, DEPARTURE.plusSeconds(3600), null),
+            "T1/AB12", new TripWindows.CodeTrip(PLANNED, null, null));
     private final List<String> codesAsked = new ArrayList<>();
     private final List<String> ranges = new ArrayList<>();
 
@@ -239,7 +243,7 @@ class OrgControlTowerMapResourceTest {
 
         @Override
         public Uni<Optional<JsonNode>> tripGeofences(String tripId, String clientId) {
-            return Uni.createFrom().item("123".equals(tripId) && "client-a".equals(clientId)
+            return Uni.createFrom().item(List.of("123", "T1").contains(tripId) && "client-a".equals(clientId)
                     ? Optional.of(JSON.createObjectNode().put("status", 200).set("data",
                             JSON.createArrayNode().add(JSON.createObjectNode().put("trip_id", tripId))))
                     : Optional.empty());
@@ -283,7 +287,7 @@ class OrgControlTowerMapResourceTest {
 
     @Test
     void disabledTripsModuleHasNoGeofences() {
-        Response answer = call(resource(Optional.empty()).tripGeofences(ORG, DEPARTED.toString()));
+        Response answer = call(resource(Optional.empty()).tripGeofences(ORG, DEPARTED.toString(), null));
         assertEquals(200, answer.getStatus());
         assertEquals(0, ((JsonNode) answer.getEntity()).size());
     }
@@ -295,12 +299,12 @@ class OrgControlTowerMapResourceTest {
             assertEquals(DEPARTED, trip);
             throw new java.util.NoSuchElementException("trip not found");
         });
-        assertEquals(404, call(subject.tripGeofences(ORG, DEPARTED.toString())).getStatus());
+        assertEquals(404, call(subject.tripGeofences(ORG, DEPARTED.toString(), null)).getStatus());
     }
 
     @Test
     void legacyGeofencesUseTheLegacyReader() {
-        Response answer = call(resource(Optional.empty()).tripGeofences(ORG, "123"));
+        Response answer = call(resource(Optional.empty()).tripGeofences(ORG, "123", null));
         assertEquals(200, answer.getStatus());
         assertEquals("123", ((JsonNode) answer.getEntity()).get(0).path("trip_id").asText());
     }
@@ -309,7 +313,7 @@ class OrgControlTowerMapResourceTest {
     void tripsViewerReadsModuleGeofences() {
         var subject = resource(Optional.empty(), Set.of("trips:view"), (tenant, trip) -> JSON.createArrayNode()
                 .add(JSON.createObjectNode().put("trip_id", trip.toString())));
-        Response answer = call(subject.tripGeofences(ORG, DEPARTED.toString()));
+        Response answer = call(subject.tripGeofences(ORG, DEPARTED.toString(), null));
         assertEquals(200, answer.getStatus());
         assertEquals(DEPARTED.toString(), ((JsonNode) answer.getEntity()).get(0).path("trip_id").asText());
     }
@@ -317,7 +321,7 @@ class OrgControlTowerMapResourceTest {
     @Test
     void tripsViewerCannotReadLegacyGeofences() {
         var subject = resource(Optional.empty(), Set.of("trips:view"));
-        assertEquals(403, call(subject.tripGeofences(ORG, "123")).getStatus());
+        assertEquals(403, call(subject.tripGeofences(ORG, "123", null)).getStatus());
     }
 
     @Test
@@ -614,17 +618,22 @@ class OrgControlTowerMapResourceTest {
     }
 
     @Test
-    void aServiceCodeOfATripsModuleTripReadsItsGeofences() {
+    void geofencesAndPositionsResolveTheServiceCodeOnTheSameTruck() {
         var subject = resource(Optional.empty(), Set.of(ControlTowerAccessCatalog.VIEW), (tenant, trip) -> JSON
                 .createArrayNode().add(JSON.createObjectNode().put("trip_id", trip.toString())));
 
-        Response module = call(subject.tripGeofences(ORG, "SVC-1"));
-        Response legacy = call(subject.tripGeofences(ORG, "123"));
+        Response module = call(subject.tripGeofences(ORG, "SVC-1", "AB12"));
+        Response positions = call(subject.tripPositions(ORG, "SVC-1", "AB12"));
+        Response withoutTruck = call(subject.tripGeofences(ORG, "SVC-1", null));
+        Response planned = call(subject.tripGeofences(ORG, "T1", "AB12"));
 
         assertEquals(DEPARTED.toString(), ((JsonNode) module.getEntity()).get(0).path("trip_id").asText());
-        assertEquals("123", ((JsonNode) legacy.getEntity()).get(0).path("trip_id").asText());
+        assertEquals(200, positions.getStatus());
+        assertEquals(List.of("AB12 2026-10-26T09:00:00Z 2026-10-26T12:00:00Z on trip"), ranges);
+        assertEquals(OTHER_TRUCK.toString(), ((JsonNode) withoutTruck.getEntity()).get(0).path("trip_id").asText());
+        assertEquals("T1", ((JsonNode) planned.getEntity()).get(0).path("trip_id").asText());
         assertEquals(403, call(resource(Optional.empty(), Set.of("trips:view"), (tenant, trip) -> JSON
-                .createArrayNode()).tripGeofences(ORG, "SVC-1")).getStatus());
+                .createArrayNode()).tripGeofences(ORG, "SVC-1", "AB12")).getStatus());
     }
 
     @Test

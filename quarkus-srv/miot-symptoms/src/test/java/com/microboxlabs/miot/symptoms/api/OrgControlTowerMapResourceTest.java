@@ -166,7 +166,10 @@ class OrgControlTowerMapResourceTest {
         }, url, () -> rpc);
         tenant.setEffectiveClientIds(List.of(clientId, "client-child"));
         TripWindows tripWindows = new TripWindows((tenantCode, trip, asset) -> moduleTrips.getOrDefault(
-                trip + "/" + asset, Optional.empty()), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+                trip + "/" + asset, Optional.empty()), (tenantCode, code, asset) -> {
+                    codesAsked.add(tenantCode + " " + code + " " + asset);
+                    return Optional.ofNullable(serviceCodes.get(code + "/" + asset));
+                }, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         return new OrgControlTowerMapResource(tenant, org, new Roles(permissions), null,
                 new OrgControlTowerMapResource.MapServices(map,
                 new ControlTowerTreatmentService(treatmentReads), new EngineCaseService(engineCases,
@@ -202,6 +205,10 @@ class OrgControlTowerMapResourceTest {
     private final Map<String, Optional<Instant[]>> moduleTrips = Map.of(
             DEPARTED + "/AB12", Optional.of(new Instant[] {Instant.parse("2026-10-26T09:00:00Z"), null}),
             PLANNED + "/AB12", Optional.of(new Instant[] {null, null}));
+    /** Service codes by "code/truck" (truck null without one): the trips-module trip each names. */
+    private final Map<String, UUID> serviceCodes = new java.util.HashMap<>(Map.of(
+            "SVC-1/AB12", DEPARTED, "SVC-1/null", DEPARTED, "T1/AB12", PLANNED));
+    private final List<String> codesAsked = new ArrayList<>();
     private final List<String> ranges = new ArrayList<>();
 
     private final InMemoryEngineCases engineCases = new InMemoryEngineCases();
@@ -565,6 +572,50 @@ class OrgControlTowerMapResourceTest {
         assertEquals(404, call(resource.tripPositions(ORG, DEPARTED.toString(), "ZZ99")).getStatus());
         assertEquals(404, call(resource.tripPositions(ORG, UUID.randomUUID().toString(), "AB12")).getStatus());
         assertEquals(400, call(resource.tripPositions(ORG, DEPARTED.toString(), null)).getStatus());
+    }
+
+    @Test
+    void aServiceCodeOfADepartedTripsModuleTripReadsFromItsDepartureNotTheGpsDatabasesStart() {
+        Response positions = call(resource.tripPositions(ORG, " SVC-1 ", "AB12"));
+
+        assertEquals(200, positions.getStatus());
+        assertEquals("AB12", ((JsonNode) positions.getEntity()).get(0).path("assetid").asText());
+        assertEquals(List.of("AB12 2026-10-26T09:00:00Z 2026-10-26T12:00:00Z on trip"), ranges);
+        assertEquals(List.of("client-a SVC-1 AB12"), codesAsked);
+        assertEquals(List.of(), treatmentClients, "the GPS database's trip is not read");
+    }
+
+    @Test
+    void aServiceCodeWithoutADepartedTripsModuleTripReadsTheGpsDatabasesTripAsBefore() {
+        Response notDeparted = call(resource.tripPositions(ORG, "T1", "AB12"));
+        Response unknown = call(resource.tripPositions(ORG, "T9", "AB12"));
+
+        assertEquals(200, notDeparted.getStatus());
+        assertEquals("AB12", ((JsonNode) notDeparted.getEntity()).get(0).path("assetid").asText());
+        assertEquals(404, unknown.getStatus());
+        assertEquals(List.of(), ranges);
+        assertEquals(List.of("client-a", "client-a"), treatmentClients);
+    }
+
+    @Test
+    void aServiceCodeOnAnotherTruckReadsTheGpsDatabasesTrip() {
+        assertEquals(404, call(resource.tripPositions(ORG, "SVC-1", "ZZ99")).getStatus());
+        assertEquals(List.of(), ranges);
+        assertEquals(400, call(resource.tripPositions(ORG, "SVC-1", null)).getStatus());
+    }
+
+    @Test
+    void aServiceCodeOfATripsModuleTripReadsItsGeofences() {
+        var subject = resource(Optional.empty(), Set.of(ControlTowerAccessCatalog.VIEW), (tenant, trip) -> JSON
+                .createArrayNode().add(JSON.createObjectNode().put("trip_id", trip.toString())));
+
+        Response module = call(subject.tripGeofences(ORG, "SVC-1"));
+        Response legacy = call(subject.tripGeofences(ORG, "123"));
+
+        assertEquals(DEPARTED.toString(), ((JsonNode) module.getEntity()).get(0).path("trip_id").asText());
+        assertEquals("123", ((JsonNode) legacy.getEntity()).get(0).path("trip_id").asText());
+        assertEquals(403, call(resource(Optional.empty(), Set.of("trips:view"), (tenant, trip) -> JSON
+                .createArrayNode()).tripGeofences(ORG, "SVC-1")).getStatus());
     }
 
     @Test

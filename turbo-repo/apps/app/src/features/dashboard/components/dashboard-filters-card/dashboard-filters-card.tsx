@@ -112,10 +112,14 @@ export function DashboardFilterBadges() {
     return null;
   };
 
+  const showDefaultDateFilter = !hasDateFilter && !hostAccess;
+  // Nothing to filter by: render nothing so the host row can collapse.
+  if (filters.length === 0 && !showDefaultDateFilter) return null;
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       {filters.map(renderFilter)}
-      {!hasDateFilter && !hostAccess && (
+      {showDefaultDateFilter && (
         <DateFilterBadge
           filter={{ key: "date_range", label: tr("dashboard.settings.dateFilterLabel", dictionary), type: "date_range" }}
           from={searchParams.get("date_range_from") ?? undefined}

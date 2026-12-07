@@ -15,7 +15,6 @@ import {
 } from "react-icons/hi2";
 import { MdGpsFixed } from "react-icons/md";
 import { toast } from "sonner";
-import { ClientBreadcrumb } from "@/features/common/components/Breadcrumb/ClientBreadcrumb";
 import { formatDateString } from "@/features/common/components/formatted-date/formatted-date";
 import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -33,9 +32,6 @@ import type { Story, StoryVersion } from "../storytelling.types";
 interface StoryVersionsPageProps {
   readonly dict: I18nRecord;
   readonly id: string;
-  /** Full root dictionary — only to satisfy SectionHeader's filter-bar slot,
-   * same as the detail route. */
-  readonly rootDict: I18nRecord;
 }
 
 const LINE = "bg-gray-300 dark:bg-gray-600";
@@ -250,7 +246,7 @@ function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
 }
 
-export default function StoryVersionsPage({ dict, id, rootDict }: StoryVersionsPageProps) {
+export default function StoryVersionsPage({ dict, id }: StoryVersionsPageProps) {
   const { lang } = useParams<{ lang: string }>();
   const router = useRouter();
   const [story, setStory] = useState<Story | null>(null);
@@ -450,18 +446,18 @@ export default function StoryVersionsPage({ dict, id, rootDict }: StoryVersionsP
   return (
     <div className="animate-story-enter flex h-full w-full flex-col">
       <SectionHeader
-        filterDict={rootDict}
-        leftContent={
-          <ClientBreadcrumb
-            dict={(dict?.breadcrumb as I18nRecord) ?? {}}
-            rootIcon={<HiSparkles className="mr-2 h-4 w-4" />}
-            path={[
-              { label: "storytelling", href: "/storytelling" },
-              { label: story.title, href: `/storytelling/${encodeURIComponent(story.id)}` },
-              { label: "versions" },
-            ]}
-          />
-        }
+        path={[
+          {
+            label: tr("breadcrumb.storytelling", dict),
+            href: `/${lang}/storytelling`,
+          },
+          {
+            label: story.title,
+            href: `/${lang}/storytelling/${encodeURIComponent(story.id)}`,
+          },
+          { label: tr("breadcrumb.versions", dict) },
+        ]}
+        rootIcon={<HiSparkles />}
       />
 
       {/* Thin title bar — matches the section header's own strip. */}

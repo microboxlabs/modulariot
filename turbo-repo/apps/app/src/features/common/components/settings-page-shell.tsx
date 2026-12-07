@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode, SVGProps } from "react";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
+import type { BreadcrumbProps } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import FilterStrip from "./filter-strip";
 import HeaderIconTile from "./header-icon-tile";
 
@@ -12,7 +13,6 @@ import HeaderIconTile from "./header-icon-tile";
  */
 export default function SettingsPageShell({
   breadcrumbDict,
-  lang,
   path,
   icon: Icon,
   rootIcon,
@@ -20,12 +20,12 @@ export default function SettingsPageShell({
   description,
   actions,
   filters,
-  breadcrumb,
+  breadcrumbLabel,
   children,
 }: Readonly<{
   breadcrumbDict: I18nRecord;
   lang: string;
-  path: string[];
+  path: BreadcrumbProps["path"];
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   /** Breadcrumb root icon; the breadcrumb's home icon when absent. */
   rootIcon?: ReactNode;
@@ -33,23 +33,19 @@ export default function SettingsPageShell({
   description: ReactNode;
   actions?: ReactNode;
   filters?: ReactNode;
-  /** Stands in for the breadcrumb built from `path`, for a page that is deeper than its route. */
-  breadcrumb?: ReactNode;
+  /** The breadcrumb's name for screen readers, when it isn't the route's. */
+  breadcrumbLabel?: string;
   children: ReactNode;
 }>) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      <div className="flex w-full items-center justify-between border-b border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-        {breadcrumb ?? (
-          <Breadcrumb
-            dict={breadcrumbDict}
-            lang={lang}
-            path={path}
-            rootIcon={rootIcon}
-            disableLinks
-          />
-        )}
-      </div>
+      {/* The trail goes to the unified header; standalone it stays a bar. */}
+      <SectionHeader
+        path={path}
+        breadcrumbDict={breadcrumbDict}
+        breadcrumbLabel={breadcrumbLabel}
+        rootIcon={rootIcon}
+      />
       {filters && <FilterStrip>{filters}</FilterStrip>}
 
       <div className="mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col gap-4 p-4 dark:bg-gray-900">

@@ -1,4 +1,4 @@
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { getDictionary } from "@/features/i18n/i18n.service";
 import { I18nRecord, ParamsWithLang } from "@/features/i18n/i18n.service.types";
 import { HiHome } from "react-icons/hi";
@@ -22,18 +22,16 @@ export default async function SymptomsPage({ params }: ParamsWithLang) {
 
   return (
     <div className="h-full w-full flex flex-col bg-white dark:bg-gray-900">
-      {/* BREADCRUMB */}
-      <div className="p-5 flex items-center justify-between sticky top-0 bg-white dark:bg-gray-900 dark:text-white w-full">
-        <Breadcrumb
-          path={["home", "notifications"]}
-          lang={lang}
-          rootIcon={<HiHome className="mr-2 h-4 w-4" />}
-          dict={dict["symptoms"] as I18nRecord}
-        />
-      </div>
-      {/* BREADCRUMB */}
+      <SectionHeader
+        path={[
+          "layout.secured.sidebar.home",
+          "pages.integrationJobs.bell.title",
+        ]}
+        rootIcon={<HiHome />}
+        breadcrumbDict={dict as I18nRecord}
+      />
       {/* CONTENT */}
-      <div className="max-w-screen-2xl mx-auto w-full">
+      <div className="max-w-screen-2xl mx-auto w-full pt-5">
         <Notifications lang={lang} />
       </div>
       {/* CONTENT */}

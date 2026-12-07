@@ -22,6 +22,11 @@ const TRIPS_BOARD_VIEWS = new Set([
 export function resolveSection(segments: string[]): string | undefined {
   const finalPath = segments.at(-1);
 
+  // Settings pages bring their own filter strips. Their last segments reuse
+  // section keys (/users/settings/symptoms → "symptoms"), which would mount
+  // that section's filter bar on top of the page's own.
+  if (segments.includes("settings")) return undefined;
+
   if (segments.includes("calendar") && finalPath === "planning") {
     return "calendar-planning";
   }

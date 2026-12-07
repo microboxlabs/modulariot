@@ -16,7 +16,6 @@ import {
   HiTrash,
   HiXMark,
 } from "react-icons/hi2";
-import { ClientBreadcrumb } from "@/features/common/components/Breadcrumb/ClientBreadcrumb";
 import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { CopyLinkButton } from "@/features/share-links/components/copy-link-button";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -46,8 +45,6 @@ const ICON_BUTTON =
 interface StoryDetailPageProps {
   readonly dict: I18nRecord;
   readonly id: string;
-  /** Full root dictionary — only to satisfy SectionHeader's filter-bar slot. */
-  readonly rootDict: I18nRecord;
 }
 
 type LoadState =
@@ -97,11 +94,7 @@ function StoryMessage({
   );
 }
 
-export default function StoryDetailPage({
-  dict,
-  id,
-  rootDict,
-}: StoryDetailPageProps) {
+export default function StoryDetailPage({ dict, id }: StoryDetailPageProps) {
   const { lang } = useParams<{ lang: string }>();
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -247,32 +240,22 @@ export default function StoryDetailPage({
   return (
     <div className="animate-story-enter flex h-full w-full flex-col">
       <SectionHeader
-        filterDict={rootDict}
-        leftContent={
-          <ClientBreadcrumb
-            dict={(dict?.breadcrumb as I18nRecord) ?? {}}
-            rootIcon={<HiSparkles className="mr-2 h-4 w-4" />}
-            path={[
-              { label: "storytelling", href: "/storytelling" },
-              { label: story.title },
-            ]}
-            rightContent={
-              story.currentVersion
-                ? [
-                    {
-                      key: "version",
-                      content: (
-                        <StoryVersionBadge
-                          label={story.currentVersion.label}
-                          href={`/${lang}/storytelling/${encodeURIComponent(story.id)}/versions`}
-                          dict={dict}
-                        />
-                      ),
-                    },
-                  ]
-                : []
-            }
-          />
+        path={[
+          {
+            label: tr("breadcrumb.storytelling", dict),
+            href: `/${lang}/storytelling`,
+          },
+          { label: story.title },
+        ]}
+        rootIcon={<HiSparkles />}
+        badge={
+          story.currentVersion && (
+            <StoryVersionBadge
+              label={story.currentVersion.label}
+              href={`/${lang}/storytelling/${encodeURIComponent(story.id)}/versions`}
+              dict={dict}
+            />
+          )
         }
         rightContent={
           <>

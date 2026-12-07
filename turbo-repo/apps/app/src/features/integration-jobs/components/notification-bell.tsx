@@ -15,6 +15,7 @@ import { tr } from "@/features/i18n/tr.service";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { useLoadNotifications } from "@/features/notifications/hooks/use-load-notifications";
 import { useOrgScopes } from "@/features/layout/components/secured-navbar/org-switcher/use-org-scopes";
+import { headerIconButtonClass } from "@/features/layout/components/unified-header/header-icon-button";
 import { jobLabel, relativeAge, shortJobId, type JobEventPayload } from "../integration-job.types";
 import { useJobEvents } from "../use-job-events";
 
@@ -88,7 +89,7 @@ export default function NotificationBell({ dict }: NotificationBellProps) {
       <button
         type="button"
         onClick={toggleOpen}
-        className="h-10 w-10 select-none cursor-pointer relative flex items-center justify-center p-2 bg-gray-100 dark:bg-gray-700 rounded-lg border border-transparent transition-all duration-300 hover:border-gray-300 dark:hover:border-gray-600 active:ring-2 active:ring-gray-300 dark:active:ring-gray-600"
+        className={headerIconButtonClass}
       >
         {badgeCount > 0 && (
           <div
@@ -100,7 +101,7 @@ export default function NotificationBell({ dict }: NotificationBellProps) {
           </div>
         )}
         <span className="sr-only">{tr("pages.integrationJobs.bell.title", bellDict)}</span>
-        <HiBell className="h-6 w-6 text-gray-500 dark:text-gray-400" />
+        <HiBell className="h-6 w-6" />
       </button>
 
       {open && (

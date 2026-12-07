@@ -68,14 +68,14 @@ function ListPage({
     <SettingsPageShell
       breadcrumbDict={(secured?.sidebar as I18nRecord | undefined) ?? {}}
       lang={lang}
-      path={["dashboardServer"]}
+      path={folder?.path ?? ["dashboardServer"]}
       icon={folder ? HiOutlineFolder : HiOutlineSquares2X2}
       rootIcon={<HiOutlineSquares2X2 className="mr-2 h-4 w-4" />}
       title={folder?.name ?? tr("dashboard.explorer.title", dictionary)}
       description={
         folder?.summary ?? tr("dashboard.explorer.description", dictionary)
       }
-      breadcrumb={folder?.breadcrumb}
+      breadcrumbLabel={folder?.pathLabel}
       actions={action}
     >
       {children}

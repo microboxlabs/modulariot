@@ -371,7 +371,7 @@ export default function OrgSwitcher({ dict }: OrgSwitcherProps) {
         disabled={switching}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="h-10 select-none cursor-pointer flex items-center gap-1.5 px-2.5 bg-gray-100 dark:bg-gray-700 rounded-lg border border-transparent transition-all duration-300 hover:border-gray-300 dark:hover:border-gray-600 active:ring-2 active:ring-gray-300 dark:active:ring-gray-600 disabled:opacity-50"
+        className="h-9 select-none cursor-pointer flex items-center gap-1.5 px-2.5 bg-gray-100 dark:bg-gray-700 rounded-lg border border-transparent transition-all duration-300 hover:border-gray-300 dark:hover:border-gray-600 active:ring-2 active:ring-gray-300 dark:active:ring-gray-600 disabled:opacity-50"
       >
         {isPlatformScope(activeSlug) ? (
           <HiServer className="h-5 w-5 text-gray-500 dark:text-gray-400 shrink-0" />

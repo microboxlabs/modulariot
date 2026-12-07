@@ -15,7 +15,7 @@ export default function SecondaryPanelHeader({
   return (
     <div
       className={twMerge(
-        "flex items-center gap-2 border-b border-gray-200 px-4 py-3",
+        "flex min-h-12 items-center gap-2 border-b border-gray-200 px-4 py-2.5",
         "dark:border-gray-700"
       )}
     >

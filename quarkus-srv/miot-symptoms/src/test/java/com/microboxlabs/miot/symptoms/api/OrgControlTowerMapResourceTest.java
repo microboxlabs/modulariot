@@ -168,6 +168,9 @@ class OrgControlTowerMapResourceTest {
         TripWindows tripWindows = new TripWindows((tenantCode, trip, asset) -> moduleTrips.getOrDefault(
                 trip + "/" + asset, Optional.empty()), (tenantCode, code, asset) -> {
                     codesAsked.add(tenantCode + " " + code + " " + asset);
+                    if ("DOWN".equals(code)) {
+                        throw new IllegalStateException("trips database unavailable");
+                    }
                     return Optional.ofNullable(serviceCodes.get(code + "/" + asset));
                 }, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         return new OrgControlTowerMapResource(tenant, org, new Roles(permissions), null,
@@ -595,6 +598,12 @@ class OrgControlTowerMapResourceTest {
         assertEquals(404, unknown.getStatus());
         assertEquals(List.of(), ranges);
         assertEquals(List.of("client-a", "client-a"), treatmentClients);
+    }
+
+    @Test
+    void aFailedServiceCodeLookupReadsTheGpsDatabasesTrip() {
+        assertEquals(404, call(resource.tripPositions(ORG, "DOWN", "AB12")).getStatus());
+        assertEquals(List.of("client-a"), treatmentClients);
     }
 
     @Test

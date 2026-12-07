@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
+import org.jboss.logging.Logger;
 
 /**
  * The time range of a trips-module trip on one of its trucks, for its map: from the departure until the trip ended, or
@@ -24,6 +25,7 @@ import java.util.UUID;
 @IfBuildProperty(name = "miot.component.symptoms.enabled", stringValue = "true")
 public class TripWindows {
 
+    private static final Logger LOG = Logger.getLogger(TripWindows.class);
     static final Duration AT_MOST = Duration.ofDays(7);
 
     /** The truck was assigned to the trip at some time. */
@@ -62,7 +64,7 @@ public class TripWindows {
               FROM miot_trips.trip t
               LEFT JOIN miot_trips.trip_progress p ON p.tenant_code = t.tenant_code AND p.trip_id = t.id
              WHERE t.tenant_code = $1 AND t.version_of IS NULL AND t.is_active
-               AND t.id::text IN (%s)
+               AND t.id IN (SELECT c.trip_id::uuid FROM (%s) c(trip_id))
                AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM miot_trips.trip_resource_assignment a
                              JOIN miot_fleet.truck k ON k.id::text = a.resource_id::text
                                                     AND k.tenant_code = a.tenant_code AND k.version_of IS NULL
@@ -135,14 +137,20 @@ public class TripWindows {
 
     /**
      * The trips-module trip a client's service code names ({@link #TRIP_OF_CODE}), on the truck when
-     * {@code assetId} is given; empty when there is none or the trips module is not installed.
+     * {@code assetId} is given; empty when there is none, the trips module is not installed or the lookup fails, so
+     * the caller reads the GPS database's trip.
      */
     public Optional<UUID> tripOfCode(String tenantCode, String code, String assetId) {
         if (code == null || code.isBlank()) {
             return Optional.empty();
         }
         String asset = assetId == null || assetId.isBlank() ? null : assetId.trim();
-        return codes.trip(tenantCode, code.trim(), asset);
+        try {
+            return codes.trip(tenantCode, code.trim(), asset);
+        } catch (RuntimeException e) {
+            LOG.warnf("Map: trip of service code not read, the GPS database's trip instead (%s)", e.toString());
+            return Optional.empty();
+        }
     }
 
     /**

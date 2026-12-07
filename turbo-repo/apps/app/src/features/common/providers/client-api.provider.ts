@@ -565,10 +565,12 @@ export function useMapPositionsResume(options?: { enabled?: boolean }) {
   };
 }
 
-export function useGeofences(tripId: string) {
+export function useGeofences(tripId: string, assetId?: string | null) {
   const trip = tripIdOf(tripId);
+  const params = new URLSearchParams({ tripId: trip });
+  if (assetId) params.set("assetId", assetId);
   const { data, error, isLoading } = useSWR<any, FetcherError>(
-    trip ? `/app/api/map/geofences?tripId=${trip}` : null,
+    trip ? `/app/api/map/geofences?${params}` : null,
     fetcher
   );
 

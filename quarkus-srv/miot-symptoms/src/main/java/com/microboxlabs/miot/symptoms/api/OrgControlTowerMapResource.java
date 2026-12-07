@@ -46,6 +46,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -545,22 +546,41 @@ public class OrgControlTowerMapResource extends ControlTowerResourceSupport {
 
     @GET
     @Path("/trips/{tripId}/geofences")
-    @Operation(operationId = "listMapTripGeofences", summary = "The owning engine's trip geofences")
+    @Operation(operationId = "listMapTripGeofences", summary = "The owning engine's trip geofences",
+            description = "A UUID is a trips-module trip. A service code with assetId resolves the same trip as "
+                    + "listMapTripPositions. Without assetId, it resolves to the latest departed or planned "
+                    + "trips-module trip. A code without a match uses the GPS database. Service codes require "
+                    + "Control Tower view.")
     @PermissionsAllowed(value = {ControlTowerAccessCatalog.VIEW, "trips:view"}, permission = OrgPermission.class,
             params = "organizationId")
     public Uni<Response> tripGeofences(@PathParam("organizationId") String organizationId,
-            @PathParam("tripId") String tripId) {
+            @PathParam("tripId") String tripId, @QueryParam("assetId") String assetId) {
         String tenant = tenantCode(organizationId);
         var moduleTrip = TripWindows.tripsModuleId(tripId);
         if (moduleTrip.isEmpty()) {
             return access(organizationId).flatMap(access -> access.can(ControlTowerAccessCatalog.VIEW)
-                    ? answer(() -> treatments.tripGeofences(clientIds(), tripId))
+                    ? answer(() -> codeGeofences(tenant, tripId, assetId))
                     : Uni.createFrom().item(error(Response.Status.FORBIDDEN, "Control Tower view permission required")));
         }
-        return answer(() -> Uni.createFrom().item(() -> tripGeofences.isUnsatisfied()
+        return answer(() -> moduleGeofences(tenant, moduleTrip.get()));
+    }
+
+    private Uni<JsonNode> moduleGeofences(String tenant, UUID trip) {
+        return Uni.createFrom().item(() -> tripGeofences.isUnsatisfied()
                 ? (JsonNode) JsonNodeFactory.instance.arrayNode()
-                : tripGeofences.get().geofences(tenant, moduleTrip.get()))
-                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool()));
+                : tripGeofences.get().geofences(tenant, trip))
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    private Uni<JsonNode> codeGeofences(String tenant, String tripId, String assetId) {
+        if (tripGeofences.isUnsatisfied()) {
+            return treatments.tripGeofences(clientIds(), tripId);
+        }
+        return Uni.createFrom().item(() -> tripWindows.tripOfCode(tenant, tripId, assetId))
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                .flatMap(trip -> trip.isPresent()
+                        ? moduleGeofences(tenant, trip.get().id())
+                        : treatments.tripGeofences(clientIds(), tripId));
     }
 
     @GET
@@ -584,8 +604,9 @@ public class OrgControlTowerMapResource extends ControlTowerResourceSupport {
     @Operation(operationId = "listMapTripPositions", summary = "The asset's positions during a trip, oldest first",
             description = "At most 20000, sampled evenly over the trip. A UUID is a trips-module trip: the truck's "
                     + "positions from its departure until it ended or now; of a longer trip, its last 7 days; none "
-                    + "before it departs. "
-                    + "Any other id is a GPS database trip. 404 when the trip does not exist for the asset or the "
+                    + "before it departs. Any other id that is the client's service code of a departed trips-module "
+                    + "trip on the truck (as listMapTripSymptoms resolves it; the latest departed when several) reads "
+                    + "that trip the same way. Any other id is a GPS database trip. 404 when the trip does not exist for the asset or the "
                     + "asset was not the organization's when the trip started. Each position has received_at and "
                     + "delay_s, as the symptom's positions.")
     @PermissionsAllowed(value = ControlTowerAccessCatalog.VIEW, permission = OrgPermission.class,
@@ -595,7 +616,11 @@ public class OrgControlTowerMapResource extends ControlTowerResourceSupport {
         String tenant = tenantCode(organizationId);
         var moduleTrip = TripWindows.tripsModuleId(tripId);
         if (moduleTrip.isEmpty()) {
-            return answer(() -> treatments.tripPositions(clientIds(), tripId, assetId));
+            return answer(() -> Uni.createFrom().item(() -> tripWindows.departedByCode(tenant, tripId, assetId))
+                    .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                    .flatMap(w -> w.isPresent()
+                            ? treatments.tripAssetPositions(clientIds(), assetId.trim(), w.get().from(), w.get().to())
+                            : treatments.tripPositions(clientIds(), tripId, assetId)));
         }
         return answer(() -> Uni.createFrom().item(() -> tripWindows.find(tenant, moduleTrip.get(), assetId)
                         .orElseThrow(() -> new NoSuchElementException("Trip not found")))

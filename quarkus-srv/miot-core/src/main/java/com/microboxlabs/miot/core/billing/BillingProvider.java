@@ -3,6 +3,7 @@ package com.microboxlabs.miot.core.billing;
 import io.smallrye.mutiny.Uni;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -66,6 +67,9 @@ public interface BillingProvider {
 
     Uni<RemoteCharge> charge(String externalId);
 
+    /** Every charge of the subscription, in any state. */
+    Uni<List<RemoteCharge>> charges(String subscriptionExternalId);
+
     Uni<RemotePayment> payment(String paymentId);
 
     Uni<Void> changeAmount(String externalId, long amount, String currency);
@@ -76,7 +80,7 @@ public interface BillingProvider {
      * Checks the notice's signature and says which resource it names. {@code query} and {@code headers} are
      * single-valued; header names are lower case.
      *
-     * @throws SecurityException when the signature is missing or wrong
+     * @throws NoticeRejectedException when the signature is missing or wrong
      */
     Notice verify(Map<String, String> headers, Map<String, String> query, String body);
 }

@@ -740,6 +740,84 @@ class ProductBillingApiTest {
                 .when().post(WEBHOOK).then().statusCode(401);
         assertEquals("0", query("SELECT count(*) FROM miot_core.billing_notice"));
         notice("merchant_order", "55").then().statusCode(200).body("status", is("IGNORED"));
+        given().queryParam("data.id", "123").queryParam("type", CHARGE_TOPIC)
+                .contentType(ContentType.JSON).body("{}")
+                .when().post("/webhooks/billing/other").then().statusCode(404);
+    }
+
+    @Test
+    void theReconcileTaskQueuesSubscriptionsWithoutAPaidPeriodAhead() throws SQLException {
+        checkout(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(200);
+        checkout(OWNER2, ORG2, Map.of("offer", "PRO")).then().statusCode(200);
+        String paid = subscriptionOf(ORG);
+        String provisional = subscriptionOf(ORG2);
+        exec("UPDATE miot_core.product_subscription SET activated_at = now(), paid_until = now() + interval '20 days'"
+                + " WHERE id = '" + paid + "'");
+        await(notices::queueReconcile);
+        assertEquals(provisional, reconcileQueued(paid, provisional));
+
+        String generation = query("SELECT generation FROM miot_core.billing_notice WHERE resource_id = '"
+                + provisional + "'");
+        await(notices::queueReconcile);
+        assertEquals(generation, query("SELECT generation FROM miot_core.billing_notice WHERE resource_id = '"
+                + provisional + "'"));
+
+        exec("DELETE FROM miot_core.billing_notice");
+        exec("UPDATE miot_core.product_subscription SET paid_until = now() + interval '12 hours' WHERE id = '"
+                + paid + "'");
+        exec("UPDATE miot_core.product_subscription SET status = 'CANCELED', canceled_at = now() WHERE id = '"
+                + provisional + "'");
+        await(notices::queueReconcile);
+        assertEquals(paid, reconcileQueued(paid, provisional));
+
+        exec("DELETE FROM miot_core.billing_notice");
+        exec("UPDATE miot_core.product_subscription SET status = 'PAST_DUE', paid_until = now() + interval '20 days'"
+                + " WHERE id = '" + paid + "'");
+        await(notices::queueReconcile);
+        assertEquals(paid, reconcileQueued(paid, provisional));
+    }
+
+    @Test
+    void aReconcileAppliesAMissedApprovedChargeOnce() throws SQLException {
+        checkout(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(200);
+        String id = subscriptionOf(ORG);
+        stubPreapproval(id, "authorized");
+        Instant charged = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        mp().stubFor(get(urlPathEqualTo("/authorized_payments/search")).withQueryParam("preapproval_id", equalTo(id))
+                .withQueryParam("offset", equalTo("0")).withQueryParam("limit", equalTo("15"))
+                .willReturn(okJson("{\"paging\":{\"offset\":0,\"limit\":15,\"total\":3},\"results\":["
+                        + invoice("ch-missed", id, "processed", "approved", charged) + ","
+                        + invoice("ch-other", "another", "processed", "approved", charged) + "]}")));
+        mp().stubFor(get(urlPathEqualTo("/authorized_payments/search")).withQueryParam("preapproval_id", equalTo(id))
+                .withQueryParam("offset", equalTo("2"))
+                .willReturn(okJson("{\"paging\":{\"offset\":2,\"limit\":15,\"total\":3},\"results\":["
+                        + invoice("ch-declined", id, "recycling", "rejected", charged.minus(1, ChronoUnit.DAYS))
+                        + "]}")));
+
+        await(notices::queueReconcile);
+        process();
+        assertEquals("ACTIVE|false", query("SELECT status || '|' || (activated_at IS NULL)"
+                + " FROM miot_core.product_subscription WHERE id = '" + id + "'"));
+        assertEquals(charged.atOffset(ZoneOffset.UTC).plusMonths(1).toInstant().getEpochSecond(),
+                Long.parseLong(query("SELECT extract(epoch FROM paid_until)::bigint"
+                        + " FROM miot_core.product_subscription WHERE id = '" + id + "'")));
+        String charges = "SELECT string_agg(external_id || '=' || status, ',' ORDER BY external_id)"
+                + " FROM miot_core.billing_charge WHERE subscription_id = '" + id + "'";
+        assertEquals("ch-declined=REJECTED,ch-missed=APPROVED", query(charges));
+        String paidUntil = paidUntil(id);
+        String audits = "SELECT string_agg(action, ',' ORDER BY action) FROM miot_iam.iam_audit_event"
+                + " WHERE actor = 'billing' AND target = '" + id + "'";
+        String audited = query(audits);
+
+        exec("UPDATE miot_core.billing_notice SET status = 'PENDING', next_attempt_at = now()"
+                + " WHERE kind = 'RECONCILE' AND resource_id = '" + id + "'");
+        process();
+        assertEquals("DONE", query("SELECT status FROM miot_core.billing_notice WHERE kind = 'RECONCILE'"
+                + " AND resource_id = '" + id + "'"));
+        assertEquals(paidUntil, paidUntil(id));
+        assertEquals("ACTIVE", status(id));
+        assertEquals("ch-declined=REJECTED,ch-missed=APPROVED", query(charges));
+        assertEquals(audited, query(audits));
     }
 
     @Test
@@ -1151,6 +1229,19 @@ class ProductBillingApiTest {
                 + "\",\"transaction_amount\":" + amount + ",\"currency_id\":\"" + currency
                 + "\",\"debit_date\":\"" + at + "\",\"payment\":{\"id\":\"p-" + chargeId + "\",\"status\":\""
                 + paymentStatus + "\"}}")));
+    }
+
+    private static String invoice(String chargeId, String preapprovalId, String status, String paymentStatus,
+            Instant at) {
+        return "{\"id\":\"" + chargeId + "\",\"preapproval_id\":\"" + preapprovalId + "\",\"status\":\"" + status
+                + "\",\"transaction_amount\":19990,\"currency_id\":\"CLP\",\"debit_date\":\"" + at
+                + "\",\"payment\":{\"id\":\"p-" + chargeId + "\",\"status\":\"" + paymentStatus + "\"}}";
+    }
+
+    private String reconcileQueued(String... ids) throws SQLException {
+        return query("SELECT string_agg(resource_id, ',' ORDER BY resource_id) FROM miot_core.billing_notice"
+                + " WHERE kind = 'RECONCILE' AND status = 'PENDING' AND resource_id IN ('" + String.join("','", ids)
+                + "')");
     }
 
     private static void stubPreapproval(String id, String status) {

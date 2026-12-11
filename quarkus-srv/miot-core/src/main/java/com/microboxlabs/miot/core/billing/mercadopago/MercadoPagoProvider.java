@@ -5,10 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mercadopago.exceptions.MPInvalidWebhookSignatureException;
+import com.mercadopago.exceptions.SignatureFailureReason;
 import com.mercadopago.webhook.WebhookSignatureValidator;
 import com.microboxlabs.miot.core.billing.BillingProvider;
 import com.microboxlabs.miot.core.billing.BillingProviderException;
 import com.microboxlabs.miot.core.billing.BillingProviderException.Outcome;
+import com.microboxlabs.miot.core.billing.NoticeRejectedException;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -22,6 +24,8 @@ import java.net.UnknownHostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -60,6 +64,8 @@ public class MercadoPagoProvider implements BillingProvider {
     private static final Pattern EMAIL = Pattern.compile("\\S+@\\S+");
     private static final int MAX_REASON = 200;
     private static final int SEARCH_PAGE_SIZE = 20;
+    /** {@code /authorized_payments/search} accepts at most 15. */
+    private static final int CHARGE_PAGE_SIZE = 15;
 
     private final MercadoPagoApi api;
     private final String accessToken;
@@ -160,7 +166,7 @@ public class MercadoPagoProvider implements BillingProvider {
 
     @Override
     public Uni<Boolean> canReleaseRedemption(String externalId) {
-        return findInPages(0, offset -> api.searchAuthorizedPayments(bearer(), id(externalId), offset, SEARCH_PAGE_SIZE),
+        return findInPages(0, offset -> api.searchAuthorizedPayments(bearer(), id(externalId), offset, CHARGE_PAGE_SIZE),
                 item -> !externalId.equals(text(item, PREAPPROVAL_ID)) || !rejectedInvoice(item))
                 .map(Objects::isNull);
     }
@@ -176,38 +182,70 @@ public class MercadoPagoProvider implements BillingProvider {
     private static Uni<JsonNode> findInPages(int offset, IntFunction<Uni<Response>> request,
             Predicate<JsonNode> matches) {
         return call(() -> request.apply(offset), Function.identity()).flatMap(json -> {
-            JsonNode results = json.path("results");
-            JsonNode paging = json.path("paging");
-            int total = paging.path("total").asInt(-1);
-            if (!results.isArray() || total < 0 || paging.path("offset").asInt(offset) != offset) {
-                throw new BillingProviderException(false, "Invalid Mercado Pago search page");
-            }
+            JsonNode results = results(json, offset);
             for (JsonNode item : results) {
                 if (matches.test(item)) {
                     return Uni.createFrom().item(item);
                 }
             }
-            int nextOffset = offset + results.size();
-            if (nextOffset >= total) {
-                return Uni.createFrom().nullItem();
-            }
-            if (results.isEmpty()) {
-                throw new BillingProviderException(false, "Incomplete Mercado Pago search");
-            }
-            return findInPages(nextOffset, request, matches);
+            Integer next = nextOffset(json, offset);
+            return next == null ? Uni.createFrom().nullItem() : findInPages(next, request, matches);
         });
+    }
+
+    private static Uni<List<JsonNode>> allPages(int offset, IntFunction<Uni<Response>> request,
+            List<JsonNode> found) {
+        return call(() -> request.apply(offset), Function.identity()).flatMap(json -> {
+            results(json, offset).forEach(found::add);
+            Integer next = nextOffset(json, offset);
+            return next == null ? Uni.createFrom().item(found) : allPages(next, request, found);
+        });
+    }
+
+    private static JsonNode results(JsonNode page, int offset) {
+        JsonNode results = page.path("results");
+        JsonNode paging = page.path("paging");
+        if (!results.isArray() || paging.path("total").asInt(-1) < 0
+                || paging.path("offset").asInt(offset) != offset) {
+            throw new BillingProviderException(false, "Invalid Mercado Pago search page");
+        }
+        return results;
+    }
+
+    /** The offset of the next page, or null after the last. */
+    private static Integer nextOffset(JsonNode page, int offset) {
+        int size = page.path("results").size();
+        if (offset + size >= page.path("paging").path("total").asInt()) {
+            return null;
+        }
+        if (size == 0) {
+            throw new BillingProviderException(false, "Incomplete Mercado Pago search");
+        }
+        return offset + size;
     }
 
     @Override
     public Uni<RemoteCharge> charge(String externalId) {
-        return call(() -> api.authorizedPayment(bearer(), id(externalId)), json -> {
-            String status = text(json, STATUS);
-            String paymentStatus = text(json.path(PAYMENT), STATUS);
-            String date = Optional.ofNullable(text(json, "debit_date")).orElse(text(json, "date_created"));
-            return new RemoteCharge(text(json, "id"), text(json, PREAPPROVAL_ID), chargeState(status, paymentStatus),
-                    status + "/" + paymentStatus, text(json.path(PAYMENT), "id"),
-                    decimal(json.path(AMOUNT)), text(json, CURRENCY), instant(date));
-        });
+        return call(() -> api.authorizedPayment(bearer(), id(externalId)), MercadoPagoProvider::remoteCharge);
+    }
+
+    @Override
+    public Uni<List<RemoteCharge>> charges(String subscriptionExternalId) {
+        String id = id(subscriptionExternalId);
+        return allPages(0, offset -> api.searchAuthorizedPayments(bearer(), id, offset, CHARGE_PAGE_SIZE),
+                new ArrayList<>()).map(items -> items.stream()
+                        .filter(item -> id.equals(text(item, PREAPPROVAL_ID)))
+                        .map(MercadoPagoProvider::remoteCharge)
+                        .toList());
+    }
+
+    private static RemoteCharge remoteCharge(JsonNode json) {
+        String status = text(json, STATUS);
+        String paymentStatus = text(json.path(PAYMENT), STATUS);
+        String date = Optional.ofNullable(text(json, "debit_date")).orElse(text(json, "date_created"));
+        return new RemoteCharge(text(json, "id"), text(json, PREAPPROVAL_ID), chargeState(status, paymentStatus),
+                status + "/" + paymentStatus, text(json.path(PAYMENT), "id"),
+                decimal(json.path(AMOUNT)), text(json, CURRENCY), instant(date));
     }
 
     @Override
@@ -241,12 +279,13 @@ public class MercadoPagoProvider implements BillingProvider {
         if (!configured()) {
             throw new IllegalStateException("Mercado Pago is not configured");
         }
+        String requestId = headers.get("x-request-id");
         JsonNode json = parseOrEmpty(body);
         String dataId = Optional.ofNullable(query.get("data.id")).orElse(text(json.path("data"), "id"));
         if (dataId == null || !ID.matcher(dataId).matches()) {
-            throw new SecurityException("The notice names no valid resource");
+            throw rejected("MISSING_RESOURCE_ID", requestId);
         }
-        checkSignature(headers.get("x-signature"), headers.get("x-request-id"), dataId);
+        checkSignature(headers.get("x-signature"), requestId, dataId);
         String type = Optional.ofNullable(query.get("type")).or(() -> Optional.ofNullable(query.get("topic")))
                 .orElse(text(json, "type"));
         NoticeKind kind = switch (type == null ? "" : type) {
@@ -264,15 +303,20 @@ public class MercadoPagoProvider implements BillingProvider {
             WebhookSignatureValidator.validate(signature, requestId, dataId, webhookSecret, null, null, null);
         } catch (MPInvalidWebhookSignatureException e) {
             String lower = dataId.toLowerCase(Locale.ROOT);
-            if (lower.equals(dataId)) {
-                throw new SecurityException("Invalid signature");
+            if (lower.equals(dataId) || e.getReason() != SignatureFailureReason.SIGNATURE_MISMATCH) {
+                throw rejected(e.getReason().name(), requestId);
             }
             try {
                 WebhookSignatureValidator.validate(signature, requestId, lower, webhookSecret, null, null, null);
             } catch (MPInvalidWebhookSignatureException again) {
-                throw new SecurityException("Invalid signature");
+                throw rejected(again.getReason().name(), requestId);
             }
         }
+    }
+
+    private static NoticeRejectedException rejected(String reason, String requestId) {
+        boolean loggable = requestId != null && ID.matcher(requestId).matches();
+        return new NoticeRejectedException(reason, loggable ? requestId : null);
     }
 
     private String bearer() {

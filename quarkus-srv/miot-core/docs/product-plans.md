@@ -265,7 +265,7 @@ All paths start with `/api/v1/platform/products` and need a platform owner. List
 
 ## Provider notices
 
-`POST /webhooks/billing/mercadopago`, public. The service checks the `x-signature` header with the webhook secret, queues the resource the notice names, and answers 200. A bad signature answers 401. Without full configuration it answers 503. A worker reads each queued resource from the provider's API and applies it. The notice body is never used to decide.
+`POST /webhooks/billing/{provider}`, public; Mercado Pago is `mercadopago`. The service checks the signature with the webhook secret, queues the resource the notice names, and answers 200. An unknown provider answers 404. A bad signature answers 401 and logs one WARN line with the provider, the reason and the provider's request id. Without full configuration it answers 503. A worker reads each queued resource from the provider's API and applies it. The notice body is never used to decide.
 
 | Topic | Effect |
 |---|---|
@@ -274,6 +274,8 @@ All paths start with `/api/v1/platform/products` and need a platform owner. List
 | `payment` | Queues the subscription it belongs to |
 
 Before the first approved charge, a rejected charge, a pause or a cancel at the provider ends the access at once. Approved charges and `CANCELED` are final. A rejected charge older than the last approved one changes nothing. After the introductory charges, a charge at the offer's price is accepted even before the amount change is recorded. A failed read is retried up to 20 times, at most 6 hours apart. Queued notices are in `miot_core.billing_notice`.
+
+Every `miot.billing.reconcile.every` (4h) the service queues a `RECONCILE` read for each subscription that is not `CANCELED` and is `PENDING`, `PAST_DUE`, before its first approved charge, or paid until less than one day ahead. The read applies the subscription and all its charges as the notices above would, so a missed notice is applied late.
 
 ## Configuration
 

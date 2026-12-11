@@ -1231,6 +1231,23 @@ class ProductBillingApiTest {
                 + paymentStatus + "\"}}")));
     }
 
+    @Test
+    void aReconcileOfAPausedSubscriptionRecordsTheMissedChargeAndStaysPastDue() throws SQLException {
+        checkout(OWNER, ORG, Map.of("offer", "PRO")).then().statusCode(200);
+        String id = subscriptionOf(ORG);
+        stubPreapproval(id, "paused");
+        mp().stubFor(get(urlPathEqualTo("/authorized_payments/search")).withQueryParam("preapproval_id", equalTo(id))
+                .willReturn(okJson("{\"paging\":{\"offset\":0,\"limit\":15,\"total\":1},\"results\":["
+                        + invoice("ch-before-pause", id, "processed", "approved",
+                                Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)) + "]}")));
+
+        await(notices::queueReconcile);
+        process();
+        assertEquals("ch-before-pause=APPROVED", query("SELECT string_agg(external_id || '=' || status, ',')"
+                + " FROM miot_core.billing_charge WHERE subscription_id = '" + id + "'"));
+        assertEquals("PAST_DUE", status(id));
+    }
+
     private static String invoice(String chargeId, String preapprovalId, String status, String paymentStatus,
             Instant at) {
         return "{\"id\":\"" + chargeId + "\",\"preapproval_id\":\"" + preapprovalId + "\",\"status\":\"" + status

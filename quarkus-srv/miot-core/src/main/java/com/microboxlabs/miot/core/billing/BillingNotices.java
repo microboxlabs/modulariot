@@ -68,7 +68,14 @@ public class BillingNotices {
      * @throws IllegalStateException    when the provider is not configured
      */
     public Uni<Receipt> receive(Map<String, String> headers, Map<String, String> query, String body) {
-        Notice notice = provider.verify(headers, query, body);
+        Notice notice;
+        try {
+            notice = provider.verify(headers, query, body);
+        } catch (NoticeRejectedException e) {
+            LOG.warnf("Billing notice from %s rejected: %s (request id %s)", provider.name(), e.getMessage(),
+                    e.requestId());
+            throw e;
+        }
         if (notice == null) {
             return Uni.createFrom().item(Receipt.IGNORED);
         }
@@ -139,7 +146,10 @@ public class BillingNotices {
         };
     }
 
-    /** Oldest charge first, so a later rejection is judged against the approvals before it. */
+    /**
+     * Oldest charge first, so a later rejection is judged against the approvals before it. The subscription is
+     * applied again last, so a charge recorded late does not undo a paused or canceled state.
+     */
     private Uni<Void> reconcile(String externalId) {
         return provider.subscription(externalId).flatMap(remote -> provider.charges(externalId)
                 .flatMap(charges -> Panache.withTransaction(() -> {
@@ -148,7 +158,7 @@ public class BillingNotices {
                             Comparator.nullsLast(Comparator.naturalOrder()))).toList()) {
                         chain = chain.call(v -> applyCharge(charge));
                     }
-                    return chain;
+                    return chain.call(v -> applySubscription(remote));
                 })));
     }
 

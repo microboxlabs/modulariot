@@ -68,12 +68,7 @@ public class BillingWebhookResource {
         return Uni.createFrom().deferred(() -> notices.receive(head, query, body))
                 .map(receipt -> Response.ok(Map.of("status", receipt.name())).build())
                 .onFailure(NoticeRejectedException.class)
-                .recoverWithItem(e -> {
-                    NoticeRejectedException rejected = (NoticeRejectedException) e;
-                    LOG.warnf("Billing notice from %s rejected: %s (request id %s)", name, rejected.getMessage(),
-                            rejected.requestId());
-                    return Response.status(Response.Status.UNAUTHORIZED).build();
-                })
+                .recoverWithItem(e -> Response.status(Response.Status.UNAUTHORIZED).build())
                 .onFailure(IllegalStateException.class)
                 .recoverWithItem(e -> {
                     LOG.warn("Billing notice refused: the webhook secret is not configured");

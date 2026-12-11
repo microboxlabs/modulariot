@@ -29,6 +29,7 @@ public class BillingTestProfile extends PlatformTestProfile {
         overrides.put("miot.billing.notices.every", "off");
         overrides.put("miot.billing.pending-expiry.every", "off");
         overrides.put("miot.billing.intro-end.every", "off");
+        overrides.put("miot.billing.reconcile.every", "off");
         overrides.put("miot.billing.promo.rate-limit", "1000");
         overrides.put("quarkus.http.auth.permission.webhooks.paths", "/webhooks/*");
         overrides.put("quarkus.http.auth.permission.webhooks.policy", "permit");

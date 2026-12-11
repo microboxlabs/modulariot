@@ -23,6 +23,8 @@ public class BillingNotice extends PanacheEntityBase {
     static final String CHECKOUT = "CHECKOUT";
     /** The provider subscription of a subscription an upgrade replaced, still to cancel. */
     static final String REPLACED = "REPLACED";
+    /** A subscription to read again from the provider with all its charges; the resource is its external id. */
+    static final String RECONCILE = "RECONCILE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -69,6 +71,27 @@ public class BillingNotice extends PanacheEntityBase {
                 .setParameter(1, provider)
                 .setParameter(2, kind)
                 .setParameter(3, resourceId)
+                .executeUpdate());
+    }
+
+    /**
+     * Queues {@value #RECONCILE} for the provider's subscriptions that are not canceled and have no paid period past
+     * {@code before}: pending, past due, provisional, or ending soon. Leaves pending ones to their backoff. Needs a
+     * transaction.
+     */
+    static Uni<Integer> queueReconcile(String provider, Instant before) {
+        return Panache.getSession().flatMap(session -> session.createNativeQuery(
+                        "INSERT INTO miot_core.billing_notice (provider, kind, resource_id)"
+                                + " SELECT provider, '" + RECONCILE + "', external_id FROM miot_core.product_subscription"
+                                + " WHERE provider = ?1 AND external_id IS NOT NULL AND status <> 'CANCELED'"
+                                + " AND (status IN ('PENDING', 'PAST_DUE') OR activated_at IS NULL"
+                                + " OR paid_until IS NULL OR paid_until < ?2)"
+                                + " ON CONFLICT (provider, kind, resource_id) DO UPDATE SET status = 'PENDING',"
+                                + " attempts = 0, last_error = NULL, received_at = now(), next_attempt_at = now(),"
+                                + " generation = billing_notice.generation + 1"
+                                + " WHERE billing_notice.status <> 'PENDING'")
+                .setParameter(1, provider)
+                .setParameter(2, before)
                 .executeUpdate());
     }
 

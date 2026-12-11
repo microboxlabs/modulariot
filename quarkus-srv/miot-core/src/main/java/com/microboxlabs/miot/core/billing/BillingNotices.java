@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,6 +38,7 @@ public class BillingNotices {
     static final String ACTOR = "billing";
     private static final int MAX_ERROR = 500;
     private static final Duration MAX_BACKOFF = Duration.ofHours(6);
+    private static final Duration RECONCILE_AHEAD = Duration.ofDays(1);
     private static final Logger LOG = Logger.getLogger(BillingNotices.class);
 
     /** What happened to a received notice. */
@@ -62,11 +64,18 @@ public class BillingNotices {
     /**
      * Verifies and queues a notice.
      *
-     * @throws SecurityException     on a missing or wrong signature
-     * @throws IllegalStateException when the provider is not configured
+     * @throws NoticeRejectedException on a missing or wrong signature
+     * @throws IllegalStateException    when the provider is not configured
      */
     public Uni<Receipt> receive(Map<String, String> headers, Map<String, String> query, String body) {
-        Notice notice = provider.verify(headers, query, body);
+        Notice notice;
+        try {
+            notice = provider.verify(headers, query, body);
+        } catch (NoticeRejectedException e) {
+            LOG.warnf("Billing notice from %s rejected: %s (request id %s)", provider.name(), e.getMessage(),
+                    e.requestId());
+            throw e;
+        }
         if (notice == null) {
             return Uni.createFrom().item(Receipt.IGNORED);
         }
@@ -81,6 +90,21 @@ public class BillingNotices {
             return Uni.createFrom().voidItem();
         }
         return processDue().replaceWithVoid();
+    }
+
+    @Scheduled(every = "${miot.billing.reconcile.every:4h}", delayed = "10m",
+            concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
+    Uni<Void> scheduledReconcile() {
+        if (!provider.configured()) {
+            return Uni.createFrom().voidItem();
+        }
+        return queueReconcile().replaceWithVoid();
+    }
+
+    /** Queues a read from the provider of every subscription whose paid period ended or ends within a day. */
+    public Uni<Integer> queueReconcile() {
+        return Panache.withTransaction(() -> BillingNotice.queueReconcile(provider.name(),
+                clock.instant().plus(RECONCILE_AHEAD)));
     }
 
     /** Processes the notices that are due, oldest first; answers how many were applied. */
@@ -109,6 +133,9 @@ public class BillingNotices {
         if (BillingNotice.REPLACED.equals(kind)) {
             return subscriptions.cancelReplaced(UUID.fromString(resourceId));
         }
+        if (BillingNotice.RECONCILE.equals(kind)) {
+            return reconcile(resourceId);
+        }
         return switch (BillingProvider.NoticeKind.valueOf(kind)) {
             case SUBSCRIPTION -> provider.subscription(resourceId)
                     .flatMap(remote -> Panache.withTransaction(() -> applySubscription(remote)));
@@ -117,6 +144,22 @@ public class BillingNotices {
             case PAYMENT -> provider.payment(resourceId)
                     .flatMap(remote -> Panache.withTransaction(() -> applyPayment(remote)));
         };
+    }
+
+    /**
+     * Oldest charge first, so a later rejection is judged against the approvals before it. The subscription is
+     * applied again last, so a charge recorded late does not undo a paused or canceled state.
+     */
+    private Uni<Void> reconcile(String externalId) {
+        return provider.subscription(externalId).flatMap(remote -> provider.charges(externalId)
+                .flatMap(charges -> Panache.withTransaction(() -> {
+                    Uni<Void> chain = applySubscription(remote);
+                    for (RemoteCharge charge : charges.stream().sorted(Comparator.comparing(RemoteCharge::chargedAt,
+                            Comparator.nullsLast(Comparator.naturalOrder()))).toList()) {
+                        chain = chain.call(v -> applyCharge(charge));
+                    }
+                    return chain.call(v -> applySubscription(remote));
+                })));
     }
 
     private Uni<Void> applySubscription(RemoteSubscription remote) {

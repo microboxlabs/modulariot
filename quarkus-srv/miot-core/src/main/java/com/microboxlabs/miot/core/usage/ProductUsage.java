@@ -41,7 +41,8 @@ public class ProductUsage {
     public static final String TRAMA = "trama";
     public static final Set<String> TRAMA_COUNTERS = Set.of("boards", "boardsWithQueries",
             "maxConnectionNodesPerBoard", "connectionNodes", "viewNodes", "noteNodes", "sharedBoards",
-            "minRefreshSeconds", "sessionsWithAgent");
+            "minRefreshSeconds", "sessionsWithAgent", "prepSources", "prepSteps", "prepTables",
+            "boardsReadingProject", "prepRuns", "prepRunSeconds", "prepRowsRead", "prepReadMb", "prepStoredMb");
     public static final String VIEWS_PREFIX = "views.";
     static final int MAX_VIEW_KINDS = 32;
     static final long MAX_COUNTER = 1_000_000_000L;

@@ -2,89 +2,13 @@
 
 import { Badge, Button } from "flowbite-react";
 import { HiOutlineMail, HiOutlineXCircle } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
-import { labelOf } from "./team-model";
-import { formatDate, NoMatches } from "./team-members-tab";
+import { formatDate, roleNames, RoleBadges } from "./team-members-tab";
 import type { CatalogRole, Invitation } from "./team.types";
-
-const CELL = "px-4 py-3 align-middle";
-const HEAD = "px-4 py-3 text-left text-xs font-medium uppercase text-gray-500";
-
-interface InvitationRowProps {
-  readonly invitation: Invitation;
-  readonly roles: CatalogRole[];
-  readonly canInvite: boolean;
-  readonly lang: string;
-  readonly d: I18nRecord;
-  readonly onResend: (invitation: Invitation) => void;
-  readonly onRevoke: (invitation: Invitation) => void;
-}
-
-function InvitationRow({
-  invitation,
-  roles,
-  canInvite,
-  lang,
-  d,
-  onResend,
-  onRevoke,
-}: InvitationRowProps) {
-  return (
-    <tr className="border-b border-gray-100 dark:border-gray-800">
-      <td className={`${CELL} font-medium text-gray-900 dark:text-white`}>
-        {invitation.email}
-      </td>
-      <td className={CELL}>
-        <Badge color="gray">{tr(`base${invitation.baseRole}`, d)}</Badge>
-      </td>
-      <td className={CELL}>
-        <div className="flex flex-wrap gap-1">
-          {invitation.roles.map((key) => (
-            <Badge key={key} color="gray">
-              {labelOf(
-                roles.find((r) => r.key === key),
-                lang,
-                key
-              )}
-            </Badge>
-          ))}
-        </div>
-      </td>
-      <td className={`${CELL} text-gray-500`}>{invitation.invitedBy}</td>
-      <td className={`${CELL} text-gray-500`}>
-        {formatDate(invitation.expiresAt, lang)}
-        {invitation.expired && (
-          <Badge color="gray" className="ml-2 inline-flex">
-            {tr("expired", d)}
-          </Badge>
-        )}
-      </td>
-      <td className={`${CELL} text-right`}>
-        {canInvite && (
-          <div className="flex justify-end gap-1">
-            <Button
-              size="xs"
-              color="alternative"
-              onClick={() => onResend(invitation)}
-            >
-              <HiOutlineMail className="mr-1 h-4 w-4" />
-              {tr("resend", d)}
-            </Button>
-            <Button
-              size="xs"
-              color="alternative"
-              onClick={() => onRevoke(invitation)}
-            >
-              <HiOutlineXCircle className="mr-1 h-4 w-4" />
-              {tr("revoke", d)}
-            </Button>
-          </div>
-        )}
-      </td>
-    </tr>
-  );
-}
 
 interface TeamInvitationsTabProps {
   /** The invitations that pass the search. */
@@ -97,42 +21,122 @@ interface TeamInvitationsTabProps {
   readonly d: I18nRecord;
   readonly onResend: (invitation: Invitation) => void;
   readonly onRevoke: (invitation: Invitation) => void;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
+function invitationColumns({
+  roles,
+  canInvite,
+  lang,
+  d,
+  onResend,
+  onRevoke,
+}: Omit<
+  TeamInvitationsTabProps,
+  "invitations" | "total" | "rootDict"
+>): BaseTableColumn<Invitation>[] {
+  return [
+    {
+      key: "email",
+      label: tr("colEmail", d),
+      filter: "search",
+      value: (invitation) => invitation.email,
+      render: (invitation) => (
+        <span className="font-medium text-gray-900 dark:text-white">
+          {invitation.email}
+        </span>
+      ),
+    },
+    {
+      key: "role",
+      label: tr("colRole", d),
+      filter: "options",
+      value: (invitation) => tr(`base${invitation.baseRole}`, d),
+      render: (invitation) => (
+        <Badge color="gray" className="w-fit">
+          {tr(`base${invitation.baseRole}`, d)}
+        </Badge>
+      ),
+    },
+    {
+      key: "access",
+      label: tr("colAccess", d),
+      filter: "search",
+      value: (invitation) => roleNames(invitation.roles, roles, lang),
+      render: (invitation) => (
+        <RoleBadges keys={invitation.roles} roles={roles} lang={lang} d={d} />
+      ),
+    },
+    {
+      key: "invited_by",
+      label: tr("colInvitedBy", d),
+      filter: "search",
+      value: (invitation) => invitation.invitedBy,
+    },
+    {
+      key: "expires",
+      label: tr("colExpires", d),
+      filter: "date",
+      value: (invitation) => invitation.expiresAt,
+      render: (invitation) => (
+        <span className="flex items-center gap-2 whitespace-nowrap">
+          {formatDate(invitation.expiresAt, lang)}
+          {invitation.expired && (
+            <Badge color="gray" className="w-fit">
+              {tr("expired", d)}
+            </Badge>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (invitation) =>
+        canInvite && (
+          <div className="flex justify-end gap-1">
+            <Button
+              size="xs"
+              color="alternative"
+              className="whitespace-nowrap"
+              onClick={() => onResend(invitation)}
+            >
+              <HiOutlineMail className="mr-1 h-4 w-4" />
+              {tr("resend", d)}
+            </Button>
+            <Button
+              size="xs"
+              color="alternative"
+              className="whitespace-nowrap"
+              onClick={() => onRevoke(invitation)}
+            >
+              <HiOutlineXCircle className="mr-1 h-4 w-4" />
+              {tr("revoke", d)}
+            </Button>
+          </div>
+        ),
+    },
+  ];
+}
+
+/** Pending invitations in the app's table, searched from the page's bar. */
 export function TeamInvitationsTab(props: TeamInvitationsTabProps) {
-  const { invitations, total = invitations.length, ...rowProps } = props;
-  const { d } = props;
-  if (total > 0 && invitations.length === 0) return <NoMatches d={d} />;
-  if (invitations.length === 0) {
-    return (
-      <p className="py-10 text-center text-sm text-gray-500">
-        {tr("noInvitations", d)}
-      </p>
-    );
-  }
+  const { invitations, total = invitations.length, d, rootDict } = props;
   return (
-    <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-      <table className="w-full text-sm">
-        <thead className="bg-gray-50 dark:bg-gray-800">
-          <tr>
-            <th className={HEAD}>{tr("colEmail", d)}</th>
-            <th className={HEAD}>{tr("colRole", d)}</th>
-            <th className={HEAD}>{tr("colAccess", d)}</th>
-            <th className={HEAD}>{tr("colInvitedBy", d)}</th>
-            <th className={HEAD}>{tr("colExpires", d)}</th>
-            <th className={`${HEAD} text-right`}>{tr("colActions", d)}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invitations.map((invitation) => (
-            <InvitationRow
-              key={invitation.id}
-              {...rowProps}
-              invitation={invitation}
-            />
-          ))}
-        </tbody>
-      </table>
+    // As tall as its rows: in the tab's column it would fill the page.
+    <div>
+      <BaseTable
+        label={tr("tabInvitations", d)}
+        columns={invitationColumns(props)}
+        rows={invitations}
+        rowKey={(invitation) => invitation.id}
+        dictionary={rootDict}
+        striped
+        emptyLabel={total === 0 ? tr("noInvitations", d) : tr("noMatches", d)}
+      />
     </div>
   );
 }

@@ -17,7 +17,12 @@ export default async function TeamDetailPage({ params }: TeamPageProps) {
 
   return (
     <RouteGuard path="/users/settings/team">
-      <TeamAccessPage dict={userSettings} lang={lang} teamId={teamId} />
+      <TeamAccessPage
+        dict={userSettings}
+        rootDict={dictionary as unknown as I18nRecord}
+        lang={lang}
+        teamId={teamId}
+      />
     </RouteGuard>
   );
 }

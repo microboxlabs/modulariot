@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { Badge, Button, Select } from "flowbite-react";
 import { HiOutlineKey, HiOutlineTrash } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { BASE_ROLES, labelOf, NON_OWNER_ROLES } from "./team-model";
 import type { BaseRole, CatalogRole, TeamMember } from "./team.types";
-
-const CELL = "px-4 py-3 align-middle";
-const HEAD = "px-4 py-3 text-left text-xs font-medium uppercase text-gray-500";
 
 export function formatDate(value: string | null, lang: string, fallback = "") {
   return value ? new Date(value).toLocaleDateString(lang) : fallback;
@@ -62,8 +62,54 @@ function BaseRoleCell({
   );
 }
 
-function MemberRow({
-  member,
+/** The roles a person or a team holds, as badges; a note when none. */
+export function RoleBadges({
+  keys,
+  roles,
+  lang,
+  d,
+}: Readonly<{
+  keys: readonly string[];
+  roles: CatalogRole[];
+  lang: string;
+  d: I18nRecord;
+}>) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {keys.length === 0 && (
+        <span className="text-xs text-gray-400">{tr("noAccess", d)}</span>
+      )}
+      {keys.map((key) => (
+        <Badge key={key} color="gray">
+          {labelOf(
+            roles.find((r) => r.key === key),
+            lang,
+            key
+          )}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+/** The roles' names, for ordering by them. */
+export function roleNames(
+  keys: readonly string[],
+  roles: CatalogRole[],
+  lang: string
+): string {
+  return keys
+    .map((key) =>
+      labelOf(
+        roles.find((r) => r.key === key),
+        lang,
+        key
+      )
+    )
+    .join(", ");
+}
+
+function memberColumns({
   roles,
   me,
   allowed,
@@ -71,54 +117,82 @@ function MemberRow({
   d,
   onBaseRole,
   onRemove,
-}: MemberRowProps) {
-  const isMe = me !== undefined && member.email === me;
-  return (
-    <tr className="border-b border-gray-100 dark:border-gray-800">
-      <td className={CELL}>
-        <span className="font-medium text-gray-900 dark:text-white">
-          {member.name ?? member.email}
-        </span>
-        {isMe && (
-          <Badge color="blue" className="ml-2 inline-flex">
-            {tr("you", d)}
-          </Badge>
-        )}
-      </td>
-      <td className={`${CELL} text-gray-600 dark:text-gray-300`}>
-        {member.email}
-      </td>
-      <td className={CELL}>
+}: Omit<
+  TeamMembersTabProps,
+  "members" | "total" | "rootDict"
+>): BaseTableColumn<TeamMember>[] {
+  const isMe = (member: TeamMember) => me !== undefined && member.email === me;
+  return [
+    {
+      key: "name",
+      label: tr("colMember", d),
+      filter: "search",
+      // The name and the email in one: its search finds either, and it
+      // orders by the name.
+      value: (member) => `${member.name ?? member.email} ${member.email}`,
+      render: (member) => (
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span className="font-medium text-gray-900 dark:text-white">
+              {member.name ?? member.email}
+            </span>
+            {isMe(member) && (
+              <Badge color="blue" className="inline-flex">
+                {tr("you", d)}
+              </Badge>
+            )}
+          </div>
+          {member.name && (
+            <div className="text-xs text-gray-500 dark:text-gray-400">
+              {member.email}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "role",
+      label: tr("colRole", d),
+      filter: "options",
+      value: (member) => tr(`base${member.baseRole}`, d),
+      render: (member) => (
         <BaseRoleCell
           member={member}
           allowed={allowed}
           d={d}
           onBaseRole={onBaseRole}
         />
-      </td>
-      <td className={CELL}>
-        <div className="flex flex-wrap gap-1">
-          {member.roles.length === 0 && (
-            <span className="text-xs text-gray-400">{tr("noAccess", d)}</span>
-          )}
-          {member.roles.map((key) => (
-            <Badge key={key} color="gray">
-              {labelOf(
-                roles.find((r) => r.key === key),
-                lang,
-                key
-              )}
-            </Badge>
-          ))}
-        </div>
-      </td>
-      <td className={`${CELL} text-gray-500`}>
-        {formatDate(member.joinedAt, lang)}
-      </td>
-      <td className={`${CELL} text-gray-500`}>
-        {formatDate(member.lastSeenAt, lang, tr("never", d))}
-      </td>
-      <td className={`${CELL} text-right`}>
+      ),
+    },
+    {
+      key: "access",
+      label: tr("colAccess", d),
+      filter: "search",
+      value: (member) => roleNames(member.roles, roles, lang),
+      render: (member) => (
+        <RoleBadges keys={member.roles} roles={roles} lang={lang} d={d} />
+      ),
+    },
+    {
+      key: "joined",
+      label: tr("colJoined", d),
+      filter: "date",
+      value: (member) => member.joinedAt,
+      render: (member) => formatDate(member.joinedAt, lang),
+    },
+    {
+      key: "last_seen",
+      label: tr("colLastSeen", d),
+      filter: "date",
+      value: (member) => member.lastSeenAt,
+      render: (member) => formatDate(member.lastSeenAt, lang, tr("never", d)),
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (member) => (
         <div className="flex justify-end gap-1">
           <Button
             size="xs"
@@ -130,7 +204,7 @@ function MemberRow({
             <HiOutlineKey className="mr-1 h-4 w-4" />
             {allowed.canUpdate ? tr("editAccess", d) : tr("viewAccess", d)}
           </Button>
-          {allowed.canRemove && !isMe && (
+          {allowed.canRemove && !isMe(member) && (
             <Button
               size="xs"
               color="alternative"
@@ -142,9 +216,9 @@ function MemberRow({
             </Button>
           )}
         </div>
-      </td>
-    </tr>
-  );
+      ),
+    },
+  ];
 }
 
 interface TeamMembersTabProps {
@@ -152,7 +226,6 @@ interface TeamMembersTabProps {
   readonly members: TeamMember[];
   /** All members, before the filters. Defaults to the shown count. */
   readonly total?: number;
-  readonly onClearFilters?: () => void;
   readonly roles: CatalogRole[];
   readonly me: string | undefined;
   readonly allowed: MemberPermissions;
@@ -160,6 +233,8 @@ interface TeamMembersTabProps {
   readonly d: I18nRecord;
   readonly onBaseRole: (member: TeamMember, role: BaseRole) => void;
   readonly onRemove: (member: TeamMember) => void;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
 /** The empty state of a filtered list that had rows before the filters. */
@@ -179,48 +254,24 @@ export function NoMatches({
   );
 }
 
+/**
+ * The organization's members in the app's table: the page's bar filters them,
+ * the headers order them, and with none to show the columns stay.
+ */
 export function TeamMembersTab(props: TeamMembersTabProps) {
-  const { members, total = members.length, onClearFilters, d } = props;
-  if (total === 0) {
-    return (
-      <p className="py-10 text-center text-sm text-gray-500">
-        {tr("noMembers", d)}
-      </p>
-    );
-  }
-  if (members.length === 0) {
-    return <NoMatches d={d} onClear={onClearFilters} />;
-  }
+  const { members, total = members.length, d, rootDict, ...rest } = props;
   return (
-    <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-      <table className="w-full text-sm">
-        <thead className="bg-gray-50 dark:bg-gray-800">
-          <tr>
-            <th className={HEAD}>{tr("colName", d)}</th>
-            <th className={HEAD}>{tr("colEmail", d)}</th>
-            <th className={HEAD}>{tr("colRole", d)}</th>
-            <th className={HEAD}>{tr("colAccess", d)}</th>
-            <th className={HEAD}>{tr("colJoined", d)}</th>
-            <th className={HEAD}>{tr("colLastSeen", d)}</th>
-            <th className={`${HEAD} text-right`}>{tr("colActions", d)}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {members.map((member) => (
-            <MemberRow
-              key={member.userId}
-              roles={props.roles}
-              me={props.me}
-              allowed={props.allowed}
-              lang={props.lang}
-              d={d}
-              onBaseRole={props.onBaseRole}
-              onRemove={props.onRemove}
-              member={member}
-            />
-          ))}
-        </tbody>
-      </table>
+    // As tall as its rows: in the tab's column it would fill the page.
+    <div>
+      <BaseTable
+        label={tr("tabMembers", d)}
+        columns={memberColumns({ ...rest, d })}
+        rows={members}
+        rowKey={(member) => member.userId}
+        dictionary={rootDict}
+        striped
+        emptyLabel={total === 0 ? tr("noMembers", d) : tr("noMatches", d)}
+      />
     </div>
   );
 }

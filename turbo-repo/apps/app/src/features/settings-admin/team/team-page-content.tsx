@@ -26,18 +26,14 @@ import {
   useCustomRoleManagement,
   useInvitations,
   useTeamAccess,
-  useServiceAccounts,
   useTeam,
   useTeams,
 } from "./team-api";
 import {
   NO_MEMBER_FILTERS,
   distinctValues,
-  filterInvitations,
   filterMembers,
   filterPermissions,
-  filterServiceAccounts,
-  filterTeams,
   heldRoles,
   type MemberFilters,
 } from "./team-filters";
@@ -54,6 +50,7 @@ import {
 import { TeamRolesTab } from "./team-roles-tab";
 import { TeamTeamsTab } from "./team-teams-tab";
 import {
+  hasMemberBar,
   TeamMembersToolbar,
   TeamSearchToolbar,
   type FilterOption,
@@ -193,14 +190,10 @@ export default function TeamPageContent({
   const [resent, setResent] = useState<InviteLink[] | null>(null);
   const [memberFilters, setMemberFilters] =
     useState<MemberFilters>(NO_MEMBER_FILTERS);
-  const [invitationQuery, setInvitationQuery] = useState("");
-  const [teamQuery, setTeamQuery] = useState("");
-  const [keyQuery, setKeyQuery] = useState("");
   const [permissionQuery, setPermissionQuery] = useState("");
 
-  // Same SWR keys as the Teams and API keys tabs, so these share their requests.
+  // Same SWR key as the Teams tab, so they share the request.
   const teams = useTeams(tab === "members" || tab === "teams");
-  const accounts = useServiceAccounts(tab === "keys" && canManageKeys);
   const members = team.data?.members ?? NO_MEMBERS;
   const teamList = teams.data ?? NO_TEAMS;
   const shownMembers = useMemo(
@@ -212,11 +205,10 @@ export default function TeamPageContent({
     [members, roles, teamList, lang, d]
   );
   const invitationList = invitations.data ?? [];
-  const shownInvitations = filterInvitations(invitationList, invitationQuery);
-  const accountList = accounts.data ?? [];
 
   const filterStrip = () => {
-    if (tab === "members" && team.data) {
+    // With nothing to pick, no bar at all: the table's headers filter.
+    if (tab === "members" && team.data && hasMemberBar(memberOptions)) {
       return (
         <TeamMembersToolbar
           filters={memberFilters}
@@ -226,45 +218,6 @@ export default function TeamPageContent({
           total={members.length}
           d={d}
           rootDict={rootDict}
-        />
-      );
-    }
-    if (tab === "invitations") {
-      return (
-        <TeamSearchToolbar
-          id="team-invitation-search"
-          query={invitationQuery}
-          onQuery={setInvitationQuery}
-          placeholder={tr("searchInvitations", d)}
-          shown={shownInvitations.length}
-          total={invitationList.length}
-          d={d}
-        />
-      );
-    }
-    if (tab === "teams") {
-      return (
-        <TeamSearchToolbar
-          id="team-team-search"
-          query={teamQuery}
-          onQuery={setTeamQuery}
-          placeholder={tr("searchTeams", d)}
-          shown={filterTeams(teamList, teamQuery).length}
-          total={teamList.length}
-          d={d}
-        />
-      );
-    }
-    if (tab === "keys" && canManageKeys) {
-      return (
-        <TeamSearchToolbar
-          id="team-key-search"
-          query={keyQuery}
-          onQuery={setKeyQuery}
-          placeholder={tr("searchKeys", d)}
-          shown={filterServiceAccounts(accountList, keyQuery).length}
-          total={accountList.length}
-          d={d}
         />
       );
     }
@@ -389,7 +342,6 @@ export default function TeamPageContent({
           <TeamMembersTab
             members={shownMembers}
             total={members.length}
-            onClearFilters={() => setMemberFilters(NO_MEMBER_FILTERS)}
             roles={roles}
             me={session?.user?.email ?? undefined}
             allowed={allowed}
@@ -397,12 +349,12 @@ export default function TeamPageContent({
             d={d}
             onBaseRole={onBaseRole}
             onRemove={(member) => setConfirm({ kind: "remove", member })}
+            rootDict={rootDict}
           />
         )}
         {tab === "invitations" && (
           <TeamInvitationsTab
-            invitations={shownInvitations}
-            total={invitationList.length}
+            invitations={invitationList}
             roles={roles}
             canInvite={canInvite}
             lang={lang}
@@ -411,20 +363,21 @@ export default function TeamPageContent({
             onRevoke={(invitation) =>
               setConfirm({ kind: "revoke", invitation })
             }
+            rootDict={rootDict}
           />
         )}
         {tab === "teams" && (
           <TeamTeamsTab
             members={members}
-            query={teamQuery}
             roles={roles}
             allowed={teamsAllowed}
             lang={lang}
             d={d}
+            rootDict={rootDict}
           />
         )}
         {tab === "keys" && canManageKeys && (
-          <TeamKeysTab query={keyQuery} roles={roles} lang={lang} d={d} />
+          <TeamKeysTab roles={roles} lang={lang} d={d} rootDict={rootDict} />
         )}
         {tab === "roles" && rolesCatalog && (
           <TeamRolesTab
@@ -440,6 +393,7 @@ export default function TeamPageContent({
             can={can}
             lang={lang}
             d={d}
+            rootDict={rootDict}
           />
         )}
       </div>

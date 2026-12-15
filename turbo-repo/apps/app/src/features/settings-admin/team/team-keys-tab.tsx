@@ -1,43 +1,51 @@
 "use client";
 
 import Link from "next/link";
-import { Alert, Badge, Button, Spinner } from "flowbite-react";
+import { Alert, Badge, Button } from "flowbite-react";
 import {
   HiChevronRight,
   HiOutlineChip,
   HiOutlineShieldCheck,
   HiPlus,
 } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { useServiceAccounts } from "./team-api";
 import { filterServiceAccounts } from "./team-filters";
-import { formatDate, NoMatches } from "./team-members-tab";
-import { activeKeyCount, labelOf, lastKeyUse } from "./team-model";
+import { formatDate, roleNames, RoleBadges } from "./team-members-tab";
+import { activeKeyCount, lastKeyUse } from "./team-model";
 import type { CatalogRole, ServiceAccount } from "./team.types";
 
-const CELL = "px-4 py-3 align-middle";
-const HEAD = "px-4 py-2 text-left text-xs font-medium uppercase text-gray-500";
-
-interface AccountRowProps {
-  readonly account: ServiceAccount;
-  readonly href: string;
-  readonly roles: CatalogRole[];
-  readonly lang: string;
-  readonly d: I18nRecord;
-}
-
-function AccountRow({ account, href, roles, lang, d }: AccountRowProps) {
-  return (
-    <tr className="border-t border-gray-100 dark:border-gray-700">
-      <td className={CELL}>
+function accountColumns({
+  base,
+  roles,
+  lang,
+  d,
+}: Readonly<{
+  base: string;
+  roles: CatalogRole[];
+  lang: string;
+  d: I18nRecord;
+}>): BaseTableColumn<ServiceAccount>[] {
+  const href = (account: ServiceAccount) =>
+    `${base}/${encodeURIComponent(account.id)}`;
+  return [
+    {
+      key: "name",
+      label: tr("serviceAccount", d),
+      filter: "search",
+      value: (account) => account.name,
+      render: (account) => (
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300">
             <HiOutlineChip className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <Link
-              href={href}
+              href={href(account)}
               className="font-medium text-gray-900 hover:underline dark:text-white"
             >
               {account.name}
@@ -50,42 +58,55 @@ function AccountRow({ account, href, roles, lang, d }: AccountRowProps) {
           </div>
           {account.disabled && <Badge color="gray">{tr("disabled", d)}</Badge>}
         </div>
-      </td>
-      <td className={CELL}>
-        <div className="flex flex-wrap gap-1">
-          {account.roles.length === 0 && (
-            <span className="text-xs text-gray-400">{tr("noAccess", d)}</span>
-          )}
-          {account.roles.map((key) => (
-            <Badge key={key} color="gray">
-              {labelOf(
-                roles.find((r) => r.key === key),
-                lang,
-                key
-              )}
-            </Badge>
-          ))}
-        </div>
-      </td>
-      <td className={`${CELL} text-gray-500`}>
-        {activeKeyCount(account, new Date())}
-      </td>
-      <td className={`${CELL} text-gray-500`}>
-        {formatDate(lastKeyUse(account), lang, tr("never", d))}
-      </td>
-      <td className={`${CELL} text-gray-500`}>
-        {account.tokenCredentialRef
+      ),
+    },
+    {
+      key: "access",
+      label: tr("colAccess", d),
+      filter: "search",
+      value: (account) => roleNames(account.roles, roles, lang),
+      render: (account) => (
+        <RoleBadges keys={account.roles} roles={roles} lang={lang} d={d} />
+      ),
+    },
+    {
+      key: "active_keys",
+      label: tr("activeKeys", d),
+      filter: "options",
+      value: (account) => activeKeyCount(account, new Date()),
+    },
+    {
+      key: "last_used",
+      label: tr("colLastUsed", d),
+      filter: "date",
+      value: (account) => lastKeyUse(account),
+      render: (account) =>
+        formatDate(lastKeyUse(account), lang, tr("never", d)),
+    },
+    {
+      key: "token",
+      label: tr("tokenCredential", d),
+      filter: "options",
+      value: (account) =>
+        account.tokenCredentialRef
           ? tr("linked", d)
-          : tr("tokenCredentialDefaultShort", d)}
-      </td>
-      <td className={`${CELL} text-right`}>
-        <Button as={Link} href={href} size="xs" color="alternative">
-          {tr("manage", d)}
-          <HiChevronRight className="ml-1 h-4 w-4" />
-        </Button>
-      </td>
-    </tr>
-  );
+          : tr("tokenCredentialDefaultShort", d),
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (account) => (
+        <div className="flex justify-end">
+          <Button as={Link} href={href(account)} size="xs" color="alternative">
+            {tr("manage", d)}
+            <HiChevronRight className="ml-1 h-4 w-4" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
 }
 
 interface TeamKeysTabProps {
@@ -94,10 +115,18 @@ interface TeamKeysTabProps {
   readonly roles: CatalogRole[];
   readonly lang: string;
   readonly d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
 /** Service accounts, for calls made without a person. Each opens its own page. */
-export function TeamKeysTab({ query = "", roles, lang, d }: TeamKeysTabProps) {
+export function TeamKeysTab({
+  query = "",
+  roles,
+  lang,
+  d,
+  rootDict,
+}: TeamKeysTabProps) {
   const accounts = useServiceAccounts(true);
   const base = `/${lang}/users/settings/team/service-accounts`;
   const all = accounts.data ?? [];
@@ -116,41 +145,16 @@ export function TeamKeysTab({ query = "", roles, lang, d }: TeamKeysTabProps) {
         </Button>
       </div>
       {accounts.error && <Alert color="gray">{tr("loadFailed", d)}</Alert>}
-      {accounts.isLoading && <Spinner className="mx-auto" />}
-      {all.length > 0 && list.length === 0 && <NoMatches d={d} />}
-      {accounts.data && all.length === 0 && (
-        <p className="py-10 text-center text-sm text-gray-500">
-          {tr("noAccounts", d)}
-        </p>
-      )}
-      {list.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-800">
-              <tr>
-                <th className={HEAD}>{tr("serviceAccount", d)}</th>
-                <th className={HEAD}>{tr("colAccess", d)}</th>
-                <th className={HEAD}>{tr("activeKeys", d)}</th>
-                <th className={HEAD}>{tr("colLastUsed", d)}</th>
-                <th className={HEAD}>{tr("tokenCredential", d)}</th>
-                <th className={HEAD} />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  href={`${base}/${encodeURIComponent(account.id)}`}
-                  roles={roles}
-                  lang={lang}
-                  d={d}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <BaseTable
+        label={tr("tabKeys", d)}
+        columns={accountColumns({ base, roles, lang, d })}
+        rows={list}
+        rowKey={(account) => account.id}
+        dictionary={rootDict}
+        striped
+        loading={accounts.isLoading}
+        emptyLabel={all.length === 0 ? tr("noAccounts", d) : tr("noMatches", d)}
+      />
     </div>
   );
 }

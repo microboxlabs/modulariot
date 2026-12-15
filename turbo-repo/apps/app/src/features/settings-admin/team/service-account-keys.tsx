@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { Badge, Button, Label, Spinner, TextInput } from "flowbite-react";
 import { HiPlus } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -19,62 +22,90 @@ import {
 } from "./team-model";
 import type { ApiKey, ServiceAccount } from "./team.types";
 
-const CELL = "px-4 py-2 align-middle";
-const HEAD = "px-4 py-2 text-left text-xs font-medium uppercase text-gray-500";
-
 const STATE_COLOR: Record<KeyState, string> = {
   active: "blue",
   expired: "gray",
   revoked: "gray",
 };
 
-interface KeyRowProps {
-  readonly apiKey: ApiKey;
-  readonly lang: string;
-  readonly d: I18nRecord;
-  readonly onRevoke: (key: ApiKey) => void;
-}
-
-function KeyRow({ apiKey, lang, d, onRevoke }: KeyRowProps) {
-  const state = keyState(apiKey, new Date());
-  return (
-    <tr className="border-t border-gray-100 dark:border-gray-700">
-      <td className={`${CELL} text-gray-900 dark:text-white`}>
-        {apiKey.name || "—"}
-      </td>
-      <td
-        className={`${CELL} font-mono text-xs text-gray-600 dark:text-gray-300`}
-      >
-        {keyDisplay(apiKey.keyId)}
-      </td>
-      <td className={`${CELL} text-gray-500`}>
-        {formatDate(apiKey.lastUsedAt, lang, tr("never", d))}
-      </td>
-      <td className={`${CELL} text-gray-500`}>
-        {formatDate(apiKey.expiresAt, lang, tr("keyDaysNever", d))}
-      </td>
-      <td className={CELL}>
-        <Badge color={STATE_COLOR[state]} className="inline-flex">
-          {state === "revoked"
-            ? tr("keyRevokedOn", d, {
-                date: formatDate(apiKey.revokedAt, lang),
-              })
-            : tr(`key_${state}`, d)}
-        </Badge>
-      </td>
-      <td className={`${CELL} text-right`}>
-        {state !== "revoked" && (
-          <Button
-            size="xs"
-            color="alternative"
-            onClick={() => onRevoke(apiKey)}
-          >
-            {tr("revoke", d)}
-          </Button>
-        )}
-      </td>
-    </tr>
-  );
+function keyColumns({
+  lang,
+  d,
+  onRevoke,
+}: Readonly<{
+  lang: string;
+  d: I18nRecord;
+  onRevoke: (key: ApiKey) => void;
+}>): BaseTableColumn<ApiKey>[] {
+  const now = new Date();
+  return [
+    {
+      key: "name",
+      label: tr("colName", d),
+      filter: "search",
+      value: (apiKey) => apiKey.name || "—",
+    },
+    {
+      key: "key",
+      label: tr("colKey", d),
+      filter: "search",
+      value: (apiKey) => keyDisplay(apiKey.keyId),
+      render: (apiKey) => (
+        <span className="font-mono text-xs">{keyDisplay(apiKey.keyId)}</span>
+      ),
+    },
+    {
+      key: "last_used",
+      label: tr("colLastUsed", d),
+      filter: "date",
+      value: (apiKey) => apiKey.lastUsedAt,
+      render: (apiKey) => formatDate(apiKey.lastUsedAt, lang, tr("never", d)),
+    },
+    {
+      key: "expires",
+      label: tr("colExpires", d),
+      filter: "date",
+      value: (apiKey) => apiKey.expiresAt,
+      render: (apiKey) =>
+        formatDate(apiKey.expiresAt, lang, tr("keyDaysNever", d)),
+    },
+    {
+      key: "status",
+      label: tr("colStatus", d),
+      filter: "options",
+      value: (apiKey) => tr(`key_${keyState(apiKey, now)}`, d),
+      render: (apiKey) => {
+        const state = keyState(apiKey, now);
+        return (
+          <Badge color={STATE_COLOR[state]} className="w-fit whitespace-nowrap">
+            {state === "revoked"
+              ? tr("keyRevokedOn", d, {
+                  date: formatDate(apiKey.revokedAt, lang),
+                })
+              : tr(`key_${state}`, d)}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (apiKey) =>
+        keyState(apiKey, now) !== "revoked" && (
+          <div className="flex justify-end">
+            <Button
+              size="xs"
+              color="alternative"
+              onClick={() => onRevoke(apiKey)}
+            >
+              {tr("revoke", d)}
+            </Button>
+          </div>
+        ),
+    },
+  ];
 }
 
 interface NewKeyFormProps {
@@ -165,6 +196,8 @@ interface ServiceAccountKeysProps {
   readonly account: ServiceAccount;
   readonly lang: string;
   readonly d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly onChanged: () => void;
   readonly onError: (e: unknown) => void;
 }
@@ -174,6 +207,7 @@ export function ServiceAccountKeys({
   account,
   lang,
   d,
+  rootDict,
   onChanged,
   onError,
 }: ServiceAccountKeysProps) {
@@ -215,68 +249,48 @@ export function ServiceAccountKeys({
           )
         }
       />
-      <div className={`${CARD} overflow-hidden`}>
-        {adding && (
-          <NewKeyForm
-            account={account}
-            d={d}
-            onCancel={() => setAdding(false)}
-            onError={onError}
-            onCreated={(value) => {
-              setAdding(false);
-              setSecret(value);
-              onChanged();
-            }}
-          />
-        )}
-        {secret && (
-          <div className="flex flex-col gap-3 border-b border-gray-100 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
-            <p className="text-sm font-medium text-gray-900 dark:text-white">
-              {tr("secretTitle", d)}
-            </p>
-            <SecretOnce secret={secret} d={d} />
-            <Button
-              color="blue"
-              size="sm"
-              className="w-fit"
-              onClick={() => setSecret(null)}
-            >
-              {tr("done", d)}
-            </Button>
-          </div>
-        )}
-        {account.keys.length === 0 ? (
-          <p className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">
-            {tr("keysEmpty", d)}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 dark:bg-gray-800">
-                <tr>
-                  <th className={HEAD}>{tr("colName", d)}</th>
-                  <th className={HEAD}>{tr("colKey", d)}</th>
-                  <th className={HEAD}>{tr("colLastUsed", d)}</th>
-                  <th className={HEAD}>{tr("colExpires", d)}</th>
-                  <th className={HEAD}>{tr("colStatus", d)}</th>
-                  <th className={HEAD} />
-                </tr>
-              </thead>
-              <tbody>
-                {account.keys.map((key) => (
-                  <KeyRow
-                    key={key.id}
-                    apiKey={key}
-                    lang={lang}
-                    d={d}
-                    onRevoke={setRevoking}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {(adding || secret) && (
+        <div className={`${CARD} overflow-hidden`}>
+          {adding && (
+            <NewKeyForm
+              account={account}
+              d={d}
+              onCancel={() => setAdding(false)}
+              onError={onError}
+              onCreated={(value) => {
+                setAdding(false);
+                setSecret(value);
+                onChanged();
+              }}
+            />
+          )}
+          {secret && (
+            <div className="flex flex-col gap-3 border-b border-gray-100 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
+              <p className="text-sm font-medium text-gray-900 dark:text-white">
+                {tr("secretTitle", d)}
+              </p>
+              <SecretOnce secret={secret} d={d} />
+              <Button
+                color="blue"
+                size="sm"
+                className="w-fit"
+                onClick={() => setSecret(null)}
+              >
+                {tr("done", d)}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      <BaseTable
+        label={tr("tabKeys", d)}
+        columns={keyColumns({ lang, d, onRevoke: setRevoking })}
+        rows={account.keys}
+        rowKey={(key) => key.id}
+        dictionary={rootDict}
+        striped
+        emptyLabel={tr("keysEmpty", d)}
+      />
       <ConfirmationModal
         isOpen={revoking !== null}
         onClose={() => setRevoking(null)}

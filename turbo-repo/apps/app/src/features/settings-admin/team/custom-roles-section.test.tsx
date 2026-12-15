@@ -101,6 +101,7 @@ function renderSection(canManage: boolean, dict: I18nRecord = d, lang = "es") {
       can={adminCan}
       lang={lang}
       d={dict}
+      rootDict={es as unknown as I18nRecord}
     />
   );
 }

@@ -48,6 +48,8 @@ const OAUTH_TYPES = new Set(["AUTH0_M2M", "OAUTH2_CLIENT_CREDENTIALS"]);
 
 interface ServiceAccountPageProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly lang: string;
   readonly accountId: string;
 }
@@ -55,6 +57,7 @@ interface ServiceAccountPageProps {
 /** Settings › Team › one service account: module access, keys and the linked OAuth credential. */
 export default function ServiceAccountPage({
   dict,
+  rootDict,
   lang,
   accountId,
 }: ServiceAccountPageProps) {
@@ -94,6 +97,7 @@ export default function ServiceAccountPage({
           organization={team.data?.organization}
           lang={lang}
           d={d}
+          rootDict={rootDict}
           onChanged={() => accounts.mutate()}
           onDeleted={() => {
             void accounts.mutate();
@@ -111,6 +115,8 @@ interface AccountEditorProps {
   readonly organization: string | undefined;
   readonly lang: string;
   readonly d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly onChanged: () => void;
   readonly onDeleted: () => void;
 }
@@ -121,6 +127,7 @@ function AccountEditor({
   organization,
   lang,
   d,
+  rootDict,
   onChanged,
   onDeleted,
 }: AccountEditorProps) {
@@ -215,6 +222,7 @@ function AccountEditor({
             account={account}
             lang={lang}
             d={d}
+            rootDict={rootDict}
             onChanged={onChanged}
             onError={fail}
           />

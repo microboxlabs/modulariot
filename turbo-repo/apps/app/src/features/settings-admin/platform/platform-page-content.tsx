@@ -113,14 +113,14 @@ export default function PlatformPageContent({
   };
   const [tenantFilters, setTenantFilters] =
     useState<TenantFilters>(NO_TENANT_FILTERS);
-  const [tenantSort, setTenantSort] = useState<TenantSort>(DEFAULT_TENANT_SORT);
+  const tenantSort: TenantSort = DEFAULT_TENANT_SORT;
   const [tenantMonth, setTenantMonth] = useState(() => monthOf(new Date()));
   const [assigning, setAssigning] = useState(false);
   const assignDone = useCallback(() => setAssigning(false), []);
   const onTenants = selected === "geocodingTenants";
   const [phoneFilters, setPhoneFilters] =
     useState<TelephonyFilters>(NO_TELEPHONY_FILTERS);
-  const [phoneSort, setPhoneSort] = useState<UsageSort>(DEFAULT_USAGE_SORT);
+  const phoneSort: UsageSort = DEFAULT_USAGE_SORT;
   const [phoneMonth, setPhoneMonth] = useState(() => monthOf(new Date()));
   const [assigningMinutes, setAssigningMinutes] = useState(false);
   const assignMinutesDone = useCallback(() => setAssigningMinutes(false), []);
@@ -224,12 +224,13 @@ export default function PlatformPageContent({
   const panels: Record<PlatformSection, ReactNode> = {
     branding: <BrandingSection dict={brandingDict} lang={lang} />,
     superusers: <PlatformOwnersCard dict={superusersDict} />,
-    models: <ModelProvidersSection dict={modelsDict} />,
+    models: <ModelProvidersSection dict={modelsDict} rootDict={rootDict} />,
     vehicleImages: <PlatformVehicleImagesSection dict={vehicleImagesDict} />,
     geocodingPlan: <GeocodingPlanSection dict={geocodingPlanDict} />,
     geocodingTenants: (
       <GeocodingTenantsSection
         dict={geocodingTenantsDict}
+        rootDict={rootDict}
         lang={lang}
         filters={tenantFilters}
         sort={tenantSort}
@@ -242,6 +243,7 @@ export default function PlatformPageContent({
     telephonyTenants: (
       <TelephonyTenantsSection
         dict={telephonyTenantsDict}
+        rootDict={rootDict}
         lang={lang}
         filters={phoneFilters}
         sort={phoneSort}
@@ -271,8 +273,6 @@ export default function PlatformPageContent({
           <GeocodingTenantsToolbar
             filters={tenantFilters}
             onFiltersChange={setTenantFilters}
-            sort={tenantSort}
-            onSortChange={setTenantSort}
             month={tenantMonth}
             onMonthChange={setTenantMonth}
             dict={geocodingTenantsDict}
@@ -284,8 +284,6 @@ export default function PlatformPageContent({
           <TelephonyTenantsToolbar
             filters={phoneFilters}
             onFiltersChange={setPhoneFilters}
-            sort={phoneSort}
-            onSortChange={setPhoneSort}
             month={phoneMonth}
             onMonthChange={setPhoneMonth}
             dict={telephonyTenantsDict}

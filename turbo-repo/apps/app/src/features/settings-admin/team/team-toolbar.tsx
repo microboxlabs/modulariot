@@ -33,29 +33,19 @@ export interface MemberFilterOptions {
 
 type ListKey = Exclude<keyof MemberFilters, "query">;
 
-const LIST_KEYS: readonly ListKey[] = [
-  "baseRoles",
-  "roles",
-  "statuses",
-  "sources",
-  "teams",
-];
+const LIST_KEYS: readonly ListKey[] = ["statuses", "sources", "teams"];
 
 /**
  * Status and source come from the members themselves: with one value they
  * would not narrow anything, so they need two to show.
  */
-const MIN_OPTIONS: Record<ListKey, number> = {
-  baseRoles: 1,
-  roles: 1,
+const MIN_OPTIONS: Partial<Record<ListKey, number>> = {
   statuses: 2,
   sources: 2,
   teams: 1,
 };
 
-const LABEL_KEYS: Record<ListKey, string> = {
-  baseRoles: "filterBaseRole",
-  roles: "filterModuleRole",
+const LABEL_KEYS: Partial<Record<ListKey, string>> = {
   statuses: "filterStatus",
   sources: "filterSource",
   teams: "filterTeam",
@@ -94,7 +84,7 @@ export function ShownCount({
   );
 }
 
-/** The search box of the Invitations, Teams and API keys tabs, with the count. */
+/** The Roles tab's search over its permissions grid, with the count. */
 export function TeamSearchToolbar({
   id,
   query,
@@ -126,10 +116,22 @@ export function TeamSearchToolbar({
   );
 }
 
+/** The Members filters with something to pick, which the bar shows. */
+function offeredKeys(options: MemberFilterOptions): ListKey[] {
+  return LIST_KEYS.filter(
+    (key) => options[key].length >= (MIN_OPTIONS[key] ?? 1)
+  );
+}
+
+/** Whether the bar has any filter: with none, the page leaves it out. */
+export function hasMemberBar(options: MemberFilterOptions): boolean {
+  return offeredKeys(options).length > 0;
+}
+
 /**
- * The Members tab filter strip: search over name and email, a multi-select
- * badge per filter, the shown count and a clear action. Same parts as the
- * platform usage toolbars.
+ * The Members tab filter strip: a multi-select badge per filter that has no
+ * column (the table's headers search and filter the rest), the shown count
+ * and a clear action.
  */
 export function TeamMembersToolbar({
   filters,
@@ -152,29 +154,20 @@ export function TeamMembersToolbar({
     onFiltersChange({ ...filters, [key]: values });
   return (
     <>
-      <FilterSearchField
-        id="team-member-search"
-        value={filters.query}
-        placeholder={tr("searchMembers", d)}
-        clearLabel={tr("clearSearch", d)}
-        onChange={(query) => onFiltersChange({ ...filters, query })}
-      />
-      {LIST_KEYS.filter((key) => options[key].length >= MIN_OPTIONS[key]).map(
-        (key) => (
-          <SelectFilterBadge
-            key={key}
-            filter={selectFilter(
-              key,
-              trDynamic(LABEL_KEYS[key], d),
-              options[key]
-            )}
-            values={[...filters[key]]}
-            onApply={(values) => set(key, values)}
-            onClear={() => set(key, [])}
-            dictionary={rootDict}
-          />
-        )
-      )}
+      {offeredKeys(options).map((key) => (
+        <SelectFilterBadge
+          key={key}
+          filter={selectFilter(
+            key,
+            trDynamic(LABEL_KEYS[key] ?? "", d),
+            options[key]
+          )}
+          values={[...filters[key]]}
+          onApply={(values) => set(key, values)}
+          onClear={() => set(key, [])}
+          dictionary={rootDict}
+        />
+      ))}
       {isFilteringMembers(filters) && (
         <Button
           size="xs"

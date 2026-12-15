@@ -4,19 +4,71 @@ import { useState, type ReactNode } from "react";
 import { Badge, Button, Spinner } from "flowbite-react";
 import { HiOutlineChip, HiPlus } from "react-icons/hi";
 import { toast } from "sonner";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { ApiError } from "../data/json-client";
 import ModelProviderEditor from "./model-provider-editor";
 import { useModelProviders } from "./use-model-providers";
-import type { ModelProviderAdmin, SetModelProvider } from "./platform.types";
+import type {
+  ModelEntry,
+  ModelProviderAdmin,
+  SetModelProvider,
+} from "./platform.types";
 
 interface ModelProvidersSectionProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the tables' own words. */
+  readonly rootDict: I18nRecord;
 }
 
 function formatPrice(value: number | null): string {
   return value == null ? "—" : `$${value}`;
+}
+
+/** A provider's models and their prices, per million tokens. */
+function modelColumns(dict: I18nRecord): BaseTableColumn<ModelEntry>[] {
+  return [
+    {
+      key: "model",
+      label: tr("columns.model", dict),
+      filter: "search",
+      value: (m) => m.id,
+      render: (m) => <span className="font-mono">{m.id}</span>,
+    },
+    {
+      key: "input",
+      label: tr("columns.input", dict),
+      value: (m) => m.inputPerMtok,
+      render: (m) => formatPrice(m.inputPerMtok),
+    },
+    {
+      key: "output",
+      label: tr("columns.output", dict),
+      value: (m) => m.outputPerMtok,
+      render: (m) => formatPrice(m.outputPerMtok),
+    },
+    {
+      key: "multiplier",
+      label: tr("columns.multiplier", dict),
+      filter: "options",
+      value: (m) => `×${m.multiplier ?? 1}`,
+    },
+    {
+      key: "default",
+      label: tr("defaultBadge", dict),
+      filter: "options",
+      value: (m) => (m.default ? tr("defaultBadge", dict) : null),
+      render: (m) =>
+        m.default && (
+          <Badge color="info" className="w-fit">
+            {tr("defaultBadge", dict)}
+          </Badge>
+        ),
+    },
+  ];
 }
 
 /**
@@ -26,6 +78,7 @@ function formatPrice(value: number | null): string {
  */
 export default function ModelProvidersSection({
   dict,
+  rootDict,
 }: ModelProvidersSectionProps) {
   const { providers, isLoading, error, save, remove } = useModelProviders();
   // null: no editor. "new": adding. Otherwise the provider being edited.
@@ -119,49 +172,18 @@ export default function ModelProvidersSection({
             )}
           </span>
         </div>
-        {p.models.length === 0 ? (
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            {tr("noModels", dict)}
-          </p>
-        ) : (
-          <table className="mt-2 w-full text-left text-xs text-gray-600 dark:text-gray-300">
-            <thead className="text-gray-500 dark:text-gray-400">
-              <tr>
-                <th className="py-1 font-medium">
-                  {tr("columns.model", dict)}
-                </th>
-                <th className="py-1 font-medium">
-                  {tr("columns.input", dict)}
-                </th>
-                <th className="py-1 font-medium">
-                  {tr("columns.output", dict)}
-                </th>
-                <th className="py-1 font-medium">
-                  {tr("columns.multiplier", dict)}
-                </th>
-                <th className="py-1" />
-              </tr>
-            </thead>
-            <tbody>
-              {p.models.map((m) => (
-                <tr
-                  key={m.id}
-                  className="border-t border-gray-100 dark:border-gray-700"
-                >
-                  <td className="py-1 font-mono">{m.id}</td>
-                  <td className="py-1">{formatPrice(m.inputPerMtok)}</td>
-                  <td className="py-1">{formatPrice(m.outputPerMtok)}</td>
-                  <td className="py-1">×{m.multiplier ?? 1}</td>
-                  <td className="py-1 text-right">
-                    {m.default && (
-                      <Badge color="info">{tr("defaultBadge", dict)}</Badge>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <div className="mt-2">
+          <BaseTable
+            label={p.provider}
+            columns={modelColumns(dict)}
+            rows={p.models}
+            rowKey={(m) => m.id}
+            dictionary={rootDict}
+            emptyLabel={tr("noModels", dict)}
+            striped
+            dense
+          />
+        </div>
       </li>
     );
   }

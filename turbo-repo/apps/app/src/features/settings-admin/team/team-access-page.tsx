@@ -10,6 +10,9 @@ import {
   HiOutlineUserGroup,
   HiPlus,
 } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
@@ -47,11 +50,10 @@ import {
 import type { AccessCatalog, Team, TeamMember } from "./team.types";
 import HeaderIconTile from "@/features/common/components/header-icon-tile";
 
-const CELL = "px-4 py-3 align-middle";
-const HEAD = "px-4 py-3 text-left text-xs font-medium uppercase text-gray-500";
-
 interface TeamAccessPageProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly lang: string;
   readonly teamId: string;
 }
@@ -62,6 +64,7 @@ interface TeamAccessPageProps {
  */
 export default function TeamAccessPage({
   dict,
+  rootDict,
   lang,
   teamId,
 }: TeamAccessPageProps) {
@@ -102,6 +105,7 @@ export default function TeamAccessPage({
           can={can}
           lang={lang}
           d={d}
+          rootDict={rootDict}
           onChanged={() => teams.mutate()}
           onDeleted={() => {
             void teams.mutate();
@@ -120,6 +124,8 @@ interface TeamEditorProps {
   readonly can: (permission: string) => boolean;
   readonly lang: string;
   readonly d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   /** Reloads the team; resolves once the new data is in. */
   readonly onChanged: () => Promise<unknown>;
   readonly onDeleted: () => void;
@@ -132,6 +138,7 @@ function TeamEditor({
   can,
   lang,
   d,
+  rootDict,
   onChanged,
   onDeleted,
 }: TeamEditorProps) {
@@ -235,6 +242,7 @@ function TeamEditor({
               busy={busy}
               lang={lang}
               d={d}
+              rootDict={rootDict}
               onRemove={removeMember}
             />
           </section>
@@ -389,10 +397,12 @@ interface TeamMembersTableProps {
   readonly busy: boolean;
   readonly lang: string;
   readonly d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly onRemove: (userId: string) => void;
 }
 
-/** The team's members, laid out like the organization's Members tab. */
+/** The team's members in the app's table, as the organization's Members tab. */
 function TeamMembersTable({
   team,
   members,
@@ -400,73 +410,82 @@ function TeamMembersTable({
   busy,
   lang,
   d,
+  rootDict,
   onRemove,
 }: TeamMembersTableProps) {
-  if (team.members.length === 0) {
-    return (
-      <div className={`${CARD} p-8 text-center`}>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          {tr("noTeamMembers", d)}
-        </p>
-      </div>
-    );
-  }
+  const rows = team.members.map((userId) => ({
+    userId,
+    member: members.find((m) => m.userId === userId),
+  }));
+  const columns: BaseTableColumn<(typeof rows)[number]>[] = [
+    {
+      key: "name",
+      label: tr("colMember", d),
+      filter: "search",
+      // The name and the email in one: its search finds either, and it
+      // orders by the name.
+      value: ({ userId, member }) =>
+        `${member?.name ?? member?.email ?? userId} ${member?.email ?? ""}`,
+      render: ({ userId, member }) => (
+        <div className="min-w-0">
+          <Link
+            href={`/${lang}/users/settings/team/members/${encodeURIComponent(userId)}`}
+            className="font-medium text-gray-900 hover:underline dark:text-white"
+          >
+            {member?.name ?? member?.email ?? userId}
+          </Link>
+          {member?.name && (
+            <div className="text-xs text-gray-500 dark:text-gray-400">
+              {member.email}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "role",
+      label: tr("colRole", d),
+      filter: "options",
+      value: ({ member }) =>
+        member ? trDynamic(`base${member.baseRole}`, d) : "",
+      render: ({ member }) =>
+        member && (
+          <Badge color="gray" className="w-fit">
+            {trDynamic(`base${member.baseRole}`, d)}
+          </Badge>
+        ),
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: ({ userId }) =>
+        canManage && (
+          <div className="flex justify-end">
+            <Button
+              size="xs"
+              color="alternative"
+              className="whitespace-nowrap"
+              disabled={busy}
+              onClick={() => onRemove(userId)}
+            >
+              <HiOutlineTrash className="mr-1 h-4 w-4" />
+              {tr("remove", d)}
+            </Button>
+          </div>
+        ),
+    },
+  ];
   return (
-    <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-      <table className="w-full text-sm">
-        <thead className="bg-gray-50 dark:bg-gray-800">
-          <tr>
-            <th className={HEAD}>{tr("colName", d)}</th>
-            <th className={HEAD}>{tr("colEmail", d)}</th>
-            <th className={HEAD}>{tr("colRole", d)}</th>
-            <th className={`${HEAD} text-right`}>{tr("colActions", d)}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {team.members.map((userId) => {
-            const member = members.find((m) => m.userId === userId);
-            return (
-              <tr
-                key={userId}
-                className="border-b border-gray-100 last:border-0 dark:border-gray-700"
-              >
-                <td className={CELL}>
-                  <Link
-                    href={`/${lang}/users/settings/team/members/${encodeURIComponent(userId)}`}
-                    className="font-medium text-gray-900 hover:underline dark:text-white"
-                  >
-                    {member?.name ?? member?.email ?? userId}
-                  </Link>
-                </td>
-                <td className={`${CELL} text-gray-600 dark:text-gray-300`}>
-                  {member?.email}
-                </td>
-                <td className={CELL}>
-                  {member && (
-                    <Badge color="gray" className="w-fit">
-                      {trDynamic(`base${member.baseRole}`, d)}
-                    </Badge>
-                  )}
-                </td>
-                <td className={`${CELL} text-right`}>
-                  {canManage && (
-                    <Button
-                      size="xs"
-                      color="alternative"
-                      className="ml-auto whitespace-nowrap"
-                      disabled={busy}
-                      onClick={() => onRemove(userId)}
-                    >
-                      <HiOutlineTrash className="mr-1 h-4 w-4" />
-                      {tr("remove", d)}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <BaseTable
+      label={tr("tabMembers", d)}
+      columns={columns}
+      rows={rows}
+      rowKey={(row) => row.userId}
+      dictionary={rootDict}
+      striped
+      emptyLabel={tr("noTeamMembers", d)}
+    />
   );
 }

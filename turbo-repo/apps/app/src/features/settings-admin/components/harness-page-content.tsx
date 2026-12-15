@@ -18,6 +18,9 @@ import {
   HiUserGroup,
 } from "react-icons/hi2";
 import { toast } from "sonner";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import SettingsPageShell from "@/features/common/components/settings-page-shell";
 import { IconTile } from "@/features/common/components/icon-tile/icon-tile";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -45,6 +48,8 @@ import HarnessSeatsModal from "./harness-seats-modal";
 
 interface HarnessPageContentProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the tables' own words. */
+  readonly rootDict: I18nRecord;
   readonly lang: string;
 }
 
@@ -64,6 +69,7 @@ const cardTitleClass =
  */
 export default function HarnessPageContent({
   dict,
+  rootDict,
   lang,
 }: HarnessPageContentProps) {
   const harnessDict = dict?.harness as I18nRecord;
@@ -429,6 +435,7 @@ export default function HarnessPageContent({
               rows={data.pool.byModel}
               label={(key) => key}
               dict={breakdownDict}
+              rootDict={rootDict}
             />
             <UsageTable
               title={tr("byMember", breakdownDict)}
@@ -436,6 +443,7 @@ export default function HarnessPageContent({
               rows={data.pool.byMember}
               label={memberName}
               dict={breakdownDict}
+              rootDict={rootDict}
             />
           </div>
         )}
@@ -625,63 +633,74 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return a.every((x) => set.has(x));
 }
 
+/** Both usage tables share these, so their columns line up side by side. */
+const USAGE_WIDTHS = ["43%", "19%", "19%", "19%"];
+
 interface UsageTableProps {
   readonly title: string;
   readonly keyLabel: string;
   readonly rows: PoolUse[];
   readonly label: (key: string) => string;
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
 /** Runs, tokens and pool tokens per model or per member this month. */
-function UsageTable({ title, keyLabel, rows, label, dict }: UsageTableProps) {
+function UsageTable({
+  title,
+  keyLabel,
+  rows,
+  label,
+  dict,
+  rootDict,
+}: UsageTableProps) {
+  const nameOf = (row: PoolUse) =>
+    row.key ? label(row.key) : tr("machine", dict);
+  const columns: BaseTableColumn<PoolUse>[] = [
+    {
+      key: "name",
+      label: keyLabel,
+      filter: "search",
+      value: nameOf,
+      render: (row) => <span className="font-mono">{nameOf(row)}</span>,
+    },
+    { key: "runs", label: tr("runs", dict), value: (row) => row.runs },
+    {
+      key: "tokens",
+      label: tr("tokens", dict),
+      value: (row) => row.tokens,
+      render: (row) => formatTokens(row.tokens),
+    },
+    {
+      key: "poolTokens",
+      label: tr("poolTokens", dict),
+      value: (row) => row.poolTokens,
+      render: (row) => formatTokens(row.poolTokens),
+    },
+  ];
   return (
-    <section className={cardClass}>
+    // The card's header and the table's are one: the table is the card's
+    // body, with no box of its own. Side by side, both fill the same height.
+    <section className={`${cardClass} overflow-hidden`}>
       <div className={cardHeaderClass}>
         <IconTile icon={HiChartBar} />
         <h2 className={cardTitleClass}>{title}</h2>
       </div>
-      {rows.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-gray-500 dark:text-gray-400">
-          {tr("empty", dict)}
-        </p>
-      ) : (
-        <table className="w-full text-left text-xs text-gray-600 dark:text-gray-300">
-          <thead className="text-gray-500 dark:text-gray-400">
-            <tr>
-              <th className="px-4 py-2 font-medium">{keyLabel}</th>
-              <th className="px-4 py-2 text-right font-medium">
-                {tr("runs", dict)}
-              </th>
-              <th className="px-4 py-2 text-right font-medium">
-                {tr("tokens", dict)}
-              </th>
-              <th className="px-4 py-2 text-right font-medium">
-                {tr("poolTokens", dict)}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.key}
-                className="border-t border-gray-100 dark:border-gray-700"
-              >
-                <td className="truncate px-4 py-2 font-mono">
-                  {row.key ? label(row.key) : tr("machine", dict)}
-                </td>
-                <td className="px-4 py-2 text-right">{row.runs}</td>
-                <td className="px-4 py-2 text-right">
-                  {formatTokens(row.tokens)}
-                </td>
-                <td className="px-4 py-2 text-right">
-                  {formatTokens(row.poolTokens)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <div className="min-h-0 flex-1">
+        <BaseTable
+          bare
+          label={title}
+          columns={columns}
+          rows={rows}
+          rowKey={(row) => row.key}
+          dictionary={rootDict}
+          emptyLabel={tr("empty", dict)}
+          columnWidths={USAGE_WIDTHS}
+          striped
+          dense
+        />
+      </div>
     </section>
   );
 }

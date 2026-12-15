@@ -2,9 +2,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import es from "@/lang/es.json";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { OrgGeocodingUsage } from "@/features/geocoding/geocoding-plan.types";
 import GeocodingTenantsSection from "./geocoding-tenants-section";
 import { NO_TENANT_FILTERS } from "./geocoding-tenants-view";
+
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "es" }) }));
 
 const state = vi.hoisted(() => ({
   saveSubscription: vi.fn().mockResolvedValue(undefined),
@@ -66,6 +69,7 @@ function renderSection() {
   render(
     <GeocodingTenantsSection
       dict={dict}
+      rootDict={es as unknown as I18nRecord}
       lang="es"
       filters={NO_TENANT_FILTERS}
       sort="USAGE_DESC"

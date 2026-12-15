@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   isLoading: false,
   error: undefined as Error | undefined,
 }));
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "en" }) }));
 vi.mock("@/features/i18n/tr.service", () => ({
   tr: (key: string, _d: unknown, vars?: Record<string, string>) =>
     vars ? `${key} ${Object.values(vars).join(" ")}` : key,
@@ -61,7 +62,13 @@ describe("FeedsPanel", () => {
 
   it("lists each feed with its stages, resources, open services and state", () => {
     render(
-      <FeedsPanel creating={false} onCreatingDone={() => {}} d={{}} md={{}} />
+      <FeedsPanel
+        creating={false}
+        onCreatingDone={() => {}}
+        d={{}}
+        md={{}}
+        rootDict={{}}
+      />
     );
     expect(screen.getByText("Test feed")).toBeInTheDocument();
     expect(screen.getByText("test-feed")).toBeInTheDocument();
@@ -75,7 +82,13 @@ describe("FeedsPanel", () => {
 
   it("saves an edited feed under its key, which stays fixed", async () => {
     render(
-      <FeedsPanel creating={false} onCreatingDone={() => {}} d={{}} md={{}} />
+      <FeedsPanel
+        creating={false}
+        onCreatingDone={() => {}}
+        d={{}}
+        md={{}}
+        rootDict={{}}
+      />
     );
     fireEvent.click(screen.getByText("edit"));
     expect(screen.getByLabelText("key")).toBeDisabled();
@@ -103,7 +116,13 @@ describe("FeedsPanel", () => {
 
   it("validates, uppercases and clears the optional country", async () => {
     render(
-      <FeedsPanel creating={false} onCreatingDone={() => {}} d={{}} md={{}} />
+      <FeedsPanel
+        creating={false}
+        onCreatingDone={() => {}}
+        d={{}}
+        md={{}}
+        rootDict={{}}
+      />
     );
     fireEvent.click(screen.getByText("edit"));
     const country = screen.getByLabelText("country");
@@ -125,7 +144,15 @@ describe("FeedsPanel", () => {
   });
 
   it("does not create a feed until it has a name, a free key, stages and an arrival stage", () => {
-    render(<FeedsPanel creating onCreatingDone={() => {}} d={{}} md={{}} />);
+    render(
+      <FeedsPanel
+        creating
+        onCreatingDone={() => {}}
+        d={{}}
+        md={{}}
+        rootDict={{}}
+      />
+    );
     fireEvent.change(screen.getByLabelText("name"), {
       target: { value: "Test feed" },
     });
@@ -142,7 +169,13 @@ describe("FeedsPanel", () => {
       })
     );
     render(
-      <FeedsPanel creating={false} onCreatingDone={() => {}} d={{}} md={{}} />
+      <FeedsPanel
+        creating={false}
+        onCreatingDone={() => {}}
+        d={{}}
+        md={{}}
+        rootDict={{}}
+      />
     );
     fireEvent.click(screen.getByText("edit"));
     fireEvent.click(screen.getByText("save"));
@@ -160,7 +193,15 @@ describe("FeedsPanel", () => {
   it("uses creation semantics and preserves the form when a stale key is rejected", async () => {
     api.feeds = [];
     api.save.mockRejectedValue(new Error("feed new-feed already exists"));
-    render(<FeedsPanel creating onCreatingDone={() => {}} d={{}} md={{}} />);
+    render(
+      <FeedsPanel
+        creating
+        onCreatingDone={() => {}}
+        d={{}}
+        md={{}}
+        rootDict={{}}
+      />
+    );
     fireEvent.change(screen.getByLabelText("name"), {
       target: { value: "New feed" },
     });
@@ -189,7 +230,13 @@ describe("FeedsPanel", () => {
       api.isLoading = state === "loading";
       api.error = state === "failed" ? new Error("List failed") : undefined;
       const { rerender } = render(
-        <FeedsPanel creating onCreatingDone={() => {}} d={{}} md={{}} />
+        <FeedsPanel
+          creating
+          onCreatingDone={() => {}}
+          d={{}}
+          md={{}}
+          rootDict={{}}
+        />
       );
       fireEvent.change(screen.getByLabelText("name"), {
         target: { value: "New feed" },
@@ -203,7 +250,13 @@ describe("FeedsPanel", () => {
       api.isLoading = false;
       api.error = undefined;
       rerender(
-        <FeedsPanel creating onCreatingDone={() => {}} d={{}} md={{}} />
+        <FeedsPanel
+          creating
+          onCreatingDone={() => {}}
+          d={{}}
+          md={{}}
+          rootDict={{}}
+        />
       );
       expect(screen.getByText("create")).toBeEnabled();
     }

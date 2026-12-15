@@ -3620,6 +3620,7 @@
         "version": "Versión",
         "rules": "Reglas",
         "updated": "Actualizado",
+        "updatedBy": "Actualizado por",
         "name": "Nombre",
         "namePlaceholder": "Servicio directo",
         "key": "Clave",
@@ -6314,6 +6315,7 @@
         "nextConfirm": "Confirmar {milestone}",
         "nextRecord": "Registrar {milestone}",
         "tabs": {
+          "label": "Tablas del viaje",
           "milestones": "Hitos",
           "movements": "Movimientos del monitor",
           "cargo": "Cargas"

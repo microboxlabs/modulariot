@@ -21,6 +21,7 @@ const pending: PendingMilestone = {
   plannedStart: null,
 };
 
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "en" }) }));
 vi.mock("@/features/i18n/tr.service", () => ({ tr: (key: string) => key }));
 vi.mock("../monitors/monitors-api", () => ({
   useTripsPermission: () => false,
@@ -32,7 +33,7 @@ vi.mock("./milestones-api", () => ({
 
 describe("pending trip milestones", () => {
   it("shows a fallback label for a source without a translation", () => {
-    render(<PendingPanel d={{}} lang="en" />);
+    render(<PendingPanel d={{}} rootDict={{}} lang="en" />);
     expect(screen.getByText("SAMPLE-001")).toBeInTheDocument();
     expect(screen.getByText("sources.other")).toBeInTheDocument();
     expect(screen.queryByText("sources.timer")).not.toBeInTheDocument();

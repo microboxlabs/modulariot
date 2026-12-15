@@ -3620,6 +3620,7 @@
         "version": "Version",
         "rules": "Rules",
         "updated": "Updated",
+        "updatedBy": "Updated by",
         "name": "Name",
         "namePlaceholder": "Direct service",
         "key": "Key",
@@ -6314,6 +6315,7 @@
         "nextConfirm": "Confirm {milestone}",
         "nextRecord": "Record {milestone}",
         "tabs": {
+          "label": "Trip tables",
           "milestones": "Milestones",
           "movements": "Monitor movements",
           "cargo": "Loads"

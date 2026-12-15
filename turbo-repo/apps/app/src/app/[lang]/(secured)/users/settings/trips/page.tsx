@@ -15,7 +15,11 @@ export default async function TripsSettingsPage({ params }: ParamsWithLang) {
   return (
     <RouteGuard path="/users/settings/trips">
       <Suspense>
-        <MonitorList dict={userSettings} lang={lang} />
+        <MonitorList
+          dict={userSettings}
+          rootDict={dictionary as unknown as I18nRecord}
+          lang={lang}
+        />
       </Suspense>
     </RouteGuard>
   );

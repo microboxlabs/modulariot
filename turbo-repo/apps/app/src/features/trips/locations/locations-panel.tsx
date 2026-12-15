@@ -10,7 +10,10 @@ import {
   ModalHeader,
   TextInput,
 } from "flowbite-react";
-import { HiOutlineLocationMarker, HiSearch } from "react-icons/hi";
+import { HiSearch } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { useTripsPermission } from "../monitors/monitors-api";
@@ -125,13 +128,83 @@ function GeofenceModal({
   );
 }
 
+function locationColumns({
+  known,
+  canEdit,
+  d,
+  onEdit,
+}: Readonly<{
+  known: Geofence[];
+  canEdit: boolean;
+  d: I18nRecord;
+  onEdit: (location: TripLocation) => void;
+}>): BaseTableColumn<TripLocation>[] {
+  const geofenceOf = (l: TripLocation) =>
+    l.geofenceId == null
+      ? tr("noGeofence", d)
+      : geofenceLabel(l.geofenceId, known);
+  return [
+    {
+      key: "location",
+      label: tr("location", d),
+      filter: "search",
+      value: (l) => l.name,
+      render: (l) => (
+        <span className="text-sm font-medium text-gray-900 dark:text-white">
+          {l.name}
+        </span>
+      ),
+    },
+    {
+      key: "code",
+      label: tr("code", d),
+      filter: "search",
+      value: (l) => l.externalCode,
+      render: (l) => <span className="font-mono">{l.externalCode}</span>,
+    },
+    {
+      key: "type",
+      label: tr("type", d),
+      filter: "options",
+      value: (l) => trDynamic(l.type, d.types as I18nRecord),
+    },
+    {
+      key: "geofence",
+      label: tr("geofence", d),
+      filter: "search",
+      value: geofenceOf,
+      render: (l) => (
+        <div className="flex items-center gap-2">
+          {l.geofenceId == null ? (
+            <Badge color="warning">{tr("noGeofence", d)}</Badge>
+          ) : (
+            <span>{geofenceOf(l)}</span>
+          )}
+          {canEdit && (
+            <Button size="xs" color="light" onClick={() => onEdit(l)}>
+              {l.geofenceId == null ? tr("assign", d) : tr("change", d)}
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+}
+
 /** The organization's trip locations and the GPS geofence each one points at. */
 /** The locations matching `q`, only those without a geofence when `onlyMissing`; the page holds both filters. */
 export default function LocationsPanel({
   q = "",
   onlyMissing = false,
   d,
-}: Readonly<{ q?: string; onlyMissing?: boolean; d: I18nRecord }>) {
+  rootDict,
+}: Readonly<{
+  q?: string;
+  onlyMissing?: boolean;
+  d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
+}>) {
   const { data, error, isLoading } = useLocations(q);
   const known: Geofence[] = useGeofences("").data ?? [];
   const canEdit = useTripsPermission(LOCATION_WRITE);
@@ -159,73 +232,24 @@ export default function LocationsPanel({
         )}
       </div>
 
-      {isLoading && <p className="text-sm text-gray-500">{tr("loading", d)}</p>}
       {error && (
         <p className="text-sm text-red-600 dark:text-red-400">
           {error.message}
         </p>
       )}
-      {data && shown.length === 0 && (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-gray-300 px-4 py-10 text-center dark:border-gray-700">
-          <HiOutlineLocationMarker className="h-6 w-6 text-gray-400" />
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {tr("empty", d)}
-          </p>
-        </div>
-      )}
-
-      {shown.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-          <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
-            <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-              <tr>
-                <th className="px-4 py-3">{tr("location", d)}</th>
-                <th className="px-4 py-3">{tr("code", d)}</th>
-                <th className="px-4 py-3">{tr("type", d)}</th>
-                <th className="px-4 py-3">{tr("geofence", d)}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((l) => (
-                <tr
-                  key={l.id}
-                  className="border-t border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900"
-                >
-                  <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">
-                    {l.name}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {l.externalCode}
-                  </td>
-                  <td className="px-4 py-3">
-                    {trDynamic(l.type, d.types as I18nRecord)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      {l.geofenceId == null ? (
-                        <Badge color="warning">{tr("noGeofence", d)}</Badge>
-                      ) : (
-                        <span>{geofenceLabel(l.geofenceId, known)}</span>
-                      )}
-                      {canEdit && (
-                        <Button
-                          size="xs"
-                          color="light"
-                          onClick={() => setEditing(l)}
-                        >
-                          {l.geofenceId == null
-                            ? tr("assign", d)
-                            : tr("change", d)}
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div>
+        <BaseTable
+          label={tr("title", d)}
+          columns={locationColumns({ known, canEdit, d, onEdit: setEditing })}
+          rows={shown}
+          rowKey={(l) => l.id}
+          dictionary={rootDict}
+          loading={isLoading}
+          emptyLabel={tr("empty", d)}
+          striped
+          dense
+        />
+      </div>
 
       {editing && (
         <GeofenceModal

@@ -4,6 +4,8 @@ import { manualPoint } from "./place-location-modal";
 import type { PlacedLocation } from "./review-api";
 import ReviewQueue from "./review-queue";
 
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "es" }) }));
+
 const api = vi.hoisted(() => ({ place: vi.fn(), reject: vi.fn() }));
 const location: PlacedLocation = {
   id: "test-location",
@@ -57,7 +59,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("geocoding review queue", () => {
   it("shows each location with the reason it is in review", () => {
-    render(<ReviewQueue d={{}} />);
+    render(<ReviewQueue d={{}} rootDict={{}} />);
     expect(screen.getByText("Test site")).toBeInTheDocument();
     expect(
       screen.getByText("the point falls in 150130, not in 150122")
@@ -66,7 +68,7 @@ describe("geocoding review queue", () => {
 
   it("sends the point set on the map and closes when it is accepted", async () => {
     api.place.mockResolvedValue({ ...location, resolutionStatus: "resolved" });
-    render(<ReviewQueue d={{}} />);
+    render(<ReviewQueue d={{}} rootDict={{}} />);
     fireEvent.click(screen.getByRole("button", { name: "placeAction" }));
     fireEvent.click(screen.getByRole("button", { name: "map" }));
     fireEvent.click(screen.getByRole("button", { name: "place.save" }));
@@ -87,7 +89,7 @@ describe("geocoding review queue", () => {
     api.place.mockRejectedValue(
       new Error("the point falls in 150130, not in 150122")
     );
-    render(<ReviewQueue d={{}} />);
+    render(<ReviewQueue d={{}} rootDict={{}} />);
     fireEvent.click(screen.getByRole("button", { name: "placeAction" }));
     fireEvent.click(screen.getByRole("button", { name: "place.save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("150130");
@@ -98,7 +100,7 @@ describe("geocoding review queue", () => {
 
   it("rejects with the note", async () => {
     api.reject.mockResolvedValue({ ...location, resolutionStatus: "rejected" });
-    render(<ReviewQueue d={{}} />);
+    render(<ReviewQueue d={{}} rootDict={{}} />);
     fireEvent.click(screen.getByRole("button", { name: "rejectAction" }));
     fireEvent.change(screen.getByLabelText("reject.note"), {
       target: { value: "closed site" },

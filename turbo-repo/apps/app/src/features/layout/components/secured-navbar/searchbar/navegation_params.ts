@@ -13,10 +13,6 @@ import {
   DEFAULT_OPERATOR_FILTER,
   OPERATOR_PARAM,
 } from "@/features/symptoms/model/operator-filter";
-import {
-  TREATMENT_PARAM,
-  TREATMENT_STATES,
-} from "@/features/symptoms/model/treatment-state";
 
 export type NavParam = {
   label: string;
@@ -129,9 +125,13 @@ function storytelling_params(storyDict: I18nRecord): ParamType[] {
   ];
 }
 
-/** The symptom cards' levels: code black, critical, compromised, observation, ignored. */
-const ICU_CODE_FILTERS = ["4", "3", "2", "1", "9"];
-
+/**
+ * The symptoms filters without a column in the symptoms table, in a bar over
+ * the page (`SYMPTOMS_PAST_LIST`). The level, plate, symptom, trip, date and
+ * treatment state are filtered from the table's headers
+ * (`useSymptomTableFilters`), in the same URL parameters. The list as cards has
+ * all of them in a panel of its own, and no bar.
+ */
 function symptoms_params(searchbarDict: I18nRecord): ParamType[] {
   return [
     // "Todos" is the badge's own first entry, which writes `FILTER_ANY`.
@@ -144,33 +144,10 @@ function symptoms_params(searchbarDict: I18nRecord): ParamType[] {
       ],
       DEFAULT_OPERATOR_FILTER
     ),
-    setParam(
-      TREATMENT_PARAM,
-      "selector",
-      TREATMENT_STATES.map((state) => ({
-        value: state,
-        label: trDynamic(`treatment_${state}`, searchbarDict),
-      }))
-    ),
-    // The level the symptom cards select, so the bar can show and clear it.
-    setParam(
-      "icu_code",
-      "selector",
-      ICU_CODE_FILTERS.map((code) => ({
-        value: code,
-        label: tr(`icu_code_${code}`, searchbarDict),
-      }))
-    ),
-    setParam("asset_id", "text"),
-    setParam("trip_id", "text"),
     setParam("driver_id", "text"),
     setParam("carrier_id", "text"),
     setParam("origin", "text"),
     setParam("destination", "text"),
-    setParam("date", "date_range"),
-    // Options are not static: they come from the symptom names the symptoms
-    // table aggregates into localStorage. See `useSymptomNames`.
-    setParam("symptom_name", "selector"),
   ];
 }
 

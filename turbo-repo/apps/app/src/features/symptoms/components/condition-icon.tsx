@@ -3,16 +3,20 @@ import { Conditions } from "./table-item.type";
 import Image from "next/image";
 import { Tooltip } from "flowbite-react";
 import { trDynamic } from "@/features/i18n/tr.service";
+import { twMerge } from "tailwind-merge";
 export default function ConditionIcon({
   condition,
   size = "h-10 w-10",
   dict,
   placement = "top",
+  className,
 }: {
   condition: string;
   size?: string;
   dict: I18nRecord;
   placement?: "top" | "bottom" | "left" | "right";
+  /** Over the condition's own colours. */
+  className?: string;
 }) {
   const path = `symptoms.${condition}`;
   const label = trDynamic(path, dict);
@@ -33,7 +37,10 @@ export default function ConditionIcon({
         }
       >
         <div
-          className={`${size} display-flex justify-center items-center ${Conditions[condition as keyof typeof Conditions]?.innerColor} ${Conditions[condition as keyof typeof Conditions]?.color} border-2 rounded-full cursor-pointer`}
+          className={twMerge(
+            `${size} display-flex justify-center items-center ${Conditions[condition as keyof typeof Conditions]?.innerColor} ${Conditions[condition as keyof typeof Conditions]?.color} border-2 rounded-full cursor-pointer`,
+            className
+          )}
         >
           <Image
             src={Conditions[condition as keyof typeof Conditions]?.icon}

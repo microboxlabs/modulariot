@@ -14,7 +14,8 @@ import icuConditions from "./model/icu_condition.json";
 import { useSymptomCounts } from "../common/providers/client-api.provider";
 import { useSymptomTableQuery } from "./hooks/use-symptom-names";
 
-function FleetTripCount({
+/** The vehicles on a trip in the whole fleet, beside the page's title. */
+export function FleetTripCount({
   count,
   unavailable,
   dict,
@@ -25,14 +26,14 @@ function FleetTripCount({
 }>) {
   if (count !== undefined) {
     return (
-      <span className="ml-3 flex items-center gap-1 self-center rounded-md bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">
+      <span className="flex shrink-0 items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">
         {trDynamic("symptoms.vehicles_on_trip", dict, { count: String(count) })}
       </span>
     );
   }
   if (unavailable) {
     return (
-      <output className="ml-3 self-center text-xs text-amber-700 dark:text-amber-400">
+      <output className="text-xs text-amber-700 dark:text-amber-400">
         {trDynamic("symptoms.vehicles_on_trip_unavailable", dict)}
       </output>
     );
@@ -40,23 +41,42 @@ function FleetTripCount({
   return null;
 }
 
+/** The page's title with the fleet's vehicles on a trip, over the cards. */
+function CardsHeading({
+  dict,
+  showCards,
+}: Readonly<{ dict: I18nRecord; showCards: boolean }>) {
+  // The vehicles on a trip in the whole fleet, whatever the filters select.
+  const { counts, error } = useSymptomCounts({ operator: "all" }, showCards);
+  return (
+    <div className="flex h-10 w-full flex-row items-center gap-3 px-5">
+      <h1 className="text-xl font-bold leading-tight tracking-tight text-gray-900 dark:text-white">
+        {(dict.symptoms as I18nRecord).symptoms as string}
+      </h1>
+      <FleetTripCount
+        count={counts?.vehiclesOnTrip}
+        unavailable={!!error}
+        dict={dict}
+      />
+    </div>
+  );
+}
+
 export default function SymptomsCards({
   showCards,
   dict,
+  withTitle = false,
 }: {
   showCards: boolean;
   dict: I18nRecord;
+  /** The title and the fleet's trip count over the cards. */
+  withTitle?: boolean;
 }) {
   const query = useSymptomTableQuery(1, 13);
   const { date_range } = query;
   // The cards count every case, whatever the operator filter selects.
   const { counts, loading, error } = useSymptomCounts(
     { ...query, operator: "all" },
-    showCards
-  );
-  // The vehicles on a trip in the whole fleet, whatever the filters select.
-  const { counts: fleet, error: fleetError } = useSymptomCounts(
-    { operator: "all" },
     showCards
   );
 
@@ -91,17 +111,7 @@ export default function SymptomsCards({
       ${showCards ? "max-h-[1000px] overflow-visible" : "max-h-0 overflow-hidden"}
       `}
     >
-      <div className="w-full flex flex-row h-10">
-        <h1 className="ml-5 text-xl font-bold tracking-tight text-gray-900 dark:text-white leading-tight flex items-center">
-          {(dict.symptoms as I18nRecord).symptoms as string}
-        </h1>
-        <FleetTripCount
-          count={fleet?.vehiclesOnTrip}
-          unavailable={!!fleetError}
-          dict={dict}
-        />
-      </div>
-
+      {withTitle && <CardsHeading dict={dict} showCards={showCards} />}
       <div className="relative pb-3 px-5 pt-2 flex flex-row md:flex-row gap-4 overflow-x-auto">
         <CustomCard
           className={`${showCards && (codeBlack > 0 || critic > 0) && !date_range.from && !date_range.to ? "animate-shadow-toggle" : ""}`}

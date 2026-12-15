@@ -6,12 +6,24 @@ import ParametrizedFilterBar from "./searchbar/parametrized-filter-bar";
 import { resolveSection, segmentsOf } from "./resolve-section";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 
-export function SectionFilterBar({ dict }: { readonly dict: I18nRecord }) {
+export function SectionFilterBar({
+  dict,
+  symptomsHavePanel = false,
+}: {
+  readonly dict: I18nRecord;
+  /** The symptoms list has these filters in a panel of its own (as cards). */
+  readonly symptomsHavePanel?: boolean;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const segments = segmentsOf(pathname);
   const finalPath = resolveSection(segments);
+  // The symptoms cards have these filters in a panel of its own; the page as
+  // it was (`SYMPTOMS_PAST_LIST`) keeps the bar.
+  if (finalPath === "symptoms" && symptomsHavePanel) {
+    return null;
+  }
   const parentPath = segments.at(-2);
   const allNavParams = getNavegationParams(dict, searchParams.size);
 

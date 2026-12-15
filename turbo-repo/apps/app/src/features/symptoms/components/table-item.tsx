@@ -23,11 +23,11 @@ import {
 } from "@/features/symptoms/model/treatment-state";
 
 /** Cell content that opens the case's treatment, as the "Tratar" button does. */
-const ROW_LINK =
+export const ROW_LINK =
   "-m-1 flex w-fit items-center gap-2 rounded-md p-1 cursor-pointer hover:bg-black/5 hover:underline dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
 
 /** The trip's current plate under the case's, when the truck was replaced after the case opened. */
-function TripPlateNow({
+export function TripPlateNow({
   data,
   dict,
 }: Readonly<{ data: TableItemType; dict: I18nRecord }>) {
@@ -47,11 +47,31 @@ const ACTION_LABEL = {
 } as const;
 
 /**
+ * What opening a case does for this user, and where it goes: treat it,
+ * continue their own treatment, or see the treatment or the case.
+ */
+export function caseLink(
+  data: TableItemType,
+  href: string,
+  dict: I18nRecord
+): { action: CaseAction; label: string; href: string } {
+  // A held case has an open treatment, the hold: it is resumed, not continued.
+  const action: CaseAction = data.ignored
+    ? "view_treatment"
+    : caseActionOf(data.treatmentState, data.treatment, !!data.endDate);
+  return {
+    action,
+    label: trDynamic(ACTION_LABEL[action], dict),
+    href: action === "continue" ? continueTreatmentHref(href) : href,
+  };
+}
+
+/**
  * The treatment column: the "Tratar" button for an open case nobody treats;
  * otherwise the treatment state, as a link that continues the user's own open
  * treatment or shows the case. A case another operator treats says who.
  */
-function TreatmentColumn({
+export function TreatmentColumn({
   data,
   href,
   dict,
@@ -121,7 +141,7 @@ function TreatmentColumn({
   );
 }
 
-function slaBadge(data: TableItemType, dict: I18nRecord) {
+export function slaBadge(data: TableItemType, dict: I18nRecord) {
   const slaMin = data.sla_minutes;
   // A badge, not plain colored text: the row itself is already tinted by
   // condition (`Conditions[...].bgColor` below), and a saturated row color —

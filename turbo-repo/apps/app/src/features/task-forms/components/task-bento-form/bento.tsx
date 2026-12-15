@@ -92,7 +92,7 @@ export default function Bento({
         {/* Historic Loads + Symptoms container - full width with custom grid */}
         <div className="col-span-1 lg:col-span-5 grid grid-cols-1 lg:grid-cols-6 gap-2">
           {/* Historic Loads - spans 4/6 columns */}
-          <div className="col-span-1 lg:col-span-4 bg-white dark:bg-gray-800 rounded-lg min-h-[300px] max-h-[520px] overflow-auto">
+          <div className="col-span-1 lg:col-span-4 min-h-[300px] min-w-0 max-h-[520px]">
             <HistoricLoads
               task={task}
               dictionary={dict as unknown as Record<string, string>}

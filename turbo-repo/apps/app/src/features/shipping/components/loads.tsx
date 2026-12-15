@@ -1,10 +1,32 @@
-import { I18nRecord } from "@/features/i18n/i18n.service.types";
-import { useLoadTable } from "../hooks/use-load-table";
-import CustomTable from "@/features/common/components/custom-table/custom-table";
-import React from "react";
+import { useMemo } from "react";
 import { Button } from "flowbite-react";
-import Link from "next/dist/client/link";
+import Link from "next/link";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
+import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
+import { type TaskLoads, useLoadTable } from "../hooks/use-load-table";
+
+type Load = NonNullable<TaskLoads["carga_json"]>[number];
+
+const NO_LOADS: Load[] = [];
+
+function trackingHref(load: Load) {
+  if (load.expedicion_codigo)
+    return `/where-is-my-load?expeditionCode=${load.expedicion_codigo}`;
+  if (load.expedicion_numero)
+    return `/where-is-my-load?expeditionNumber=${load.expedicion_numero}`;
+  return null;
+}
+
+function loadKey(load: Load, index: number) {
+  return `${load.expedicion_codigo}-${load.expedicion_numero}-${index}`;
+}
+
+function withUnit(value: number | null, unit: string) {
+  return value == null ? undefined : `${value} ${unit}`;
+}
 
 export default function Loads({
   trip_id,
@@ -15,58 +37,77 @@ export default function Loads({
   msg: I18nRecord;
   dict: I18nRecord;
 }) {
-  const { data: task_loads, error, isLoading } = useLoadTable(trip_id);
+  const { data, error, isLoading } = useLoadTable(trip_id);
+  const kanban = dict.kanban as I18nRecord;
 
-  const headers = [
-    (dict.kanban as I18nRecord).code as string,
-    (dict.kanban as I18nRecord).expeditionNumber as string,
-    (dict.kanban as I18nRecord).volume as string,
-    (dict.kanban as I18nRecord).weight as string,
-    (dict.kanban as I18nRecord).loads as string,
-    "",
-  ];
-
-  const content: (string[] | React.ReactElement)[] =
-    (task_loads?.carga_json?.map((load) => [
-      load.expedicion_codigo.toString(),
-      load.expedicion_numero.toString(),
-      load.volumen + " m3",
-      load.peso + " Kg",
-      load.bultos.toString(),
-      load.expedicion_codigo || load.expedicion_numero ? (
-        <Button
-          size="md"
-          key="goto"
-          as={Link}
-          href={
-            load.expedicion_codigo
-              ? `/where-is-my-load?expeditionCode=${load.expedicion_codigo.toString()}`
-              : `/where-is-my-load?expeditionNumber=${load.expedicion_numero.toString()}`
-          }
-          color="blue"
-          className="w-fit"
-          theme={{
-            size: {
-              md: "h-5 px-1 text-sm",
-            },
-          }}
-        >
-          {tr("wheres_my_load.wheres_my_load", msg)}
-        </Button>
-      ) : (
-        <span>-</span>
-      ),
-    ]) as (string[] | React.ReactElement)[]) || [];
+  const columns = useMemo<BaseTableColumn<Load>[]>(
+    () => [
+      {
+        key: "code",
+        label: tr("code", kanban),
+        value: (load) => load.expedicion_codigo,
+        filter: "search",
+      },
+      {
+        key: "number",
+        label: tr("expeditionNumber", kanban),
+        value: (load) => load.expedicion_numero,
+        filter: "search",
+      },
+      {
+        key: "volume",
+        label: tr("volume", kanban),
+        value: (load) => load.volumen,
+        render: (load) => withUnit(load.volumen, "m3"),
+      },
+      {
+        key: "weight",
+        label: tr("weight", kanban),
+        value: (load) => load.peso,
+        render: (load) => withUnit(load.peso, "Kg"),
+      },
+      {
+        key: "packages",
+        label: tr("loads", kanban),
+        value: (load) => load.bultos,
+      },
+      {
+        key: "tracking",
+        label: tr("tracking", kanban),
+        value: () => null,
+        render: (load) => {
+          const href = trackingHref(load);
+          if (!href) return undefined;
+          return (
+            <Button
+              size="md"
+              as={Link}
+              href={href}
+              color="blue"
+              className="w-fit whitespace-nowrap"
+              theme={{ size: { md: "h-5 px-1 text-sm" } }}
+            >
+              {tr("wheres_my_load.wheres_my_load", msg)}
+            </Button>
+          );
+        },
+        sortable: false,
+      },
+    ],
+    [kanban, msg]
+  );
 
   return (
-    <div className="flex-1 w-0 min-w-full overflow-x-auto h-full transition-all duration-300">
-      <CustomTable
-        content={content || []}
-        no_data_message={(dict.kanban as I18nRecord).noLoads as string}
-        isLoading={isLoading}
-        error={error}
-        header={headers}
-      />
-    </div>
+    <BaseTable
+      striped
+      label={tr("load_table", kanban)}
+      columns={columns}
+      rows={data?.carga_json ?? NO_LOADS}
+      rowKey={loadKey}
+      dictionary={msg}
+      emptyLabel={tr("noLoads", kanban)}
+      loading={isLoading}
+      error={error?.message}
+    />
   );
 }

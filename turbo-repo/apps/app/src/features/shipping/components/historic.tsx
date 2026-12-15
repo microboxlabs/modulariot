@@ -1,62 +1,90 @@
-import { TaskHistory, useTaskHistory } from "../hooks/use-task-history";
+import { useMemo } from "react";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
-import CustomTable from "@/features/common/components/custom-table/custom-table";
+import { tr } from "@/features/i18n/tr.service";
+import { TaskHistory, useTaskHistory } from "../hooks/use-task-history";
+
+function historyKey(item: TaskHistory, index: number) {
+  return `${item.activityId}-${item.endTime}-${index}`;
+}
+
+function durationMs(item: TaskHistory) {
+  return new Date(item.endTime).getTime() - new Date(item.startTime).getTime();
+}
 
 export default function Historic({
   task_id,
   dict,
   active,
+  dictionary,
 }: {
   task_id: string;
   dict: I18nRecord;
   active: boolean;
+  /** The whole dictionary, for the table's filters. */
+  dictionary: I18nRecord;
 }) {
-  const {
-    data: taskHistory,
-    isLoading,
-    error,
-  } = useTaskHistory(task_id, active);
+  const { data, isLoading, error } = useTaskHistory(task_id, active);
+  const kanban = dict.kanban as I18nRecord;
 
-  // Ensure taskHistory is always an array
-  const safeTaskHistory = Array.isArray(taskHistory) ? taskHistory : [];
+  // Only what already ended; the response isn't always a list.
+  const rows = useMemo(
+    () => (Array.isArray(data) ? data.filter((item) => item.endTime) : []),
+    [data]
+  );
 
-  const headers: string[] = [
-    (dict.kanban as I18nRecord).taskType as string,
-    (dict.kanban as I18nRecord).taskAction as string,
-    (dict.kanban as I18nRecord).finalizationDate as string,
-    (dict.kanban as I18nRecord).duration as string,
-    (dict.kanban as I18nRecord).completedBy as string,
-  ];
-
-  let content: string[][] = safeTaskHistory
-    .map((item: TaskHistory) => {
-      if (item.endTime) {
-        const formattedDate = formatDate(item.endTime);
-
-        return [
-          ((dict.kanban as I18nRecord)[item.activityId as string] as string) ??
-            item.activityName,
-          ((dict.kanban as I18nRecord)[item.taskResult as string] as string) ??
-            item.taskResult,
-          formattedDate,
-          get_duration(item.startTime, item.endTime),
-          item.assignee ? item.assignee : "-",
-        ];
-      }
-      return undefined;
-    })
-    .filter((row): row is string[] => row !== undefined);
+  const columns = useMemo<BaseTableColumn<TaskHistory>[]>(
+    () => [
+      {
+        key: "task",
+        label: tr("taskType", kanban),
+        value: (item) =>
+          (kanban[item.activityId] as string) ?? item.activityName,
+        filter: "options",
+      },
+      {
+        key: "action",
+        label: tr("taskAction", kanban),
+        value: (item) => (kanban[item.taskResult] as string) ?? item.taskResult,
+        filter: "options",
+      },
+      {
+        key: "endedAt",
+        label: tr("finalizationDate", kanban),
+        value: (item) => item.endTime,
+        render: (item) => formatDate(item.endTime),
+        filter: "date",
+      },
+      {
+        key: "duration",
+        label: tr("duration", kanban),
+        value: durationMs,
+        render: (item) => get_duration(item.startTime, item.endTime),
+      },
+      {
+        key: "completedBy",
+        label: tr("completedBy", kanban),
+        value: (item) => item.assignee,
+        filter: "options",
+      },
+    ],
+    [kanban]
+  );
 
   return (
-    <div className="flex-1 w-0 min-w-full overflow-x-auto h-full transition-all duration-300">
-      <CustomTable
-        isLoading={isLoading}
-        error={error}
-        header={headers}
-        content={content}
-        no_data_message={(dict.kanban as I18nRecord).noLoads as string}
-      />
-    </div>
+    <BaseTable
+      striped
+      label={tr("kanban_movements", kanban)}
+      columns={columns}
+      rows={rows}
+      rowKey={historyKey}
+      dictionary={dictionary}
+      emptyLabel={tr("noMovements", kanban)}
+      loading={isLoading}
+      error={error?.message}
+    />
   );
 }
 

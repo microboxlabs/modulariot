@@ -1,7 +1,6 @@
 "use client";
 
 import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
-import { Pagination } from "flowbite-react";
 import { useState, useEffect, useRef } from "react";
 import {
   useMyTasks,
@@ -63,7 +62,8 @@ export default function PageContent({
   const [list, setList] = useState<KanbanBoard[]>(kanbanBoards);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [page, setPage] = useState(1);
+  // The boards take the first page; the table pages by itself.
+  const page = 1;
   const [compactKanbanView, setCompactKanbanView] =
     useCompactViewPreference(true);
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
@@ -138,7 +138,7 @@ export default function PageContent({
 
       setList(newBoards);
     }
-  }, [searchTasksData, myTasksData, page, searchParams.get("search")]);
+  }, [searchTasksData, myTasksData, searchParams.get("search")]);
 
   useEffect(() => {
     if (myTasksError?.status === 401 || searchTasksError?.status === 401) {
@@ -259,39 +259,20 @@ export default function PageContent({
             })}
           </div>
         ) : (
-          <div className="overflow-x-auto px-4 bg-white dark:bg-gray-900 dark:text-white flex flex-col h-full">
-            <TableView
-              set_page={setPage}
-              page={page}
-              pageSize={pageSize}
-              data={transformBoardsToTableData(
-                list.reduce(
-                  (acc, board) => {
-                    acc[board.title] = board;
-                    return acc;
-                  },
-                  {} as Record<string, KanbanBoard>
-                )
-              )}
-              dict={dictionary.base}
-              lang={lang}
-              data_length={myTasksData?.total}
-            />
-            <div className="w-full flex py-2 justify-center align-middle items-center mt-auto">
-              <Pagination
-                theme={{
-                  pages: {
-                    base: "xs:mt-0 mt-0 inline-flex items-center align-middle -space-x-px",
-                  },
+          <div className="flex h-full flex-col bg-white p-4 dark:bg-gray-900 dark:text-white">
+            <div className="min-h-0 flex-1">
+              <TableView
+                boards={list}
+                query={{
+                  columns,
+                  showFinished: showFinishedTasks,
+                  params: searchParams.toString(),
                 }}
-                nextLabel=""
-                previousLabel=""
-                currentPage={page}
-                totalPages={Math.ceil((myTasksData?.total ?? 100) / pageSize)}
-                onPageChange={(page) => {
-                  setPage(page);
-                }}
-                showIcons
+                found={
+                  searchTasksData ? transformBoardsToTableData(list) : undefined
+                }
+                dict={dictionary.base}
+                rootDict={dictionary.general}
               />
             </div>
           </div>

@@ -35,6 +35,7 @@ import {
   TagsButton,
 } from "./explorer-columns";
 import SelectBox from "@/features/common/components/select-box";
+import { TABLE_ROW_CLASS } from "@/features/common/components/base-table/table-styles";
 import type { CreatedFormat } from "./explorer-created";
 
 /** Callbacks shared by every row; built once by the panel. */
@@ -336,8 +337,8 @@ function rowTone(isActive: boolean, isSelected: boolean): RowTone {
 
 function rowClassName(tone: RowTone, isDropTarget: boolean, isFaded: boolean) {
   return twMerge(
-    "flex h-10 w-full select-none items-center gap-3 pr-3 text-left text-sm transition-colors",
-    "text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800/70",
+    TABLE_ROW_CLASS,
+    "flex h-10 w-full select-none items-center gap-3 pr-3 text-left",
     TONE_CLASSES[tone],
     isDropTarget &&
       "bg-primary-50 ring-1 ring-inset ring-primary-400 dark:bg-primary-900/40",

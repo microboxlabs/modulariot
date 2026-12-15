@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import es from "@/lang/es.json";
@@ -13,27 +12,6 @@ const attachReference = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ lang: "es" }),
   useRouter: () => ({ push: vi.fn() }),
-}));
-
-vi.mock("@/features/layout/components/section-header/section-header", () => ({
-  SectionHeader: ({
-    leftContent,
-    rightContent,
-  }: {
-    leftContent?: ReactNode;
-    rightContent?: ReactNode;
-  }) => (
-    <div>
-      {leftContent}
-      {rightContent}
-    </div>
-  ),
-}));
-
-vi.mock("@/features/common/components/Breadcrumb/ClientBreadcrumb", () => ({
-  ClientBreadcrumb: ({ path }: { path: { label: string }[] }) => (
-    <nav>{path.map((p) => p.label).join(" / ")}</nav>
-  ),
 }));
 
 vi.mock("@/features/harness-chat/context/harness-chat-context", () => ({
@@ -102,7 +80,7 @@ function story(
 }
 
 function renderPage() {
-  return render(<StoryDetailPage dict={dict} id="s1" rootDict={{}} />);
+  return render(<StoryDetailPage dict={dict} id="s1" />);
 }
 
 beforeEach(() => {
@@ -127,10 +105,11 @@ describe("StoryDetailPage renders the current version by kind", () => {
       })
     );
     renderPage();
-    const frame = (await screen.findByTitle(
-      "Weekly review"
-    )) as HTMLIFrameElement;
-    expect(frame.tagName).toBe("IFRAME");
+    // The breadcrumb's current level carries the same title.
+    const frame = (await screen.findAllByTitle("Weekly review")).find(
+      (element) => element.tagName === "IFRAME"
+    ) as HTMLIFrameElement;
+    expect(frame).toBeDefined();
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.getAttribute("srcdoc")).toContain("<p>Hello</p>");
   });

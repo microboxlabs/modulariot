@@ -71,9 +71,9 @@ export default function MemberAccessPage({
   return (
     <DetailShell
       breadcrumbDict={breadcrumbDict}
-      lang={lang}
       backHref={teamPath}
       backLabel={tr("backToTeam", d)}
+      current={member?.name ?? member?.email}
     >
       {(team.isLoading || !catalog || accessLoading) &&
         !team.error &&

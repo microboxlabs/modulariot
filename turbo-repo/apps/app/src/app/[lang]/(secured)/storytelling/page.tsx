@@ -24,10 +24,7 @@ export default async function StorytellingPage({ params }: ParamsWithLang) {
           (SectionHeader, inside StorytellingPageContent) stays fixed; only the
           body below it scrolls, same as symptoms / geographic-view. */}
       <div className="flex h-full w-full flex-col bg-white dark:bg-gray-900">
-        <StorytellingPageContent
-          dict={dict}
-          rootDict={dictionary as unknown as I18nRecord}
-        />
+        <StorytellingPageContent dict={dict} />
       </div>
     </RouteGuard>
   );

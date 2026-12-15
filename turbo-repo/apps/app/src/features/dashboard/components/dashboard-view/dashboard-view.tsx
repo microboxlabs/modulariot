@@ -22,7 +22,7 @@ import Link from "next/link";
 import { useSearchParams, usePathname, useParams } from "next/navigation";
 import { KIOSK_PARAM } from "@/features/layout/hooks/use-kiosk-mode";
 import { useDashboard } from "../../context/dashboard-context";
-import { tr } from "@/features/i18n/tr.service";
+import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { useDashboardAccess } from "@/features/common/providers/client-api.provider";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { EmptyState } from "../empty-state";
@@ -181,6 +181,12 @@ export function DashboardView({
     return `${pathname}?${params.toString()}`;
   }, [searchParams, pathname]);
 
+  const sidebarDict = (
+    ((dictionary as I18nRecord)["layout"] as I18nRecord)[
+      "secured"
+    ] as I18nRecord
+  )["sidebar"] as I18nRecord;
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const hasWidgets = isLoaded && widgets.length > 0;
 
@@ -243,34 +249,26 @@ export function DashboardView({
       {!isKiosk && (
         <SectionHeader
           path={[
-            breadcrumbRoot,
-            ...breadcrumbFolders.map((folder) => folder.name),
-            nameInFolder(dashboardName, breadcrumbFolders),
+            breadcrumbRootHref
+              ? {
+                  label: trDynamic(breadcrumbRoot, sidebarDict),
+                  href: breadcrumbRootHref,
+                }
+              : breadcrumbRoot,
+            ...breadcrumbFolders.map(({ name, href }) => ({
+              label: name,
+              href,
+            })),
+            {
+              label: nameInFolder(dashboardName, breadcrumbFolders),
+              onRename: editMode ? setDashboardName : undefined,
+            },
           ]}
-          crumbHrefs={[
-            undefined,
-            ...breadcrumbFolders.map((folder) => folder.href),
-          ]}
-          rootIcon={<HiOutlineSquares2X2 className="mr-2 h-4 w-4" />}
-          rootHref={breadcrumbRootHref}
-          breadcrumbDict={
-            (
-              ((dictionary as I18nRecord)["layout"] as I18nRecord)[
-                "secured"
-              ] as I18nRecord
-            )["sidebar"] as I18nRecord
-          }
-          lang={params.lang}
-          filterDict={dictionary}
-          editableLastCrumb={editMode}
-          onEditLastCrumb={setDashboardName}
-          leftContent={
-            isLoaded ? undefined : (
-              <div className="h-7 w-48 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-            )
-          }
+          rootIcon={<HiOutlineSquares2X2 />}
+          breadcrumbDict={sidebarDict}
+          breadcrumbLoading={!isLoaded}
           rightContent={
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-2 max-lg:flex-wrap max-lg:justify-end lg:shrink-0">
               {editMode && (
                 <div className="flex items-center gap-1">
                   <Button
@@ -327,9 +325,10 @@ export function DashboardView({
         />
       )}
 
-      {/* Filter badges row — transparent, sits between header and content */}
+      {/* Filter badges row — between header and content; collapses when the
+          dashboard has no filters to show. */}
       {!isKiosk && (
-        <div className="shrink-0 px-2 py-2 bg-white dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-700">
+        <div className="shrink-0 px-2 py-2 bg-white dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-700 empty:hidden">
           <DashboardFilterBadges />
         </div>
       )}

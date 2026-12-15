@@ -1,10 +1,15 @@
 "use client";
 
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import { Button } from "flowbite-react";
 import { FilterSearchField } from "@/features/credentials/components/filter-search-field";
 import { SelectFilterBadge } from "@/features/dashboard/components/dashboard-filters-card/select-filter-badge";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
+import {
+  HeaderBreadcrumbAddon,
+  useHasHeaderBreadcrumbAddon,
+} from "@/features/layout/components/unified-header/header-page-actions-context";
 import { selectFilter } from "../platform/usage-tenants-toolbar";
 import {
   NO_MEMBER_FILTERS,
@@ -56,18 +61,35 @@ const LABEL_KEYS: Record<ListKey, string> = {
   teams: "filterTeam",
 };
 
-/** "{shown} of {total}" for the filter strip. */
+/**
+ * "{shown} of {total}". Inside the unified header it sits right after the
+ * breadcrumb as a small pill; standalone it stays at the end of the filter strip.
+ */
 export function ShownCount({
   shown,
   total,
   d,
 }: Readonly<{ shown: number; total: number; d: I18nRecord }>) {
+  const inHeader = useHasHeaderBreadcrumbAddon();
+  const text = tr("shownOfTotal", d, {
+    shown: String(shown),
+    total: String(total),
+  });
+  if (inHeader) {
+    return (
+      <HeaderBreadcrumbAddon>
+        <span className={headerCountClass} aria-live="polite">
+          {text}
+        </span>
+      </HeaderBreadcrumbAddon>
+    );
+  }
   return (
     <span
       className="ml-auto text-xs text-gray-500 dark:text-gray-400"
       aria-live="polite"
     >
-      {tr("shownOfTotal", d, { shown: String(shown), total: String(total) })}
+      {text}
     </span>
   );
 }

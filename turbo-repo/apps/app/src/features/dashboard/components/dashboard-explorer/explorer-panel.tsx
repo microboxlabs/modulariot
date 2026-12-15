@@ -47,7 +47,10 @@ import {
   toggleFolder,
   visibleOrder,
 } from "./explorer-tree";
-import ExplorerBreadcrumb from "./explorer-breadcrumb";
+import {
+  Breadcrumb,
+  type Crumb,
+} from "@/features/common/components/Breadcrumb/Breadcrumb";
 import ExplorerCards, {
   ExplorerCardsSkeleton,
   ExplorerFilterCard,
@@ -234,8 +237,10 @@ export interface ExplorerPageFolder {
   name: string;
   /** "3 items". */
   summary: string;
-  /** Stands in for the page's breadcrumb: "Dashboards › Ops › Daily". */
-  breadcrumb: ReactNode;
+  /** The breadcrumb's levels: "Dashboards", "Ops", "Daily". The ones above open and take drops. */
+  path: readonly Crumb[];
+  /** The breadcrumb's name for screen readers. */
+  pathLabel: string;
 }
 
 interface ExplorerPanelProps {
@@ -255,7 +260,11 @@ interface ExplorerPanelProps {
 function FolderHeading({ folder }: Readonly<{ folder: ExplorerPageFolder }>) {
   return (
     <div className="flex flex-col gap-2">
-      {folder.breadcrumb}
+      <Breadcrumb
+        path={folder.path}
+        label={folder.pathLabel}
+        rootIcon={<HiOutlineSquares2X2 />}
+      />
       <h2 className="text-lg font-semibold">{folder.name}</h2>
     </div>
   );
@@ -680,24 +689,20 @@ export default function ExplorerPanel({
     ? {
         name: openFolderNode.name,
         summary: cardsView.itemCount(openFolderNode.children.length),
-        breadcrumb: (
-          <ExplorerBreadcrumb
-            path={path}
-            rootLabel={t("title")}
-            rootIcon={<HiOutlineSquares2X2 className="mr-2 h-4 w-4" />}
-            label={t("breadcrumb")}
-            onOpen={openFolder}
-            drop={
-              draggingIds === null
-                ? undefined
-                : {
-                    targetId: dropTargetId,
-                    onOver: setDropTargetId,
-                    onDrop: handlers.onDropOn,
-                  }
-            }
-          />
-        ),
+        path: [{ id: null, name: t("title") }, ...path].map(({ id, name }) => ({
+          label: name,
+          onOpen: () => openFolder(id),
+          // The open folder is the current level: nothing to move into it.
+          drop:
+            draggingIds === null || id === currentFolderId
+              ? undefined
+              : {
+                  isTarget: dropTargetId === id,
+                  onOver: () => setDropTargetId(id),
+                  onDrop: () => handlers.onDropOn(id),
+                },
+        })),
+        pathLabel: t("breadcrumb"),
       }
     : null;
   // The ".." that goes back up, in both views.

@@ -1,11 +1,12 @@
 "use client";
 
+import { settingsCrumbs } from "@/features/common/components/Breadcrumb/settings-crumbs";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Select, Textarea, TextInput } from "flowbite-react";
 import { HiArrowLeft, HiPlus } from "react-icons/hi";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -159,14 +160,15 @@ export default function MonitorEditor({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      <div className="flex w-full items-center justify-between border-b border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-        <Breadcrumb
-          dict={dict?.breadcrumb as I18nRecord}
-          lang={lang}
-          path={["user", "settings", "trips"]}
-          disableLinks
-        />
-      </div>
+      <SectionHeader
+        path={settingsCrumbs(
+          "trips",
+          dict?.breadcrumb as I18nRecord,
+          listHref,
+          body ? body.name || monitorKey : null
+        )}
+        breadcrumbDict={dict?.breadcrumb as I18nRecord}
+      />
 
       <div className="mx-auto flex w-full max-w-screen-xl flex-1 min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-10 dark:bg-gray-900">
         <Link

@@ -30,12 +30,7 @@ export default async function StoryDetailRoute({ params }: StoryRouteParams) {
           otherwise leaves a visible default focus ring around
           the whole page. */}
       <div className="flex h-full w-full flex-col overflow-y-auto bg-white outline-none dark:bg-gray-900">
-        <StoryDetailPage
-          key={decodedId}
-          dict={dict}
-          id={decodedId}
-          rootDict={dictionary as unknown as I18nRecord}
-        />
+        <StoryDetailPage key={decodedId} dict={dict} id={decodedId} />
       </div>
     </RouteGuard>
   );

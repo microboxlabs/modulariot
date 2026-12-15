@@ -52,4 +52,8 @@ describe("resolveSection", () => {
   it("returns undefined for an empty path", () => {
     expect(section("/")).toBeUndefined();
   });
+
+  it("gives settings pages no section bar, even when a segment matches one", () => {
+    expect(section("/app/es/users/settings/symptoms")).toBeUndefined();
+  });
 });

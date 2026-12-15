@@ -1,5 +1,7 @@
 "use client";
 
+import { settingsCrumbs } from "@/features/common/components/Breadcrumb/settings-crumbs";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -11,7 +13,6 @@ import {
   ModalHeader,
   TextInput,
 } from "flowbite-react";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
 import { PLATFORM_SCOPE_SLUG } from "@/features/common/platform-scope";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -277,14 +278,15 @@ export default function SymptomDetail({
   // The rule editors suggest the event types this organization received.
   const page = (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      <div className="flex w-full items-center justify-between border-b border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-        <Breadcrumb
-          dict={dict?.breadcrumb as I18nRecord}
-          lang={lang}
-          path={["user", "settings", "symptomCatalog"]}
-          disableLinks
-        />
-      </div>
+      <SectionHeader
+        path={settingsCrumbs(
+          "symptomCatalog",
+          dict?.breadcrumb as I18nRecord,
+          `/${lang}${scope.pages}`,
+          def?.name
+        )}
+        breadcrumbDict={dict?.breadcrumb as I18nRecord}
+      />
       <div
         id={SHEET_ID}
         className="min-h-0 flex-1 overflow-y-auto dark:bg-gray-900"

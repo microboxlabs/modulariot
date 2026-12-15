@@ -10,6 +10,9 @@ import { redirect } from "next/navigation";
 import { ExtendedTaskResponse } from "@/features/task-forms/components/task-form/task-form.types";
 import { ErrorTripView } from "@/features/shipping/components/error-trip/error-trip-view";
 import { TaskBentoForm } from "@/features/task-forms/components/task-bento-form/task-bento";
+import { HiClipboardList } from "react-icons/hi";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
+import { taskCrumbs } from "@/features/shipping/services/task-crumbs";
 import { guardPage } from "@/features/auth/access/server-access";
 import { ACCESS_RULES } from "@/features/auth/access/access-rules";
 
@@ -42,6 +45,14 @@ export default async function TaskEditPage(
       if (taskResponse) {
         return (
           <div className="overflow-y-auto h-full">
+            <SectionHeader
+              path={taskCrumbs(
+                taskResponse as ExtendedTaskResponse,
+                lang,
+                _dictionary.layout.secured.sidebar
+              )}
+              rootIcon={<HiClipboardList />}
+            />
             <TaskBentoForm
               task={taskResponse as ExtendedTaskResponse}
               lang={lang}
@@ -58,6 +69,14 @@ export default async function TaskEditPage(
 
     return (
       <div className="h-full overflow-y-auto">
+        <SectionHeader
+          path={taskCrumbs(
+            task as ExtendedTaskResponse,
+            lang,
+            _dictionary.layout.secured.sidebar
+          )}
+          rootIcon={<HiClipboardList />}
+        />
         <TaskBentoForm
           task={task as ExtendedTaskResponse}
           lang={lang}

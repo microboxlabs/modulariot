@@ -12,7 +12,7 @@ import {
   HiOutlineUserGroup,
   HiPlus,
 } from "react-icons/hi";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
+import { settingsCrumbs } from "@/features/common/components/Breadcrumb/settings-crumbs";
 import FilterSearch from "@/features/common/components/filter-search";
 import LayoutToggle from "@/features/common/components/layout-toggle";
 import SectionMenu, {
@@ -86,9 +86,6 @@ export function productSectionOf(params: URLSearchParams): ProductSection {
   const value = params.get("section") ?? params.get("tab");
   return PRODUCT_SECTIONS.find((section) => section === value) ?? "summary";
 }
-
-/** The breadcrumb's last crumb is the product's name, not a dictionary key. */
-const PRODUCT_CRUMB = "__product";
 
 interface ProductDetailContentProps {
   readonly product: string;
@@ -364,29 +361,18 @@ export default function ProductDetailContent({
     ),
   };
 
-  const breadcrumbDict = {
-    ...(dict?.breadcrumb as I18nRecord),
-    [PRODUCT_CRUMB]: current?.name ?? product,
-  };
+  const breadcrumbDict = dict?.breadcrumb as I18nRecord;
 
   return (
     <SettingsPageShell
       breadcrumbDict={breadcrumbDict}
       lang={lang}
-      path={["user", "settings", "products", PRODUCT_CRUMB]}
-      breadcrumb={
-        <Breadcrumb
-          dict={breadcrumbDict}
-          lang={lang}
-          path={["user", "settings", "products", PRODUCT_CRUMB]}
-          crumbHrefs={[
-            undefined,
-            undefined,
-            `/${lang}/users/settings/products`,
-          ]}
-          disableLinks
-        />
-      }
+      path={settingsCrumbs(
+        "products",
+        breadcrumbDict,
+        `/${lang}/users/settings/products`,
+        current?.name ?? product
+      )}
       icon={HiOutlineCube}
       title={
         current ? (

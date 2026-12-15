@@ -12,7 +12,7 @@ export function LayoutContent({
     <div
       id="main-content"
       className={twMerge(
-        "relative h-full w-full overflow-y-hidden overflow-x-hidden dark:bg-gray-900 flex flex-col"
+        "relative flex-1 min-h-0 w-full overflow-y-hidden overflow-x-hidden dark:bg-gray-900 flex flex-col"
       )}
     >
       <div className="flex-1 min-h-0 overflow-hidden">

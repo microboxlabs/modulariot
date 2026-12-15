@@ -69,9 +69,9 @@ export default function ServiceAccountPage({
   return (
     <DetailShell
       breadcrumbDict={dict?.breadcrumb as I18nRecord}
-      lang={lang}
       backHref={keysPath}
       backLabel={tr("backToKeys", d)}
+      current={account?.name}
     >
       {(accounts.isLoading || !catalog) && !accounts.error && !catalogError && (
         <Spinner className="mx-auto" />

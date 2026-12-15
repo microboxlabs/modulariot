@@ -45,8 +45,11 @@ vi.mock("@/features/runtime-config/runtime-config-context", () => ({
 vi.mock("./layout-content", () => ({
   LayoutContent: ({ children }: Readonly<PropsWithChildren>) => children,
 }));
-vi.mock("./secured-navbar/secured-navbar", () => ({
-  SecuredNavbar: () => null,
+vi.mock("./unified-header/secured-header", () => ({
+  SecuredHeader: () => null,
+}));
+vi.mock("./secured-navbar/section-filter-bar-controller", () => ({
+  SectionFilterBar: () => null,
 }));
 vi.mock("./secured-sidebar/secured-sidebar", () => ({
   SecuredSidebar: () => null,

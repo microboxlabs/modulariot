@@ -21,6 +21,7 @@ export function ViewSwitcher({
       ]}
       active={activeView}
       onChange={onViewChange}
+      size="sm"
     />
   );
 }

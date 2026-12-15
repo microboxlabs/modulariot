@@ -12,11 +12,7 @@ export default async function FleetRoute({ params }: ParamsWithLang) {
 
   return (
     <RouteGuard path="/fleet">
-      <FleetPage
-        dict={dict ?? {}}
-        rootDict={dictionary as I18nRecord}
-        lang={lang}
-      />
+      <FleetPage dict={dict ?? {}} lang={lang} />
     </RouteGuard>
   );
 }

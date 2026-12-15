@@ -23,12 +23,7 @@ export default async function StoryVersionsRoute({
   return (
     <RouteGuard path="/storytelling">
       <div className="flex h-full w-full flex-col overflow-y-auto bg-white outline-none dark:bg-gray-900">
-        <StoryVersionsPage
-          key={decodedId}
-          dict={dict}
-          id={decodedId}
-          rootDict={dictionary as unknown as I18nRecord}
-        />
+        <StoryVersionsPage key={decodedId} dict={dict} id={decodedId} />
       </div>
     </RouteGuard>
   );

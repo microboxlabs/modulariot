@@ -14,5 +14,5 @@ export async function TripsBoardPage({
   await guardPage(ACCESS_RULES.trips, `/trips/${view}`);
   const [, dictionary] = await getDictionary(lang);
   const d = (dictionary.pages as I18nRecord)?.tripsBoard as I18nRecord;
-  return <TripsBoard view={view} lang={lang} d={d} general={dictionary} />;
+  return <TripsBoard view={view} lang={lang} d={d} />;
 }

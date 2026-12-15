@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { Breadcrumb } from "@/features/common/components/Breadcrumb/Breadcrumb";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
+import { trDynamic } from "@/features/i18n/tr.service";
 import { getDictionary } from "@/features/i18n/i18n.service";
 import { HiClipboardList } from "react-icons/hi";
 import GeneralMap from "@/features/symptoms/components/map-view/prototype/prototype-general-map";
@@ -31,14 +32,18 @@ export default async function SymptomList({
   const assetId = searchParamsResult?.assetId as string;
   return (
     <div className="flex flex-col h-full w-full bg-white dark:bg-gray-900">
-      <div className="p-5 flex items-center justify-between sticky top-0 bg-white dark:bg-gray-900 dark:text-white w-full">
-        <Breadcrumb
-          path={["mission_control", "symptoms", "map-view"]}
-          lang={lang}
-          rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-          dict={dict["symptoms"] as I18nRecord}
-        />
-      </div>
+      <SectionHeader
+        path={[
+          "mission_control",
+          {
+            label: trDynamic("symptoms", dict["symptoms"] as I18nRecord),
+            href: `/${lang}/symptoms`,
+          },
+          "map-view",
+        ]}
+        rootIcon={<HiClipboardList />}
+        breadcrumbDict={dict["symptoms"] as I18nRecord}
+      />
       {/* GeneralMap persists the open panel/menu to the URL via
           useSearchParams, which requires a Suspense boundary. It waits for
           the runtime config, which holds the symptoms prototype flags. */}

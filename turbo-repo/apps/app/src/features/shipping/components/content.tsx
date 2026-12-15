@@ -1,8 +1,8 @@
 "use client";
 
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import { Pagination } from "flowbite-react";
 import { useState, useEffect, useRef } from "react";
-import { HiClipboardList } from "react-icons/hi";
 import {
   useMyTasks,
   useSearchTasks,
@@ -24,7 +24,10 @@ import {
   SHIPPING_FINISHED_COORDINATOR_PROCESS_TASKS,
 } from "@/features/task-forms/services/form.service";
 import { ViewSwitcher } from "@/features/common/components/view-switcher/view-switcher";
-import { SectionHeader } from "@/features/layout/components/section-header/section-header";
+import {
+  HeaderBreadcrumbAddon,
+  HeaderPageActions,
+} from "@/features/layout/components/unified-header/header-page-actions-context";
 import { useViewPreference } from "../hooks/use-view-preference";
 import { useCompactViewPreference } from "../hooks/use-compact-view-preference";
 import { TableView } from "./views/table-view";
@@ -189,38 +192,28 @@ export default function PageContent({
 
   return (
     <div className="w-full h-full flex flex-col overflow-hidden">
-      <SectionHeader
-        path={[
-          "breadcrumb.tasks",
-          showFinishedTasks ? "breadcrumb.finished" : "breadcrumb.shipping",
-        ]}
-        rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-        breadcrumbDict={dictionary.base}
-        filterDict={dictionary.general}
-        lang={lang}
-        rightContent={
-          <div className="flex items-center gap-1">
-            {activeView === "kanban" && (
-              <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2.5 py-[3px] text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                {tr("taskCounter.activeCount", dictionary.base, {
-                  count: totalVisible.toString(),
-                })}
-              </span>
-            )}
-            <CompactKanbanViewSwitcher
-              kanbanView={activeView === "kanban"}
-              activeView={compactKanbanView}
-              onViewChange={setCompactKanbanView}
-              dict={dictionary.base}
-            />
-            <ViewSwitcher
-              activeView={activeView}
-              onViewChange={handleViewChange}
-              dict={dictionary.base}
-            />
-          </div>
-        }
-      />
+      <HeaderBreadcrumbAddon>
+        {activeView === "kanban" && (
+          <span className={headerCountClass}>
+            {tr("taskCounter.activeCount", dictionary.base, {
+              count: totalVisible.toString(),
+            })}
+          </span>
+        )}
+      </HeaderBreadcrumbAddon>
+      <HeaderPageActions>
+        <CompactKanbanViewSwitcher
+          kanbanView={activeView === "kanban"}
+          activeView={compactKanbanView}
+          onViewChange={setCompactKanbanView}
+          dict={dictionary.base}
+        />
+        <ViewSwitcher
+          activeView={activeView}
+          onViewChange={handleViewChange}
+          dict={dictionary.base}
+        />
+      </HeaderPageActions>
       <div
         className={`isolate h-screen w-full overflow-auto ${
           activeView === "kanban" ? "bg-gray-50 dark:bg-gray-900" : ""
@@ -228,7 +221,7 @@ export default function PageContent({
       >
         {activeView === "kanban" ? (
           <div
-            className={`flex items-start justify-start py-4 ${compactKanbanView ? "mx-2 gap-2" : "mx-4 gap-4"} `}
+            className={`flex items-start justify-start py-2 ${compactKanbanView ? "mx-2 gap-2" : "mx-4 gap-4"} `}
           >
             <ModalTooltip
               lang={lang}

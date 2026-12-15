@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { guardPlatformOwnerPage } from "@/features/auth/access/server-access";
 import { AdminLogConsole } from "@/features/common/components/admin-log-console/admin-log-console";
-import { ClientBreadcrumb } from "@/features/common/components/Breadcrumb/ClientBreadcrumb";
+import { SectionHeader } from "@/features/layout/components/section-header/section-header";
 import { HiClipboardList } from "react-icons/hi";
 import { getDictionary } from "@/features/i18n/i18n.service";
 import { I18nRecord, ParamsWithLang } from "@/features/i18n/i18n.service.types";
@@ -28,21 +28,14 @@ export default async function LogManagementPage({ params }: ParamsWithLang) {
   const dict = (dictionary.pages as I18nRecord)?.admin as I18nRecord;
   return (
     <div className="w-full h-full flex flex-col overflow-auto">
+      <SectionHeader
+        path={["breadcrumb.admin", "breadcrumb.console", "breadcrumb.logs"]}
+        rootIcon={<HiClipboardList />}
+        breadcrumbDict={dict}
+      />
       <div className="inline-block align-middle relative">
         <div className="p-5 flex items-center justify-between sticky top-0 bg-white dark:bg-gray-900 dark:text-white w-full">
           <div>
-            <nav className="text-sm text-gray-600 mb-4">
-              <ClientBreadcrumb
-                path={[
-                  "breadcrumb.admin",
-                  "breadcrumb.console",
-                  "breadcrumb.logs",
-                ]}
-                rootIcon={<HiClipboardList className="mr-2 h-4 w-4" />}
-                dict={dict}
-              />
-            </nav>
-
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
               <h3 className="text-blue-800 font-medium">
                 Admin Log Management

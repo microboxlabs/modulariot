@@ -78,9 +78,9 @@ export default function TeamAccessPage({
   return (
     <DetailShell
       breadcrumbDict={dict?.breadcrumb as I18nRecord}
-      lang={lang}
       backHref={teamsPath}
       backLabel={tr("backToTeams", d)}
+      current={team?.name}
     >
       {(teams.isLoading || !catalog || accessLoading) && !loadError && (
         <Spinner className="mx-auto" />

@@ -4,7 +4,6 @@ import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
 import com.microboxlabs.miot.integrations.domain.AsyncJob;
 import com.microboxlabs.miot.integrations.domain.AuthType;
 import com.microboxlabs.miot.integrations.domain.CredentialType;
-import com.microboxlabs.miot.integrations.domain.JobQuery;
 import com.microboxlabs.miot.integrations.domain.JobState;
 import com.microboxlabs.miot.integrations.events.JobEventEmitter;
 import com.microboxlabs.miot.integrations.persistence.AsyncJobRepository;
@@ -163,7 +162,7 @@ final class AlerceFixtures {
 
     static class FakeJobs extends AsyncJobService {
         final List<AsyncJob> succeeded = new ArrayList<>();
-        final List<JobQuery> queries = new ArrayList<>();
+        final List<List<String>> queries = new ArrayList<>();
         RuntimeException error;
 
         FakeJobs() {
@@ -171,15 +170,18 @@ final class AlerceFixtures {
         }
 
         @Override
-        public List<AsyncJob> list(String tenantCode, JobQuery query) {
-            queries.add(query);
+        public String findSuccessfulSend(String tenantCode, String jobType, String correlationKey, String excludedId) {
+            queries.add(List.of(tenantCode, jobType, correlationKey, excludedId));
             if (error != null) {
                 throw error;
             }
             return succeeded.stream()
-                    .filter(j -> j.correlationKey().equals(query.correlationKey()))
-                    .filter(j -> j.jobType().equals(query.jobType()))
-                    .toList();
+                    .filter(j -> j.tenantCode().equals(tenantCode) && j.correlationKey().equals(correlationKey)
+                            && j.jobType().equals(jobType) && !j.id().equals(excludedId))
+                    .filter(j -> j.attemptHistory().contains(Map.of("outcome", "SUCCEEDED")))
+                    .map(AsyncJob::id)
+                    .findFirst()
+                    .orElse(null);
         }
     }
 }

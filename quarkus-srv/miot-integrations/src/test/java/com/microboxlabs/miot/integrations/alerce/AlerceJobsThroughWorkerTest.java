@@ -65,8 +65,29 @@ class AlerceJobsThroughWorkerTest {
         assertTrue(transport.calls.isEmpty());
     }
 
+    @Test
+    void anAutomaticDuplicateIsSkippedBeforeHttp() {
+        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
+
+        assertEquals("SKIPPED", run(AlerceFixtures.deliveryPayload()).outcome());
+        assertTrue(transport.calls.isEmpty());
+    }
+
+    @Test
+    void aManualResendUsesHttpEvenAfterASuccessfulSend() {
+        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
+        transport.reply("enviaOrden", 200, ORDER_OK);
+
+        assertEquals("SUCCEEDED", run(AlerceFixtures.deliveryPayload(), "manual").outcome());
+        assertEquals(2, transport.callsTo("enviaOrden").size());
+    }
+
     private ReportJobRequest run(Map<String, Object> payload) {
-        jobs.claims.add(List.of(AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, payload, "listener")));
+        return run(payload, "listener");
+    }
+
+    private ReportJobRequest run(Map<String, Object> payload, String enqueuedBy) {
+        jobs.claims.add(List.of(AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, payload, enqueuedBy)));
         TestWorkers.drain(worker);
         assertEquals(1, jobs.reports.size());
         return jobs.reports.get(0);

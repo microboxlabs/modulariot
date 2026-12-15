@@ -8,8 +8,4 @@ public class AlerceCallException extends RuntimeException {
     public AlerceCallException(String message) {
         super(message);
     }
-
-    public AlerceCallException(String message, Throwable cause) {
-        super(message, cause);
-    }
 }

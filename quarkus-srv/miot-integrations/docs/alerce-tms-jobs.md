@@ -51,16 +51,17 @@ Example:
 | --- | --- | --- |
 | `fn_status_alerce.liquidated_alerce = 1` | SKIPPED | SKIPPED |
 | `fn_status_alerce.arrival_alerce = 1` | SKIPPED | sent |
-| Another `alerce_delivery` of the service whose last report was SUCCEEDED, and this job is not a manual retry | — | SKIPPED |
+| Another `alerce_delivery` of the service completed a send, and this job is not a manual retry | — | SKIPPED |
 | Accepted | SUCCEEDED: `code = OK`, or `involvedObject.respuesta = PARADA LLEGADA EFECTUADA` | SUCCEEDED: every expedition answered 2xx with `resultados.correcto = true` |
 | Rejected, no acknowledgement, non-2xx, transport error, `fn_status_alerce` unreadable | FAILED, retryable | FAILED, retryable |
+| Ledger unavailable during the duplicate check | — | FAILED, retryable |
 | Invalid payload | FAILED, not retryable | FAILED, not retryable |
 
 `fn_status_alerce.delivered_alerce` is not read. A retry of `alerce_delivery` resends every
 expedition, including ones Alerce accepted on an earlier attempt.
 
 Every HTTP call is in the job's HTTP trace (`attempt_history[].http`). Basic auth headers, `token`,
-`auth_token`, `service_key` and the seed are replaced with `<redacted>`.
+`auth_token`, `service_key` and the seed are replaced with `<redacted>`. The login response is masked in full.
 
 ## Connection
 
@@ -94,3 +95,8 @@ Credential profile (`BASIC_AUTH`):
 | `orderSeed` | secret | Seed of the `enviaOrden` token |
 
 The `enviaOrden` token is the MD5 hex of `<orderDelegation>@<orderOrganization>#enviaOrden|<truckLicensePlate>|<orderSeed>`.
+
+## Production rollout
+
+Before setting `integrationOutbox.alerce.executor=modulith` in production, enqueue a delivery in dev.
+Confirm the `enviaOrden` acknowledgement and the HTTP trace in the jobs console.

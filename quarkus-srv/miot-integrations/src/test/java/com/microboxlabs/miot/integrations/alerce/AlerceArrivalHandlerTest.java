@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
 import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
 import com.microboxlabs.miot.integrations.jobs.JobOutcome;
 import com.microboxlabs.miot.integrations.jobs.NonRetryableJobException;
@@ -95,6 +96,15 @@ class AlerceArrivalHandlerTest {
     }
 
     @Test
+    void missingArrivalStatusStopsBeforeLogin() {
+        transport.replies.remove("fn_status_alerce");
+        transport.reply("fn_status_alerce", 200, "{\"liquidated_alerce\":0}");
+
+        assertThrows(AlerceCallException.class, this::runDefault);
+        assertTrue(transport.callsTo("Login").isEmpty());
+    }
+
+    @Test
     void non2xxFails() {
         transport.reply("LlegadaViajes", 503, "unavailable");
 
@@ -116,6 +126,46 @@ class AlerceArrivalHandlerTest {
 
         assertThrows(AlerceCallException.class, this::runDefault);
         assertTrue(transport.callsTo("LlegadaViajes").isEmpty());
+    }
+
+    @Test
+    void loginBodiesStayPrivateOnHttpAndParseFailures() {
+        transport.replies.remove("Login");
+        transport.reply("Login", 401, "{\"credential\":\"private-login-response\"}")
+                .reply("Login", 200, "private-login-response is not JSON");
+        JobHttpTrace.begin();
+
+        for (String expected : List.of("HTTP 401", "not JSON")) {
+            AlerceCallException error = assertThrows(AlerceCallException.class, this::runDefault);
+            assertTrue(error.getMessage().contains(expected));
+            assertFalse(error.getMessage().contains("private-login-response"));
+        }
+        assertFalse(JobHttpTrace.end().toString().contains("private-login-response"));
+    }
+
+    @Test
+    void redactsTokensFromPlainTextArrivalRejections() {
+        transport.reply("LlegadaViajes", 502, "Gateway failure for tok-123 and key-456");
+        JobHttpTrace.begin();
+
+        AlerceCallException error = assertThrows(AlerceCallException.class, this::runDefault);
+        String diagnostic = error.getMessage() + JobHttpTrace.end();
+        assertTrue(diagnostic.contains("Gateway failure"));
+        assertFalse(diagnostic.contains("tok-123"));
+        assertFalse(diagnostic.contains("key-456"));
+    }
+
+    @Test
+    void transportMessagesAreExcludedFromJobDiagnostics() {
+        var client = new AlerceTmsClient((url, headers, body) -> {
+            throw new IllegalArgumentException("Invalid header value private-header-value");
+        }, new CredentialAuthRegistry(List.of()));
+        JobHttpTrace.begin();
+
+        AlerceCallException error = assertThrows(AlerceCallException.class, () -> client.login(AlerceFixtures.settings()));
+        String diagnostic = error.getMessage() + JobHttpTrace.end();
+        assertTrue(diagnostic.contains("IllegalArgumentException"));
+        assertFalse(diagnostic.contains("private-header-value"));
     }
 
     @Test

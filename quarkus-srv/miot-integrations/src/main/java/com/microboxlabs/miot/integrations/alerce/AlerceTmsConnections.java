@@ -1,9 +1,11 @@
 package com.microboxlabs.miot.integrations.alerce;
 
+import com.microboxlabs.miot.integrations.domain.ConnectionStatus;
 import com.microboxlabs.miot.integrations.domain.IntegrationConnection;
 import com.microboxlabs.miot.integrations.domain.ProviderType;
 import com.microboxlabs.miot.integrations.persistence.IntegrationConnectionRepository;
 import com.microboxlabs.miot.integrations.service.ConnectionNotConfiguredException;
+import com.microboxlabs.miot.integrations.service.ConnectionResolutionException;
 import com.microboxlabs.miot.integrations.service.IntegrationConnectionResolver;
 import com.microboxlabs.miot.integrations.service.ResolvedConnection;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -67,6 +69,11 @@ public class AlerceTmsConnections {
 
     /** The PostgREST connection that serves {@code fn_status_alerce}. */
     public ResolvedConnection statusConnection(String tenantCode, AlerceTmsSettings settings) {
-        return resolver.resolve(tenantCode, settings.statusConnectionId());
+        IntegrationConnection connection = repository.findByTenantAndId(tenantCode, settings.statusConnectionId());
+        if (connection == null || connection.providerType() != ProviderType.POSTGREST
+                || connection.status() != ConnectionStatus.ACTIVE) {
+            throw new ConnectionResolutionException("statusConnectionId must reference an active POSTGREST connection");
+        }
+        return resolver.resolve(tenantCode, connection);
     }
 }

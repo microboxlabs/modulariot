@@ -24,6 +24,21 @@ class AlerceTmsSettingsTest {
     }
 
     @Test
+    void preservesSignificantWhitespaceInSecrets() {
+        ResolvedConnection full = AlerceFixtures.tmsConnection();
+        Map<String, Object> secret = new HashMap<>(full.secret());
+        secret.put(AlerceTms.SECRET_PASSWORD, " login-password ");
+        secret.put(AlerceTms.SECRET_ORDER_PASSWORD, " order-password ");
+        secret.put(AlerceTms.SECRET_ORDER_SEED, " seed ");
+        var settings = AlerceTmsSettings.from(new ResolvedConnection(full.connectionId(), full.baseUrl(),
+                full.metadata(), secret, full.authType(), full.credentialType(), full.publicConfig()));
+
+        assertEquals(" login-password ", settings.tmsPassword());
+        assertEquals(" order-password ", settings.orderPassword());
+        assertEquals(" seed ", settings.orderSeed());
+    }
+
+    @Test
     void namesEveryMissingField() {
         ResolvedConnection full = AlerceFixtures.tmsConnection();
         Map<String, Object> metadata = new HashMap<>(full.metadata());

@@ -18,7 +18,7 @@ final class AlercePayload {
     }
 
     static String requireText(Map<String, Object> payload, String key) {
-        String value = optionalText(payload == null ? null : payload.get(key));
+        String value = optionalText(payload, key);
         if (value == null) {
             throw invalid(key + " is required");
         }
@@ -26,7 +26,7 @@ final class AlercePayload {
     }
 
     static String optionalText(Map<String, Object> payload, String key) {
-        return payload == null ? null : optionalText(payload.get(key));
+        return payload == null ? null : optionalText(payload.get(key), key);
     }
 
     static OffsetDateTime requireDateTime(Map<String, Object> payload, String key) {
@@ -34,7 +34,7 @@ final class AlercePayload {
         try {
             return OffsetDateTime.parse(value);
         } catch (DateTimeParseException e) {
-            throw invalid(key + " must be an ISO-8601 date-time with offset: " + value);
+            throw invalid(key + " must be an ISO-8601 date-time with offset");
         }
     }
 
@@ -48,8 +48,9 @@ final class AlercePayload {
             if (!(items.get(i) instanceof Map<?, ?> item)) {
                 throw invalid(AlerceTms.PAYLOAD_EXPEDITIONS + "[" + i + "] must be an object");
             }
-            String code = optionalText(item.get(AlerceTms.EXPEDITION_CODE));
-            String number = optionalText(item.get(AlerceTms.EXPEDITION_NUMBER));
+            String field = AlerceTms.PAYLOAD_EXPEDITIONS + "[" + i + "].";
+            String code = expeditionIdentifier(item.get(AlerceTms.EXPEDITION_CODE), field + AlerceTms.EXPEDITION_CODE);
+            String number = expeditionIdentifier(item.get(AlerceTms.EXPEDITION_NUMBER), field + AlerceTms.EXPEDITION_NUMBER);
             if (code == null || number == null) {
                 throw invalid(AlerceTms.PAYLOAD_EXPEDITIONS + "[" + i + "] needs "
                         + AlerceTms.EXPEDITION_CODE + " and " + AlerceTms.EXPEDITION_NUMBER);
@@ -59,15 +60,25 @@ final class AlercePayload {
         return expeditions;
     }
 
-    /** A JSON number comes back as its plain digits: 3527418, never 3527418.0 or 3.527418E6. */
-    private static String optionalText(Object value) {
+    private static String optionalText(Object value, String field) {
         if (value == null) {
             return null;
         }
-        String text = value instanceof Number number
-                ? new BigDecimal(number.toString()).stripTrailingZeros().toPlainString()
-                : value.toString().trim();
-        return text.isEmpty() ? null : text;
+        if (value instanceof String text) {
+            return text.isBlank() ? null : text.trim();
+        }
+        throw invalid(field + " must be a string");
+    }
+
+    private static String expeditionIdentifier(Object value, String field) {
+        if (value instanceof Number number) {
+            try {
+                return new BigDecimal(number.toString()).stripTrailingZeros().toPlainString();
+            } catch (NumberFormatException e) {
+                throw invalid(field + " must be a finite number");
+            }
+        }
+        return optionalText(value, field);
     }
 
     private static NonRetryableJobException invalid(String reason) {

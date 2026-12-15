@@ -29,9 +29,6 @@ public record AlerceTmsSettings(
         String statusConnectionId,
         String statusPath) {
 
-    /**
-     * @throws ConnectionResolutionException naming every missing field, when the connection is incomplete
-     */
     private static final String METADATA = "metadata";
     private static final String SECRET = "credential secret";
 
@@ -50,13 +47,13 @@ public record AlerceTmsSettings(
                 required(metadata, AlerceTms.META_LOGIN_PATH, METADATA, missing),
                 required(metadata, AlerceTms.META_ARRIVAL_PATH, METADATA, missing),
                 required(publicConfig, AlerceTms.PUBLIC_USERNAME, "credential", missing),
-                required(secret, AlerceTms.SECRET_PASSWORD, SECRET, missing),
+                requiredSecret(secret, AlerceTms.SECRET_PASSWORD, missing),
                 required(metadata, AlerceTms.META_ORDER_PATH, METADATA, missing),
                 required(metadata, AlerceTms.META_ORDER_ORGANIZATION, METADATA, missing),
                 required(metadata, AlerceTms.META_ORDER_DELEGATION, METADATA, missing),
                 required(publicConfig, AlerceTms.PUBLIC_ORDER_USERNAME, "credential", missing),
-                required(secret, AlerceTms.SECRET_ORDER_PASSWORD, SECRET, missing),
-                required(secret, AlerceTms.SECRET_ORDER_SEED, SECRET, missing),
+                requiredSecret(secret, AlerceTms.SECRET_ORDER_PASSWORD, missing),
+                requiredSecret(secret, AlerceTms.SECRET_ORDER_SEED, missing),
                 required(metadata, AlerceTms.META_SIGNER_NAME, METADATA, missing),
                 required(metadata, AlerceTms.META_SIGNER_DOCUMENT, METADATA, missing),
                 null,
@@ -89,6 +86,14 @@ public record AlerceTmsSettings(
         return value;
     }
 
+    private static String requiredSecret(Map<String, Object> secret, String key, List<String> missing) {
+        if (secret.get(key) instanceof String value && !value.isBlank()) {
+            return value;
+        }
+        missing.add(SECRET + " " + key);
+        return null;
+    }
+
     private static String text(Map<String, Object> source, String key) {
         Object value = source.get(key);
         if (value == null) {
@@ -100,6 +105,6 @@ public record AlerceTmsSettings(
 
     @Override
     public String toString() {
-        return "AlerceTmsSettings[baseUrl=" + baseUrl + ", secrets=<redacted>]";
+        return "AlerceTmsSettings[<redacted>]";
     }
 }

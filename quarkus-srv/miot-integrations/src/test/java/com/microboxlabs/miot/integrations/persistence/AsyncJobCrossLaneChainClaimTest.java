@@ -1,7 +1,9 @@
 package com.microboxlabs.miot.integrations.persistence;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.vertx.mutiny.core.Vertx;
 import io.vertx.mutiny.pgclient.PgBuilder;
@@ -64,10 +66,25 @@ class AsyncJobCrossLaneChainClaimTest {
 
     @AfterEach
     void dropLedger() {
-        sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
-        sql("DROP SCHEMA IF EXISTS " + core + " CASCADE");
-        pool.closeAndAwait();
-        vertx.closeAndAwait();
+        assertAll(
+                () -> dropSchema(schema),
+                () -> dropSchema(core),
+                () -> {
+                    if (pool != null) {
+                        pool.closeAndAwait();
+                    }
+                },
+                () -> {
+                    if (vertx != null) {
+                        vertx.closeAndAwait();
+                    }
+                });
+    }
+
+    private void dropSchema(String name) {
+        if (pool != null && name != null) {
+            sql("DROP SCHEMA IF EXISTS " + name + " CASCADE");
+        }
     }
 
     @Test
@@ -98,8 +115,31 @@ class AsyncJobCrossLaneChainClaimTest {
         assertEquals(List.of("alerce_delivery"), modulithClaimOf("alerce_delivery"));
     }
 
+    @Test
+    void findsAnEarlierSendBehindNewerSkippedDeliveries() throws Exception {
+        String table = schema + ".async_jobs";
+        sql("UPDATE " + table + " SET state = 'SUCCEEDED', attempt_history = '[{\"outcome\":\"SUCCEEDED\"}]', "
+                + "created_at = now() - interval '1 day' WHERE job_type = 'alerce_delivery'");
+        UUID sentId = pool.query("SELECT id FROM " + table + " WHERE job_type = 'alerce_delivery'")
+                .execute().await().atMost(TIMEOUT).iterator().next().getUUID("id");
+        sql("INSERT INTO " + table + " (tenant_code, source_instance, executor, job_type, correlation_key, "
+                + "dedupe_key, state, attempt_history) "
+                + "SELECT 'tenant-a', 'ecm-1', 'modulith', 'alerce_delivery', 'S-100', "
+                + "'skipped:' || n, 'SUCCEEDED', '[{\"outcome\":\"SKIPPED\"}]'::jsonb FROM generate_series(1, 25) n");
+
+        assertEquals(sentId, successfulSendExcluding(UUID.randomUUID()));
+        assertNull(successfulSendExcluding(sentId));
+    }
+
+    private UUID successfulSendExcluding(UUID excludedId) throws Exception {
+        return pool.preparedQuery(scoped(repositorySql("FIND_SUCCESSFUL_SEND")))
+                .execute(Tuple.of(TENANT, "alerce_delivery", "S-100", excludedId))
+                .await().atMost(TIMEOUT).stream()
+                .findFirst().map(row -> row.getUUID("id")).orElse(null);
+    }
+
     private List<String> ecmClaim() throws Exception {
-        return types(pool.preparedQuery(scoped(claimSql("CLAIM")))
+        return types(pool.preparedQuery(scoped(repositorySql("CLAIM")))
                 .execute(Tuple.tuple().addString(TENANT).addString("ecm").addInteger(10).addString("ecm-worker")
                         .addString(null).addInteger(60))
                 .await().atMost(TIMEOUT));
@@ -110,7 +150,7 @@ class AsyncJobCrossLaneChainClaimTest {
     }
 
     private List<String> modulithClaimOf(String... jobTypes) throws Exception {
-        return types(pool.preparedQuery(scoped(claimSql("CLAIM_ANY_TENANT")))
+        return types(pool.preparedQuery(scoped(repositorySql("CLAIM_ANY_TENANT")))
                 .execute(Tuple.tuple().addString("modulith").addInteger(10).addString("modulith-worker")
                         .addInteger(60).addArrayOfString(jobTypes))
                 .await().atMost(TIMEOUT));
@@ -147,7 +187,7 @@ class AsyncJobCrossLaneChainClaimTest {
         pool.query(statement).execute().await().atMost(TIMEOUT);
     }
 
-    private static String claimSql(String name) throws Exception {
+    private static String repositorySql(String name) throws Exception {
         Field field = AsyncJobRepository.class.getDeclaredField(name);
         field.setAccessible(true);
         return (String) field.get(null);

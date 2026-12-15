@@ -1,9 +1,12 @@
 package com.microboxlabs.miot.integrations.alerce;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.microboxlabs.miot.integrations.auth.AuthResolutionException;
 import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
 import com.microboxlabs.miot.integrations.auth.ResolvedAuth;
@@ -24,9 +27,12 @@ import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -45,7 +51,8 @@ public class AlerceTmsClient {
     private static final String AUTH_TOKEN = "auth_token";
     private static final String SERVICE_KEY = "service_key";
     private static final String JSON_TYPE = "application/json";
-    private static final Set<String> SECRET_KEYS = Set.of("token", AUTH_TOKEN, SERVICE_KEY, "password", "seed");
+    private static final Set<String> SECRET_KEYS = Set.of("token", AUTH_TOKEN, SERVICE_KEY, "authorization",
+            "password", "seed", "orderseed", "orderpassword", "access_token", "refresh_token");
     private static final String REDACTED = "<redacted>";
     private static final int MAX_DETAIL_CHARS = 500;
 
@@ -57,6 +64,9 @@ public class AlerceTmsClient {
     record Reply(int status, String body) {
     }
 
+    private record Exchange(int status, String body, String redactedBody) {
+    }
+
     record LoginTokens(String authToken, String serviceKey) {
         @Override
         public String toString() {
@@ -64,14 +74,14 @@ public class AlerceTmsClient {
         }
     }
 
-    public record ServiceStatus(boolean arrived, boolean delivered, boolean liquidated) {
+    public record ServiceStatus(boolean arrived, boolean liquidated) {
     }
 
     public enum ArrivalResult { ACCEPTED, ALREADY_REGISTERED }
 
     private final Transport transport;
     private final CredentialAuthRegistry authRegistry;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     @Inject
     public AlerceTmsClient(
@@ -98,48 +108,40 @@ public class AlerceTmsClient {
     }
 
     /** Reads {@code fn_status_alerce} for the service. Null flags count as 0. */
-    public ServiceStatus status(ResolvedConnection postgrest, String statusPath, String serviceCode) {
+    public ServiceStatus status(ResolvedConnection postgrest, String statusPath, String serviceCode,
+                                boolean checkArrival) {
         Map<String, String> headers = new LinkedHashMap<>();
-        Map<String, String> recorded = new LinkedHashMap<>();
         Map<String, String> queryParams = Map.of();
         if (postgrest.hasAuth()) {
             try {
                 ResolvedAuth auth = authRegistry.resolve(postgrest.authContext());
-                auth.headers().forEach((name, value) -> {
-                    headers.put(name, value);
-                    recorded.put(name, REDACTED);
-                });
+                headers.putAll(auth.headers());
                 queryParams = auth.queryParams() == null ? Map.of() : auth.queryParams();
             } catch (AuthResolutionException e) {
-                throw new AlerceCallException("Could not authenticate the fn_status_alerce connection: "
-                        + e.getMessage(), e);
+                throw new AlerceCallException("Could not authenticate the fn_status_alerce connection");
             }
         }
         URI base = join(postgrest.baseUrl(), statusPath);
-        Map<String, String> recordedParams = new LinkedHashMap<>(queryParams);
-        recordedParams.replaceAll((name, value) -> REDACTED);
         Map<String, Object> body = Map.of("parametro", serviceCode);
-        Reply reply = post(withQuery(base, queryParams), withQuery(base, recordedParams).toString(), headers,
-                recorded, json(body), json(body), false);
+        Exchange reply = post(withQuery(base, queryParams), headers, body, List.copyOf(queryParams.values()), false);
         requireSuccessStatus("fn_status_alerce", reply);
-        JsonNode node = parse("fn_status_alerce", reply.body());
-        if (node.isArray()) {
-            node = node.size() == 0 ? mapper.createObjectNode() : node.get(0);
+        JsonNode node = parse("fn_status_alerce", reply);
+        if (node.isArray() && node.size() == 1) {
+            node = node.get(0);
         }
         if (!node.isObject()) {
-            throw new AlerceCallException("fn_status_alerce returned no object: " + safeDetail(reply.body()));
+            throw new AlerceCallException("fn_status_alerce returned no object: " + detail(reply.redactedBody()));
         }
-        return new ServiceStatus(flag(node, "arrival_alerce"), flag(node, "delivered_alerce"),
-                flag(node, "liquidated_alerce"));
+        boolean liquidated = flag(node, "liquidated_alerce");
+        return new ServiceStatus(checkArrival && !liquidated && flag(node, "arrival_alerce"), liquidated);
     }
 
     LoginTokens login(AlerceTmsSettings settings) {
         Map<String, Object> body = Map.of("organizacion", settings.tmsOrganization());
-        Reply reply = post(join(settings.baseUrl(), settings.loginPath()),
-                basicAuth(settings.tmsUsername(), settings.tmsPassword()), recordedBasicAuth(),
-                json(body), json(body), true);
+        Exchange reply = post(join(settings.baseUrl(), settings.loginPath()),
+                basicAuth(settings.tmsUsername(), settings.tmsPassword()), body, List.of(), true);
         requireSuccessStatus("Alerce login", reply);
-        JsonNode node = parse("Alerce login", reply.body());
+        JsonNode node = parse("Alerce login", reply);
         String authToken = text(node, AUTH_TOKEN);
         String serviceKey = text(node, SERVICE_KEY);
         JsonNode involved = node.path("involvedObject");
@@ -150,8 +152,7 @@ public class AlerceTmsClient {
             serviceKey = text(involved, SERVICE_KEY);
         }
         if (authToken == null || serviceKey == null) {
-            throw new AlerceCallException("Alerce login returned no auth_token/service_key: "
-                    + detail(redactJson(reply.body(), true)));
+            throw new AlerceCallException("Alerce login returned no auth_token/service_key");
         }
         return new LoginTokens(authToken, serviceKey);
     }
@@ -164,11 +165,11 @@ public class AlerceTmsClient {
         Map<String, Object> sent = new LinkedHashMap<>(body);
         sent.put(SERVICE_KEY, tokens.serviceKey());
         sent.put(AUTH_TOKEN, tokens.authToken());
-        Reply reply = post(join(settings.baseUrl(), settings.arrivalPath()),
-                basicAuth(settings.tmsUsername(), settings.tmsPassword()), recordedBasicAuth(),
-                json(sent), json(redact(sent)), false);
+        Exchange reply = post(join(settings.baseUrl(), settings.arrivalPath()),
+                basicAuth(settings.tmsUsername(), settings.tmsPassword()), sent,
+                List.of(settings.tmsPassword(), tokens.serviceKey(), tokens.authToken()), false);
         requireSuccessStatus("Alerce arrival", reply);
-        JsonNode node = parse("Alerce arrival", reply.body());
+        JsonNode node = parse("Alerce arrival", reply);
         if ("OK".equals(text(node, "code"))) {
             return ArrivalResult.ACCEPTED;
         }
@@ -176,7 +177,7 @@ public class AlerceTmsClient {
         if (answer != null && ARRIVAL_ALREADY_DONE.equalsIgnoreCase(answer.trim())) {
             return ArrivalResult.ALREADY_REGISTERED;
         }
-        throw new AlerceCallException("Alerce rejected the arrival: " + safeDetail(reply.body()));
+        throw new AlerceCallException("Alerce rejected the arrival: " + detail(reply.redactedBody()));
     }
 
     /** Posts one {@code enviaOrden} for one expedition. Accepted only on 2xx with {@code resultados.correcto=true}. */
@@ -184,18 +185,18 @@ public class AlerceTmsClient {
                           OffsetDateTime deliveredAt, String expeditionCode, String expeditionNumber) {
         Map<String, Object> body = orderBody(settings, truckLicensePlate, serviceCode, deliveredAt,
                 expeditionCode, expeditionNumber);
-        Reply reply = post(join(settings.baseUrl(), settings.orderPath()),
-                basicAuth(settings.orderUsername(), settings.orderPassword()), recordedBasicAuth(),
-                json(body), json(redact(body)), false);
+        Exchange reply = post(join(settings.baseUrl(), settings.orderPath()),
+                basicAuth(settings.orderUsername(), settings.orderPassword()), body,
+                List.of(settings.orderPassword(), settings.orderSeed(), body.get("token").toString()), false);
         requireSuccessStatus("Alerce enviaOrden", reply);
-        JsonNode node = parse("Alerce enviaOrden", reply.body());
+        JsonNode node = parse("Alerce enviaOrden", reply);
         JsonNode correct = node.path("resultados").path("correcto");
         if (!correct.isBoolean()) {
-            throw new AlerceCallException("Alerce enviaOrden returned no acknowledgement: " + safeDetail(reply.body()));
+            throw new AlerceCallException("Alerce enviaOrden returned no acknowledgement: " + detail(reply.redactedBody()));
         }
         if (!correct.booleanValue()) {
             throw new AlerceCallException("Alerce rejected enviaOrden for expedition " + expeditionCode + ": "
-                    + safeDetail(reply.body()));
+                    + detail(reply.redactedBody()));
         }
     }
 
@@ -253,66 +254,83 @@ public class AlerceTmsClient {
         }
     }
 
-    private Reply post(URI url, Map<String, String> headers, Map<String, String> recordedHeaders, String body,
-                       String recordedBody, boolean secretResponse) {
-        return post(url, url.toString(), headers, recordedHeaders, body, recordedBody, secretResponse);
-    }
-
-    private Reply post(URI url, String recordedUrl, Map<String, String> headers,
-                       Map<String, String> recordedHeaders, String body, String recordedBody,
-                       boolean secretResponse) {
+    private Exchange post(URI url, Map<String, String> headers, Map<String, Object> body,
+                          List<String> secrets, boolean secretResponse) {
+        List<String> sensitive = new ArrayList<>(secrets);
+        Map<String, String> recorded = new LinkedHashMap<>();
+        headers.forEach((name, value) -> {
+            recorded.put(name, REDACTED);
+            sensitive.add(value);
+            if ("Authorization".equalsIgnoreCase(name) && value.contains(" ")) {
+                sensitive.add(value.substring(value.indexOf(' ') + 1));
+            }
+        });
         Map<String, String> sent = new LinkedHashMap<>(headers);
         sent.put("Content-Type", JSON_TYPE);
         sent.put("Accept", JSON_TYPE);
-        Map<String, String> recorded = new LinkedHashMap<>(recordedHeaders);
         recorded.put("Content-Type", JSON_TYPE);
         recorded.put("Accept", JSON_TYPE);
+        String recordedUrl = redactValues(traceUrl(url), sensitive);
+        String requestBody = json(body);
+        String recordedBody = redactBody(requestBody, sensitive);
         long started = System.nanoTime();
         try {
-            Reply reply = transport.post(url, sent, body);
-            JobHttpTrace.record("POST", recordedUrl, reply.status(), elapsedMs(started), recordedBody,
-                    redactJson(reply.body(), secretResponse), null, recorded);
-            return reply;
-        } catch (IOException e) {
-            JobHttpTrace.record("POST", recordedUrl, null, elapsedMs(started), recordedBody, null,
-                    e.toString(), recorded);
-            throw new AlerceCallException("Call to " + recordedUrl + " failed: " + e, e);
+            Reply reply = transport.post(url, sent, requestBody);
+            String responseBody = secretResponse ? REDACTED : redactBody(reply.body(), sensitive);
+            JobHttpTrace.record("POST", recordedUrl, reply.status(), elapsedMs(started), recordedBody, responseBody,
+                    null, recorded);
+            return new Exchange(reply.status(), reply.body(), responseBody);
+        } catch (IOException | IllegalArgumentException e) {
+            String failure = e.getClass().getSimpleName();
+            JobHttpTrace.record("POST", recordedUrl, null, elapsedMs(started), recordedBody, null, failure, recorded);
+            throw new AlerceCallException("Call to " + recordedUrl + " failed: " + failure);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             JobHttpTrace.record("POST", recordedUrl, null, elapsedMs(started), recordedBody, null,
-                    e.toString(), recorded);
-            throw new AlerceCallException("Call to " + recordedUrl + " was interrupted", e);
-        } catch (IllegalArgumentException e) {
-            JobHttpTrace.record("POST", recordedUrl, null, elapsedMs(started), recordedBody, null,
-                    e.getMessage(), recorded);
-            throw new AlerceCallException(e.getMessage(), e);
+                    "Interrupted", recorded);
+            throw new AlerceCallException("Call to " + recordedUrl + " was interrupted");
         }
     }
 
-    private void requireSuccessStatus(String call, Reply reply) {
+    private static String traceUrl(URI url) {
+        if (url.getHost() == null) {
+            return "[invalid connection URL]";
+        }
+        String port = url.getPort() < 0 ? "" : ":" + url.getPort();
+        return url.getScheme() + "://" + url.getHost() + port + url.getRawPath();
+    }
+
+    private void requireSuccessStatus(String call, Exchange reply) {
         if (reply.status() < 200 || reply.status() >= 300) {
-            throw new AlerceCallException(call + " returned HTTP " + reply.status() + ": " + safeDetail(reply.body()));
+            throw new AlerceCallException(call + " returned HTTP " + reply.status() + ": " + detail(reply.redactedBody()));
         }
     }
 
-    private JsonNode parse(String call, String body) {
+    private JsonNode parse(String call, Exchange reply) {
         try {
-            JsonNode node = body == null ? null : mapper.readTree(body);
+            JsonNode node = reply.body() == null ? null : mapper.readTree(reply.body());
             if (node == null || node.isMissingNode()) {
                 throw new AlerceCallException(call + " returned an empty body");
             }
             return node;
         } catch (JsonProcessingException e) {
-            throw new AlerceCallException(call + " returned a body that is not JSON: " + safeDetail(body), e);
+            throw new AlerceCallException(call + " returned a body that is not JSON: " + detail(reply.redactedBody()));
         }
     }
 
     private static boolean flag(JsonNode node, String field) {
         JsonNode value = node.path(field);
+        if (value.isNull()) {
+            return false;
+        }
         if (value.isBoolean()) {
             return value.booleanValue();
         }
-        return value.isNumber() ? value.asInt() == 1 : "1".equals(value.asText().trim());
+        return switch (value.asText().trim()) {
+            case "0" -> false;
+            case "1" -> true;
+            default -> throw new AlerceCallException("fn_status_alerce returned an invalid " + field);
+        };
     }
 
     private static String text(JsonNode node, String field) {
@@ -330,47 +348,43 @@ public class AlerceTmsClient {
         return Map.of("Authorization", "Basic " + encoded);
     }
 
-    private static Map<String, String> recordedBasicAuth() {
-        return Map.of("Authorization", REDACTED);
-    }
-
-    private static Map<String, Object> redact(Map<String, Object> body) {
-        Map<String, Object> copy = new LinkedHashMap<>(body);
-        copy.replaceAll((key, value) -> SECRET_KEYS.contains(key) ? REDACTED : value);
-        return copy;
-    }
-
-    /**
-     * Masks secret fields anywhere in a JSON body. A body that is not JSON is kept as is, unless it is the answer
-     * to a login, which is replaced by its length.
-     */
-    String redactJson(String body, boolean secretResponse) {
+    private String redactBody(String body, List<String> secrets) {
         if (body == null || body.isBlank()) {
             return body;
         }
         try {
             JsonNode node = mapper.readTree(body);
-            redactNode(node);
-            return mapper.writeValueAsString(node);
+            return mapper.writeValueAsString(redactNode(node, secrets));
         } catch (JsonProcessingException e) {
-            return secretResponse ? "[non-JSON body, " + body.length() + " chars]" : body;
+            return redactValues(body, secrets);
         }
     }
 
-    private static void redactNode(JsonNode node) {
+    private static JsonNode redactNode(JsonNode node, List<String> secrets) {
         if (node instanceof ObjectNode object) {
-            var names = new java.util.ArrayList<String>();
-            object.fieldNames().forEachRemaining(names::add);
-            for (String name : names) {
-                if (SECRET_KEYS.contains(name)) {
-                    object.put(name, REDACTED);
-                } else {
-                    redactNode(object.get(name));
-                }
+            object.properties().forEach(field -> {
+                String name = field.getKey().toLowerCase(Locale.ROOT);
+                field.setValue(SECRET_KEYS.contains(name) ? TextNode.valueOf(REDACTED)
+                        : redactNode(field.getValue(), secrets));
+            });
+        } else if (node instanceof ArrayNode array) {
+            for (int i = 0; i < array.size(); i++) {
+                array.set(i, redactNode(array.get(i), secrets));
             }
-        } else if (node != null && node.isArray()) {
-            node.forEach(AlerceTmsClient::redactNode);
+        } else if (node != null && node.isTextual()) {
+            return TextNode.valueOf(redactValues(node.asText(), secrets));
         }
+        return node;
+    }
+
+    private static String redactValues(String text, List<String> secrets) {
+        for (String secret : secrets) {
+            if (!secret.isBlank()) {
+                text = text.replace(secret, REDACTED)
+                        .replace(URLEncoder.encode(secret, StandardCharsets.UTF_8), REDACTED);
+            }
+        }
+        return text;
     }
 
     private String json(Object body) {
@@ -393,7 +407,11 @@ public class AlerceTmsClient {
         if (!suffix.isEmpty() && !suffix.startsWith("/")) {
             suffix = "/" + suffix;
         }
-        return URI.create(root + suffix);
+        try {
+            return URI.create(root + suffix);
+        } catch (IllegalArgumentException e) {
+            throw new AlerceCallException("The connection URL is invalid");
+        }
     }
 
     static URI withQuery(URI url, Map<String, String> params) {
@@ -409,10 +427,6 @@ public class AlerceTmsClient {
                     .append(URLEncoder.encode(value, StandardCharsets.UTF_8));
         });
         return URI.create(query.toString());
-    }
-
-    private String safeDetail(String body) {
-        return detail(redactJson(body, false));
     }
 
     private static String detail(String body) {

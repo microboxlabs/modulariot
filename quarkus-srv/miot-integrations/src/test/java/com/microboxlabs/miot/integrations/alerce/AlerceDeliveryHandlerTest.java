@@ -144,7 +144,7 @@ class AlerceDeliveryHandlerTest {
         List<Map<String, Object>> trace = JobHttpTrace.end();
         Map<String, Object> order = trace.get(trace.size() - 1);
         assertFalse(order.containsKey("status"));
-        assertTrue(String.valueOf(order.get("error")).contains("Connection refused"));
+        assertEquals("ConnectException", order.get("error"));
     }
 
     @Test
@@ -164,8 +164,7 @@ class AlerceDeliveryHandlerTest {
         assertEquals(JobOutcome.SKIPPED, outcome.outcome());
         assertTrue(outcome.detail().contains("job-0"), outcome.detail());
         assertTrue(transport.calls.isEmpty());
-        assertEquals("S-100", jobs.queries.get(0).correlationKey());
-        assertEquals("SUCCEEDED", jobs.queries.get(0).state());
+        assertEquals(List.of(AlerceFixtures.TENANT, AlerceTms.JOB_DELIVERY, "S-100", "job-1"), jobs.queries.getFirst());
     }
 
     @Test
@@ -197,11 +196,11 @@ class AlerceDeliveryHandlerTest {
     }
 
     @Test
-    void anUnreachableLedgerDoesNotBlockTheSend() {
+    void anUnreachableLedgerMakesAutomaticDeliveryRetryableWithoutSending() {
         jobs.error = new IllegalStateException("db down");
-        transport.reply("enviaOrden", 200, ORDER_OK);
 
-        assertEquals(JobOutcome.SUCCEEDED, handler.handle(job(AlerceFixtures.deliveryPayload())).outcome());
+        assertThrows(AlerceCallException.class, this::handleDefault);
+        assertTrue(transport.calls.isEmpty());
     }
 
     @Test
@@ -246,6 +245,19 @@ class AlerceDeliveryHandlerTest {
     }
 
     @Test
+    void missingOrUnreadableStatusStopsBeforeAnyOrder() {
+        transport.replies.clear();
+        for (String body : List.of("[]", "{}", "{\"error\":\"down\"}", "{\"liquidated_alerce\":2}")) {
+            transport.reply("fn_status_alerce", 200, body);
+        }
+
+        for (int i = 0; i < 4; i++) {
+            assertThrows(AlerceCallException.class, this::handleDefault);
+        }
+        assertTrue(transport.callsTo("enviaOrden").isEmpty());
+    }
+
+    @Test
     void invalidPayloadFailsWithoutRetry() {
         for (String field : List.of(AlerceTms.PAYLOAD_SERVICE_CODE, AlerceTms.PAYLOAD_TRUCK_LICENSE_PLATE,
                 AlerceTms.PAYLOAD_DELIVERED_AT, AlerceTms.PAYLOAD_EXPEDITIONS)) {
@@ -262,6 +274,17 @@ class AlerceDeliveryHandlerTest {
         noNumber.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(Map.of(AlerceTms.EXPEDITION_CODE, 1)));
         AsyncJob noNumberJob = job(noNumber);
         assertThrows(NonRetryableJobException.class, () -> handler.handle(noNumberJob));
+        assertTrue(transport.calls.isEmpty());
+    }
+
+    @Test
+    void rejectsStructuredAndBooleanIdentifiersEvenWhenTheServiceWasAlreadySent() {
+        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
+        var payload = AlerceFixtures.deliveryPayload();
+        payload.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(Map.of("code", Map.of("unexpected", 1), "number", "E-1")));
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(payload)));
+        payload.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(Map.of("code", "E-1", "number", false)));
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(payload)));
         assertTrue(transport.calls.isEmpty());
     }
 
@@ -293,5 +316,21 @@ class AlerceDeliveryHandlerTest {
         assertFalse(trace.contains(Base64.getEncoder().encodeToString(
                 "order-user:order-pass".getBytes(StandardCharsets.UTF_8))), trace);
         assertTrue(trace.contains("<redacted>"), trace);
+    }
+
+    @Test
+    void redactsEchoedOrderCredentialsFromRejectionAndTrace() {
+        transport.reply("enviaOrden", 400, """
+                {"message":"Expedicion no existe: 6d6aef96083aab8230a81d6c0d8dc27c",
+                 "details":["order-pass", "s33d"], "TOKEN":"unexpected-token"}
+                """);
+        JobHttpTrace.begin();
+
+        AlerceCallException error = assertThrows(AlerceCallException.class, this::handleDefault);
+        String diagnostic = error.getMessage() + JobHttpTrace.end();
+        assertTrue(diagnostic.contains("Expedicion no existe"));
+        for (String secret : List.of("6d6aef96083aab8230a81d6c0d8dc27c", "order-pass", "s33d", "unexpected-token")) {
+            assertFalse(diagnostic.contains(secret));
+        }
     }
 }

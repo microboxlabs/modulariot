@@ -7,11 +7,16 @@ import { DRAFT_TAG, TAG } from "@/features/symptoms/maintainer/catalog-card";
 import { ago } from "@/features/symptoms/maintainer/catalog-format";
 import { stateLabel } from "@/features/symptoms/maintainer/symptom-labels";
 import { MUTED } from "@/features/symptoms/maintainer/ui/card";
-import { STATES, StatePill } from "@/features/symptoms/maintainer/ui/state";
-import CatalogTable from "@/features/common/components/catalog-table";
+import { StatePill } from "@/features/symptoms/maintainer/ui/state";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
+import FilteredCards, {
+  useColumnFilterState,
+} from "@/features/common/components/base-table/filtered-cards";
 import ChannelIcon from "./channel-icon";
 import { useConversationRules, useEventCatalog } from "./conversations-api";
-import type { EventTypeInfo, RuleSummary } from "./conversations-types";
+import type { RuleSummary } from "./conversations-types";
 import { channelLabel, eventFullLabel, triggerSummary } from "./rule-model";
 import { useSymptomNames } from "./use-symptom-names";
 
@@ -29,65 +34,7 @@ export function stepsText(n: number, d: I18nRecord) {
   return n === 1 ? tr("oneStep", d) : tr("stepsCount", d, { n: String(n) });
 }
 
-export type RuleFilterKey = "state" | "event" | "channel";
-export type RuleFilters = Record<RuleFilterKey, string>;
 export type RulesLayout = "cards" | "list";
-
-export const NO_RULE_FILTERS: RuleFilters = {
-  state: "",
-  event: "",
-  channel: "",
-};
-
-/** The filter chips over the rules: their options come from the rules there are. */
-export function ruleFilterDefs(
-  rules: RuleSummary[],
-  catalog: EventTypeInfo[] | undefined,
-  d: I18nRecord
-): { key: RuleFilterKey; label: string; options: string[] }[] {
-  const events = rules.flatMap((r) =>
-    r.trigger?.event ? [eventFullLabel(r.trigger.event, d, catalog)] : []
-  );
-  const channels = rules.flatMap((r) =>
-    (r.channels ?? []).map((c) => channelLabel(c, d))
-  );
-  return [
-    {
-      key: "state",
-      label: tr("filterState", d),
-      options: [...STATES].reverse().map((s) => stateLabel(s, d)),
-    },
-    {
-      key: "event",
-      label: tr("filterEvent", d),
-      options: [...new Set(events)],
-    },
-    {
-      key: "channel",
-      label: tr("filterChannel", d),
-      options: [...new Set(channels)],
-    },
-  ];
-}
-
-export function rulePasses(
-  rule: RuleSummary,
-  f: RuleFilters,
-  d: I18nRecord,
-  catalog?: EventTypeInfo[]
-) {
-  if (f.state && stateLabel(rule.state, d) !== f.state) return false;
-  if (f.event) {
-    const event = rule.trigger?.event;
-    if (!event || eventFullLabel(event, d, catalog) !== f.event) return false;
-  }
-  if (
-    f.channel &&
-    !(rule.channels ?? []).some((c) => channelLabel(c, d) === f.channel)
-  )
-    return false;
-  return true;
-}
 
 /** The channels a rule uses, as icons. */
 export function ChannelIcons({
@@ -190,101 +137,105 @@ export function RuleCard({
   );
 }
 
-/** A rule as a table row; its name opens it. */
-export function RuleRow({
-  rule,
-  summary,
-  href,
+function ruleColumns({
+  summaryOf,
+  lang,
   d,
 }: Readonly<{
-  rule: RuleSummary;
-  summary: string;
-  href: string;
+  summaryOf: (r: RuleSummary) => string;
+  lang: string;
   d: I18nRecord;
-}>) {
-  return (
-    <tr className="border-t border-gray-100 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50">
-      <td className="px-4 py-2.5">
+}>): BaseTableColumn<RuleSummary>[] {
+  return [
+    {
+      key: "rule",
+      label: tr("colRule", d),
+      filter: "search",
+      value: (rule) => rule.name,
+      render: (rule) => (
         <div className="flex items-center gap-2">
           <Link
-            href={href}
+            href={ruleHref(lang, rule.id)}
             className="text-sm font-medium text-gray-900 hover:underline dark:text-white"
           >
             {rule.name}
           </Link>
           {rule.hasDraft && <DraftBadge d={d} />}
         </div>
-      </td>
-      <td className="px-4 py-2.5">{summary}</td>
-      <td className="whitespace-nowrap px-4 py-2.5">
-        {stepsText(rule.stepsCount, d)}
-      </td>
-      <td className="px-4 py-2.5">
-        <ChannelIcons channels={rule.channels ?? []} d={d} />
-      </td>
-      <td className="px-4 py-2.5">
-        <StatePill state={rule.state} d={d} />
-      </td>
-      <td className={`whitespace-nowrap px-4 py-2.5 ${MUTED}`}>
-        {versionText(rule, d)}
-      </td>
-    </tr>
-  );
+      ),
+    },
+    {
+      key: "when",
+      label: tr("colWhen", d),
+      filter: "search",
+      value: (rule) => summaryOf(rule),
+    },
+    {
+      key: "steps",
+      label: tr("colSteps", d),
+      filter: "options",
+      value: (rule) => stepsText(rule.stepsCount, d),
+      render: (rule) => (
+        <span className="whitespace-nowrap">
+          {stepsText(rule.stepsCount, d)}
+        </span>
+      ),
+    },
+    {
+      key: "channels",
+      label: tr("colChannels", d),
+      filter: "options",
+      sortable: false,
+      // The channels by name, to pick among; the cell shows their icons.
+      value: (rule) =>
+        (rule.channels ?? []).map((c) => channelLabel(c, d)).join(", "),
+      values: (rule) => (rule.channels ?? []).map((c) => channelLabel(c, d)),
+      render: (rule) => <ChannelIcons channels={rule.channels ?? []} d={d} />,
+    },
+    {
+      key: "state",
+      label: tr("filterState", d),
+      filter: "options",
+      value: (rule) => stateLabel(rule.state, d),
+      render: (rule) => <StatePill state={rule.state} d={d} />,
+    },
+    {
+      key: "version",
+      label: tr("colVersion", d),
+      filter: "options",
+      value: (rule) => versionText(rule, d),
+      render: (rule) => (
+        <span className={`whitespace-nowrap ${MUTED}`}>
+          {versionText(rule, d)}
+        </span>
+      ),
+    },
+  ];
 }
 
-function RulesTable({
-  rules,
-  summaryOf,
-  lang,
-  d,
-}: Readonly<{
-  rules: RuleSummary[];
-  summaryOf: (r: RuleSummary) => string;
-  lang: string;
-  d: I18nRecord;
-}>) {
-  return (
-    <CatalogTable
-      columns={[
-        tr("colRule", d),
-        tr("colWhen", d),
-        tr("colSteps", d),
-        tr("colChannels", d),
-        tr("filterState", d),
-        tr("colVersion", d),
-      ]}
-    >
-      {rules.map((r) => (
-        <RuleRow
-          key={r.id}
-          rule={r}
-          summary={summaryOf(r)}
-          href={ruleHref(lang, r.id)}
-          d={d}
-        />
-      ))}
-    </CatalogTable>
-  );
-}
-
-/** "Reglas": the rules that pass the filters, as cards or as a table. */
+/**
+ * "Reglas", as cards or as a table: both filter from the same columns, the
+ * table in its header, the cards in a card of filters over them.
+ */
 export default function RulesTab({
   lang,
-  filters,
   layout,
   d,
+  rootDict,
 }: Readonly<{
   lang: string;
-  filters: RuleFilters;
   layout: RulesLayout;
   d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
 }>) {
   const { data: rules, error, isLoading } = useConversationRules();
   const { data: catalog } = useEventCatalog();
   const symptomName = useSymptomNames();
-  const shown = (rules ?? []).filter((r) => rulePasses(r, filters, d, catalog));
   const summaryOf = (r: RuleSummary) =>
     triggerSummary(r.trigger, d, symptomName, catalog);
+  const state = useColumnFilterState();
+  const columns = ruleColumns({ summaryOf, lang, d });
 
   return (
     <div className="flex flex-col gap-4">
@@ -301,32 +252,52 @@ export default function RulesTab({
           {tr("noRules", d)}
         </p>
       )}
-      {rules && rules.length > 0 && shown.length === 0 && (
-        <p className={`py-10 text-center text-sm ${MUTED}`}>
-          {tr("rulesEmptyFiltered", d)}
-        </p>
+      {rules && rules.length > 0 && layout === "cards" && (
+        <FilteredCards
+          label={tr("tabRules", d)}
+          columns={columns}
+          rows={rules}
+          dictionary={rootDict}
+          state={state}
+          noMatches={
+            <p className={`py-10 text-center text-sm ${MUTED}`}>
+              {tr("rulesEmptyFiltered", d)}
+            </p>
+          }
+        >
+          {(shown) => (
+            <div className={RULE_CARD_GRID}>
+              {shown.map((r) => (
+                <RuleCard
+                  key={r.id}
+                  rule={r}
+                  event={
+                    r.trigger?.event
+                      ? eventFullLabel(r.trigger.event, d, catalog)
+                      : ""
+                  }
+                  summary={summaryOf(r)}
+                  href={ruleHref(lang, r.id)}
+                  lang={lang}
+                  d={d}
+                />
+              ))}
+            </div>
+          )}
+        </FilteredCards>
       )}
-      {shown.length > 0 && layout === "cards" && (
-        <div className={RULE_CARD_GRID}>
-          {shown.map((r) => (
-            <RuleCard
-              key={r.id}
-              rule={r}
-              event={
-                r.trigger?.event
-                  ? eventFullLabel(r.trigger.event, d, catalog)
-                  : ""
-              }
-              summary={summaryOf(r)}
-              href={ruleHref(lang, r.id)}
-              lang={lang}
-              d={d}
-            />
-          ))}
-        </div>
-      )}
-      {shown.length > 0 && layout === "list" && (
-        <RulesTable rules={shown} summaryOf={summaryOf} lang={lang} d={d} />
+      {rules && rules.length > 0 && layout === "list" && (
+        <BaseTable
+          label={tr("tabRules", d)}
+          columns={columns}
+          rows={rules}
+          rowKey={(rule) => rule.id}
+          dictionary={rootDict}
+          emptyLabel={tr("rulesEmptyFiltered", d)}
+          striped
+          dense
+          controlled={state}
+        />
       )}
     </div>
   );

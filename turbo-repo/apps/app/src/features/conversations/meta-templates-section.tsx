@@ -10,7 +10,12 @@ import {
 } from "flowbite-react";
 import { HiPlus, HiTrash, HiX } from "react-icons/hi";
 import { BrandLogo } from "@/features/common/components/brand-logo";
-import CatalogTable from "@/features/common/components/catalog-table";
+import FilteredCards, {
+  useColumnFilterState,
+} from "@/features/common/components/base-table/filtered-cards";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import { findCredentialType } from "@/features/credentials/credential.types";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -483,15 +488,12 @@ export function MetaTemplateEditor({
   );
 }
 
+/** The bar's one filter: the template to open. State and category filter from the header, in the table or the cards. */
 export type MetaFilters = {
-  status: string;
-  category: string;
   template: string;
 };
 
 export const NO_META_FILTERS: MetaFilters = {
-  status: "",
-  category: "",
   template: "",
 };
 
@@ -500,34 +502,16 @@ export function metaTemplateLabel(t: MetaTemplate) {
   return `${t.name} · ${t.language}`;
 }
 
-function metaPasses(t: MetaTemplate, f: MetaFilters, d: I18nRecord) {
-  if (f.status && metaStatusLabel(t.status, d) !== f.status) return false;
-  return !f.category || categoryLabel(t.category, d) === f.category;
-}
-
-/** The header filters: state and category narrow the list, and the template filter opens one. */
+/** The template filter, which opens one: it offers every template. */
 export function metaFilterDefs(
   templates: MetaTemplate[],
-  f: MetaFilters,
   d: I18nRecord
 ): { key: keyof MetaFilters; label: string; options: string[] }[] {
   return [
     {
-      key: "status",
-      label: tr("filterState", d),
-      options: [...new Set(templates.map((t) => metaStatusLabel(t.status, d)))],
-    },
-    {
-      key: "category",
-      label: tr("metaCategory", d),
-      options: [...new Set(templates.map((t) => categoryLabel(t.category, d)))],
-    },
-    {
       key: "template",
       label: tr("colTemplate", d),
-      options: templates
-        .filter((t) => metaPasses(t, f, d))
-        .map(metaTemplateLabel),
+      options: templates.map(metaTemplateLabel),
     },
   ];
 }
@@ -606,64 +590,68 @@ function MetaTemplateCard({
   );
 }
 
-function MetaTemplatesTable({
-  templates,
+function metaColumns({
   d,
   onOpen,
 }: Readonly<{
-  templates: MetaTemplate[];
   d: I18nRecord;
   onOpen: (t: MetaTemplate) => void;
-}>) {
-  return (
-    <CatalogTable
-      columns={[
-        tr("colTemplate", d),
-        tr("metaLanguage", d),
-        tr("metaCategory", d),
-        tr("filterState", d),
-      ]}
-    >
-      {templates.map((t) => (
-        <tr
-          key={t.id}
-          className="border-t border-gray-100 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50"
-        >
-          <td className="px-4 py-2.5">
-            <div className="flex items-center gap-3">
-              <WhatsAppMark size={24} />
-              <div className="min-w-0">
-                <button
-                  type="button"
-                  onClick={() => onOpen(t)}
-                  className="text-left font-mono text-sm font-medium text-gray-900 hover:underline dark:text-white"
-                >
-                  {t.name}
-                </button>
-                <div className="line-clamp-1 max-w-xl text-xs text-gray-600 dark:text-gray-300">
-                  {t.body || "—"}
-                </div>
-                {t.status === "REJECTED" && t.rejectedReason && (
-                  <div className="text-xs text-red-600 dark:text-red-400">
-                    {t.rejectedReason}
-                  </div>
-                )}
-              </div>
+}>): BaseTableColumn<MetaTemplate>[] {
+  return [
+    {
+      key: "template",
+      label: tr("colTemplate", d),
+      filter: "search",
+      // The name orders; the search also finds the text.
+      value: (t) => `${t.name} ${t.body ?? ""}`,
+      render: (t) => (
+        <div className="flex items-center gap-3">
+          <WhatsAppMark size={24} />
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={() => onOpen(t)}
+              className="text-left font-mono text-sm font-medium text-gray-900 hover:underline dark:text-white"
+            >
+              {t.name}
+            </button>
+            <div className="line-clamp-1 max-w-xl text-xs text-gray-600 dark:text-gray-300">
+              {t.body || "—"}
             </div>
-          </td>
-          <td className={`whitespace-nowrap px-4 py-2.5 font-mono ${MUTED}`}>
-            {t.language}
-          </td>
-          <td className="whitespace-nowrap px-4 py-2.5">
-            {categoryLabel(t.category, d)}
-          </td>
-          <td className="px-4 py-2.5">
-            <MetaStatusChip status={t.status} d={d} />
-          </td>
-        </tr>
-      ))}
-    </CatalogTable>
-  );
+            {t.status === "REJECTED" && t.rejectedReason && (
+              <div className="text-xs text-red-600 dark:text-red-400">
+                {t.rejectedReason}
+              </div>
+            )}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "language",
+      label: tr("metaLanguage", d),
+      filter: "options",
+      value: (t) => t.language,
+      render: (t) => (
+        <span className={`whitespace-nowrap font-mono ${MUTED}`}>
+          {t.language}
+        </span>
+      ),
+    },
+    {
+      key: "category",
+      label: tr("metaCategory", d),
+      filter: "options",
+      value: (t) => categoryLabel(t.category, d),
+    },
+    {
+      key: "status",
+      label: tr("filterState", d),
+      filter: "options",
+      value: (t) => metaStatusLabel(t.status, d),
+      render: (t) => <MetaStatusChip status={t.status} d={d} />,
+    },
+  ];
 }
 
 /**
@@ -677,6 +665,7 @@ export default function MetaTemplatesSection({
   layout,
   creating,
   onOpen,
+  rootDict,
 }: Readonly<{
   canWrite: boolean;
   d: I18nRecord;
@@ -686,8 +675,11 @@ export default function MetaTemplatesSection({
   creating: boolean;
   /** Opens a template's editor; null goes back to the catalog. */
   onOpen: (template: MetaTemplate | null) => void;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
 }>) {
   const { data: templates, error, isLoading } = useMetaTemplates();
+  const state = useColumnFilterState();
   const shown =
     templates?.find((t) => metaTemplateLabel(t) === filters.template) ?? null;
 
@@ -719,25 +711,46 @@ export default function MetaTemplatesSection({
       </p>
     );
   }
-  const visible = (templates ?? []).filter((t) => metaPasses(t, filters, d));
-  if (visible.length === 0) {
+  const rows = templates ?? [];
+  const columns = metaColumns({ d, onOpen });
+  if (layout === "list") {
     return (
-      <p className={`py-10 text-center text-sm ${MUTED}`}>
-        {tr("templatesEmptyFiltered", d)}
-      </p>
+      <BaseTable
+        label={tr("metaTemplatesList", d)}
+        columns={columns}
+        rows={rows}
+        rowKey={(t) => t.id}
+        dictionary={rootDict}
+        emptyLabel={tr("templatesEmptyFiltered", d)}
+        striped
+        dense
+        controlled={state}
+      />
     );
   }
-  if (layout === "list") {
-    return <MetaTemplatesTable templates={visible} d={d} onOpen={onOpen} />;
-  }
   return (
-    <section
-      aria-label={tr("metaTemplatesList", d)}
-      className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3"
+    <FilteredCards
+      label={tr("metaTemplatesList", d)}
+      columns={columns}
+      rows={rows}
+      dictionary={rootDict}
+      state={state}
+      noMatches={
+        <p className={`py-10 text-center text-sm ${MUTED}`}>
+          {tr("templatesEmptyFiltered", d)}
+        </p>
+      }
     >
-      {visible.map((t) => (
-        <MetaTemplateCard key={t.id} template={t} d={d} onOpen={onOpen} />
-      ))}
-    </section>
+      {(visible) => (
+        <section
+          aria-label={tr("metaTemplatesList", d)}
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3"
+        >
+          {visible.map((t) => (
+            <MetaTemplateCard key={t.id} template={t} d={d} onOpen={onOpen} />
+          ))}
+        </section>
+      )}
+    </FilteredCards>
   );
 }

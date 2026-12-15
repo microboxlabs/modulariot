@@ -6,7 +6,12 @@ import { tr } from "@/features/i18n/tr.service";
 import { TAG } from "@/features/symptoms/maintainer/catalog-card";
 import { ago } from "@/features/symptoms/maintainer/catalog-format";
 import { MUTED } from "@/features/symptoms/maintainer/ui/card";
-import CatalogTable from "@/features/common/components/catalog-table";
+import FilteredCards, {
+  useColumnFilterState,
+} from "@/features/common/components/base-table/filtered-cards";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import ChannelIcon from "./channel-icon";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import { useConversationTemplates } from "./conversations-api";
@@ -146,73 +151,92 @@ export function TemplateCard({
   );
 }
 
-function TemplatesTable({
-  templates,
+function templateColumns({
   lang,
   d,
   readOnly = false,
 }: Readonly<{
-  templates: ConversationTemplate[];
   lang: string;
   d: I18nRecord;
   readOnly?: boolean;
-}>) {
-  return (
-    <CatalogTable
-      columns={[
-        tr("colTemplate", d),
-        tr("colChannels", d),
-        tr("usedBy", d),
-        tr("colVersion", d),
-      ]}
-    >
-      {templates.map((t) => (
-        <tr
-          key={t.key}
-          className="border-t border-gray-100 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50"
-        >
-          <td className="px-4 py-2.5">
-            {readOnly ? (
-              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                {t.name}
-              </span>
-            ) : (
-              <Link
-                href={platformTemplateHref(lang, t.key)}
-                className="text-sm font-medium text-gray-900 hover:underline dark:text-white"
-              >
-                {t.name}
-              </Link>
-            )}
-            <div className={`font-mono ${MUTED}`}>
-              {t.key} · {ownerText(t, d)}
-            </div>
-          </td>
-          <td className="px-4 py-2.5">
-            <span className="flex items-center gap-1">
-              {channelsOf(t).map((c) => (
-                <ChannelIcon
-                  key={c}
-                  channel={c}
-                  label={channelLabel(c, d)}
-                  size={6}
-                />
-              ))}
+}>): BaseTableColumn<ConversationTemplate>[] {
+  return [
+    {
+      key: "template",
+      label: tr("colTemplate", d),
+      filter: "search",
+      // The name orders; the search also finds the key and whose it is.
+      value: (t) => `${t.name} ${t.key} ${ownerText(t, d)}`,
+      render: (t) => (
+        <div className="min-w-0">
+          {readOnly ? (
+            <span className="text-sm font-medium text-gray-900 dark:text-white">
+              {t.name}
             </span>
-          </td>
-          <td className="px-4 py-2.5">
-            <div className="whitespace-nowrap">{usedByText(t, d)}</div>
-            {usedByNames(t) && (
-              <div className={`text-xs ${MUTED}`}>{usedByNames(t)}</div>
-            )}
-          </td>
-          <td className={`whitespace-nowrap px-4 py-2.5 font-mono ${MUTED}`}>
-            {versionText(t)}
-          </td>
-        </tr>
-      ))}
-    </CatalogTable>
-  );
+          ) : (
+            <Link
+              href={platformTemplateHref(lang, t.key)}
+              className="text-sm font-medium text-gray-900 hover:underline dark:text-white"
+            >
+              {t.name}
+            </Link>
+          )}
+          <div className={`font-mono text-xs ${MUTED}`}>
+            {t.key} · {ownerText(t, d)}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "channels",
+      label: tr("colChannels", d),
+      filter: "options",
+      sortable: false,
+      value: (t) =>
+        channelsOf(t)
+          .map((c) => channelLabel(c, d))
+          .join(", "),
+      values: (t) => channelsOf(t).map((c) => channelLabel(c, d)),
+      render: (t) => (
+        <span className="flex items-center gap-1">
+          {channelsOf(t).map((c) => (
+            <ChannelIcon
+              key={c}
+              channel={c}
+              label={channelLabel(c, d)}
+              size={6}
+            />
+          ))}
+        </span>
+      ),
+    },
+    {
+      key: "used_by",
+      label: tr("usedBy", d),
+      filter: "search",
+      // How many rules use it orders; the search finds them by name.
+      value: (t) => `${t.usedBy?.length ?? 0} ${usedByNames(t)}`,
+      render: (t) => (
+        <div>
+          <div className="whitespace-nowrap">{usedByText(t, d)}</div>
+          {usedByNames(t) && (
+            <div className={`text-xs ${MUTED}`}>{usedByNames(t)}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "version",
+      label: tr("colVersion", d),
+      filter: "options",
+      value: (t) => versionText(t),
+      render: (t) => (
+        <span className={`whitespace-nowrap font-mono ${MUTED}`}>
+          {versionText(t)}
+        </span>
+      ),
+    },
+  ];
 }
 
 /**
@@ -221,22 +245,22 @@ function TemplatesTable({
  * with its rules that use it.
  */
 export default function MessageTemplatesPanel({
-  channel,
   layout,
   lang,
   d,
+  rootDict,
 }: Readonly<{
-  channel: string;
   layout: CatalogLayout;
   lang: string;
   d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
 }>) {
   // Every template opens its page; one the caller cannot change opens read-only there.
   const { data, error, isLoading } = useConversationTemplates();
   const all = data ?? [];
-  const shown = all.filter(
-    (t) => !channel || channelsOf(t).some((c) => channelLabel(c, d) === channel)
-  );
+  const state = useColumnFilterState();
+  const columns = templateColumns({ lang, d });
   return (
     <>
       {error && (
@@ -245,22 +269,49 @@ export default function MessageTemplatesPanel({
         </p>
       )}
       {isLoading && <p className={`text-sm ${MUTED}`}>{tr("loading", d)}</p>}
-      {data && shown.length === 0 && (
+      {data && all.length === 0 && layout === "cards" && (
         <p className={`py-10 text-center text-sm ${MUTED}`}>
-          {all.length === 0
-            ? tr("noTemplates", d)
-            : tr("templatesEmptyFiltered", d)}
+          {tr("noTemplates", d)}
         </p>
       )}
-      {shown.length > 0 && layout === "cards" && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((t) => (
-            <TemplateCard key={t.key} t={t} lang={lang} d={d} />
-          ))}
-        </div>
+      {all.length > 0 && layout === "cards" && (
+        <FilteredCards
+          label={tr("templatesTitle", d)}
+          columns={columns}
+          rows={all}
+          dictionary={rootDict}
+          state={state}
+          noMatches={
+            <p className={`py-10 text-center text-sm ${MUTED}`}>
+              {tr("templatesEmptyFiltered", d)}
+            </p>
+          }
+        >
+          {(shown) => (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              {shown.map((t) => (
+                <TemplateCard key={t.key} t={t} lang={lang} d={d} />
+              ))}
+            </div>
+          )}
+        </FilteredCards>
       )}
-      {shown.length > 0 && layout === "list" && (
-        <TemplatesTable templates={shown} lang={lang} d={d} />
+      {data && layout === "list" && (
+        <BaseTable
+          label={tr("templatesTitle", d)}
+          columns={columns}
+          rows={all}
+          rowKey={(t) => t.key}
+          dictionary={rootDict}
+          emptyLabel={
+            all.length === 0
+              ? tr("noTemplates", d)
+              : tr("templatesEmptyFiltered", d)
+          }
+          striped
+          dense
+          controlled={state}
+        />
       )}
     </>
   );

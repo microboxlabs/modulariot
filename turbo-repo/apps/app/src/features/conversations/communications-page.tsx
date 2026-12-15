@@ -42,11 +42,7 @@ import {
   sectionOf,
   sectionsFor,
 } from "./communications-sections";
-import {
-  useConversationRules,
-  useEventCatalog,
-  useMetaTemplates,
-} from "./conversations-api";
+import { useConversationRules, useMetaTemplates } from "./conversations-api";
 import MetaTemplatesSection, {
   type MetaFilters,
   metaFilterDefs,
@@ -57,21 +53,13 @@ import MetaTemplatesSection, {
 import MessageTemplatesPanel, {
   NEW_TEMPLATE,
   platformTemplateHref,
-  TEMPLATE_CHANNELS,
 } from "./platform-templates-catalog";
-import { channelLabel } from "./rule-model";
 import LayoutToggle from "@/features/common/components/layout-toggle";
 import NewRuleModal, {
   type NewRulePrefill,
   prefillFrom,
 } from "./new-rule-modal";
-import RulesTab, {
-  NO_RULE_FILTERS,
-  ruleHref,
-  type RuleFilters,
-  ruleFilterDefs,
-  type RulesLayout,
-} from "./rules-tab";
+import RulesTab, { ruleHref, type RulesLayout } from "./rules-tab";
 
 type FilterDef = { key: string; label: string; options: string[] };
 
@@ -82,8 +70,15 @@ type FilterDef = { key: string; label: string; options: string[] };
 export default function CommunicationsPage({
   dict,
   connectionsDict,
+  rootDict,
   lang,
-}: Readonly<{ dict: I18nRecord; connectionsDict: I18nRecord; lang: string }>) {
+}: Readonly<{
+  dict: I18nRecord;
+  connectionsDict: I18nRecord;
+  /** The whole dictionary, for the tables' own words. */
+  rootDict: I18nRecord;
+  lang: string;
+}>) {
   const d = dict?.communications as I18nRecord;
   const router = useRouter();
   const pathname = usePathname();
@@ -97,12 +92,9 @@ export default function CommunicationsPage({
   const canConfigureChannels =
     activeOrg?.role === "OWNER" || activeOrg?.role === "PLATFORM_OWNER";
   const { data: rules } = useConversationRules();
-  const { data: catalog } = useEventCatalog();
-  const [ruleFilters, setRuleFilters] = useState<RuleFilters>(NO_RULE_FILTERS);
   const [activityFilters, setActivityFilters] =
     useState<ActivityFilters>(NO_ACTIVITY_FILTERS);
   const [layout, setLayout] = useState<RulesLayout>("cards");
-  const [templateChannel, setTemplateChannel] = useState("");
   const { data: metaTemplates } = useMetaTemplates(section === "meta");
   const [metaFilters, setMetaFilters] = useState<MetaFilters>(NO_META_FILTERS);
   const [metaNew, setMetaNew] = useState(false);
@@ -186,29 +178,9 @@ export default function CommunicationsPage({
         set: (k, v) => setActivityFilters({ ...activityFilters, [k]: v }),
       };
     }
-    if (section === "rules") {
-      return {
-        defs: ruleFilterDefs(rules ?? [], catalog, d),
-        value: (k) => ruleFilters[k as keyof RuleFilters],
-        set: (k, v) => setRuleFilters({ ...ruleFilters, [k]: v }),
-      };
-    }
-    if (section === "templates") {
-      return {
-        defs: [
-          {
-            key: "channel",
-            label: tr("filterChannel", d),
-            options: TEMPLATE_CHANNELS.map((c) => channelLabel(c, d)),
-          },
-        ],
-        value: () => templateChannel,
-        set: (_, v) => setTemplateChannel(v),
-      };
-    }
     if (section === "meta") {
       return {
-        defs: metaFilterDefs(metaTemplates ?? [], metaFilters, d),
+        defs: metaFilterDefs(metaTemplates ?? [], d),
         value: (k) => metaFilters[k as keyof MetaFilters],
         set: (k, v) => {
           setMetaNew(false);
@@ -223,6 +195,10 @@ export default function CommunicationsPage({
   const metaCatalog = section === "meta" && !metaNew && !metaFilters.template;
   const catalogLayout =
     section === "rules" || section === "templates" || metaCatalog;
+  // The catalogs filter from their headers, in the table or in a card over the
+  // cards, so the bar keeps only what they lack: the Meta template to open.
+  // Activity is filtered by the server.
+  const barDefs = bar?.defs ?? [];
   // Until the scope is known (still loading, or the read failed), render nothing rather than the organization's sections.
   if (!activeOrg) return null;
 
@@ -236,8 +212,8 @@ export default function CommunicationsPage({
       description={tr("description", d)}
       filters={
         bar &&
-        bar.defs.length > 0 &&
-        bar.defs.map((f) => (
+        barDefs.length > 0 &&
+        barDefs.map((f) => (
           <FilterChip
             key={`${section}-${f.key}`}
             label={f.label}
@@ -297,17 +273,22 @@ export default function CommunicationsPage({
         />
         <div className="-m-1 flex min-h-0 flex-col gap-4 p-1 md:overflow-y-auto">
           {section === "rules" && (
-            <RulesTab lang={lang} filters={ruleFilters} layout={layout} d={d} />
+            <RulesTab lang={lang} layout={layout} d={d} rootDict={rootDict} />
           )}
           {section === "activity" && (
-            <ActivityTab lang={lang} filters={activityFilters} d={d} />
+            <ActivityTab
+              lang={lang}
+              filters={activityFilters}
+              d={d}
+              rootDict={rootDict}
+            />
           )}
           {section === "templates" && (
             <MessageTemplatesPanel
-              channel={templateChannel}
               layout={layout}
               lang={lang}
               d={d}
+              rootDict={rootDict}
             />
           )}
           {section === "meta" && (
@@ -317,6 +298,7 @@ export default function CommunicationsPage({
               layout={layout}
               filters={metaFilters}
               creating={metaNew}
+              rootDict={rootDict}
               onOpen={(t) => {
                 setMetaNew(false);
                 setMetaFilters({

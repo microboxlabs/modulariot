@@ -79,7 +79,13 @@ const dict = es.pages.userSettings as unknown as I18nRecord;
 
 async function deleteFirstContact() {
   const user = userEvent.setup();
-  render(<ContactBookPageContent dict={dict} lang="es" />);
+  render(
+    <ContactBookPageContent
+      dict={dict}
+      rootDict={es as unknown as I18nRecord}
+      lang="es"
+    />
+  );
   await user.click(screen.getByRole("button", { name: "Acciones" }));
   await user.click(screen.getByText("Eliminar contacto"));
 }
@@ -100,7 +106,13 @@ describe("ContactBookPageContent — delete", () => {
       tags: ["Night shift"],
     });
     const user = userEvent.setup();
-    render(<ContactBookPageContent dict={dict} lang="es" />);
+    render(
+      <ContactBookPageContent
+        dict={dict}
+        rootDict={es as unknown as I18nRecord}
+        lang="es"
+      />
+    );
     await user.click(
       await screen.findByRole("button", { name: "Save linked contact" })
     );
@@ -125,7 +137,13 @@ describe("ContactBookPageContent — delete", () => {
         })
       );
       const user = userEvent.setup();
-      render(<ContactBookPageContent dict={dict} lang="es" />);
+      render(
+        <ContactBookPageContent
+          dict={dict}
+          rootDict={es as unknown as I18nRecord}
+          lang="es"
+        />
+      );
       if (action === "create") {
         await user.click(
           screen.getByRole("button", {

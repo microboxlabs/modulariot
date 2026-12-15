@@ -22,6 +22,7 @@ export default async function CommunicationsSettingsPage({
         <CommunicationsPage
           dict={userSettings}
           connectionsDict={connectionsDict ?? {}}
+          rootDict={dictionary as unknown as I18nRecord}
           lang={lang}
         />
       </Suspense>

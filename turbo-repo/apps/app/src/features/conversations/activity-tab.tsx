@@ -1,7 +1,10 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { HiChevronDown, HiChevronRight } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { MUTED } from "@/features/symptoms/maintainer/ui/card";
@@ -113,93 +116,121 @@ function RunMessages({
   );
 }
 
-/** The runs as rows; a row opens to its messages. */
+function runStep(run: ConversationRun, d: I18nRecord) {
+  return run.status === "WAITING"
+    ? tr("runNextStep", d, { n: String(run.step + 1) })
+    : tr("runStepsDone", d, { n: String(run.step) });
+}
+
+/**
+ * The runs in the app's table, filtered from its headers; a row opens under
+ * it to its messages, and to the error that stopped it.
+ */
 export function RunsTable({
   runs,
   lang,
   d,
-}: Readonly<{ runs: ConversationRun[]; lang: string; d: I18nRecord }>) {
+  rootDict,
+  emptyLabel,
+}: Readonly<{
+  runs: ConversationRun[];
+  lang: string;
+  d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
+  emptyLabel?: string;
+}>) {
   const [open, setOpen] = useState<string | null>(null);
+  const columns: BaseTableColumn<ConversationRun>[] = [
+    {
+      key: "time",
+      label: tr("colTime", d),
+      filter: "date",
+      value: (run) => run.createdAt ?? null,
+      render: (run) => {
+        const expanded = open === run.id;
+        return (
+          <span className="flex items-center gap-1 whitespace-nowrap">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={`run-${run.id}-messages`}
+              aria-label={tr("runMessages", d, { rule: run.ruleName })}
+              className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
+              onClick={() => setOpen(expanded ? null : run.id)}
+            >
+              {expanded ? (
+                <HiChevronDown className="h-4 w-4" />
+              ) : (
+                <HiChevronRight className="h-4 w-4" />
+              )}
+            </button>
+            {when(run.createdAt, lang)}
+          </span>
+        );
+      },
+    },
+    {
+      key: "rule",
+      label: tr("colRule", d),
+      filter: "search",
+      value: (run) => run.ruleName,
+      render: (run) => (
+        <span>
+          <span className="text-sm font-medium text-gray-900 dark:text-white">
+            {run.ruleName}
+          </span>
+          {run.test && (
+            <span className="ml-2 rounded-full border border-violet-300 px-1.5 text-xs text-violet-700 dark:border-violet-800 dark:text-violet-300">
+              {tr("testRun", d)}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "context",
+      label: tr("colContext", d),
+      filter: "search",
+      value: (run) => contextText(run, d),
+    },
+    {
+      key: "status",
+      label: tr("colStatus", d),
+      filter: "options",
+      value: (run) => statusLabel("runStatus", run.status, d),
+      render: (run) => <RunStatusChip status={run.status} d={d} />,
+    },
+    {
+      key: "step",
+      label: tr("colStep", d),
+      filter: "options",
+      value: (run) => runStep(run, d),
+    },
+  ];
   return (
-    <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-      <table className="w-full min-w-[40rem] text-left text-sm text-gray-700 dark:text-gray-300">
-        <thead className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-gray-900 dark:text-gray-400">
-          <tr>
-            <th className="w-8 px-3 py-2">
-              <span className="sr-only">{tr("expand", d)}</span>
-            </th>
-            <th className="px-3 py-2">{tr("colTime", d)}</th>
-            <th className="px-3 py-2">{tr("colRule", d)}</th>
-            <th className="px-3 py-2">{tr("colContext", d)}</th>
-            <th className="px-3 py-2">{tr("colStatus", d)}</th>
-            <th className="px-3 py-2">{tr("colStep", d)}</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-          {runs.map((r) => {
-            const expanded = open === r.id;
-            const panelId = `run-${r.id}-messages`;
-            return (
-              <Fragment key={r.id}>
-                <tr className="hover:bg-gray-50 dark:hover:bg-gray-700/40">
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      aria-controls={panelId}
-                      aria-label={tr("runMessages", d, { rule: r.ruleName })}
-                      className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-                      onClick={() => setOpen(expanded ? null : r.id)}
-                    >
-                      {expanded ? (
-                        <HiChevronDown className="h-4 w-4" />
-                      ) : (
-                        <HiChevronRight className="h-4 w-4" />
-                      )}
-                    </button>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2">
-                    {when(r.createdAt, lang)}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="font-medium text-gray-900 dark:text-white">
-                      {r.ruleName}
-                    </span>
-                    {r.test && (
-                      <span className="ml-2 rounded-full border border-violet-300 px-1.5 text-xs text-violet-700 dark:border-violet-800 dark:text-violet-300">
-                        {tr("testRun", d)}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">{contextText(r, d)}</td>
-                  <td className="px-3 py-2">
-                    <RunStatusChip status={r.status} d={d} />
-                  </td>
-                  <td className="px-3 py-2">
-                    {r.status === "WAITING"
-                      ? tr("runNextStep", d, { n: String(r.step + 1) })
-                      : tr("runStepsDone", d, { n: String(r.step) })}
-                  </td>
-                </tr>
-                {expanded && (
-                  <tr id={panelId}>
-                    <td />
-                    <td colSpan={5} className="px-3 pt-1 pb-4">
-                      {r.lastError && (
-                        <p className="mb-2 text-xs text-red-600 dark:text-red-400">
-                          {r.lastError}
-                        </p>
-                      )}
-                      <RunMessages run={r} lang={lang} d={d} />
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <BaseTable
+      label={tr("tabActivity", d)}
+      columns={columns}
+      rows={runs}
+      rowKey={(run) => run.id}
+      dictionary={rootDict}
+      emptyLabel={emptyLabel}
+      striped
+      dense
+      rowDetail={(run) =>
+        open === run.id && (
+          <div id={`run-${run.id}-messages`}>
+            {run.lastError && (
+              <p className="mb-2 text-xs text-red-600 dark:text-red-400">
+                {run.lastError}
+              </p>
+            )}
+            <RunMessages run={run} lang={lang} d={d} />
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -238,7 +269,14 @@ export default function ActivityTab({
   lang,
   filters,
   d,
-}: Readonly<{ lang: string; filters: ActivityFilters; d: I18nRecord }>) {
+  rootDict,
+}: Readonly<{
+  lang: string;
+  filters: ActivityFilters;
+  d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
+}>) {
   const { data: rules } = useConversationRules();
   const rule =
     rules?.find((r) => ruleOption(r, rules) === filters.rule)?.id ?? null;
@@ -258,15 +296,21 @@ export default function ActivityTab({
           {tr("loadFailed", d)}
         </p>
       )}
-      {isLoading && <p className={`text-sm ${MUTED}`}>{tr("loading", d)}</p>}
-      {runs?.length === 0 && (
-        <p
-          className={`rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center text-sm dark:border-gray-600 dark:bg-gray-800 ${MUTED}`}
-        >
-          {rule || status ? tr("runsEmptyFiltered", d) : tr("noRuns", d)}
-        </p>
+      {!error && (
+        <RunsTable
+          runs={runs ?? []}
+          lang={lang}
+          d={d}
+          rootDict={rootDict}
+          emptyLabel={
+            isLoading
+              ? tr("loading", d)
+              : rule || status
+                ? tr("runsEmptyFiltered", d)
+                : tr("noRuns", d)
+          }
+        />
       )}
-      {runs && runs.length > 0 && <RunsTable runs={runs} lang={lang} d={d} />}
     </div>
   );
 }

@@ -4,8 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import ContactTable, {
   ContactCard,
   contactMethodValue,
+  rutForms,
   type ContactTableLabels,
 } from "./contact-table";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
+import es from "@/lang/es.json";
 import type { BookContact } from "./store";
 import type { ContactBadge } from "./taxonomy-store";
 
@@ -14,6 +17,7 @@ const badges: ContactBadge[] = [
   { id: "b2", name: "norte" },
 ];
 
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "es" }) }));
 vi.mock("@/features/notifications/notification", () => ({
   ShowNotification: vi.fn(),
 }));
@@ -21,8 +25,10 @@ vi.mock("@/features/notifications/notification", () => ({
 const labels: ContactTableLabels = {
   columns: {
     name: "Nombre",
+    nameOrRut: "Nombre o RUT",
     role: "Rol",
     company: "Empresa",
+    companyOrRut: "Empresa o RUT",
     badges: "Etiquetas",
     methods: "Métodos de contacto",
     actions: "Acciones",
@@ -71,6 +77,8 @@ describe("ContactTable", () => {
         labels={labels}
         onEdit={vi.fn()}
         onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     const row = screen.getByText("Persona Ejemplo").closest("tr");
@@ -117,6 +125,8 @@ describe("ContactTable", () => {
         labels={labels}
         onEdit={vi.fn()}
         onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     await user.click(
@@ -135,6 +145,8 @@ describe("ContactTable", () => {
         labels={labels}
         onEdit={vi.fn()}
         onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     expect(screen.getByText("Supervisor")).toBeInTheDocument();
@@ -150,6 +162,8 @@ describe("ContactTable", () => {
         labels={labels}
         onEdit={onEdit}
         onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     await user.click(
@@ -171,6 +185,8 @@ describe("ContactTable", () => {
         labels={labels}
         onEdit={onEdit}
         onRemove={onRemove}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     await user.click(screen.getByRole("button", { name: "Acciones" }));
@@ -193,6 +209,8 @@ describe("contact method tooltip", () => {
         labels={labels}
         onEdit={vi.fn()}
         onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     const meet = screen.getByRole("button", {
@@ -218,6 +236,8 @@ describe("contact method tooltip", () => {
         labels={labels}
         onEdit={vi.fn()}
         onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     await user.hover(
@@ -248,6 +268,8 @@ describe("contact method tooltip", () => {
         labels={labels}
         onEdit={vi.fn()}
         onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
       />
     );
     const meet = screen.getByRole("button", {
@@ -361,5 +383,21 @@ describe("ContactCard", () => {
   it("treats a phone number as a WhatsApp fallback for rules", () => {
     renderCard({ ...person, methods: ["meet"], channels: {} });
     expect(screen.queryByLabelText("Sin correo ni WhatsApp")).toBeNull();
+  });
+});
+
+describe("rutForms", () => {
+  it("writes a RUT with and without its dots, so either finds it", () => {
+    expect(rutForms("12.345.678-9")).toEqual([
+      "12.345.678-9",
+      "12345678-9",
+      "123456789",
+    ]);
+    expect(rutForms("76123456-K")).toEqual([
+      "76123456-K",
+      "76123456K",
+      "76.123.456-K",
+    ]);
+    expect(rutForms(undefined)).toEqual([]);
   });
 });

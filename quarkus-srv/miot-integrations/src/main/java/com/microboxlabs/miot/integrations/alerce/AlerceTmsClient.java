@@ -71,7 +71,7 @@ public class AlerceTmsClient {
     @Inject
     public AlerceTmsClient(
             CredentialAuthRegistry authRegistry,
-            @ConfigProperty(name = "miot.integrations.alerce-tms.timeout-seconds", defaultValue = "30")
+            @ConfigProperty(name = "miot.integrations.alerce-tms.timeout-seconds", defaultValue = "20")
                     int timeoutSeconds) {
         this(jdkTransport(HttpClient.newHttpClient(), java.time.Duration.ofSeconds(timeoutSeconds)), authRegistry);
     }

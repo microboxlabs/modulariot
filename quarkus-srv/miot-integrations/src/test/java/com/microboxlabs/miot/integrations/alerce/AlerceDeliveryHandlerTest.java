@@ -153,7 +153,7 @@ class AlerceDeliveryHandlerTest {
 
     @Test
     void skipsWhenTheLedgerAlreadyHasASucceededDeliveryForTheService() {
-        jobs.succeeded.add(AlerceFixtures.job("job-0", AlerceTms.JOB_DELIVERY, Map.of(), "listener"));
+        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
 
         JobOutcome outcome = handler.handle(job(AlerceFixtures.deliveryPayload()));
 
@@ -165,8 +165,16 @@ class AlerceDeliveryHandlerTest {
     }
 
     @Test
+    void aSkippedDeliveryDoesNotCountAsAnEarlierSend() {
+        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SKIPPED"));
+        transport.reply("enviaOrden", 200, ORDER_OK);
+
+        assertEquals(JobOutcome.SUCCEEDED, handler.handle(job(AlerceFixtures.deliveryPayload())).outcome());
+    }
+
+    @Test
     void theJobItselfDoesNotCountAsAnEarlierSend() {
-        jobs.succeeded.add(AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, Map.of(), "listener"));
+        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-1", "SUCCEEDED"));
         transport.reply("enviaOrden", 200, ORDER_OK);
 
         assertEquals(JobOutcome.SUCCEEDED, handler.handle(job(AlerceFixtures.deliveryPayload())).outcome());
@@ -174,7 +182,7 @@ class AlerceDeliveryHandlerTest {
 
     @Test
     void aManualRetrySendsEvenWhenTheLedgerHasASucceededDelivery() {
-        jobs.succeeded.add(AlerceFixtures.job("job-0", AlerceTms.JOB_DELIVERY, Map.of(), "listener"));
+        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
         transport.reply("enviaOrden", 200, ORDER_OK);
 
         JobOutcome outcome = handler.handle(

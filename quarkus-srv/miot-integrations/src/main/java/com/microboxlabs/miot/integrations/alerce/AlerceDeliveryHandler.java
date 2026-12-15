@@ -80,7 +80,8 @@ public class AlerceDeliveryHandler implements ModulithJobHandler {
     }
 
     /**
-     * Another SUCCEEDED {@code alerce_delivery} for the service, unless an operator asked for this resend. An
+     * Another {@code alerce_delivery} of the service whose last attempt SUCCEEDED, unless an operator asked for
+     * this resend. A SKIPPED report also leaves the job in state SUCCEEDED, so the state alone is not enough. An
      * unreachable ledger does not block the send.
      */
     private String earlierSuccessfulSend(AsyncJob job, String serviceCode) {
@@ -89,10 +90,11 @@ public class AlerceDeliveryHandler implements ModulithJobHandler {
         }
         try {
             List<AsyncJob> succeeded = jobs.list(job.tenantCode(), new JobQuery(
-                    JobState.SUCCEEDED.name(), serviceCode, AlerceTms.JOB_DELIVERY, null, null, null, 5, 0));
+                    JobState.SUCCEEDED.name(), serviceCode, AlerceTms.JOB_DELIVERY, null, null, null, 20, 0));
             return succeeded.stream()
+                    .filter(other -> other.id() != null && !other.id().equals(job.id()))
+                    .filter(AlerceDeliveryHandler::lastAttemptSucceeded)
                     .map(AsyncJob::id)
-                    .filter(id -> id != null && !id.equals(job.id()))
                     .findFirst()
                     .orElse(null);
         } catch (RuntimeException e) {
@@ -100,5 +102,19 @@ public class AlerceDeliveryHandler implements ModulithJobHandler {
                     job.id(), serviceCode, e.getMessage());
             return null;
         }
+    }
+
+    private static boolean lastAttemptSucceeded(AsyncJob job) {
+        List<Map<String, Object>> history = job.attemptHistory();
+        if (history == null) {
+            return false;
+        }
+        for (int i = history.size() - 1; i >= 0; i--) {
+            Object outcome = history.get(i).get("outcome");
+            if (JobOutcome.SUCCEEDED.equals(outcome) || JobOutcome.SKIPPED.equals(outcome)) {
+                return JobOutcome.SUCCEEDED.equals(outcome);
+            }
+        }
+        return false;
     }
 }

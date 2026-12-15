@@ -68,6 +68,13 @@ final class AlerceFixtures {
                 payload, JobState.RUNNING, 1, 5, null, "w", null, null, List.of(), enqueuedBy, null, null, null);
     }
 
+    /** A finished delivery of service S-100 whose last report was {@code outcome}. */
+    static AsyncJob finishedDelivery(String id, String outcome) {
+        return new AsyncJob(id, TENANT, "ecm-1", "modulith", AlerceTms.JOB_DELIVERY, "S-100", "chain-0", 1,
+                id + ":dedupe", Map.of(), JobState.SUCCEEDED, 1, 5, null, null, null, null,
+                List.of(Map.of("outcome", "FAILED"), Map.of("outcome", outcome)), "listener", null, null, null);
+    }
+
     static Map<String, Object> deliveryPayload() {
         Map<String, Object> payload = new HashMap<>();
         payload.put(AlerceTms.PAYLOAD_SERVICE_CODE, "S-100");
@@ -154,7 +161,7 @@ final class AlerceFixtures {
         }
     }
 
-    static final class FakeJobs extends AsyncJobService {
+    static class FakeJobs extends AsyncJobService {
         final List<AsyncJob> succeeded = new ArrayList<>();
         final List<JobQuery> queries = new ArrayList<>();
         RuntimeException error;

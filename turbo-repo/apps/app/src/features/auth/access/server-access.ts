@@ -22,18 +22,50 @@ async function fetchPermissions(org: string): Promise<string[]> {
   return body.permissions ?? [];
 }
 
-/** The caller's permissions in the active organization; `null` when they cannot be loaded. */
-async function loadPermissions(session: Session): Promise<string[] | null> {
-  if (!session.user) return null;
+/**
+ * The caller's permissions in the active organization. `unavailable` marks a failed read
+ * (backend down, timeout) as opposed to a real answer, so a hiccup is never taken for a denial.
+ */
+async function loadAccess(
+  session: Session
+): Promise<{ permissions: string[] | null; unavailable: boolean }> {
+  if (!session.user) return { permissions: null, unavailable: false };
   const scope = await resolveTenantScope();
-  if (!scope.resolved) return null;
+  if (!scope.resolved) {
+    return { permissions: null, unavailable: scope.response.status >= 500 };
+  }
   const org = scope.scope.activeOrg.slug;
   try {
-    return await fetchPermissions(org);
+    return { permissions: await fetchPermissions(org), unavailable: false };
   } catch (err) {
     logger.error({ err, org }, "Failed to load the caller's permissions");
-    return null;
+    return { permissions: null, unavailable: true };
   }
+}
+
+/** The caller's permissions in the active organization; `null` when they cannot be loaded. */
+async function loadPermissions(session: Session): Promise<string[] | null> {
+  return (await loadAccess(session)).permissions;
+}
+
+/** Thrown by a page gate when access could not be decided: the page's error boundary offers a retry. */
+export class AccessUnavailableError extends Error {
+  constructor() {
+    super("Access could not be verified: the backend is unavailable");
+    this.name = "AccessUnavailableError";
+  }
+}
+
+type Verdict = "allow" | "deny" | "unavailable";
+
+async function decideRule(
+  session: Session,
+  rule: AccessRule
+): Promise<Verdict> {
+  if ((rule.requiredPermissions?.length ?? 0) === 0) return "allow";
+  const { permissions, unavailable } = await loadAccess(session);
+  if (unavailable) return "unavailable";
+  return decideAccess(rule, permissions) ? "allow" : "deny";
 }
 
 /** The signed-in caller's permissions in the active organization; null without a session or when unreadable. */
@@ -82,7 +114,7 @@ export async function requirePermission(
   context?: string
 ): Promise<PermissionResult> {
   return authorize(
-    (session) => hasAccess(session, rule),
+    (session) => decideRule(session, rule),
     describeRule(rule),
     context
   );
@@ -99,7 +131,7 @@ export async function requirePlatformOwner(
 }
 
 async function authorize(
-  decide: (session: Session) => Promise<boolean>,
+  decide: (session: Session) => Promise<boolean | Verdict>,
   key: string,
   context?: string
 ): Promise<PermissionResult> {
@@ -110,8 +142,18 @@ async function authorize(
       response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
     };
   }
-  if (await decide(session)) {
+  const verdict = normalize(await decide(session));
+  if (verdict === "allow") {
     return { authorized: true, session };
+  }
+  if (verdict === "unavailable") {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        { error: "Access could not be verified" },
+        { status: 503 }
+      ),
+    };
   }
   logger.warn(
     { userEmail: session.user.email, key, context },
@@ -129,7 +171,7 @@ export async function guardPage(
   context: string
 ): Promise<void> {
   await guard(
-    (session) => hasAccess(session, rule),
+    (session) => decideRule(session, rule),
     describeRule(rule),
     context
   );
@@ -140,14 +182,21 @@ export async function guardPlatformOwnerPage(context: string): Promise<void> {
   await guard(() => isPlatformOwner(), PLATFORM_OWNER_ROLE, context);
 }
 
+function normalize(result: boolean | Verdict): Verdict {
+  if (typeof result === "string") return result;
+  return result ? "allow" : "deny";
+}
+
 async function guard(
-  decide: (session: Session) => Promise<boolean>,
+  decide: (session: Session) => Promise<boolean | Verdict>,
   key: string,
   context: string
 ): Promise<void> {
   const session = await auth();
   if (!session?.user) redirect("/sign-in");
-  if (await decide(session)) return;
+  const verdict = normalize(await decide(session));
+  if (verdict === "allow") return;
+  if (verdict === "unavailable") throw new AccessUnavailableError();
   logger.warn(
     { userEmail: session.user.email, key, context },
     "Forbidden: caller lacks the required access"

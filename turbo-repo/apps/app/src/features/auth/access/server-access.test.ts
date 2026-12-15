@@ -115,7 +115,10 @@ describe("server access", () => {
   });
 
   it("denies when the organization cannot be resolved", async () => {
-    resolveTenantScope.mockResolvedValue({ resolved: false });
+    resolveTenantScope.mockResolvedValue({
+      resolved: false,
+      response: new Response("", { status: 403 }),
+    });
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
 
@@ -171,6 +174,25 @@ describe("server access", () => {
     await expect(
       guardPage(ACCESS_RULES.finished, "/finished")
     ).resolves.toBeUndefined();
+  });
+
+  it("a failed permissions read is not a denial: guardPage throws, requirePermission answers 503", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("", { status: 502 }))
+    );
+    redirect.mockClear();
+
+    auth.mockResolvedValueOnce(freshSession());
+    await expect(guardPage(ACCESS_RULES.finished, "/finished")).rejects.toThrow(
+      "Access could not be verified"
+    );
+    expect(redirect).not.toHaveBeenCalled();
+
+    auth.mockResolvedValueOnce(freshSession());
+    const result = await requirePermission(ACCESS_RULES.finished);
+    expect(result.authorized).toBe(false);
+    if (!result.authorized) expect(result.response.status).toBe(503);
   });
 
   it("requirePlatformOwner needs a platform owner, not admin:console", async () => {

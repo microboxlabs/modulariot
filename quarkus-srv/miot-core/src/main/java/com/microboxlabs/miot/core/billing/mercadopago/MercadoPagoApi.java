@@ -9,6 +9,7 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
@@ -27,6 +28,12 @@ public interface MercadoPagoApi {
             @HeaderParam("X-Idempotency-Key") String idempotencyKey, String body);
 
     @GET
+    @Path("/preapproval/search")
+    Uni<Response> searchPreapprovals(@HeaderParam(AUTH) String authorization,
+            @QueryParam("payer_email") String payerEmail, @QueryParam("offset") int offset,
+            @QueryParam("limit") int limit);
+
+    @GET
     @Path("/preapproval/{id}")
     Uni<Response> preapproval(@HeaderParam(AUTH) String authorization, @PathParam("id") String id);
 
@@ -38,6 +45,12 @@ public interface MercadoPagoApi {
     @GET
     @Path("/authorized_payments/{id}")
     Uni<Response> authorizedPayment(@HeaderParam(AUTH) String authorization, @PathParam("id") String id);
+
+    @GET
+    @Path("/authorized_payments/search")
+    Uni<Response> searchAuthorizedPayments(@HeaderParam(AUTH) String authorization,
+            @QueryParam("preapproval_id") String subscriptionId, @QueryParam("offset") int offset,
+            @QueryParam("limit") int limit);
 
     @GET
     @Path("/v1/payments/{id}")

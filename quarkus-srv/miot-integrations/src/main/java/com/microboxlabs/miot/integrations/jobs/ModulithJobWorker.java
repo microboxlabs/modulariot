@@ -206,7 +206,7 @@ public class ModulithJobWorker {
                 detail = "Handler for " + job.jobType() + " is not configured";
                 LOG.warnf("modulith-worker: %s — job %s will retry after backoff", detail, job.id());
             } else {
-                JobOutcome handled = handler.handle(job.tenantCode(), job.payload());
+                JobOutcome handled = handler.handle(job);
                 outcome = handled.outcome();
                 detail = handled.detail();
                 result = handled.result();

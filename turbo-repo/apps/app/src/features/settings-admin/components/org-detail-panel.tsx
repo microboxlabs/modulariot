@@ -5,6 +5,7 @@ import { tr } from "@/features/i18n/tr.service";
 import { useOrgModules } from "../hooks/use-org-modules";
 import ModulesList from "./modules-list";
 import GpsWebhookCard from "../gps-webhooks/gps-webhook-card";
+import OrgProductPlanCard from "../platform/org-product-plan-card";
 import OrgServiceAccountCard from "../platform/org-service-account-card";
 import type { OrgSummary } from "../types";
 
@@ -14,6 +15,7 @@ interface OrgDetailPanelProps {
   readonly lang: string;
   /** Platform owners also manage the organization's service account here. */
   readonly isPlatformOwner: boolean;
+  readonly platformParentSlug?: string | null;
 }
 
 /**
@@ -26,6 +28,7 @@ export default function OrgDetailPanel({
   dict,
   lang,
   isPlatformOwner,
+  platformParentSlug,
 }: OrgDetailPanelProps) {
   const orgSlug = organization?.slug ?? null;
   const {
@@ -53,6 +56,14 @@ export default function OrgDetailPanel({
         dict={dict}
       />
       {isOwner && <GpsWebhookCard orgSlug={orgSlug} dict={dict} />}
+      {isPlatformOwner && platformParentSlug !== undefined && (
+        <OrgProductPlanCard
+          slug={orgSlug}
+          parentSlug={platformParentSlug}
+          dict={dict}
+          lang={lang}
+        />
+      )}
       {isPlatformOwner && (
         <OrgServiceAccountCard slug={orgSlug} dict={dict} lang={lang} />
       )}

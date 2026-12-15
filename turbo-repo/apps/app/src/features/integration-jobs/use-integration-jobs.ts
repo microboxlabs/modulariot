@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
+import useSWRInfinite from "swr/infinite";
 import type {
   AsyncJob,
   JobListFilters,
@@ -44,6 +45,81 @@ export function useIntegrationJobs(orgSlug: string | null, filters: JobListFilte
     { revalidateOnFocus: false, dedupingInterval: 5_000, keepPreviousData: true },
   );
   return { jobs: data ?? [], isLoading, error, refresh: mutate };
+}
+
+/** How many jobs the console asks for at a time. */
+export const JOBS_PAGE_SIZE = 50;
+
+/** Said on the window when the jobs changed: the paged list refreshes then. */
+const JOBS_CHANGED_EVENT = "integration-jobs-changed";
+
+/**
+ * The jobs a page at a time, for a list that loads more as it scrolls:
+ * `loadMore` asks for the next page. SWR's filtered refresh skips lists like
+ * this one, so a change to the jobs reaches it as a window event instead.
+ */
+export function useIntegrationJobPages(
+  orgSlug: string | null,
+  filters: JobListFilters,
+  total: number | null
+) {
+  const { data, error, isLoading, size, setSize, mutate } = useSWRInfinite<
+    AsyncJob[],
+    Error
+  >(
+    (index, previous: AsyncJob[] | null) => {
+      if (!orgSlug) return null;
+      if (previous && previous.length < JOBS_PAGE_SIZE) return null;
+      return [
+        JOBS_KEY,
+        orgSlug,
+        "pages",
+        ...filterKey(filters),
+        JOBS_PAGE_SIZE,
+        index,
+      ];
+    },
+    // The page's number is the key's last part.
+    (key: readonly unknown[]) =>
+      fetchJobs(orgSlug as string, {
+        ...filters,
+        limit: JOBS_PAGE_SIZE,
+        offset: (key.at(-1) as number) * JOBS_PAGE_SIZE,
+      }),
+    { revalidateOnFocus: false, revalidateFirstPage: false, dedupingInterval: 5_000 }
+  );
+
+  useEffect(() => {
+    const refresh = () => void mutate();
+    window.addEventListener(JOBS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(JOBS_CHANGED_EVENT, refresh);
+  }, [mutate]);
+
+  // A job can move between two requests: shown once.
+  const jobs = useMemo(() => {
+    const seen = new Set<string>();
+    return (data ?? []).flat().filter((job) => {
+      if (seen.has(job.id)) return false;
+      seen.add(job.id);
+      return true;
+    });
+  }, [data]);
+
+  const last = data?.at(-1);
+  const loadingMore = !isLoading && size > 0 && !!data && data[size - 1] === undefined;
+  const hasMore =
+    last !== undefined &&
+    (total === null ? last.length === JOBS_PAGE_SIZE : jobs.length < total);
+
+  return {
+    jobs,
+    isLoading,
+    loadingMore,
+    error,
+    loadMore: () => {
+      if (hasMore && !loadingMore && !isLoading) void setSize(size + 1);
+    },
+  };
 }
 
 /**
@@ -176,6 +252,7 @@ export function useRevalidateJobs(orgSlug: string | null) {
   const { mutate } = useSWRConfig();
   return useCallback(() => {
     if (!orgSlug) return;
+    window.dispatchEvent(new Event(JOBS_CHANGED_EVENT));
     void mutate(
       (key) =>
         Array.isArray(key) &&

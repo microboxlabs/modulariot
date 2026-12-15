@@ -12,7 +12,10 @@ export default async function IntegrationJobsPage({ params }: ParamsWithLang) {
     <RouteGuard path="/integrations/jobs">
       {/* LayoutContent is overflow-hidden — pages own their scroll. */}
       <div className="flex h-full w-full flex-col overflow-y-auto bg-white dark:bg-gray-900">
-        <JobConsolePageContent dict={dict ?? {}} />
+        <JobConsolePageContent
+          dict={dict ?? {}}
+          rootDict={dictionary as unknown as I18nRecord}
+        />
       </div>
     </RouteGuard>
   );

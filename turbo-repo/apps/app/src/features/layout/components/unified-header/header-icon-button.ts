@@ -6,7 +6,7 @@
  * reacts to hover; no background change and no click ring.
  */
 export const headerIconButtonClass =
-  "relative flex h-9 w-9 cursor-pointer select-none items-center justify-center rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 transition-all duration-300 hover:border-gray-300 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:border-gray-600";
+  "relative flex h-9 w-9 cursor-pointer select-none items-center justify-center rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 transition-all duration-300 hover:border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:border-gray-600 dark:focus-visible:outline-blue-400";
 
 /** Pressed/on state (harness chat open), layered over headerIconButtonClass
  * with twMerge: orange gradient, white icon. */

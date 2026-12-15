@@ -35,7 +35,10 @@ export function ColumnFilterToolbar(props: ColumnFilterToolbarProps) {
   );
 }
 
-function formatFilterValue(filter: ColumnFilter, dict: I18nRecord): string {
+export function formatFilterValue(
+  filter: ColumnFilter,
+  dict: I18nRecord
+): string {
   const { operator, value, dataType } = filter;
 
   if (operator === "isEmpty")

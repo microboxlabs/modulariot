@@ -238,6 +238,10 @@ public class AsyncJobService {
         return repository.findByTenantAndId(tenantCode, jobId);
     }
 
+    public String findSuccessfulSend(String tenantCode, String jobType, String correlationKey, String excludedId) {
+        return repository.findSuccessfulSend(tenantCode, jobType, correlationKey, excludedId);
+    }
+
     public List<AsyncJob> list(String tenantCode, String state, String correlationKey, String jobType,
             String chainKey, int limit) {
         return list(tenantCode, new JobQuery(state, correlationKey, jobType, chainKey, null, null, limit, 0));

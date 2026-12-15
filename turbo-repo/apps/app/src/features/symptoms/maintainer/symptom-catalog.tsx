@@ -8,6 +8,10 @@ import {
   HiOutlinePhone,
   HiOutlineUserGroup,
 } from "react-icons/hi";
+import BaseTable from "@/features/common/components/base-table/base-table";
+import FilteredCards, {
+  useColumnFilterState,
+} from "@/features/common/components/base-table/filtered-cards";
 import SectionMenu, {
   type SectionMenuEntry,
 } from "@/features/common/components/section-menu";
@@ -21,7 +25,7 @@ import {
   OrgTelephonyChoice,
   OrgTelephonyUsage,
 } from "@/features/telephony/org-telephony-choice";
-import { channelGroupLabel, SymptomCard, SymptomRow } from "./catalog-card";
+import { channelGroupLabel, SymptomCard, symptomColumns } from "./catalog-card";
 import {
   type CatalogFilterKey,
   CHANNEL_GROUPS,
@@ -175,6 +179,8 @@ export default function SymptomCatalog({
   const section = allowed[asked] ? asked : "catalog";
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [layout, setLayout] = useState<CatalogLayout>("cards");
+  // The cards and the table filter from the same headers, and share them.
+  const columnFilters = useColumnFilterState();
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importNote, setImportNote] = useState<string | null>(null);
@@ -191,6 +197,15 @@ export default function SymptomCatalog({
     return (id: string) => byId.get(id) ?? null;
   }, [stats]);
   const open = (id: string) => router.push(`/${lang}${scope.pages}/${id}`);
+  const columns = symptomColumns({
+    template,
+    familyOf: family,
+    weekOf,
+    lang,
+    d,
+    rootDict,
+    onOpen: open,
+  });
 
   const filterDefs: {
     key: CatalogFilterKey;
@@ -288,16 +303,20 @@ export default function SymptomCatalog({
       }
       filters={
         section === "catalog" &&
-        filterDefs.map((f) => (
-          <FilterChip
-            key={f.key}
-            label={f.label}
-            value={filters[f.key]}
-            options={f.options}
-            allLabel={tr("filterAll", d)}
-            onChange={(v) => setFilters({ ...filters, [f.key]: v })}
-          />
-        ))
+        filterDefs
+          // The cards and the table filter from their headers: the bar keeps
+          // what has no column, and whatever a card above has set, to clear it.
+          .filter((f) => f.key === "channel" || filters[f.key])
+          .map((f) => (
+            <FilterChip
+              key={f.key}
+              label={f.label}
+              value={filters[f.key]}
+              options={f.options}
+              allLabel={tr("filterAll", d)}
+              onChange={(v) => setFilters({ ...filters, [f.key]: v })}
+            />
+          ))
       }
       actions={
         section === "catalog" && (
@@ -368,49 +387,32 @@ export default function SymptomCatalog({
                   {tr("loadFailed", d)}
                 </p>
               )}
-              {!isLoading && !error && shown.length === 0 && (
-                <p className={`py-10 text-center text-sm ${MUTED}`}>
-                  {all.length === 0 ? noneYet : tr("emptyFiltered", d)}
-                </p>
-              )}
+              {layout === "cards" &&
+                !isLoading &&
+                !error &&
+                all.length === 0 && (
+                  <p className={`py-10 text-center text-sm ${MUTED}`}>
+                    {noneYet}
+                  </p>
+                )}
 
-              {layout === "cards" ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-                  {shown.map((s) => (
-                    <SymptomCard
-                      key={s.definition.id}
-                      s={s}
-                      family={family(s.definition.family)}
-                      week={weekOf(s.definition.id)}
-                      lang={lang}
-                      d={d}
-                      rootDict={rootDict}
-                      onOpen={() => open(s.definition.id)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-                  <table className="w-full text-left text-xs text-gray-600 dark:text-gray-300">
-                    <thead className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-gray-900 dark:text-gray-400">
-                      <tr>
-                        <th className="px-4 py-2">{tr("colSymptom", d)}</th>
-                        <th className="px-4 py-2">{tr("colScale", d)}</th>
-                        <th className="px-4 py-2">{tr("filterWho", d)}</th>
-                        {!template && (
-                          <th className="px-4 py-2">{tr("filterState", d)}</th>
-                        )}
-                        <th className="px-4 py-2">{tr("colVersion", d)}</th>
-                        {!template && (
-                          <th className="px-4 py-2 text-right">
-                            {tr("colPerWeek", d)}
-                          </th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shown.map((s) => (
-                        <SymptomRow
+              {layout === "cards" && all.length > 0 && (
+                <FilteredCards
+                  label={template ? tr("templatesTitle", d) : tr("title", d)}
+                  columns={columns}
+                  rows={shown}
+                  dictionary={rootDict}
+                  state={columnFilters}
+                  noMatches={
+                    <p className={`py-10 text-center text-sm ${MUTED}`}>
+                      {tr("emptyFiltered", d)}
+                    </p>
+                  }
+                >
+                  {(cards) => (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                      {cards.map((s) => (
+                        <SymptomCard
                           key={s.definition.id}
                           s={s}
                           family={family(s.definition.family)}
@@ -421,8 +423,27 @@ export default function SymptomCatalog({
                           onOpen={() => open(s.definition.id)}
                         />
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+                  )}
+                </FilteredCards>
+              )}
+
+              {layout === "list" && (
+                <div>
+                  <BaseTable
+                    label={template ? tr("templatesTitle", d) : tr("title", d)}
+                    columns={columns}
+                    rows={shown}
+                    rowKey={(s) => s.definition.id}
+                    dictionary={rootDict}
+                    loading={isLoading}
+                    emptyLabel={
+                      all.length === 0 ? noneYet : tr("emptyFiltered", d)
+                    }
+                    striped
+                    dense
+                    controlled={columnFilters}
+                  />
                 </div>
               )}
             </>

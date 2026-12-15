@@ -1,5 +1,6 @@
 "use client";
 
+import type { BaseTableColumn } from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import SymptomIcon from "../components/symtom-icon";
@@ -7,6 +8,7 @@ import {
   channelGroups,
   levelsOf,
   operatorLevels,
+  reachableLevels,
   shortThreshold,
   THRESHOLD_CUSTOM,
   THRESHOLD_FIXED,
@@ -15,6 +17,7 @@ import {
 } from "./catalog-derive";
 import { ago, fmt, levelName, levelShortName } from "./catalog-format";
 import type { SymptomSummary } from "./maintainer-api";
+import { stateLabel } from "./symptom-labels";
 import { renderDescription } from "./rule-description";
 import { isTemplateScope, useSymptomScope } from "./symptom-scope";
 import { MUTED } from "./ui/card";
@@ -192,77 +195,125 @@ export function SymptomCard({
   );
 }
 
-export function SymptomRow({
-  s,
-  family,
-  week,
+/**
+ * The catalog's columns for the app's table. Under the platform's templates
+ * there is no state and nothing fires.
+ */
+export function symptomColumns({
+  template,
+  familyOf,
+  weekOf,
   lang,
   d,
   rootDict,
   onOpen,
 }: Readonly<{
-  s: SymptomSummary;
+  template: boolean;
   /** The family label in the page language. */
-  family: string;
-  week: number | null;
+  familyOf: (value: string | null) => string;
+  weekOf: (id: string) => number | null;
   lang: string;
   d: I18nRecord;
   rootDict: I18nRecord;
-  onOpen: () => void;
-}>) {
-  const def = s.definition;
-  const unit = s.current?.spec?.measure?.unit ?? null;
-  const template = isTemplateScope(useSymptomScope());
-  return (
-    <tr className="border-t border-gray-100 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50">
-      <td className="px-4 py-2.5">
+  onOpen: (id: string) => void;
+}>): BaseTableColumn<SymptomSummary>[] {
+  const levelNames = (s: SymptomSummary) =>
+    reachableLevels(s.current?.spec ?? null).map((icu) => levelName(icu, d));
+  const columns: BaseTableColumn<SymptomSummary>[] = [
+    {
+      key: "symptom",
+      label: tr("colSymptom", d),
+      filter: "search",
+      // The name orders; the search also finds the family.
+      value: (s) =>
+        `${s.definition.name} ${familyOf(s.definition.family) ?? ""}`,
+      render: (s) => (
         <button
           type="button"
-          onClick={onOpen}
+          onClick={() => onOpen(s.definition.id)}
           className="flex items-center gap-2.5 text-left"
         >
           <SymptomIconCircle s={s} rootDict={rootDict} size="h-8 w-8" />
           <div>
             <div className="text-sm font-medium text-gray-900 dark:text-white">
-              {def.name}
+              {s.definition.name}
             </div>
-            <div className={MUTED}>{family}</div>
+            <div className={MUTED}>{familyOf(s.definition.family)}</div>
           </div>
         </button>
-      </td>
-      <td className="px-4 py-2.5">
-        <div className="flex gap-1.5">
-          {levelsOf(s.current?.spec ?? null).map((level, i) => {
-            const t = shortThreshold(level, unit);
-            return (
-              <span
-                key={level?.icu ?? `missing-${i}`}
-                title={`${levelName(i + 1, d)}: ${thresholdText(t, d)}`}
-                className={t ? "" : "opacity-60"}
-              >
-                <LevelIcon icu={i + 1} size="h-6 w-6" empty={!t} />
-              </span>
-            );
-          })}
-        </div>
-      </td>
-      <td className="px-4 py-2.5">{whoActs(s, d)}</td>
-      {!template && (
-        <td className="px-4 py-2.5">
-          <StatePill state={def.state} d={d} />
-        </td>
-      )}
-      <td className="px-4 py-2.5">
-        <span className="font-mono">{def.currentVersion ?? "—"}</span>
-        {s.hasDraft && (
-          <span className={`ml-1 ${DRAFT_TAG}`}>{tr("draftTag", d)}</span>
-        )}
-      </td>
-      {!template && (
-        <td className="px-4 py-2.5 text-right tabular-nums">
-          {week == null ? "—" : fmt(week, lang)}
-        </td>
-      )}
-    </tr>
-  );
+      ),
+    },
+    {
+      key: "scale",
+      label: tr("colScale", d),
+      filter: "options",
+      sortable: false,
+      value: (s) => levelNames(s).join(", "),
+      values: levelNames,
+      render: (s) => {
+        const unit = s.current?.spec?.measure?.unit ?? null;
+        return (
+          <div className="flex gap-1.5">
+            {levelsOf(s.current?.spec ?? null).map((level, i) => {
+              const t = shortThreshold(level, unit);
+              return (
+                <span
+                  key={level?.icu ?? `missing-${i}`}
+                  title={`${levelName(i + 1, d)}: ${thresholdText(t, d)}`}
+                  className={t ? "" : "opacity-60"}
+                >
+                  <LevelIcon icu={i + 1} size="h-6 w-6" empty={!t} />
+                </span>
+              );
+            })}
+          </div>
+        );
+      },
+    },
+    {
+      key: "who",
+      label: tr("filterWho", d),
+      filter: "options",
+      value: (s) => whoActs(s, d),
+    },
+    {
+      key: "state",
+      label: tr("filterState", d),
+      filter: "options",
+      value: (s) => stateLabel(s.definition.state, d),
+      render: (s) => <StatePill state={s.definition.state} d={d} />,
+    },
+    {
+      key: "version",
+      label: tr("colVersion", d),
+      filter: "options",
+      value: (s) => s.definition.currentVersion,
+      render: (s) => (
+        <>
+          <span className="font-mono">
+            {s.definition.currentVersion ?? "—"}
+          </span>
+          {s.hasDraft && (
+            <span className={`ml-1 ${DRAFT_TAG}`}>{tr("draftTag", d)}</span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "week",
+      label: tr("colPerWeek", d),
+      value: (s) => weekOf(s.definition.id),
+      render: (s) => {
+        const week = weekOf(s.definition.id);
+        return (
+          <span className="tabular-nums">
+            {week == null ? "—" : fmt(week, lang)}
+          </span>
+        );
+      },
+    },
+  ];
+  return template
+    ? columns.filter((c) => c.key !== "state" && c.key !== "week")
+    : columns;
 }

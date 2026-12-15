@@ -1,0 +1,274 @@
+package com.microboxlabs.miot.integrations.alerce;
+
+import static com.microboxlabs.miot.integrations.alerce.AlerceFixtures.ORDER_OK;
+import static com.microboxlabs.miot.integrations.alerce.AlerceFixtures.ORDER_REJECTED;
+import static com.microboxlabs.miot.integrations.alerce.AlerceFixtures.STATUS_CLEAR;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.microboxlabs.miot.integrations.domain.AsyncJob;
+import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
+import com.microboxlabs.miot.integrations.jobs.JobOutcome;
+import com.microboxlabs.miot.integrations.jobs.NonRetryableJobException;
+import com.microboxlabs.miot.integrations.service.ConnectionNotConfiguredException;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+class AlerceDeliveryHandlerTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final AlerceFixtures.FakeTransport transport = new AlerceFixtures.FakeTransport()
+            .reply("fn_status_alerce", 200, STATUS_CLEAR);
+    private final AlerceFixtures.FakeConnections connections = new AlerceFixtures.FakeConnections();
+    private final AlerceFixtures.FakeJobs jobs = new AlerceFixtures.FakeJobs();
+    private final AlerceDeliveryHandler handler =
+            new AlerceDeliveryHandler(connections, AlerceFixtures.client(transport), jobs);
+
+    @AfterEach
+    void closeTrace() {
+        JobHttpTrace.end();
+    }
+
+    private AsyncJob job(Map<String, Object> payload) {
+        return AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, payload, "listener");
+    }
+
+    @Test
+    void sendsOneOrderPerExpeditionWithServiceCodeDeliveredAtAndToken() throws Exception {
+        transport.reply("enviaOrden", 200, ORDER_OK);
+
+        JobOutcome outcome = handler.handle(job(AlerceFixtures.deliveryPayload()));
+
+        assertEquals(JobOutcome.SUCCEEDED, outcome.outcome());
+        assertEquals(List.of("3527418", "3527419"), outcome.result().get("expeditions"));
+        List<AlerceFixtures.Call> orders = transport.callsTo("enviaOrden");
+        assertEquals(2, orders.size());
+        String[][] expected = {{"3527418", "E-1"}, {"3527419", "E-2"}};
+        for (int i = 0; i < 2; i++) {
+            JsonNode body = JSON.readTree(orders.get(i).body());
+            assertEquals("SITRANS", body.get("organizacion").asText());
+            assertEquals("000", body.get("delegacion").asText());
+            assertEquals("ABCD12", body.get("repartidor").asText());
+            // md5("000@SITRANS#enviaOrden|ABCD12|s33d"), computed outside the code under test.
+            assertEquals("6d6aef96083aab8230a81d6c0d8dc27c", body.get("token").asText());
+            JsonNode expedition = body.get("datos").get("expedicion");
+            assertEquals(expected[i][0], expedition.get("expedicion").asText());
+            assertEquals(expected[i][1], expedition.get("envio").asText());
+            assertEquals("S-100", expedition.get("hoja").asText());
+            assertEquals("E", expedition.get("operacion").asText());
+            // 2026-12-10T15:04:05Z in America/Santiago (UTC-3 in December).
+            assertEquals("10-12-2026 12:04:05", expedition.get("fecha_inicio").asText());
+            assertEquals("10-12-2026 12:04:05", expedition.get("fecha_fin").asText());
+            assertEquals("1-9", expedition.get("nombre_firmante").asText());
+            assertEquals("CV", expedition.get("doc_firmante").asText());
+            String basic = "Basic " + Base64.getEncoder()
+                    .encodeToString("order-user:order-pass".getBytes(StandardCharsets.UTF_8));
+            assertEquals(basic, orders.get(i).headers().get("Authorization"));
+            assertEquals("/diana/enviaOrden", orders.get(i).url().getPath());
+        }
+    }
+
+    @Test
+    void aRetrySendsTheSameDatesBecauseTheyComeFromThePayload() throws Exception {
+        transport.reply("enviaOrden", 200, ORDER_OK);
+        handler.handle(job(AlerceFixtures.deliveryPayload()));
+        handler.handle(job(AlerceFixtures.deliveryPayload()));
+
+        List<AlerceFixtures.Call> orders = transport.callsTo("enviaOrden");
+        assertEquals(4, orders.size());
+        assertEquals(orders.get(0).body(), orders.get(2).body());
+    }
+
+    @Test
+    void rejectionFailsRetryablyAndKeepsTheResponseInTheTrace() {
+        transport.reply("enviaOrden", 200, ORDER_REJECTED);
+        JobHttpTrace.begin();
+
+        AlerceCallException error = assertThrows(AlerceCallException.class,
+                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+
+        assertTrue(error.getMessage().contains("Expedicion no existe"), error.getMessage());
+        List<Map<String, Object>> trace = JobHttpTrace.end();
+        Map<String, Object> order = trace.get(trace.size() - 1);
+        assertEquals(200, order.get("status"));
+        assertEquals(ORDER_REJECTED, order.get("responseBody"));
+    }
+
+    @Test
+    void responseWithoutAcknowledgementFails() {
+        transport.reply("enviaOrden", 200, "{\"status\":\"OK\"}");
+
+        AlerceCallException error = assertThrows(AlerceCallException.class,
+                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertTrue(error.getMessage().contains("no acknowledgement"), error.getMessage());
+    }
+
+    @Test
+    void acknowledgementAsTextIsNotAccepted() {
+        transport.reply("enviaOrden", 200, "{\"resultados\":{\"correcto\":\"true\"}}");
+
+        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+    }
+
+    @Test
+    void non2xxFails() {
+        transport.reply("enviaOrden", 500, "{\"resultados\":{\"correcto\":true}}");
+
+        AlerceCallException error = assertThrows(AlerceCallException.class,
+                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertTrue(error.getMessage().contains("HTTP 500"), error.getMessage());
+    }
+
+    @Test
+    void transportErrorFailsAndIsTraced() {
+        transport.fail("enviaOrden", new ConnectException("Connection refused"));
+        JobHttpTrace.begin();
+
+        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+
+        List<Map<String, Object>> trace = JobHttpTrace.end();
+        Map<String, Object> order = trace.get(trace.size() - 1);
+        assertFalse(order.containsKey("status"));
+        assertTrue(String.valueOf(order.get("error")).contains("Connection refused"));
+    }
+
+    @Test
+    void secondExpeditionFailingFailsTheJob() {
+        transport.reply("enviaOrden", 200, ORDER_OK).reply("enviaOrden", 200, ORDER_REJECTED);
+
+        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertEquals(2, transport.callsTo("enviaOrden").size());
+    }
+
+    @Test
+    void skipsWhenTheLedgerAlreadyHasASucceededDeliveryForTheService() {
+        jobs.succeeded.add(AlerceFixtures.job("job-0", AlerceTms.JOB_DELIVERY, Map.of(), "listener"));
+
+        JobOutcome outcome = handler.handle(job(AlerceFixtures.deliveryPayload()));
+
+        assertEquals(JobOutcome.SKIPPED, outcome.outcome());
+        assertTrue(outcome.detail().contains("job-0"), outcome.detail());
+        assertTrue(transport.calls.isEmpty());
+        assertEquals("S-100", jobs.queries.get(0).correlationKey());
+        assertEquals("SUCCEEDED", jobs.queries.get(0).state());
+    }
+
+    @Test
+    void theJobItselfDoesNotCountAsAnEarlierSend() {
+        jobs.succeeded.add(AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, Map.of(), "listener"));
+        transport.reply("enviaOrden", 200, ORDER_OK);
+
+        assertEquals(JobOutcome.SUCCEEDED, handler.handle(job(AlerceFixtures.deliveryPayload())).outcome());
+    }
+
+    @Test
+    void aManualRetrySendsEvenWhenTheLedgerHasASucceededDelivery() {
+        jobs.succeeded.add(AlerceFixtures.job("job-0", AlerceTms.JOB_DELIVERY, Map.of(), "listener"));
+        transport.reply("enviaOrden", 200, ORDER_OK);
+
+        JobOutcome outcome = handler.handle(
+                AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, AlerceFixtures.deliveryPayload(), "manual"));
+
+        assertEquals(JobOutcome.SUCCEEDED, outcome.outcome());
+        assertTrue(jobs.queries.isEmpty());
+    }
+
+    @Test
+    void anUnreachableLedgerDoesNotBlockTheSend() {
+        jobs.error = new IllegalStateException("db down");
+        transport.reply("enviaOrden", 200, ORDER_OK);
+
+        assertEquals(JobOutcome.SUCCEEDED, handler.handle(job(AlerceFixtures.deliveryPayload())).outcome());
+    }
+
+    @Test
+    void skipsALiquidatedService() {
+        transport.replies.clear();
+        transport.reply("fn_status_alerce", 200,
+                "{\"arrival_alerce\": 1, \"delivered_alerce\": 0, \"liquidated_alerce\": 1}");
+
+        JobOutcome outcome = handler.handle(job(AlerceFixtures.deliveryPayload()));
+
+        assertEquals(JobOutcome.SKIPPED, outcome.outcome());
+        assertTrue(outcome.detail().contains("liquidated"), outcome.detail());
+        assertTrue(transport.callsTo("enviaOrden").isEmpty());
+    }
+
+    @Test
+    void deliveredAlerceDoesNotSkipTheSend() {
+        transport.replies.clear();
+        transport.reply("fn_status_alerce", 200,
+                "{\"arrival_alerce\": 1, \"delivered_alerce\": 1, \"liquidated_alerce\": 0}")
+                .reply("enviaOrden", 200, ORDER_OK);
+
+        assertEquals(JobOutcome.SUCCEEDED, handler.handle(job(AlerceFixtures.deliveryPayload())).outcome());
+        assertEquals(2, transport.callsTo("enviaOrden").size());
+    }
+
+    @Test
+    void statusReadFailureFailsRetryably() {
+        transport.replies.clear();
+        transport.fail("fn_status_alerce", new IOException("timeout"));
+
+        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertTrue(transport.callsTo("enviaOrden").isEmpty());
+    }
+
+    @Test
+    void invalidPayloadFailsWithoutRetry() {
+        for (String field : List.of(AlerceTms.PAYLOAD_SERVICE_CODE, AlerceTms.PAYLOAD_TRUCK_LICENSE_PLATE,
+                AlerceTms.PAYLOAD_DELIVERED_AT, AlerceTms.PAYLOAD_EXPEDITIONS)) {
+            Map<String, Object> payload = AlerceFixtures.deliveryPayload();
+            payload.remove(field);
+            assertThrows(NonRetryableJobException.class, () -> handler.handle(job(payload)), field);
+        }
+        Map<String, Object> badDate = AlerceFixtures.deliveryPayload();
+        badDate.put(AlerceTms.PAYLOAD_DELIVERED_AT, "2026-12-10 15:04");
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(badDate)));
+        Map<String, Object> noNumber = AlerceFixtures.deliveryPayload();
+        noNumber.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(Map.of(AlerceTms.EXPEDITION_CODE, 1)));
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(noNumber)));
+        assertTrue(transport.calls.isEmpty());
+    }
+
+    @Test
+    void notReadyWithoutAConfiguredConnection() {
+        connections.configured = false;
+        assertFalse(handler.isReady());
+    }
+
+    @Test
+    void missingConnectionFailsRetryably() {
+        connections.settingsError = new ConnectionNotConfiguredException("none");
+
+        RuntimeException error = assertThrows(RuntimeException.class,
+                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertFalse(error instanceof NonRetryableJobException);
+    }
+
+    @Test
+    void theTraceHidesBasicAuthAndToken() {
+        transport.reply("enviaOrden", 200, ORDER_OK);
+        JobHttpTrace.begin();
+
+        handler.handle(job(AlerceFixtures.deliveryPayload()));
+
+        String trace = JobHttpTrace.end().toString();
+        assertFalse(trace.contains("6d6aef96083aab8230a81d6c0d8dc27c"), trace);
+        assertFalse(trace.contains("s33d"), trace);
+        assertFalse(trace.contains(Base64.getEncoder().encodeToString(
+                "order-user:order-pass".getBytes(StandardCharsets.UTF_8))), trace);
+        assertTrue(trace.contains("<redacted>"), trace);
+    }
+}

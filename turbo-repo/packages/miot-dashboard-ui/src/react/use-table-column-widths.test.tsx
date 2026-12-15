@@ -10,7 +10,9 @@ function Host({
   onCommit = () => {},
   savedWidths,
   columns: currentColumns = columns,
+  minColumnWidth,
 }: {
+  readonly minColumnWidth?: (index: number) => number;
   readonly columns?: typeof columns;
   readonly editable?: boolean;
   readonly onCommit?: (w: Record<string, number>) => void;
@@ -27,6 +29,7 @@ function Host({
     editable,
     onCommit,
     measureStickyOffsets: measure,
+    minColumnWidth,
   });
   return (
     <>
@@ -191,4 +194,26 @@ it("converts screen drag distance to column units inside a scaled dashboard", ()
   });
   fireEvent.mouseUp(document, { clientX: 60 });
   expect(onCommit).toHaveBeenCalledExactlyOnceWith({ first: 200, second: 100 });
+});
+
+it("stops a drag at the column's own minimum instead of going under it", () => {
+  const onCommit = vi.fn();
+  render(
+    <Host editable onCommit={onCommit} minColumnWidth={(index) => (index === 0 ? 90 : 0)} />,
+  );
+  const first = screen.getByRole("button", { name: "first" });
+  fireEvent.mouseDown(first, { clientX: 100 });
+  fireEvent.mouseMove(document, { clientX: 20 });
+  // While dragging, the column is never drawn under its minimum.
+  expect(document.querySelector("col")?.style.width).toBe("90px");
+  fireEvent.mouseUp(document, { clientX: 20 });
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith({ first: 90, second: 100 });
+});
+
+it("keeps the 80px drag floor for tables without minimums", () => {
+  const onCommit = vi.fn();
+  render(<Host editable onCommit={onCommit} />);
+  fireEvent.mouseDown(screen.getByRole("button", { name: "first" }), { clientX: 100 });
+  fireEvent.mouseUp(document, { clientX: 0 });
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith({ first: 80, second: 100 });
 });

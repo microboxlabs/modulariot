@@ -25,6 +25,13 @@ export interface TableColumnWidthsOptions {
   readonly editable?: boolean;
   readonly onCommit?: (widths: Record<string, number>) => void;
   readonly measureStickyOffsets: () => void;
+  /**
+   * The narrowest each column may get, by index: a drag, the arrow keys, an
+   * auto-fit and fitting the table to its box all stop there, so a column is
+   * never shown narrower than its header needs. Without it, 80px for a drag
+   * or the keys and 40px when fitting.
+   */
+  readonly minColumnWidth?: (index: number) => number;
 }
 /** Overlay saved widths (by column key) onto measured widths (by index). */
 function applySavedWidths(
@@ -116,7 +123,11 @@ export function useTableColumnWidths({
   editable = false,
   onCommit,
   measureStickyOffsets,
+  minColumnWidth,
 }: TableColumnWidthsOptions) {
+  const minWidthRef = useRef(minColumnWidth);
+  minWidthRef.current = minColumnWidth;
+
   const cancelDrag = useRef<(() => void) | undefined>(undefined);
   const [actionsColumnWidth, setActionsColumnWidth] = useState(0);
   const [columnWidths, setColumnWidths] = useState<(number | null)[]>([]);
@@ -217,8 +228,10 @@ export function useTableColumnWidths({
     // Scale proportionally if natural widths overflow the container.
     const snapshot =
       sum > available && available > 0
-        ? raw.map((w) =>
-            w == null ? null : Math.max(40, Math.round((w * available) / sum)),
+        ? raw.map((w, i) =>
+            w == null
+              ? null
+              : Math.max((minWidthRef.current?.(i) ?? 40), Math.round((w * available) / sum)),
           )
         : raw;
 
@@ -248,7 +261,7 @@ export function useTableColumnWidths({
       const scale =
         startWidth > 0 && visualWidth > 0 ? visualWidth / startWidth : 1;
       const widthAt = (clientX: number) =>
-        Math.max(80, startWidth + (clientX - startX) / scale);
+        Math.max((minWidthRef.current?.(colIdx) ?? 80), startWidth + (clientX - startX) / scale);
 
       const doc = colEl.ownerDocument;
       const previousCursor = doc.body.style.cursor;
@@ -292,7 +305,7 @@ export function useTableColumnWidths({
             sumOthers +=
               i === colIdx ? w : Number.parseFloat(c?.style.width ?? "0") || 0;
           });
-          const lastW = Math.max(40, containerW - sumOthers);
+          const lastW = Math.max((minWidthRef.current?.(lastIdx) ?? 40), containerW - sumOthers);
           const lastPx = `${lastW}px`;
           lastColEl.style.width = lastPx;
           lastColEl.style.minWidth = lastPx;
@@ -402,7 +415,7 @@ export function useTableColumnWidths({
     table.style.tableLayout = "auto";
     table.style.width = "max-content";
     table.getBoundingClientRect(); // force reflow
-    const contentWidth = thEl.offsetWidth;
+    const contentWidth = Math.max((minWidthRef.current?.(colIdx) ?? 0), thEl.offsetWidth);
 
     restoreWidths();
     table.style.tableLayout = previousLayout;
@@ -443,7 +456,7 @@ export function useTableColumnWidths({
       return;
     cancelDrag.current?.();
     const next = [...columnWidthsRef.current];
-    next[colIdx] = Math.max(80, col.offsetWidth + delta);
+    next[colIdx] = Math.max((minWidthRef.current?.(colIdx) ?? 80), col.offsetWidth + delta);
     next[columnsRef.current.length - 1] = null;
     columnWidthsRef.current = next;
     setColumnWidths(next);

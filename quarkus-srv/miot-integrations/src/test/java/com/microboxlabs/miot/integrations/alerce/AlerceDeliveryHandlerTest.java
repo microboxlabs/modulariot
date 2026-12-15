@@ -282,9 +282,11 @@ class AlerceDeliveryHandlerTest {
         jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
         var payload = AlerceFixtures.deliveryPayload();
         payload.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(Map.of("code", Map.of("unexpected", 1), "number", "E-1")));
-        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(payload)));
+        AsyncJob invalidCode = job(payload);
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(invalidCode));
         payload.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(Map.of("code", "E-1", "number", false)));
-        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(payload)));
+        AsyncJob invalidNumber = job(payload);
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(invalidNumber));
         assertTrue(transport.calls.isEmpty());
     }
 

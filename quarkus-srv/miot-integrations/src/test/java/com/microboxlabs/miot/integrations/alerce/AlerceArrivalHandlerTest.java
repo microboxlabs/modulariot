@@ -160,9 +160,10 @@ class AlerceArrivalHandlerTest {
         var client = new AlerceTmsClient((url, headers, body) -> {
             throw new IllegalArgumentException("Invalid header value private-header-value");
         }, new CredentialAuthRegistry(List.of()));
+        var settings = AlerceFixtures.settings();
         JobHttpTrace.begin();
 
-        AlerceCallException error = assertThrows(AlerceCallException.class, () -> client.login(AlerceFixtures.settings()));
+        AlerceCallException error = assertThrows(AlerceCallException.class, () -> client.login(settings));
         String diagnostic = error.getMessage() + JobHttpTrace.end();
         assertTrue(diagnostic.contains("IllegalArgumentException"));
         assertFalse(diagnostic.contains("private-header-value"));

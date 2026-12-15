@@ -50,8 +50,9 @@ public class AlerceTmsClient {
     private static final DateTimeFormatter ORDER_FORMAT = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
     private static final String AUTH_TOKEN = "auth_token";
     private static final String SERVICE_KEY = "service_key";
+    private static final String ORDER_TOKEN = "token";
     private static final String JSON_TYPE = "application/json";
-    private static final Set<String> SECRET_KEYS = Set.of("token", AUTH_TOKEN, SERVICE_KEY, "authorization",
+    private static final Set<String> SECRET_KEYS = Set.of(ORDER_TOKEN, AUTH_TOKEN, SERVICE_KEY, "authorization",
             "password", "seed", "orderseed", "orderpassword", "access_token", "refresh_token");
     private static final String REDACTED = "<redacted>";
     private static final int MAX_DETAIL_CHARS = 500;
@@ -187,7 +188,7 @@ public class AlerceTmsClient {
                 expeditionCode, expeditionNumber);
         Exchange reply = post(join(settings.baseUrl(), settings.orderPath()),
                 basicAuth(settings.orderUsername(), settings.orderPassword()), body,
-                List.of(settings.orderPassword(), settings.orderSeed(), body.get("token").toString()), false);
+                List.of(settings.orderPassword(), settings.orderSeed(), body.get(ORDER_TOKEN).toString()), false);
         requireSuccessStatus("Alerce enviaOrden", reply);
         JsonNode node = parse("Alerce enviaOrden", reply);
         JsonNode correct = node.path("resultados").path("correcto");
@@ -235,7 +236,7 @@ public class AlerceTmsClient {
         body.put("organizacion", settings.orderOrganization());
         body.put("delegacion", settings.orderDelegation());
         body.put("repartidor", truckLicensePlate);
-        body.put("token", orderToken(settings.orderDelegation(), settings.orderOrganization(), truckLicensePlate,
+        body.put(ORDER_TOKEN, orderToken(settings.orderDelegation(), settings.orderOrganization(), truckLicensePlate,
                 settings.orderSeed()));
         body.put("datos", Map.of("expedicion", expedition));
         return body;

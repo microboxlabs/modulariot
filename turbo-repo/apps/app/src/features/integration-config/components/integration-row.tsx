@@ -1,7 +1,9 @@
 "use client";
 
-import { Dropdown } from "flowbite-react";
 import { HiDotsVertical } from "react-icons/hi";
+import KebabMenu, {
+  type KebabItem,
+} from "@/features/common/components/kebab-menu";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 
@@ -22,28 +24,16 @@ export const CARD_BUTTON =
  * clickable — the menu is a sibling of the card's button, never a child of it.
  */
 export function RowMenu({
-  children,
+  items,
   dict,
-}: Readonly<{ children: React.ReactNode; dict: I18nRecord }>) {
+}: Readonly<{ items: readonly KebabItem[]; dict: I18nRecord }>) {
   return (
-    <Dropdown
-      inline
-      arrowIcon={false}
-      label=""
-      placement="bottom-end"
-      className="w-44"
-      renderTrigger={() => (
-        <button
-          type="button"
-          aria-label={tr("menu.label", dict)}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-600 dark:hover:text-gray-200"
-        >
-          <HiDotsVertical className="h-4 w-4" />
-        </button>
-      )}
-    >
-      {children}
-    </Dropdown>
+    <KebabMenu
+      label={tr("menu.label", dict)}
+      trigger={<HiDotsVertical className="h-4 w-4" />}
+      triggerClassName="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-600 dark:hover:text-gray-200"
+      items={items}
+    />
   );
 }
 

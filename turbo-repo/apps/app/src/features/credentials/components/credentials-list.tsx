@@ -1,11 +1,17 @@
 "use client";
 
-import { Dropdown, DropdownItem } from "flowbite-react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { HiDotsVertical, HiPencil, HiTrash } from "react-icons/hi";
-import CatalogTable from "@/features/common/components/catalog-table";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
+import FilteredCards, {
+  useColumnFilterState,
+} from "@/features/common/components/base-table/filtered-cards";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
+import KebabMenu from "@/features/common/components/kebab-menu";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import {
@@ -14,7 +20,11 @@ import {
   usagePath,
   type CredentialListItem,
 } from "../credential.types";
-import { CredentialTestBadge, EnvironmentBadge } from "./credential-badges";
+import {
+  CredentialTestBadge,
+  EnvironmentBadge,
+  environmentLabel,
+} from "./credential-badges";
 import { usageDetail } from "./credential-modal-parts";
 import { BrandLogo } from "@/features/common/components/brand-logo";
 
@@ -26,6 +36,8 @@ interface CredentialsListProps {
   readonly emptyMessage: string;
   readonly layout: CatalogLayout;
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
 /**
@@ -40,51 +52,62 @@ export function CredentialsList({
   emptyMessage,
   layout,
   dict,
+  rootDict,
 }: CredentialsListProps) {
-  if (credentials.length === 0) {
-    return (
-      <div className="rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
-        {emptyMessage}
-      </div>
-    );
-  }
+  // The filters and the order are the same in both views.
+  const state = useColumnFilterState();
+  const columns = useMemo(
+    () => credentialColumns(dict, onOpen, onDelete),
+    [dict, onOpen, onDelete]
+  );
 
   if (layout === "list") {
     return (
-      <CatalogTable
-        columns={[
-          tr("list.colCredential", dict),
-          tr("list.colType", dict),
-          tr("list.colEnvironment", dict),
-          tr("list.colUsedBy", dict),
-          tr("list.colUpdated", dict),
-          "",
-        ]}
-      >
-        {credentials.map((credential) => (
-          <CredentialRow
-            key={credential.id}
-            credential={credential}
-            onOpen={() => onOpen(credential)}
-            onDelete={() => onDelete(credential)}
-            dict={dict}
-          />
-        ))}
-      </CatalogTable>
+      <BaseTable
+        label={tr("title", dict)}
+        columns={columns}
+        rows={credentials}
+        rowKey={(credential) => credential.id}
+        dictionary={rootDict}
+        emptyLabel={emptyMessage}
+        controlled={state}
+      />
     );
   }
 
+  // The table keeps its columns with nothing to show; the cards say so alone.
+  if (credentials.length === 0) return <EmptyCard message={emptyMessage} />;
+
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-      {credentials.map((credential) => (
-        <CredentialCard
-          key={credential.id}
-          credential={credential}
-          onOpen={() => onOpen(credential)}
-          onDelete={() => onDelete(credential)}
-          dict={dict}
-        />
-      ))}
+    <FilteredCards
+      label={tr("title", dict)}
+      columns={columns}
+      rows={credentials}
+      dictionary={rootDict}
+      state={state}
+      noMatches={<EmptyCard message={tr("filters.noMatches", dict)} />}
+    >
+      {(shown) => (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {shown.map((credential) => (
+            <CredentialCard
+              key={credential.id}
+              credential={credential}
+              onOpen={() => onOpen(credential)}
+              onDelete={() => onDelete(credential)}
+              dict={dict}
+            />
+          ))}
+        </div>
+      )}
+    </FilteredCards>
+  );
+}
+
+function EmptyCard({ message }: Readonly<{ message: string }>) {
+  return (
+    <div className="rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+      {message}
     </div>
   );
 }
@@ -103,29 +126,15 @@ function CredentialMenu({
   dict,
 }: Readonly<{ onOpen: () => void; onDelete: () => void; dict: I18nRecord }>) {
   return (
-    <Dropdown
-      inline
-      arrowIcon={false}
-      label=""
-      placement="bottom-end"
-      className="w-44"
-      renderTrigger={() => (
-        <button
-          type="button"
-          aria-label={tr("menu.label", dict)}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-600 dark:hover:text-gray-200"
-        >
-          <HiDotsVertical className="h-4 w-4" />
-        </button>
-      )}
-    >
-      <DropdownItem icon={HiPencil} onClick={onOpen}>
-        {tr("menu.open", dict)}
-      </DropdownItem>
-      <DropdownItem icon={HiTrash} onClick={onDelete}>
-        {tr("menu.delete", dict)}
-      </DropdownItem>
-    </Dropdown>
+    <KebabMenu
+      label={tr("menu.label", dict)}
+      trigger={<HiDotsVertical className="h-4 w-4" />}
+      triggerClassName="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-600 dark:hover:text-gray-200"
+      items={[
+        { label: tr("menu.open", dict), icon: HiPencil, onClick: onOpen },
+        { label: tr("menu.delete", dict), icon: HiTrash, onClick: onDelete },
+      ]}
+    />
   );
 }
 
@@ -205,42 +214,62 @@ function CredentialCard({
   );
 }
 
-/** A credential as a table row; its name opens it. */
-function CredentialRow({
-  credential,
-  onOpen,
-  onDelete,
-  dict,
-}: CredentialRowProps) {
-  const descriptor = findCredentialType(credential.typeId);
-  const typeName = typeNameOf(credential, dict);
-  return (
-    <tr className="border-t border-gray-100 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40">
-      <td className="px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <BrandLogo
-            logo={descriptor?.logo}
-            icon={descriptor?.icon}
-            keyline={descriptor?.keyline}
-            alt={typeName}
-            size={24}
-          />
-          <div className="min-w-0">
-            <button
-              type="button"
-              onClick={onOpen}
-              className="cursor-pointer truncate text-left text-sm font-medium text-gray-900 hover:text-blue-700 dark:text-white dark:hover:text-blue-400"
-            >
-              {credential.name}
-            </button>
-            <div className={`${SUBLINE} font-mono`}>
-              {maskIdentifier(credential.summary)}
+/**
+ * The columns, each filtered and ordered from its header; the cards have the
+ * same filters in a card over them.
+ */
+function credentialColumns(
+  dict: I18nRecord,
+  onOpen: (credential: CredentialListItem) => void,
+  onDelete: (credential: CredentialListItem) => void
+): BaseTableColumn<CredentialListItem>[] {
+  return [
+    {
+      key: "name",
+      label: tr("list.colCredential", dict),
+      filter: "search",
+      // The name orders; the search also finds the masked identifier.
+      value: (credential) =>
+        `${credential.name} ${maskIdentifier(credential.summary)}`,
+      render: (credential) => {
+        const descriptor = findCredentialType(credential.typeId);
+        return (
+          <div className="flex items-center gap-3">
+            <BrandLogo
+              logo={descriptor?.logo}
+              icon={descriptor?.icon}
+              keyline={descriptor?.keyline}
+              alt={typeNameOf(credential, dict)}
+              size={24}
+            />
+            <div className="min-w-0">
+              <button
+                type="button"
+                onClick={() => onOpen(credential)}
+                className="block max-w-full cursor-pointer truncate text-left text-gray-900 hover:text-blue-700 hover:underline dark:text-white dark:hover:text-blue-400"
+              >
+                {credential.name}
+              </button>
+              <div className={`${SUBLINE} font-mono`}>
+                {maskIdentifier(credential.summary)}
+              </div>
             </div>
           </div>
-        </div>
-      </td>
-      <td className="px-4 py-2.5">{typeName}</td>
-      <td className="px-4 py-2.5">
+        );
+      },
+    },
+    {
+      key: "type",
+      label: tr("list.colType", dict),
+      filter: "options",
+      value: (credential) => typeNameOf(credential, dict),
+    },
+    {
+      key: "environment",
+      label: tr("list.colEnvironment", dict),
+      filter: "options",
+      value: (credential) => environmentLabel(credential.environment, dict),
+      render: (credential) => (
         <div className="flex items-center gap-2">
           <EnvironmentBadge environment={credential.environment} dict={dict} />
           <CredentialTestBadge
@@ -250,21 +279,49 @@ function CredentialRow({
             compact
           />
         </div>
-      </td>
-      <td className="max-w-64 px-4 py-2.5">
-        <UsageLinks credential={credential} dict={dict} />
-      </td>
-      <td className="whitespace-nowrap px-4 py-2.5">
-        {new Date(credential.updatedAt).toLocaleDateString()}
-        {credential.updatedBy && (
-          <div className={SUBLINE}>{credential.updatedBy}</div>
-        )}
-      </td>
-      <td className="px-2 py-2.5 text-right">
-        <CredentialMenu onOpen={onOpen} onDelete={onDelete} dict={dict} />
-      </td>
-    </tr>
-  );
+      ),
+    },
+    {
+      key: "usedBy",
+      label: tr("list.colUsedBy", dict),
+      filter: "search",
+      value: (credential) => usageLine(credential, dict),
+      render: (credential) => (
+        <div className="max-w-64">
+          <UsageLinks credential={credential} dict={dict} />
+        </div>
+      ),
+    },
+    {
+      key: "updated",
+      label: tr("list.colUpdated", dict),
+      filter: "date",
+      value: (credential) => credential.updatedAt,
+      render: (credential) => (
+        <div className="whitespace-nowrap">
+          {new Date(credential.updatedAt).toLocaleDateString()}
+          {credential.updatedBy && (
+            <div className={SUBLINE}>{credential.updatedBy}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (credential) => (
+        <div className="flex justify-end">
+          <CredentialMenu
+            onOpen={() => onOpen(credential)}
+            onDelete={() => onDelete(credential)}
+            dict={dict}
+          />
+        </div>
+      ),
+    },
+  ];
 }
 
 /** The table's "Usada por": each consumer links to where it is managed, as in the details modal. */

@@ -12,15 +12,7 @@ import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { isPlatformScope } from "@/features/common/platform-scope";
 import { useOrgScopes } from "@/features/layout/components/secured-navbar/org-switcher/use-org-scopes";
-import {
-  DEFAULT_FILTERS,
-  DEFAULT_SORT,
-  filterCredentials,
-  hasActiveFilters,
-  sortCredentials,
-  type CredentialFilters,
-  type CredentialSort,
-} from "../credential-filters";
+import { DEFAULT_SORT, sortCredentials } from "../credential-filters";
 import {
   BUILT_IN_ENVIRONMENTS,
   mergeEnvironments,
@@ -44,7 +36,6 @@ import {
 import { CredentialDeleteDialog } from "./credential-delete-dialog";
 import { CredentialTypePickerModal } from "./credential-type-picker-modal";
 import { CredentialsList } from "./credentials-list";
-import { CredentialsToolbar } from "./credentials-toolbar";
 import { GoogleServiceAccountCredentialModal } from "./google-service-account-credential-modal";
 import { OAuth2CredentialModal } from "./oauth2-credential-modal";
 
@@ -111,17 +102,12 @@ export default function CredentialsPageContent({
     [credentials]
   );
 
-  const [filters, setFilters] = useState<CredentialFilters>(DEFAULT_FILTERS);
-  const [sort, setSort] = useState<CredentialSort>(DEFAULT_SORT);
   const [layout, setLayout] = useState<CatalogLayout>("cards");
-  const types = useMemo(
-    () => [...new Set(credentials.map((credential) => credential.typeId))],
-    [credentials]
-  );
 
+  // The list filters and orders itself, from its headers or its card of filters.
   const visible = useMemo(
-    () => sortCredentials(filterCredentials(credentials, filters), sort),
-    [credentials, filters, sort]
+    () => sortCredentials(credentials, DEFAULT_SORT),
+    [credentials]
   );
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -251,18 +237,6 @@ export default function CredentialsPageContent({
       icon={HiKey}
       title={tr("title", credentialsDict)}
       description={tr("description", credentialsDict)}
-      filters={
-        <CredentialsToolbar
-          filters={filters}
-          onFiltersChange={setFilters}
-          sort={sort}
-          onSortChange={setSort}
-          types={types}
-          environments={environments}
-          dict={credentialsDict}
-          rootDict={rootDict}
-        />
-      }
       actions={
         <div className="flex shrink-0 items-center gap-2">
           <LayoutToggle
@@ -306,13 +280,10 @@ export default function CredentialsPageContent({
               credentials={visible}
               onOpen={handleEdit}
               onDelete={setDeleting}
-              emptyMessage={
-                hasActiveFilters(filters)
-                  ? tr("filters.noMatches", credentialsDict)
-                  : tr("list.empty", credentialsDict)
-              }
+              emptyMessage={tr("list.empty", credentialsDict)}
               layout={layout}
               dict={credentialsDict}
+              rootDict={rootDict}
             />
           )}
         </div>

@@ -32,6 +32,9 @@ public record AlerceTmsSettings(
     /**
      * @throws ConnectionResolutionException naming every missing field, when the connection is incomplete
      */
+    private static final String METADATA = "metadata";
+    private static final String SECRET = "credential secret";
+
     public static AlerceTmsSettings from(ResolvedConnection connection) {
         Map<String, Object> metadata = connection.metadata() == null ? Map.of() : connection.metadata();
         Map<String, Object> publicConfig = connection.publicConfig() == null ? Map.of() : connection.publicConfig();
@@ -40,24 +43,24 @@ public record AlerceTmsSettings(
         if (connection.baseUrl() == null) {
             missing.add("baseUrl");
         }
-        String timeZone = required(metadata, AlerceTms.META_TIME_ZONE, "metadata", missing);
+        String timeZone = required(metadata, AlerceTms.META_TIME_ZONE, METADATA, missing);
         AlerceTmsSettings settings = new AlerceTmsSettings(
                 connection.baseUrl(),
-                required(metadata, AlerceTms.META_TMS_ORGANIZATION, "metadata", missing),
-                required(metadata, AlerceTms.META_LOGIN_PATH, "metadata", missing),
-                required(metadata, AlerceTms.META_ARRIVAL_PATH, "metadata", missing),
+                required(metadata, AlerceTms.META_TMS_ORGANIZATION, METADATA, missing),
+                required(metadata, AlerceTms.META_LOGIN_PATH, METADATA, missing),
+                required(metadata, AlerceTms.META_ARRIVAL_PATH, METADATA, missing),
                 required(publicConfig, AlerceTms.PUBLIC_USERNAME, "credential", missing),
-                required(secret, AlerceTms.SECRET_PASSWORD, "credential secret", missing),
-                required(metadata, AlerceTms.META_ORDER_PATH, "metadata", missing),
-                required(metadata, AlerceTms.META_ORDER_ORGANIZATION, "metadata", missing),
-                required(metadata, AlerceTms.META_ORDER_DELEGATION, "metadata", missing),
+                required(secret, AlerceTms.SECRET_PASSWORD, SECRET, missing),
+                required(metadata, AlerceTms.META_ORDER_PATH, METADATA, missing),
+                required(metadata, AlerceTms.META_ORDER_ORGANIZATION, METADATA, missing),
+                required(metadata, AlerceTms.META_ORDER_DELEGATION, METADATA, missing),
                 required(publicConfig, AlerceTms.PUBLIC_ORDER_USERNAME, "credential", missing),
-                required(secret, AlerceTms.SECRET_ORDER_PASSWORD, "credential secret", missing),
-                required(secret, AlerceTms.SECRET_ORDER_SEED, "credential secret", missing),
-                required(metadata, AlerceTms.META_SIGNER_NAME, "metadata", missing),
-                required(metadata, AlerceTms.META_SIGNER_DOCUMENT, "metadata", missing),
+                required(secret, AlerceTms.SECRET_ORDER_PASSWORD, SECRET, missing),
+                required(secret, AlerceTms.SECRET_ORDER_SEED, SECRET, missing),
+                required(metadata, AlerceTms.META_SIGNER_NAME, METADATA, missing),
+                required(metadata, AlerceTms.META_SIGNER_DOCUMENT, METADATA, missing),
                 null,
-                required(metadata, AlerceTms.META_STATUS_CONNECTION_ID, "metadata", missing),
+                required(metadata, AlerceTms.META_STATUS_CONNECTION_ID, METADATA, missing),
                 text(metadata, AlerceTms.META_STATUS_PATH) == null
                         ? AlerceTms.DEFAULT_STATUS_PATH
                         : text(metadata, AlerceTms.META_STATUS_PATH));

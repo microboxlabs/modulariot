@@ -31,9 +31,11 @@ class AlerceTmsSettingsTest {
         Map<String, Object> secret = new HashMap<>(full.secret());
         secret.remove(AlerceTms.SECRET_ORDER_SEED);
 
+        ResolvedConnection incomplete = new ResolvedConnection(full.connectionId(), full.baseUrl(), metadata,
+                secret, full.authType(), full.credentialType(), full.publicConfig());
+
         ConnectionResolutionException error = assertThrows(ConnectionResolutionException.class,
-                () -> AlerceTmsSettings.from(new ResolvedConnection(full.connectionId(), full.baseUrl(), metadata,
-                        secret, full.authType(), full.credentialType(), full.publicConfig())));
+                () -> AlerceTmsSettings.from(incomplete));
 
         assertTrue(error.getMessage().contains("metadata signerName"), error.getMessage());
         assertTrue(error.getMessage().contains("credential secret orderSeed"), error.getMessage());
@@ -45,8 +47,9 @@ class AlerceTmsSettingsTest {
         Map<String, Object> metadata = new HashMap<>(full.metadata());
         metadata.put(AlerceTms.META_TIME_ZONE, "Mars/Base");
 
-        assertThrows(ConnectionResolutionException.class,
-                () -> AlerceTmsSettings.from(new ResolvedConnection(full.connectionId(), full.baseUrl(), metadata,
-                        full.secret(), full.authType(), full.credentialType(), full.publicConfig())));
+        ResolvedConnection badZone = new ResolvedConnection(full.connectionId(), full.baseUrl(), metadata,
+                full.secret(), full.authType(), full.credentialType(), full.publicConfig());
+
+        assertThrows(ConnectionResolutionException.class, () -> AlerceTmsSettings.from(badZone));
     }
 }

@@ -35,6 +35,10 @@ class AlerceArrivalHandlerTest {
         JobHttpTrace.end();
     }
 
+    private JobOutcome runDefault() {
+        return run(AlerceFixtures.arrivalPayload());
+    }
+
     private JobOutcome run(Map<String, Object> payload) {
         return handler.handle(AlerceFixtures.job("job-1", AlerceTms.JOB_ARRIVAL, payload, "listener"));
     }
@@ -79,7 +83,7 @@ class AlerceArrivalHandlerTest {
         transport.reply("LlegadaViajes", 200,
                 "{\"code\":\"ERROR\",\"involvedObject\":{\"respuesta\":\"SERVICIO NO EXISTE\"}}");
 
-        AlerceCallException error = assertThrows(AlerceCallException.class, () -> run(AlerceFixtures.arrivalPayload()));
+        AlerceCallException error = assertThrows(AlerceCallException.class, this::runDefault);
         assertTrue(error.getMessage().contains("SERVICIO NO EXISTE"), error.getMessage());
     }
 
@@ -87,14 +91,14 @@ class AlerceArrivalHandlerTest {
     void responseWithoutCodeFails() {
         transport.reply("LlegadaViajes", 200, "{}");
 
-        assertThrows(AlerceCallException.class, () -> run(AlerceFixtures.arrivalPayload()));
+        assertThrows(AlerceCallException.class, this::runDefault);
     }
 
     @Test
     void non2xxFails() {
         transport.reply("LlegadaViajes", 503, "unavailable");
 
-        AlerceCallException error = assertThrows(AlerceCallException.class, () -> run(AlerceFixtures.arrivalPayload()));
+        AlerceCallException error = assertThrows(AlerceCallException.class, this::runDefault);
         assertTrue(error.getMessage().contains("HTTP 503"), error.getMessage());
     }
 
@@ -102,7 +106,7 @@ class AlerceArrivalHandlerTest {
     void transportErrorFails() {
         transport.fail("LlegadaViajes", new ConnectException("Connection refused"));
 
-        assertThrows(AlerceCallException.class, () -> run(AlerceFixtures.arrivalPayload()));
+        assertThrows(AlerceCallException.class, this::runDefault);
     }
 
     @Test
@@ -110,7 +114,7 @@ class AlerceArrivalHandlerTest {
         transport.replies.remove("Login");
         transport.reply("Login", 200, "{\"code\":\"ERROR\",\"message\":\"bad user\"}");
 
-        assertThrows(AlerceCallException.class, () -> run(AlerceFixtures.arrivalPayload()));
+        assertThrows(AlerceCallException.class, this::runDefault);
         assertTrue(transport.callsTo("LlegadaViajes").isEmpty());
     }
 

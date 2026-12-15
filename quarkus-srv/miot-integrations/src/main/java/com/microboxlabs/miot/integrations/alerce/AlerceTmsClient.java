@@ -42,7 +42,10 @@ public class AlerceTmsClient {
     static final String ARRIVAL_ALREADY_DONE = "PARADA LLEGADA EFECTUADA";
     private static final DateTimeFormatter ARRIVAL_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final DateTimeFormatter ORDER_FORMAT = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
-    private static final Set<String> SECRET_KEYS = Set.of("token", "auth_token", "service_key", "password", "seed");
+    private static final String AUTH_TOKEN = "auth_token";
+    private static final String SERVICE_KEY = "service_key";
+    private static final String JSON_TYPE = "application/json";
+    private static final Set<String> SECRET_KEYS = Set.of("token", AUTH_TOKEN, SERVICE_KEY, "password", "seed");
     private static final String REDACTED = "<redacted>";
     private static final int MAX_DETAIL_CHARS = 500;
 
@@ -137,14 +140,14 @@ public class AlerceTmsClient {
                 json(body), json(body), true);
         requireSuccessStatus("Alerce login", reply);
         JsonNode node = parse("Alerce login", reply.body());
-        String authToken = text(node, "auth_token");
-        String serviceKey = text(node, "service_key");
+        String authToken = text(node, AUTH_TOKEN);
+        String serviceKey = text(node, SERVICE_KEY);
         JsonNode involved = node.path("involvedObject");
         if (authToken == null) {
-            authToken = text(involved, "auth_token");
+            authToken = text(involved, AUTH_TOKEN);
         }
         if (serviceKey == null) {
-            serviceKey = text(involved, "service_key");
+            serviceKey = text(involved, SERVICE_KEY);
         }
         if (authToken == null || serviceKey == null) {
             throw new AlerceCallException("Alerce login returned no auth_token/service_key: "
@@ -159,8 +162,8 @@ public class AlerceTmsClient {
         LoginTokens tokens = login(settings);
         Map<String, Object> body = arrivalBody(serviceCode, delegateCode, arrivalAt, comment, settings.timeZone());
         Map<String, Object> sent = new LinkedHashMap<>(body);
-        sent.put("service_key", tokens.serviceKey());
-        sent.put("auth_token", tokens.authToken());
+        sent.put(SERVICE_KEY, tokens.serviceKey());
+        sent.put(AUTH_TOKEN, tokens.authToken());
         Reply reply = post(join(settings.baseUrl(), settings.arrivalPath()),
                 basicAuth(settings.tmsUsername(), settings.tmsPassword()), recordedBasicAuth(),
                 json(sent), json(redact(sent)), false);
@@ -241,7 +244,9 @@ public class AlerceTmsClient {
     static String orderToken(String delegation, String organization, String driver, String seed) {
         String plain = delegation + "@" + organization + "#enviaOrden|" + driver + "|" + seed;
         try {
-            byte[] digest = MessageDigest.getInstance("MD5").digest(plain.getBytes(StandardCharsets.UTF_8));
+            // Alerce defines the enviaOrden token as MD5; it protects nothing on our side.
+            MessageDigest md5 = MessageDigest.getInstance("MD5"); // NOSONAR java:S4790
+            byte[] digest = md5.digest(plain.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("MD5 is not available", e);
@@ -257,11 +262,11 @@ public class AlerceTmsClient {
                        Map<String, String> recordedHeaders, String body, String recordedBody,
                        boolean secretResponse) {
         Map<String, String> sent = new LinkedHashMap<>(headers);
-        sent.put("Content-Type", "application/json");
-        sent.put("Accept", "application/json");
+        sent.put("Content-Type", JSON_TYPE);
+        sent.put("Accept", JSON_TYPE);
         Map<String, String> recorded = new LinkedHashMap<>(recordedHeaders);
-        recorded.put("Content-Type", "application/json");
-        recorded.put("Accept", "application/json");
+        recorded.put("Content-Type", JSON_TYPE);
+        recorded.put("Accept", JSON_TYPE);
         long started = System.nanoTime();
         try {
             Reply reply = transport.post(url, sent, body);

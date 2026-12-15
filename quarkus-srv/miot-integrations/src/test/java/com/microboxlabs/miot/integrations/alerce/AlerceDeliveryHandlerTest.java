@@ -40,6 +40,10 @@ class AlerceDeliveryHandlerTest {
         JobHttpTrace.end();
     }
 
+    private JobOutcome handleDefault() {
+        return handler.handle(job(AlerceFixtures.deliveryPayload()));
+    }
+
     private AsyncJob job(Map<String, Object> payload) {
         return AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, payload, "listener");
     }
@@ -80,7 +84,7 @@ class AlerceDeliveryHandlerTest {
     }
 
     @Test
-    void aRetrySendsTheSameDatesBecauseTheyComeFromThePayload() throws Exception {
+    void aRetrySendsTheSameDatesBecauseTheyComeFromThePayload() {
         transport.reply("enviaOrden", 200, ORDER_OK);
         handler.handle(job(AlerceFixtures.deliveryPayload()));
         handler.handle(job(AlerceFixtures.deliveryPayload()));
@@ -96,7 +100,7 @@ class AlerceDeliveryHandlerTest {
         JobHttpTrace.begin();
 
         AlerceCallException error = assertThrows(AlerceCallException.class,
-                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+                this::handleDefault);
 
         assertTrue(error.getMessage().contains("Expedicion no existe"), error.getMessage());
         List<Map<String, Object>> trace = JobHttpTrace.end();
@@ -110,7 +114,7 @@ class AlerceDeliveryHandlerTest {
         transport.reply("enviaOrden", 200, "{\"status\":\"OK\"}");
 
         AlerceCallException error = assertThrows(AlerceCallException.class,
-                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+                this::handleDefault);
         assertTrue(error.getMessage().contains("no acknowledgement"), error.getMessage());
     }
 
@@ -118,7 +122,7 @@ class AlerceDeliveryHandlerTest {
     void acknowledgementAsTextIsNotAccepted() {
         transport.reply("enviaOrden", 200, "{\"resultados\":{\"correcto\":\"true\"}}");
 
-        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertThrows(AlerceCallException.class, this::handleDefault);
     }
 
     @Test
@@ -126,7 +130,7 @@ class AlerceDeliveryHandlerTest {
         transport.reply("enviaOrden", 500, "{\"resultados\":{\"correcto\":true}}");
 
         AlerceCallException error = assertThrows(AlerceCallException.class,
-                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+                this::handleDefault);
         assertTrue(error.getMessage().contains("HTTP 500"), error.getMessage());
     }
 
@@ -135,7 +139,7 @@ class AlerceDeliveryHandlerTest {
         transport.fail("enviaOrden", new ConnectException("Connection refused"));
         JobHttpTrace.begin();
 
-        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertThrows(AlerceCallException.class, this::handleDefault);
 
         List<Map<String, Object>> trace = JobHttpTrace.end();
         Map<String, Object> order = trace.get(trace.size() - 1);
@@ -147,7 +151,7 @@ class AlerceDeliveryHandlerTest {
     void secondExpeditionFailingFailsTheJob() {
         transport.reply("enviaOrden", 200, ORDER_OK).reply("enviaOrden", 200, ORDER_REJECTED);
 
-        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertThrows(AlerceCallException.class, this::handleDefault);
         assertEquals(2, transport.callsTo("enviaOrden").size());
     }
 
@@ -237,7 +241,7 @@ class AlerceDeliveryHandlerTest {
         transport.replies.clear();
         transport.fail("fn_status_alerce", new IOException("timeout"));
 
-        assertThrows(AlerceCallException.class, () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+        assertThrows(AlerceCallException.class, this::handleDefault);
         assertTrue(transport.callsTo("enviaOrden").isEmpty());
     }
 
@@ -247,14 +251,17 @@ class AlerceDeliveryHandlerTest {
                 AlerceTms.PAYLOAD_DELIVERED_AT, AlerceTms.PAYLOAD_EXPEDITIONS)) {
             Map<String, Object> payload = AlerceFixtures.deliveryPayload();
             payload.remove(field);
-            assertThrows(NonRetryableJobException.class, () -> handler.handle(job(payload)), field);
+            AsyncJob invalid = job(payload);
+            assertThrows(NonRetryableJobException.class, () -> handler.handle(invalid), field);
         }
         Map<String, Object> badDate = AlerceFixtures.deliveryPayload();
         badDate.put(AlerceTms.PAYLOAD_DELIVERED_AT, "2026-12-10 15:04");
-        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(badDate)));
+        AsyncJob badDateJob = job(badDate);
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(badDateJob));
         Map<String, Object> noNumber = AlerceFixtures.deliveryPayload();
         noNumber.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(Map.of(AlerceTms.EXPEDITION_CODE, 1)));
-        assertThrows(NonRetryableJobException.class, () -> handler.handle(job(noNumber)));
+        AsyncJob noNumberJob = job(noNumber);
+        assertThrows(NonRetryableJobException.class, () -> handler.handle(noNumberJob));
         assertTrue(transport.calls.isEmpty());
     }
 
@@ -269,7 +276,7 @@ class AlerceDeliveryHandlerTest {
         connections.settingsError = new ConnectionNotConfiguredException("none");
 
         RuntimeException error = assertThrows(RuntimeException.class,
-                () -> handler.handle(job(AlerceFixtures.deliveryPayload())));
+                this::handleDefault);
         assertFalse(error instanceof NonRetryableJobException);
     }
 

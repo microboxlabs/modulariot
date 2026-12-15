@@ -214,6 +214,14 @@ class AlerceDeliveryHandlerTest {
     }
 
     @Test
+    void aBooleanLiquidatedFlagAlsoSkips() {
+        transport.replies.clear();
+        transport.reply("fn_status_alerce", 200, "{\"liquidated_alerce\": true}");
+
+        assertEquals(JobOutcome.SKIPPED, handler.handle(job(AlerceFixtures.deliveryPayload())).outcome());
+    }
+
+    @Test
     void deliveredAlerceDoesNotSkipTheSend() {
         transport.replies.clear();
         transport.reply("fn_status_alerce", 200,

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.microboxlabs.miot.integrations.auth.AuthResolutionException;
 import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
+import com.microboxlabs.miot.integrations.auth.ResolvedAuth;
 import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
 import com.microboxlabs.miot.integrations.net.OutboundUrlGuard;
 import com.microboxlabs.miot.integrations.service.ResolvedConnection;
@@ -13,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -83,7 +85,7 @@ public class AlerceTmsClient {
 
     private static Transport jdkTransport(HttpClient client, java.time.Duration timeout) {
         return (url, headers, body) -> {
-            OutboundUrlGuard.requirePublicHttpUrl(url, "ALERCE_TMS connection URL");
+            OutboundUrlGuard.requirePublicHttpUrl(url, "Connection URL " + url.getHost());
             HttpRequest.Builder request = HttpRequest.newBuilder(url).timeout(timeout)
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
             headers.forEach(request::header);
@@ -96,19 +98,26 @@ public class AlerceTmsClient {
     public ServiceStatus status(ResolvedConnection postgrest, String statusPath, String serviceCode) {
         Map<String, String> headers = new LinkedHashMap<>();
         Map<String, String> recorded = new LinkedHashMap<>();
+        Map<String, String> queryParams = Map.of();
         if (postgrest.hasAuth()) {
             try {
-                authRegistry.resolve(postgrest.authContext()).headers().forEach((name, value) -> {
+                ResolvedAuth auth = authRegistry.resolve(postgrest.authContext());
+                auth.headers().forEach((name, value) -> {
                     headers.put(name, value);
                     recorded.put(name, REDACTED);
                 });
+                queryParams = auth.queryParams() == null ? Map.of() : auth.queryParams();
             } catch (AuthResolutionException e) {
                 throw new AlerceCallException("Could not authenticate the fn_status_alerce connection: "
                         + e.getMessage(), e);
             }
         }
+        URI base = join(postgrest.baseUrl(), statusPath);
+        Map<String, String> recordedParams = new LinkedHashMap<>(queryParams);
+        recordedParams.replaceAll((name, value) -> REDACTED);
         Map<String, Object> body = Map.of("parametro", serviceCode);
-        Reply reply = post(join(postgrest.baseUrl(), statusPath), headers, recorded, json(body), json(body), false);
+        Reply reply = post(withQuery(base, queryParams), withQuery(base, recordedParams).toString(), headers,
+                recorded, json(body), json(body), false);
         requireSuccessStatus("fn_status_alerce", reply);
         JsonNode node = parse("fn_status_alerce", reply.body());
         if (node.isArray()) {
@@ -160,7 +169,8 @@ public class AlerceTmsClient {
         if ("OK".equals(text(node, "code"))) {
             return ArrivalResult.ACCEPTED;
         }
-        if (ARRIVAL_ALREADY_DONE.equals(text(node.path("involvedObject"), "respuesta"))) {
+        String answer = text(node.path("involvedObject"), "respuesta");
+        if (answer != null && ARRIVAL_ALREADY_DONE.equalsIgnoreCase(answer.trim())) {
             return ArrivalResult.ALREADY_REGISTERED;
         }
         throw new AlerceCallException("Alerce rejected the arrival: " + safeDetail(reply.body()));
@@ -240,6 +250,12 @@ public class AlerceTmsClient {
 
     private Reply post(URI url, Map<String, String> headers, Map<String, String> recordedHeaders, String body,
                        String recordedBody, boolean secretResponse) {
+        return post(url, url.toString(), headers, recordedHeaders, body, recordedBody, secretResponse);
+    }
+
+    private Reply post(URI url, String recordedUrl, Map<String, String> headers,
+                       Map<String, String> recordedHeaders, String body, String recordedBody,
+                       boolean secretResponse) {
         Map<String, String> sent = new LinkedHashMap<>(headers);
         sent.put("Content-Type", "application/json");
         sent.put("Accept", "application/json");
@@ -249,20 +265,20 @@ public class AlerceTmsClient {
         long started = System.nanoTime();
         try {
             Reply reply = transport.post(url, sent, body);
-            JobHttpTrace.record("POST", url.toString(), reply.status(), elapsedMs(started), recordedBody,
+            JobHttpTrace.record("POST", recordedUrl, reply.status(), elapsedMs(started), recordedBody,
                     redactJson(reply.body(), secretResponse), null, recorded);
             return reply;
         } catch (IOException e) {
-            JobHttpTrace.record("POST", url.toString(), null, elapsedMs(started), recordedBody, null,
+            JobHttpTrace.record("POST", recordedUrl, null, elapsedMs(started), recordedBody, null,
                     e.toString(), recorded);
-            throw new AlerceCallException("Call to " + url + " failed: " + e, e);
+            throw new AlerceCallException("Call to " + recordedUrl + " failed: " + e, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            JobHttpTrace.record("POST", url.toString(), null, elapsedMs(started), recordedBody, null,
+            JobHttpTrace.record("POST", recordedUrl, null, elapsedMs(started), recordedBody, null,
                     e.toString(), recorded);
-            throw new AlerceCallException("Call to " + url + " was interrupted", e);
+            throw new AlerceCallException("Call to " + recordedUrl + " was interrupted", e);
         } catch (IllegalArgumentException e) {
-            JobHttpTrace.record("POST", url.toString(), null, elapsedMs(started), recordedBody, null,
+            JobHttpTrace.record("POST", recordedUrl, null, elapsedMs(started), recordedBody, null,
                     e.getMessage(), recorded);
             throw new AlerceCallException(e.getMessage(), e);
         }
@@ -288,7 +304,10 @@ public class AlerceTmsClient {
 
     private static boolean flag(JsonNode node, String field) {
         JsonNode value = node.path(field);
-        return value.isNumber() ? value.asInt() == 1 : "1".equals(value.asText());
+        if (value.isBoolean()) {
+            return value.booleanValue();
+        }
+        return value.isNumber() ? value.asInt() == 1 : "1".equals(value.asText().trim());
     }
 
     private static String text(JsonNode node, String field) {
@@ -358,6 +377,9 @@ public class AlerceTmsClient {
     }
 
     static URI join(URI base, String path) {
+        if (base == null) {
+            throw new AlerceCallException("The connection has no base URL");
+        }
         String root = base.toString();
         while (root.endsWith("/")) {
             root = root.substring(0, root.length() - 1);
@@ -367,6 +389,21 @@ public class AlerceTmsClient {
             suffix = "/" + suffix;
         }
         return URI.create(root + suffix);
+    }
+
+    static URI withQuery(URI url, Map<String, String> params) {
+        if (params.isEmpty()) {
+            return url;
+        }
+        StringBuilder query = new StringBuilder(url.toString()).append(url.getRawQuery() == null ? '?' : '&');
+        params.forEach((name, value) -> {
+            if (query.charAt(query.length() - 1) != '?' && query.charAt(query.length() - 1) != '&') {
+                query.append('&');
+            }
+            query.append(URLEncoder.encode(name, StandardCharsets.UTF_8)).append('=')
+                    .append(URLEncoder.encode(value, StandardCharsets.UTF_8));
+        });
+        return URI.create(query.toString());
     }
 
     private String safeDetail(String body) {

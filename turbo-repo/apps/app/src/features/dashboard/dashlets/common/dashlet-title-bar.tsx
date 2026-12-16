@@ -31,6 +31,8 @@ export interface DashletTitleBarData {
 interface DashletTitleBarProps extends DashletTitleBarData {
   /** Rendered text for the row count (each dashlet uses different i18n keys). */
   rowCountLabel: ReactNode;
+  /** Shown right after the title, e.g. how many rows the filters leave. */
+  titleAside?: ReactNode;
 }
 
 export function DashletTitleBar({
@@ -43,6 +45,7 @@ export function DashletTitleBar({
   resolveValue,
   resolveLabel,
   dictionary,
+  titleAside,
 }: Readonly<DashletTitleBarProps>) {
   const handleExportCsv = useCallback(() => {
     const csv = buildCsvContent(columns, displayRows, resolveValue, resolveLabel);
@@ -51,9 +54,12 @@ export function DashletTitleBar({
 
   return (
     <div className="flex shrink-0 items-start justify-between">
-      <h3 className="text-xl font-bold text-gray-900 dark:text-white">
-        {title}
-      </h3>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="text-xl font-bold text-gray-900 dark:text-white">
+          {title}
+        </h3>
+        {titleAside}
+      </div>
       <div className="flex items-center gap-2">
         {showRowCount && (
           <span className="shrink-0 text-sm text-gray-500 dark:text-gray-400">

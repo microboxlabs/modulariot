@@ -38,6 +38,7 @@ import {
   toRowActionItems,
   fromRowActionItems,
   normalizeRowActions,
+  normalizeActionsConfig,
 } from "../common/action-helpers";
 import { tr } from "@/features/i18n/tr.service";
 import { useDashboard } from "@/features/dashboard/context/dashboard-context";
@@ -45,6 +46,9 @@ import { useDataSources } from "@/features/data-sources/hooks/use-data-sources";
 import { useDashboardFilterSuggestions } from "../common/use-filter-suggestions";
 import { useSchemaSuggestions } from "../common/use-schema-suggestions";
 import { SETTINGS_LABEL_CLASS, SettingsSections } from "../common/settings-layout";
+
+/** How a selection action's link reads every selected row. */
+const SELECTION_LINK_EXAMPLE = '/report?ids={{join rows "id"}}&n={{count}}';
 
 export function DashletSettings({
   isOpen,
@@ -78,6 +82,45 @@ export function DashletSettings({
   const [rowActionItems, setRowActionItems] = useState<RowActionItemWithId[]>(
     () => toRowActionItems(normalizeRowActions(config.rowActions))
   );
+
+  // Multiple selection, and the links built from all the selected rows.
+  const initialSelection = normalizeActionsConfig(config.selectionActions, {
+    enabled: false,
+    items: [],
+  });
+  const [multiSelect, setMultiSelect] = useState(initialSelection.enabled);
+  // As the row actions: the first is the selection's main action (a button
+  // beside the title), the rest its secondary ones (⋮ and right click).
+  const [selectionItems, setSelectionItems] = useState<RowActionItemWithId[]>(
+    () =>
+      toRowActionItems(
+        initialSelection.items.map((item) => ({ ...item, method: "goto" }))
+      )
+  );
+  function addSelectionAction() {
+    setSelectionItems((prev) => [
+      ...prev,
+      {
+        _id: `sa-new-${Date.now()}`,
+        method: "goto",
+        name: "",
+        link: "",
+        target: "_blank",
+      },
+    ]);
+  }
+  function removeSelectionAction(id: string) {
+    setSelectionItems((prev) => prev.filter((a) => a._id !== id));
+  }
+  function updateSelectionAction(
+    id: string,
+    field: "name" | "link" | "target",
+    value: string
+  ) {
+    setSelectionItems((prev) =>
+      prev.map((a) => (a._id === id ? { ...a, [field]: value } : a))
+    );
+  }
 
   function addRowAction() {
     setRowActionItems((prev) => [
@@ -143,6 +186,8 @@ export function DashletSettings({
     showExport,
     striped,
     rowActionItems,
+    multiSelect,
+    selectionItems,
     dataSourceId,
     plannerVariableName,
     pgFn: pg.pgrestFunctionName,
@@ -180,6 +225,10 @@ export function DashletSettings({
         s.dataMode === "planner" ? plannerVariableName : undefined,
       rowColorRules,
       rowActions: fromRowActionItems(rowActionItems),
+      selectionActions: {
+        enabled: multiSelect,
+        items: fromRowActionItems(selectionItems),
+      },
       // Set from view mode by resizing columns — not edited here, so carry it over.
       columnWidths: config.columnWidths,
       ...refresh.savePayload,
@@ -273,6 +322,42 @@ export function DashletSettings({
                     dragActionHere: tr("dashboard.settings.dragActionHere", dictionary),
                   }}
                 />
+              </div>
+              <div>
+                <SettingsToggleRow
+                  label={tr("dashboard.settings.multiSelect", dictionary)}
+                  checked={multiSelect}
+                  onChange={setMultiSelect}
+                />
+                {multiSelect && (
+                  <div className="mt-2">
+                    <RowActionsEditor
+                      items={selectionItems}
+                      onAdd={addSelectionAction}
+                      onRemove={removeSelectionAction}
+                      onReorder={setSelectionItems}
+                      onUpdate={updateSelectionAction}
+                      labels={{
+                        addAction: tr("dashboard.settings.addAction", dictionary),
+                        actionName: tr("dashboard.settings.actionName", dictionary),
+                        actionLink: tr("dashboard.settings.actionLink", dictionary),
+                        sameTab: tr("dashboard.settings.actionTargetSelf", dictionary),
+                        newTab: tr("dashboard.settings.actionTargetBlank", dictionary),
+                        primarySection: tr("dashboard.settings.multiSelectPrimary", dictionary),
+                        secondarySection: tr("dashboard.settings.multiSelectSecondary", dictionary),
+                        dragActionHere: tr("dashboard.settings.dragActionHere", dictionary),
+                      }}
+                    />
+                  </div>
+                )}
+                {multiSelect && (
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    {tr("dashboard.settings.multiSelectHint", dictionary)}{" "}
+                    <code className="rounded bg-gray-100 px-1 dark:bg-gray-700">
+                      {SELECTION_LINK_EXAMPLE}
+                    </code>
+                  </p>
+                )}
               </div>
             </div>
           </ExpandableSection>

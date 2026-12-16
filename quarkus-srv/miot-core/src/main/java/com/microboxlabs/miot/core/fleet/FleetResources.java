@@ -29,14 +29,21 @@ public interface FleetResources {
 
     /**
      * A driver's current row with its carrier. {@code phone} is the mobile phone when there is one; {@code active} is
-     * false when the driver is deleted or switched off. {@code phoneChangedAt} is when {@code phone} took its value.
+     * false when the driver is deleted or switched off. {@code phoneChangedAt} is when {@code phone} took its value;
+     * {@code previousPhones} are the other phones the driver had in fleet.
      */
     record DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
-            String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt, OffsetDateTime phoneChangedAt) {
+            String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt, OffsetDateTime phoneChangedAt,
+            List<String> previousPhones) {
+
+        public DriverDetails {
+            previousPhones = previousPhones == null ? List.of() : List.copyOf(previousPhones);
+        }
 
         public DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
                 String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt) {
-            this(id, document, fullName, phone, active, carrierLegalName, carrierTaxId, updatedAt, updatedAt);
+            this(id, document, fullName, phone, active, carrierLegalName, carrierTaxId, updatedAt, updatedAt,
+                    List.of());
         }
     }
 

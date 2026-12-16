@@ -184,10 +184,12 @@ class PgTripDriversTest {
         DriverDetails renamed = fleet.drivers(tenant, List.of(id)).get(0);
         assertTrue(renamed.updatedAt().isAfter(created.updatedAt()));
         assertEquals(created.phoneChangedAt(), renamed.phoneChangedAt(), "a new name keeps the phone's time");
+        assertEquals(List.of(), renamed.previousPhones());
 
         assertTrue(fleet.updateDriverPhone(tenant, ACTOR, id, "9 2253 8237"));
         DriverDetails moved = fleet.drivers(tenant, List.of(id)).get(0);
         assertEquals("9 2253 8237", moved.phone());
+        assertEquals(List.of("982587276"), moved.previousPhones());
         assertTrue(moved.phoneChangedAt().isAfter(renamed.updatedAt().minusNanos(1)), moved.toString());
         assertFalse(fleet.updateDriverPhone(tenant, ACTOR, id, "+56922538237"), "the same digits change nothing");
     }

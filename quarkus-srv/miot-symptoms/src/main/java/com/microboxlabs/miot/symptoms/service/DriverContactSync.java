@@ -31,8 +31,8 @@ import org.jboss.logging.Logger;
 
 /**
  * Copies the drivers each tenant assigned to a trip in the last {@code window} from fleet into the tenant's contact
- * book. An existing contact (same national id) gets its empty fields filled, and its phone replaced when the driver's
- * phone changed in fleet after the contact's last edit. A driver switched off in fleet switches off only a contact this
+ * book. An existing contact (same national id) gets its empty fields filled. Its phone is replaced when it holds a
+ * number the driver had in fleet before, or when the driver's phone changed in fleet after the contact's last edit. A driver switched off in fleet switches off only a contact this
  * sync created. Each run reads the drivers assigned since the tenant's watermark, then the synced drivers whose fleet
  * row changed since it and still have an assignment in the window; the first run reads the whole window. Concurrent
  * contact edits cause the sync's update to be skipped.
@@ -309,14 +309,20 @@ public class DriverContactSync {
         }
     }
 
-    /** The contact has another phone, and the driver's phone changed in fleet after the contact's last edit. */
+    /**
+     * The contact has another phone, and that phone is one the driver had in fleet before, or the driver's phone
+     * changed in fleet after the contact's last edit.
+     */
     private boolean replacesPhone(Contact c, DriverDetails d) {
-        OffsetDateTime changed = d.phoneChangedAt() == null ? d.updatedAt() : d.phoneChangedAt();
-        if (c.phone() == null || changed == null || c.updatedAt() == null || !changed.isAfter(c.updatedAt())) {
+        String driverPhone = phone(d.phone(), settings.countryCode());
+        if (c.phone() == null || driverPhone == null || driverPhone.equals(c.phone())) {
             return false;
         }
-        String driverPhone = phone(d.phone(), settings.countryCode());
-        return driverPhone != null && !driverPhone.equals(c.phone());
+        if (d.previousPhones().stream().map(p -> phone(p, settings.countryCode())).anyMatch(c.phone()::equals)) {
+            return true;
+        }
+        OffsetDateTime changed = d.phoneChangedAt() == null ? d.updatedAt() : d.phoneChangedAt();
+        return changed != null && c.updatedAt() != null && changed.isAfter(c.updatedAt());
     }
 
     /** The driver's phone in place of the contact's, and in the channels that held the old one; methods stay. */

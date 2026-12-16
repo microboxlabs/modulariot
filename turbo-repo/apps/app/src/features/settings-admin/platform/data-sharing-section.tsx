@@ -1,14 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Badge,
-  Button,
-  Select,
-  Spinner,
-  TableCell,
-  TableRow,
-} from "flowbite-react";
+import { Badge, Button } from "flowbite-react";
 import {
   HiOutlineArrowRight,
   HiOutlineClock,
@@ -17,11 +10,12 @@ import {
   HiOutlinePlus,
   HiOutlineShare,
 } from "react-icons/hi";
-import CustomTable from "@/features/common/components/custom-table/custom-table";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import { KpiStat } from "@/features/common/components/kpi-stat";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import EmptyAnimation from "@/features/symptoms/components/empty-animation";
 import DataShareDetailModal from "./data-share-detail-modal";
 import DataShareEditor from "./data-share-editor";
 import {
@@ -31,15 +25,13 @@ import {
   STATUS_COLORS,
 } from "./data-sharing";
 import OrgCombobox from "./org-combobox";
-import type {
-  DataShare,
-  DataShareOrigin,
-  DataShareStatus,
-} from "./platform.types";
+import type { DataShare } from "./platform.types";
 import { usePlatformDataShares } from "./use-platform-data-shares";
 
 interface DataSharingSectionProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly lang: string;
 }
 
@@ -50,13 +42,12 @@ interface DataSharingSectionProps {
  */
 export default function DataSharingSection({
   dict,
+  rootDict,
   lang,
 }: Readonly<DataSharingSectionProps>) {
   const { shares, orgs, figures, isLoading, error, create, revoke } =
     usePlatformDataShares();
   const [org, setOrg] = useState("");
-  const [status, setStatus] = useState<DataShareStatus | "">("");
-  const [origin, setOrigin] = useState<DataShareOrigin | "">("");
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -65,20 +56,82 @@ export default function DataSharingSection({
     [orgs]
   );
   const orgName = (slug: string) => orgs.get(slug)?.name ?? slug;
-  const clearFilters = () => {
-    setOrg("");
-    setStatus("");
-    setOrigin("");
-  };
+  const [shown, setShown] = useState<number | null>(null);
 
-  const visible = useMemo(() => {
-    return shares.filter(
-      (s) =>
-        (!status || s.status === status) &&
-        (!origin || s.origin === origin) &&
-        (!org || s.sourceOrg === org || s.targetOrg === org)
-    );
-  }, [shares, status, origin, org]);
+  // The organization filter matches either side of a share; the other
+  // filters are the table's own headers.
+  const visible = useMemo(
+    () =>
+      shares.filter((s) => !org || s.sourceOrg === org || s.targetOrg === org),
+    [shares, org]
+  );
+
+  const columns: BaseTableColumn<DataShare>[] = [
+    {
+      key: "source",
+      label: tr("table.source", dict),
+      filter: "search",
+      value: (share) => orgName(share.sourceOrg),
+      render: (share) => (
+        <span className="text-gray-900 dark:text-white">
+          {orgName(share.sourceOrg)}
+        </span>
+      ),
+    },
+    {
+      key: "target",
+      label: tr("table.target", dict),
+      filter: "search",
+      value: (share) => orgName(share.targetOrg),
+      render: (share) => (
+        <span className="flex items-center gap-2 text-gray-900 dark:text-white">
+          <HiOutlineArrowRight className="h-4 w-4 shrink-0 text-gray-400" />
+          {orgName(share.targetOrg)}
+        </span>
+      ),
+    },
+    {
+      key: "scope",
+      label: tr("table.scope", dict),
+      filter: "options",
+      value: (share) => trDynamic(`scope.${share.scope}`, dict),
+      render: (share) => scopeLabel(share, dict, lang),
+    },
+    {
+      key: "origin",
+      label: tr("table.origin", dict),
+      filter: "options",
+      value: (share) => trDynamic(`origin.${share.origin}`, dict),
+      render: (share) => (
+        <Badge color={ORIGIN_COLORS[share.origin]} className="w-fit">
+          {trDynamic(`origin.${share.origin}`, dict)}
+        </Badge>
+      ),
+    },
+    {
+      key: "validity",
+      label: tr("table.validity", dict),
+      filter: "date",
+      value: (share) => share.validFrom,
+      render: (share) => (
+        <span className="whitespace-nowrap">
+          {formatDate(share.validFrom, lang)} –{" "}
+          {formatDate(share.validTo, lang) ?? tr("noEnd", dict)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: tr("table.status", dict),
+      filter: "options",
+      value: (share) => trDynamic(`status.${share.status}`, dict),
+      render: (share) => (
+        <Badge color={STATUS_COLORS[share.status]} className="w-fit">
+          {trDynamic(`status.${share.status}`, dict)}
+        </Badge>
+      ),
+    },
+  ];
 
   if (creating) {
     return (
@@ -93,27 +146,6 @@ export default function DataSharingSection({
     );
   }
 
-  const header = [
-    tr("table.source", dict),
-    "",
-    tr("table.target", dict),
-    tr("table.scope", dict),
-    tr("table.origin", dict),
-    tr("table.validity", dict),
-    tr("table.status", dict),
-    "",
-  ];
-  const content = visible.map((share) => (
-    <ShareRow
-      key={share.id}
-      share={share}
-      dict={dict}
-      lang={lang}
-      sourceName={orgName(share.sourceOrg)}
-      targetName={orgName(share.targetOrg)}
-      onOpen={() => setOpenId(share.id)}
-    />
-  ));
   const openShare = shares.find((s) => s.id === openId) ?? null;
 
   return (
@@ -163,7 +195,7 @@ export default function DataSharingSection({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(16rem,1fr)_auto_auto]">
+      <div className="max-w-md">
         <OrgCombobox
           id="sharing-org-filter"
           orgs={orgList}
@@ -174,30 +206,6 @@ export default function DataSharingSection({
           dict={dict}
           lang={lang}
         />
-        <Select
-          aria-label={tr("table.status", dict)}
-          value={status}
-          onChange={(e) => setStatus(e.target.value as DataShareStatus | "")}
-        >
-          <option value="">{tr("filters.allStatuses", dict)}</option>
-          {(Object.keys(STATUS_COLORS) as DataShareStatus[]).map((s) => (
-            <option key={s} value={s}>
-              {trDynamic(`status.${s}`, dict)}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label={tr("table.origin", dict)}
-          value={origin}
-          onChange={(e) => setOrigin(e.target.value as DataShareOrigin | "")}
-        >
-          <option value="">{tr("filters.allOrigins", dict)}</option>
-          {(Object.keys(ORIGIN_COLORS) as DataShareOrigin[]).map((o) => (
-            <option key={o} value={o}>
-              {trDynamic(`origin.${o}`, dict)}
-            </option>
-          ))}
-        </Select>
       </div>
 
       {error && (
@@ -208,28 +216,43 @@ export default function DataSharingSection({
         </p>
       )}
 
-      {isLoading && <Spinner size="md" />}
-      {!isLoading && visible.length === 0 && (
-        <SharingEmpty
-          filtered={shares.length > 0}
-          dict={dict}
-          onCreate={() => setCreating(true)}
-          onClear={clearFilters}
+      <div className="flex flex-col gap-2">
+        <BaseTable
+          label={tr("title", dict)}
+          columns={columns}
+          rows={visible}
+          rowKey={(share) => share.id}
+          dictionary={rootDict}
+          loading={isLoading}
+          emptyLabel={
+            shares.length > 0
+              ? tr("emptyFiltered.title", dict)
+              : tr("emptyNone.title", dict)
+          }
+          onRowClick={(share) => setOpenId(share.id)}
+          onVisibleRowsChange={(rows) => setShown(rows.length)}
+          actions={{
+            label: tr("table.open", dict),
+            render: (share) => (
+              <button
+                type="button"
+                onClick={() => setOpenId(share.id)}
+                className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+              >
+                {tr("table.open", dict)}
+              </button>
+            ),
+          }}
         />
-      )}
-      {!isLoading && visible.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="max-h-[32rem] overflow-y-auto rounded-lg border-2 border-gray-300 shadow-md dark:border-gray-600">
-            <CustomTable hoverable header={header} content={content} />
-          </div>
+        {!isLoading && visible.length > 0 && (
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {tr("count", dict, {
-              shown: String(visible.length),
+              shown: String(shown ?? visible.length),
               total: String(shares.length),
             })}
           </p>
-        </div>
-      )}
+        )}
+      </div>
 
       <DataShareDetailModal
         dict={dict}
@@ -240,100 +263,5 @@ export default function DataSharingSection({
         onRevoke={revoke}
       />
     </section>
-  );
-}
-
-interface ShareRowProps {
-  readonly share: DataShare;
-  readonly dict: I18nRecord;
-  readonly lang: string;
-  readonly sourceName: string;
-  readonly targetName: string;
-  readonly onOpen: () => void;
-}
-
-function ShareRow({
-  share,
-  dict,
-  lang,
-  sourceName,
-  targetName,
-  onOpen,
-}: Readonly<ShareRowProps>) {
-  const status = share.status;
-  const from = formatDate(share.validFrom, lang);
-  const to = formatDate(share.validTo, lang) ?? tr("noEnd", dict);
-
-  return (
-    <TableRow className="bg-white dark:bg-gray-800">
-      <TableCell className="font-medium text-gray-900 dark:text-white">
-        {sourceName}
-      </TableCell>
-      <TableCell className="w-6 px-0">
-        <HiOutlineArrowRight className="h-4 w-4 text-gray-400" />
-      </TableCell>
-      <TableCell className="font-medium text-gray-900 dark:text-white">
-        {targetName}
-      </TableCell>
-      <TableCell>{scopeLabel(share, dict, lang)}</TableCell>
-      <TableCell>
-        <Badge color={ORIGIN_COLORS[share.origin]} className="w-fit">
-          {trDynamic(`origin.${share.origin}`, dict)}
-        </Badge>
-      </TableCell>
-      <TableCell className="whitespace-nowrap">
-        {from} – {to}
-      </TableCell>
-      <TableCell>
-        <Badge color={STATUS_COLORS[status]} className="w-fit">
-          {trDynamic(`status.${status}`, dict)}
-        </Badge>
-      </TableCell>
-      <TableCell className="text-right">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-        >
-          {tr("table.open", dict)}
-        </button>
-      </TableCell>
-    </TableRow>
-  );
-}
-
-interface SharingEmptyProps {
-  readonly filtered: boolean;
-  readonly dict: I18nRecord;
-  readonly onCreate: () => void;
-  readonly onClear: () => void;
-}
-
-/** Nothing to list: no share exists yet, or none matches the filters. */
-function SharingEmpty({
-  filtered,
-  dict,
-  onCreate,
-  onClear,
-}: Readonly<SharingEmptyProps>) {
-  const key = filtered ? "emptyFiltered" : "emptyNone";
-  return (
-    <div className="flex flex-col items-center justify-center py-12">
-      <EmptyAnimation />
-      <p className="mt-10 text-lg text-gray-500 dark:text-gray-400">
-        {trDynamic(`${key}.title`, dict)}
-      </p>
-      <p className="text-sm font-light text-gray-400">
-        {trDynamic(`${key}.body`, dict)}
-      </p>
-      <Button
-        color={filtered ? "light" : "blue"}
-        size="sm"
-        className="mt-4"
-        onClick={filtered ? onClear : onCreate}
-      >
-        {trDynamic(`${key}.action`, dict)}
-      </Button>
-    </div>
   );
 }

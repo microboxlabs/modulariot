@@ -1,6 +1,8 @@
 "use client";
 
-import { Table, TableBody, TableCell, TableRow } from "flowbite-react";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import AbsoluteModal from "@/features/common/components/absolute-modal/absolute-modal";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { GpsValidationModalProps } from "./gps-validation-modal.types";
@@ -11,6 +13,26 @@ import { tr, trDynamic } from "@/features/i18n/tr.service";
 const date_values = ["ultimo_last_timestamp", "createdat"];
 const no_displayable = ["lng", "lat"];
 
+/** One line of the entity's information. */
+interface InfoRow {
+  readonly key: string;
+  readonly value: unknown;
+}
+
+/** A line's value as the modal shows it: dates local, booleans in words. */
+function displayValue(
+  { key, value }: InfoRow,
+  boolWord: (value: boolean) => string
+): string {
+  if (date_values.includes(key)) {
+    return new Date(`${value as string}`).toLocaleString();
+  }
+  if (typeof value === "string") return value.replace("_", " ");
+  if (typeof value === "boolean") return boolWord(value);
+  if (typeof value === "number") return `${value}`;
+  return "";
+}
+
 export default function GpsValidationModal({
   openModal,
   setOpenModal,
@@ -20,6 +42,43 @@ export default function GpsValidationModal({
   const onClose = () => {
     setOpenModal(false);
   };
+
+  const word = (key: string) =>
+    msg?.cards ? tr(`cards.${key}`, msg) : trDynamic(key, msg ?? {});
+  const boolWord = (value: boolean) =>
+    trDynamic(String(value), (msg?.cards ?? msg ?? {}) as I18nRecord);
+
+  const rows: InfoRow[] = Object.entries(entityInfo ?? {})
+    .filter(
+      ([key, value]) =>
+        !no_displayable.includes(key) &&
+        value !== null &&
+        value !== undefined &&
+        value !== ""
+    )
+    .map(([key, value]) => ({ key, value }));
+
+  const columns: BaseTableColumn<InfoRow>[] = [
+    {
+      key: "field",
+      label: trDynamic(
+        "gpsFieldColumn",
+        (msg?.cards ?? msg ?? {}) as I18nRecord
+      ),
+      sortable: false,
+      value: (row) => word(row.key),
+      render: (row) => <strong>{word(row.key)}</strong>,
+    },
+    {
+      key: "value",
+      label: trDynamic(
+        "gpsValueColumn",
+        (msg?.cards ?? msg ?? {}) as I18nRecord
+      ),
+      sortable: false,
+      value: (row) => displayValue(row, boolWord),
+    },
+  ];
 
   const title = msg?.cards
     ? ((msg!.cards as I18nRecord).gpsValidation as string)
@@ -52,55 +111,16 @@ export default function GpsValidationModal({
             ) : (
               <div className="w-full h-50 rounded-lg bg-gray-300 dark:bg-gray-700 animate-pulse" />
             )}
-            <div className="overflow-auto">
-              <Table striped>
-                <TableBody>
-                  {entityInfo &&
-                    Object.entries(entityInfo!).map(
-                      ([key, value]) =>
-                        !no_displayable.includes(key) &&
-                        value !== null &&
-                        value !== undefined &&
-                        value !== "" && (
-                          <TableRow key={key}>
-                            <TableCell>
-                              <strong>
-                                {msg?.cards
-                                  ? tr(`cards.${key}`, msg)
-                                  : trDynamic(key, msg ?? {})}
-                              </strong>
-                            </TableCell>
-                            <TableCell>
-                              {!date_values.includes(key) &&
-                                ((typeof value === "string" &&
-                                  `${value.replace("_", " ")}`) ||
-                                  (typeof value === "boolean" &&
-                                    `${
-                                      value
-                                        ? msg?.cards
-                                          ? tr(
-                                              "true",
-                                              msg!.cards as I18nRecord
-                                            )
-                                          : tr("true", msg as I18nRecord)
-                                        : msg?.cards
-                                          ? tr(
-                                              "false",
-                                              msg!.cards as I18nRecord
-                                            )
-                                          : tr("false", msg as I18nRecord)
-                                    }`) ||
-                                  (typeof value === "number" && `${value}`))}
-                              {date_values.includes(key) &&
-                                `${new Date(
-                                  `${value as string}`
-                                ).toLocaleString()}`}
-                            </TableCell>
-                          </TableRow>
-                        )
-                    )}
-                </TableBody>
-              </Table>
+            <div className="max-h-80 min-h-0">
+              <BaseTable
+                label={title}
+                columns={columns}
+                rows={rows}
+                rowKey={(row) => row.key}
+                dictionary={msg ?? {}}
+                emptyLabel={title}
+                striped
+              />
             </div>
           </div>
         </div>

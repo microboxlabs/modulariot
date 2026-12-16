@@ -175,11 +175,14 @@ export function OrgTelephonyChoice({
  */
 export function OrgTelephonyUsage({
   dict,
+  rootDict,
   orgSlug,
   lang,
 }: Readonly<{
   /** `pages.userSettings.telephony.usage`. */
   dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
   orgSlug: string | null;
   lang: string;
 }>) {
@@ -189,6 +192,7 @@ export function OrgTelephonyUsage({
       orgSlug={orgSlug}
       lang={lang}
       d={dict}
+      rootDict={rootDict}
       ownLine={setup ? ownLineOf(setup) : null}
       setupUnavailable={Boolean(error) || isLoading || !setup}
     />

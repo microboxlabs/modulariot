@@ -28,6 +28,7 @@ export default async function DataSourcesPage({ params }: ParamsWithLang) {
       <RouteGuard path="/users/settings/data-sources">
         <DataSourcesPageContent
           dict={userSettings}
+          rootDict={dictionary as unknown as I18nRecord}
           siteId={siteId}
           lang={lang}
         />

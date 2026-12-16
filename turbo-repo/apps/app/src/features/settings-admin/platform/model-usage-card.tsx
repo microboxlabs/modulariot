@@ -3,18 +3,28 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Select, Spinner } from "flowbite-react";
 import { HiOutlineChartBar } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { monthPeriod } from "./model-provider-form";
 import { useModelUsage } from "./use-model-providers";
+import type { ModelUsageTotal } from "./platform.types";
 
 interface ModelUsageCardProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly lang: string;
 }
 
 /** Tokens and cost per organization and model, for this month or the last. */
-export default function ModelUsageCard({ dict, lang }: ModelUsageCardProps) {
+export default function ModelUsageCard({
+  dict,
+  rootDict,
+  lang,
+}: ModelUsageCardProps) {
   const [offset, setOffset] = useState(0);
   const { from, to } = useMemo(() => monthPeriod(offset), [offset]);
   const { totals, isLoading, error } = useModelUsage(from, to);
@@ -28,6 +38,51 @@ export default function ModelUsageCard({ dict, lang }: ModelUsageCardProps) {
   const totalCost = totals.reduce((sum, t) => sum + (t.costUsd ?? 0), 0);
   const unpriced = totals.reduce((sum, t) => sum + t.unpricedRuns, 0);
 
+  const columns: BaseTableColumn<ModelUsageTotal>[] = [
+    {
+      key: "organization",
+      label: tr("columns.organization", dict),
+      filter: "options",
+      value: (t) => t.organization ?? tr("noOrganization", dict),
+    },
+    {
+      key: "model",
+      label: tr("columns.model", dict),
+      filter: "options",
+      value: (t) => `${t.provider}:${t.model}`,
+      render: (t) => (
+        <span className="font-mono">
+          {t.provider}:{t.model}
+        </span>
+      ),
+    },
+    {
+      key: "runs",
+      label: tr("columns.runs", dict),
+      value: (t) => t.runs,
+      render: (t) => numbers.format(t.runs),
+    },
+    {
+      key: "input",
+      label: tr("columns.input", dict),
+      value: (t) => t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens,
+      render: (t) =>
+        numbers.format(t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens),
+    },
+    {
+      key: "output",
+      label: tr("columns.output", dict),
+      value: (t) => t.outputTokens,
+      render: (t) => numbers.format(t.outputTokens),
+    },
+    {
+      key: "cost",
+      label: tr("columns.cost", dict),
+      value: (t) => t.costUsd,
+      render: (t) => (t.costUsd == null ? "—" : money.format(t.costUsd)),
+    },
+  ];
+
   function renderBody(): ReactNode {
     if (isLoading) return <Spinner size="sm" />;
     if (error) {
@@ -37,78 +92,22 @@ export default function ModelUsageCard({ dict, lang }: ModelUsageCardProps) {
         </p>
       );
     }
-    if (totals.length === 0) {
-      return (
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          {tr("empty", dict)}
-        </p>
-      );
-    }
     return (
       <>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-gray-600 dark:text-gray-300">
-            <thead className="text-gray-500 dark:text-gray-400">
-              <tr>
-                <th className="py-1 pr-3 font-medium">
-                  {tr("columns.organization", dict)}
-                </th>
-                <th className="py-1 pr-3 font-medium">
-                  {tr("columns.model", dict)}
-                </th>
-                <th className="py-1 pr-3 text-right font-medium">
-                  {tr("columns.runs", dict)}
-                </th>
-                <th className="py-1 pr-3 text-right font-medium">
-                  {tr("columns.input", dict)}
-                </th>
-                <th className="py-1 pr-3 text-right font-medium">
-                  {tr("columns.output", dict)}
-                </th>
-                <th className="py-1 text-right font-medium">
-                  {tr("columns.cost", dict)}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {totals.map((t) => (
-                <tr
-                  key={`${t.organization ?? ""}/${t.provider}/${t.model}`}
-                  className="border-t border-gray-100 dark:border-gray-700"
-                >
-                  <td className="py-1 pr-3">
-                    {t.organization ?? tr("noOrganization", dict)}
-                  </td>
-                  <td className="py-1 pr-3 font-mono">
-                    {t.provider}:{t.model}
-                  </td>
-                  <td className="py-1 pr-3 text-right">
-                    {numbers.format(t.runs)}
-                  </td>
-                  <td className="py-1 pr-3 text-right">
-                    {numbers.format(
-                      t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens
-                    )}
-                  </td>
-                  <td className="py-1 pr-3 text-right">
-                    {numbers.format(t.outputTokens)}
-                  </td>
-                  <td className="py-1 text-right">
-                    {t.costUsd == null ? "—" : money.format(t.costUsd)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-gray-200 font-semibold text-gray-900 dark:border-gray-600 dark:text-white">
-                <td className="py-1" colSpan={5}>
-                  {tr("total", dict)}
-                </td>
-                <td className="py-1 text-right">{money.format(totalCost)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+        <BaseTable
+          label={tr("title", dict)}
+          columns={columns}
+          rows={totals}
+          rowKey={(t) => `${t.organization ?? ""}/${t.provider}/${t.model}`}
+          dictionary={rootDict}
+          emptyLabel={tr("empty", dict)}
+          dense
+        />
+        {totals.length > 0 && (
+          <p className="mt-2 text-right text-xs font-semibold text-gray-900 dark:text-white">
+            {tr("total", dict)}: {money.format(totalCost)}
+          </p>
+        )}
         {unpriced > 0 && (
           <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
             {tr("unpriced", dict, { count: String(unpriced) })}

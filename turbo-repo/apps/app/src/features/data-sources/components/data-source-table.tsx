@@ -1,12 +1,14 @@
 "use client";
 
-import { Badge, Button, TableCell, TableRow, ToggleSwitch } from "flowbite-react";
-import { HiPencil, HiTrash, HiPlay } from "react-icons/hi";
-import type { DataSourceListItem } from "../types";
-import { ConnectionTestBadge } from "./connection-test-badge";
+import { Button, ToggleSwitch } from "flowbite-react";
+import { HiPencil, HiPlay, HiTrash } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
-import CustomTable from "@/features/common/components/custom-table/custom-table";
+import type { DataSourceListItem } from "../types";
+import { ConnectionTestBadge } from "./connection-test-badge";
 
 interface DataSourceTableProps {
   readonly dataSources: DataSourceListItem[];
@@ -16,6 +18,16 @@ interface DataSourceTableProps {
   readonly onToggleActive: (ds: DataSourceListItem) => void;
   readonly loading?: boolean;
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
+}
+
+/** The words of a connection's last test, as its badge reads them. */
+function testState(ds: DataSourceListItem, dict: I18nRecord): string {
+  if (!ds.lastTestedAt) return tr("badge.notTested", dict);
+  return ds.lastTestResult
+    ? tr("badge.connected", dict)
+    : tr("badge.failed", dict);
 }
 
 export function DataSourceTable({
@@ -26,101 +38,126 @@ export function DataSourceTable({
   onToggleActive,
   loading,
   dict,
+  rootDict,
 }: DataSourceTableProps) {
-  const header = [
-    tr("table.name", dict),
-    tr("table.type", dict),
-    tr("table.auth", dict),
-    tr("table.url", dict),
-    tr("table.status", dict),
-    tr("table.active", dict),
-    tr("table.actions", dict),
-  ];
-
-  const content = dataSources.map((ds) => (
-    <TableRow
-      key={ds.id}
-      className="bg-white dark:border-gray-700 dark:bg-gray-800"
-    >
-      <TableCell className="font-medium text-gray-900 whitespace-nowrap dark:text-white">
+  const columns: BaseTableColumn<DataSourceListItem>[] = [
+    {
+      key: "name",
+      label: tr("table.name", dict),
+      filter: "search",
+      // The description is found by the same search.
+      value: (ds) => `${ds.name} ${ds.description ?? ""}`.trim(),
+      render: (ds) => (
         <div>
-          <div>{ds.name}</div>
+          <div className="text-gray-900 dark:text-white">{ds.name}</div>
           {ds.description && (
             <div className="text-xs text-gray-500 dark:text-gray-400">
               {ds.description}
             </div>
           )}
         </div>
-      </TableCell>
-      <TableCell>{ds.type}</TableCell>
-      <TableCell>
-        <Badge color={ds.authMethod === "OAUTH" ? "purple" : "blue"} size="xs">
-          {ds.authMethod === "OAUTH" ? "OAuth" : "Token"}
-        </Badge>
-      </TableCell>
-      <TableCell className="max-w-[200px] truncate text-xs">
-        {ds.connectionConfig.url}
-      </TableCell>
-      <TableCell>
+      ),
+    },
+    {
+      key: "type",
+      label: tr("table.type", dict),
+      filter: "options",
+      value: (ds) => ds.type,
+    },
+    {
+      key: "auth",
+      label: tr("table.auth", dict),
+      filter: "options",
+      value: (ds) => (ds.authMethod === "OAUTH" ? "OAuth" : "Token"),
+    },
+    {
+      key: "url",
+      label: tr("table.url", dict),
+      filter: "search",
+      value: (ds) => ds.connectionConfig.url,
+      render: (ds) => (
+        <span className="block max-w-[200px] truncate text-xs">
+          {ds.connectionConfig.url}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: tr("table.status", dict),
+      filter: "options",
+      value: (ds) => testState(ds, dict),
+      render: (ds) => (
         <ConnectionTestBadge
           lastTestedAt={ds.lastTestedAt}
           lastTestResult={ds.lastTestResult}
           dict={dict}
         />
-      </TableCell>
-      <TableCell>
+      ),
+    },
+    {
+      key: "active",
+      label: tr("table.active", dict),
+      filter: "options",
+      value: (ds) =>
+        ds.isActive ? tr("table.active", dict) : tr("table.inactive", dict),
+      render: (ds) => (
         <ToggleSwitch
           checked={ds.isActive}
           onChange={() => onToggleActive(ds)}
           disabled={loading}
-          label={ds.isActive ? tr("table.active", dict) : tr("table.inactive", dict)}
+          label={
+            ds.isActive ? tr("table.active", dict) : tr("table.inactive", dict)
+          }
         />
-      </TableCell>
-      <TableCell>
-        <div className="flex gap-2">
-          <Button
-            size="xs"
-            color="light"
-            onClick={() => onTest(ds)}
-            disabled={loading}
-            title={tr("table.test", dict)}
-            aria-label={tr("table.test", dict)}
-          >
-            <HiPlay className="h-4 w-4" />
-          </Button>
-          <Button
-            size="xs"
-            color="light"
-            onClick={() => onEdit(ds)}
-            disabled={loading}
-            title={tr("table.edit", dict)}
-            aria-label={tr("table.edit", dict)}
-          >
-            <HiPencil className="h-4 w-4" />
-          </Button>
-          <Button
-            size="xs"
-            color="failure"
-            onClick={() => onDelete(ds)}
-            disabled={loading}
-            title={tr("table.delete", dict)}
-            aria-label={tr("table.delete", dict)}
-          >
-            <HiTrash className="h-4 w-4" />
-          </Button>
-        </div>
-      </TableCell>
-    </TableRow>
-  ));
+      ),
+    },
+  ];
 
   return (
-    <div className="overflow-x-auto bg-white dark:bg-gray-900 dark:text-white h-full flex flex-col border-2 border-gray-200 dark:border-gray-700 rounded-lg">
-      <CustomTable
-        header={header}
-        content={content}
-        hoverable={true}
-        no_data_message={tr("table.empty", dict)}
-      />
-    </div>
+    <BaseTable
+      label={tr("title", dict)}
+      columns={columns}
+      rows={dataSources}
+      rowKey={(ds) => ds.id}
+      dictionary={rootDict}
+      emptyLabel={tr("table.empty", dict)}
+      actions={{
+        label: tr("table.actions", dict),
+        render: (ds) => (
+          <div className="flex justify-end gap-2">
+            <Button
+              size="xs"
+              color="light"
+              onClick={() => onTest(ds)}
+              disabled={loading}
+              title={tr("table.test", dict)}
+              aria-label={tr("table.test", dict)}
+            >
+              <HiPlay className="h-4 w-4" />
+            </Button>
+            <Button
+              size="xs"
+              color="light"
+              onClick={() => onEdit(ds)}
+              disabled={loading}
+              title={tr("table.edit", dict)}
+              aria-label={tr("table.edit", dict)}
+            >
+              <HiPencil className="h-4 w-4" />
+            </Button>
+            <Button
+              size="xs"
+              color="failure"
+              onClick={() => onDelete(ds)}
+              disabled={loading}
+              title={tr("table.delete", dict)}
+              aria-label={tr("table.delete", dict)}
+            >
+              <HiTrash className="h-4 w-4" />
+            </Button>
+          </div>
+        ),
+      }}
+    />
   );
 }

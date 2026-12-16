@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/lang/en.json";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import GeocodingUsage from "./geocoding-usage";
 import type { OrgGeocodingPlan } from "./geocoding-plan.types";
 
@@ -49,6 +50,7 @@ describe("geocoding without a subscription", () => {
           orgSlug="synthetic-org"
           lang="en"
           d={en.pages.userSettings.geocoding.usage}
+          rootDict={en as unknown as I18nRecord}
         />
       );
       expect(

@@ -1,8 +1,10 @@
 import MapTooltip from "../geographic-view/components/map-tooltip";
-import CustomTable from "../common/components/custom-table/custom-table";
+import BaseTable, {
+  type BaseTableColumn,
+} from "../common/components/base-table/base-table";
 import { Button } from "flowbite-react";
 import { HistoricSignal } from "./types/historic-signal.type";
-import { useEffect, useState, memo } from "react";
+import { useEffect, useMemo, useState, memo } from "react";
 import { I18nRecord } from "../i18n/i18n.service.types";
 import { tr } from "../i18n/tr.service";
 import FormattedDate from "../common/components/formatted-date";
@@ -28,11 +30,7 @@ const SummaryTooltip = memo(function SummaryTooltip({
   selectedPulse: HistoricSignal | null;
   onClearSelection: () => void;
 }) {
-  const [loadingTable, setLoadingTable] = useState<boolean>(true);
   const [selectedData, setSelectedData] = useState<HistoricSignal[]>([]);
-  const [tableData, setTableData] = useState<(string | React.ReactElement)[][]>(
-    []
-  );
   const [distance, setDistance] = useState<number>(0);
 
   // Process filtered data and distance calculation in useEffect
@@ -63,52 +61,64 @@ const SummaryTooltip = memo(function SummaryTooltip({
     setDistance(totalDistance);
   }, [data, dateRangeDisplayed]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const processTableData = async () => {
-      setLoadingTable(true);
-
-      const chunkSize = 100;
-      const table_elements: (string | React.ReactElement)[][] = [];
-
-      for (let i = 0; i < selectedData.length; i += chunkSize) {
-        if (cancelled) return; // Exit if this effect was cleaned up
-
-        const chunk = selectedData.slice(i, i + chunkSize);
-
-        await new Promise((resolve) => setTimeout(resolve, 0));
-
-        if (cancelled) return;
-
-        const chunkElements = chunk.map((element: HistoricSignal) => {
-          const date = new Date(element.timestamp);
-          return [
-            <FormattedDate key={element.timestamp} date={date} />,
-            tripIdOfSignal(element.tripid) ?? "—",
-            String(element.speed || 0) + " Km/h",
-            String(((element.distance || 0) / 1000).toFixed(1)) + " Km",
-            `https://www.google.com/maps?q=${element.latitude},${element.longitude}`,
-            String(element.assetid || ""),
-            String(element.signal_description || ""),
-          ];
-        });
-
-        table_elements.push(...chunkElements);
-      }
-
-      if (!cancelled) {
-        setTableData(table_elements);
-        setLoadingTable(false);
-      }
-    };
-
-    processTableData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedData, dict]);
+  const columns = useMemo<BaseTableColumn<HistoricSignal>[]>(
+    () => [
+      {
+        key: "timestamp",
+        label: tr("signal_historic.timestamp", dict),
+        filter: "date",
+        value: (signal) => new Date(signal.timestamp).toISOString(),
+        render: (signal) => <FormattedDate date={new Date(signal.timestamp)} />,
+      },
+      {
+        key: "tripid",
+        label: tr("signal_historic.tripid", dict),
+        filter: "options",
+        value: (signal) => tripIdOfSignal(signal.tripid) ?? "—",
+      },
+      {
+        key: "speed",
+        label: tr("signal_historic.speed", dict),
+        value: (signal) => signal.speed || 0,
+        render: (signal) => `${signal.speed || 0} Km/h`,
+      },
+      {
+        key: "distance",
+        label: tr("signal_historic.distance_between_signals", dict),
+        value: (signal) => (signal.distance || 0) / 1000,
+        render: (signal) => `${((signal.distance || 0) / 1000).toFixed(1)} Km`,
+      },
+      {
+        key: "location",
+        label: tr("signal_historic.location", dict),
+        sortable: false,
+        value: (signal) => `${signal.latitude},${signal.longitude}`,
+        render: (signal) => (
+          <a
+            href={`https://www.google.com/maps?q=${signal.latitude},${signal.longitude}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 hover:underline dark:text-blue-400"
+          >
+            {signal.latitude},{signal.longitude}
+          </a>
+        ),
+      },
+      {
+        key: "assetid",
+        label: tr("signal_historic.assetid", dict),
+        filter: "options",
+        value: (signal) => String(signal.assetid || ""),
+      },
+      {
+        key: "description",
+        label: tr("signal_historic.signal_description", dict),
+        filter: "options",
+        value: (signal) => String(signal.signal_description || ""),
+      },
+    ],
+    [dict]
+  );
 
   const hasPulseSelected = selectedPulse !== null;
   const sourceCounts = countPulseSources(selectedData);
@@ -131,7 +141,7 @@ const SummaryTooltip = memo(function SummaryTooltip({
           <p>
             {tr("signal_historic.selected_signals", dict)}:{" "}
             <span className="text-gray-700 dark:text-gray-300 font-semibold">
-              {tableData.length}
+              {selectedData.length}
             </span>
           </p>
           <p>
@@ -145,24 +155,15 @@ const SummaryTooltip = memo(function SummaryTooltip({
             gpsCount={sourceCounts.gps}
             dict={dict}
           />
-          <div className="h-60 w-90 bg-gray-50 dark:bg-gray-700 shadow-md rounded-lg border border-gray-300 dark:border-gray-600 flex flex-col flex-grow overflow-y-auto">
-            {loadingTable ? (
-              <div className="bg-gray-500 animate-pulse"></div>
-            ) : (
-              <CustomTable
-                header={[
-                  tr("signal_historic.timestamp", dict),
-                  tr("signal_historic.tripid", dict),
-                  tr("signal_historic.speed", dict),
-                  tr("signal_historic.distance_between_signals", dict),
-                  tr("signal_historic.location", dict),
-                  tr("signal_historic.assetid", dict),
-                  tr("signal_historic.signal_description", dict),
-                ]}
-                content={tableData}
-                hoverable={true}
-              />
-            )}
+          <div className="h-60 w-90 flex flex-col flex-grow">
+            <BaseTable
+              label={tr("signal_historic.selected_signals", dict)}
+              columns={columns}
+              rows={selectedData}
+              rowKey={(signal, index) => `${signal.timestamp}-${index}`}
+              dictionary={dict}
+              dense
+            />
           </div>
           <Button
             onClick={() =>

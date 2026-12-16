@@ -1062,6 +1062,8 @@
         "documentSeparation": "Document Separation",
         "clientSystemValidation": "Client System Validation",
         "gpsValidation": "GPS Validation",
+        "gpsFieldColumn": "Field",
+        "gpsValueColumn": "Value",
         "gpsValidationError": "Error loading GPS validation",
         "copyGoogleMapsLink": "Copy Google Maps link",
         "googleMapsLinkCopied": "Google Maps link copied",
@@ -3353,6 +3355,7 @@
         "importExampleTitle": "Expected format (example)",
         "importPreviewTitle": "Preview: {ok} of {total} rows will be imported",
         "importColStatus": "status",
+        "importPreviewLabel": "Contacts to import",
         "importStatusOk": "Will import",
         "importStatusMissingName": "Missing name",
         "importStatusInvalidRut": "Invalid RUT",
@@ -5488,6 +5491,18 @@
         "console": "Console",
         "logs": "Logs",
         "messageTemplates": "Message Templates"
+      },
+      "logConsole": {
+        "table": {
+          "label": "Log handlers",
+          "id": "ID",
+          "name": "Name",
+          "level": "Level",
+          "parent": "Parent",
+          "children": "Children",
+          "created": "Created",
+          "empty": "No log handlers"
+        }
       },
       "messageTemplates": {
         "title": "Message Templates Management",
@@ -8736,6 +8751,8 @@
     "recepcionado": "Received",
     "taken_by": "Taken by",
     "gpsValidation": "GPS Validation",
+    "gpsFieldColumn": "Field",
+    "gpsValueColumn": "Value",
     "consolidation": "Consolidation",
     "documentSeparation": "Document Separation",
     "clientSystemValidation": "Client System Validation",
@@ -9102,6 +9119,8 @@
     "documentSeparation": "Document Separation",
     "clientSystemValidation": "Client System Validation",
     "gpsValidation": "GPS Validation",
+    "gpsFieldColumn": "Field",
+    "gpsValueColumn": "Value",
     "gpsValidationError": "Error loading GPS validation",
     "copyGoogleMapsLink": "Copy Google Maps link",
     "googleMapsLinkCopied": "Google Maps link copied",
@@ -9207,7 +9226,10 @@
     "license_plate": "License Plate",
     "route": "Route",
     "client": "Client",
-    "no_more_tasks_to_load": "No more tasks to load"
+    "no_more_tasks_to_load": "No more tasks to load",
+    "table": "Tasks",
+    "empty": "No tasks",
+    "open": "Open"
   },
   "wheres_my_load": {
     "not_found": "There's no record of the entered load ID.",

@@ -18,12 +18,15 @@ import { toast } from "sonner";
 
 interface DataSourcesPageContentProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly siteId: string;
   readonly lang: string;
 }
 
 export default function DataSourcesPageContent({
   dict,
+  rootDict,
   siteId,
   lang,
 }: DataSourcesPageContentProps) {
@@ -191,6 +194,7 @@ export default function DataSourcesPageContent({
             onToggleActive={handleToggleActive}
             loading={actionLoading}
             dict={dsDict}
+            rootDict={rootDict}
           />
         )}
 

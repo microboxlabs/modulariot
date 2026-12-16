@@ -42,7 +42,8 @@ function reviewColumns({
       label: tr("location", d),
       filter: "search",
       // The name orders; the search also finds the external code.
-      value: (l) => `${l.name} ${l.externalCode}`,
+      value: (l) => l.name,
+      searchText: (l) => `${l.name} ${l.externalCode ?? ""}`,
       render: (l) => (
         <div>
           <div className="text-sm font-medium text-gray-900 dark:text-white">
@@ -56,7 +57,8 @@ function reviewColumns({
       key: "address",
       label: tr("address", d),
       filter: "search",
-      value: (l) => [l.address, districtLine(l)].filter(Boolean).join(" "),
+      value: (l) => l.address,
+      searchText: (l) => [l.address, districtLine(l)].filter(Boolean).join(" "),
       render: (l) => (
         <div>
           <div>{l.address ?? "—"}</div>

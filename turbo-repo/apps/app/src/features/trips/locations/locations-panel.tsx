@@ -237,19 +237,21 @@ export default function LocationsPanel({
           {error.message}
         </p>
       )}
-      <div>
-        <BaseTable
-          label={tr("title", d)}
-          columns={locationColumns({ known, canEdit, d, onEdit: setEditing })}
-          rows={shown}
-          rowKey={(l) => l.id}
-          dictionary={rootDict}
-          loading={isLoading}
-          emptyLabel={tr("empty", d)}
-          striped
-          dense
-        />
-      </div>
+      {(data !== undefined || isLoading) && (
+        <div>
+          <BaseTable
+            label={tr("title", d)}
+            columns={locationColumns({ known, canEdit, d, onEdit: setEditing })}
+            rows={shown}
+            rowKey={(l) => l.id}
+            dictionary={rootDict}
+            loading={isLoading}
+            emptyLabel={tr("empty", d)}
+            striped
+            dense
+          />
+        </div>
+      )}
 
       {editing && (
         <GeofenceModal

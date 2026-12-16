@@ -25,26 +25,21 @@ function when(iso: string | null, lang: string) {
     : "—";
 }
 
+function pendingKey(p: PendingMilestone) {
+  return `${p.milestone.tripId}-${p.milestone.milestone}`;
+}
+
 function PendingActions({
   p,
   d,
-  onError,
+  busy,
+  act,
 }: Readonly<{
   p: PendingMilestone;
   d: I18nRecord;
-  onError: (message: string) => void;
+  busy: boolean;
+  act: (work: () => Promise<void>) => void;
 }>) {
-  const [busy, setBusy] = useState(false);
-  const act = async (work: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await work();
-    } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   const m = p.milestone;
   return (
     <div className="flex justify-end gap-2">
@@ -84,12 +79,14 @@ function pendingColumns({
   canConfirm,
   lang,
   d,
-  onError,
+  busy,
+  act,
 }: Readonly<{
   canConfirm: boolean;
   lang: string;
   d: I18nRecord;
-  onError: (message: string) => void;
+  busy: ReadonlySet<string>;
+  act: (key: string, work: () => Promise<void>) => void;
 }>): BaseTableColumn<PendingMilestone>[] {
   return [
     {
@@ -97,7 +94,8 @@ function pendingColumns({
       label: tr("service", d),
       filter: "search",
       // The code orders; the search also finds the route.
-      value: (p) => `${serviceOf(p)} ${routeOf(p)}`,
+      value: (p) => serviceOf(p),
+      searchText: (p) => `${serviceOf(p)} ${routeOf(p)}`,
       render: (p) => (
         <div>
           <div className="text-sm font-medium text-gray-900 dark:text-white">
@@ -141,7 +139,14 @@ function pendingColumns({
       value: () => null,
       sortable: false,
       render: (p) =>
-        canConfirm && <PendingActions p={p} d={d} onError={onError} />,
+        canConfirm && (
+          <PendingActions
+            p={p}
+            d={d}
+            busy={busy.has(pendingKey(p))}
+            act={(work) => act(pendingKey(p), work)}
+          />
+        ),
     },
   ];
 }
@@ -163,6 +168,22 @@ export default function PendingPanel({
   const { data, error, isLoading } = usePendingMilestones();
   const canConfirm = useTripsPermission(MILESTONE_CONFIRM);
   const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(new Set<string>());
+  const act = async (key: string, work: () => Promise<void>) => {
+    setBusy((prev) => new Set(prev).add(key));
+    setFailure(null);
+    try {
+      await work();
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
   const pending = data ?? [];
 
   return (
@@ -188,19 +209,21 @@ export default function PendingPanel({
           {failure ?? error?.message}
         </p>
       )}
-      <div>
-        <BaseTable
-          label={tr("title", d)}
-          columns={pendingColumns({ canConfirm, lang, d, onError: setFailure })}
-          rows={pending}
-          rowKey={(p) => `${p.milestone.tripId}-${p.milestone.milestone}`}
-          dictionary={rootDict}
-          loading={isLoading}
-          emptyLabel={tr("empty", d)}
-          striped
-          dense
-        />
-      </div>
+      {(data !== undefined || isLoading) && (
+        <div>
+          <BaseTable
+            label={tr("title", d)}
+            columns={pendingColumns({ canConfirm, lang, d, busy, act })}
+            rows={pending}
+            rowKey={pendingKey}
+            dictionary={rootDict}
+            loading={isLoading}
+            emptyLabel={tr("empty", d)}
+            striped
+            dense
+          />
+        </div>
+      )}
     </section>
   );
 }

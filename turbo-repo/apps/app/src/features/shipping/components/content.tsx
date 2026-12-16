@@ -30,10 +30,24 @@ import {
 import { useViewPreference } from "../hooks/use-view-preference";
 import { useCompactViewPreference } from "../hooks/use-compact-view-preference";
 import { TableView } from "./views/table-view";
-import { taskRows } from "../hooks/use-task-pages";
+import { boardTasks, taskRows } from "../hooks/use-task-pages";
 import { configureLocale } from "@/features/common/services/days.service";
 import { CompactKanbanViewSwitcher } from "@/features/common/components/view-switcher/compact-kanban-view-switcher";
 import ModalTooltip from "./modal-tooltip";
+
+function workflowColumns(workflow?: string): string[] {
+  if (!workflow) return [...SHIPPING_FINISHED_COORDINATOR_PROCESS_TASKS];
+  switch (workflow) {
+    case "shipping":
+      return [...SHIPPING_COORDINATOR_PROCESS_TASKS_V2];
+    case "delivery":
+      return [...DELIVERY_COORDINATOR_PROCESS_TASKS];
+    case "planning":
+      return [...PLANNING_COORDINATOR_PROCESS_TASKS];
+    default:
+      return [];
+  }
+}
 
 export default function PageContent({
   showFinishedTasks,
@@ -72,22 +86,7 @@ export default function PageContent({
   const pageSize = 100;
 
   configureLocale(lang);
-  let columns: string[] = [];
-  if (showWorkflowTasks) {
-    switch (showWorkflowTasks) {
-      case "shipping":
-        columns = [...SHIPPING_COORDINATOR_PROCESS_TASKS_V2];
-        break;
-      case "delivery":
-        columns = [...DELIVERY_COORDINATOR_PROCESS_TASKS];
-        break;
-      case "planning":
-        columns = [...PLANNING_COORDINATOR_PROCESS_TASKS];
-        break;
-    }
-  } else {
-    columns = [...SHIPPING_FINISHED_COORDINATOR_PROCESS_TASKS];
-  }
+  const columns = workflowColumns(showWorkflowTasks);
 
   const {
     data: myTasksData,
@@ -106,6 +105,7 @@ export default function PageContent({
     error: searchTasksError,
     isLoading: searching,
   } = useSearchTasks(search);
+  const searchPages = searchTasksData ? [searchTasksData] : [];
 
   useEffect(() => {
     const response = search ? searchTasksData : myTasksData;
@@ -113,9 +113,7 @@ export default function PageContent({
     setList((current) =>
       current.map((board) => ({
         ...board,
-        tasks: [board.title, board.title2, board.title3].flatMap((key) =>
-          key ? (response.data[key]?.tasks ?? []) : []
-        ),
+        tasks: boardTasks(response, board),
       }))
     );
   }, [search, searchTasksData, myTasksData]);
@@ -252,11 +250,7 @@ export default function PageContent({
                   showFinished: showFinishedTasks,
                   params: searchParams.toString(),
                 }}
-                found={
-                  search
-                    ? taskRows(searchTasksData ? [searchTasksData] : [], list)
-                    : undefined
-                }
+                found={search ? taskRows(searchPages, list) : undefined}
                 dict={dictionary.base}
                 searching={searching}
                 onUnauthorized={signIn}

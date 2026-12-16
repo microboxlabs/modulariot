@@ -27,6 +27,12 @@ function taskPageKey(
   return `/app/api/task/mytasks?${columnQuery}&from=${index * TASK_PAGE_SIZE}&size=${TASK_PAGE_SIZE}&showFinished=${showFinished}&${params}`;
 }
 
+export function boardTasks(page: KanbanBoardTaskResponse, board: KanbanBoard) {
+  return [board.title, board.title2, board.title3].flatMap((key) =>
+    key ? (page.data[key]?.tasks ?? []) : []
+  );
+}
+
 /**
  * The pages' tasks as the table's rows, each under its board's stage, and
  * once: a task can move to another page between two requests.
@@ -39,13 +45,10 @@ export function taskRows(
   const rows: KanbanBoardTask[] = [];
   for (const page of pages) {
     for (const board of boards) {
-      const keys = [board.title, board.title2, board.title3];
-      for (const key of keys) {
-        for (const task of (key && page.data[key]?.tasks) || []) {
-          if (seen.has(task.id)) continue;
-          seen.add(task.id);
-          rows.push({ ...task, title: board.title });
-        }
+      for (const task of boardTasks(page, board)) {
+        if (seen.has(task.id)) continue;
+        seen.add(task.id);
+        rows.push({ ...task, title: board.title });
       }
     }
   }

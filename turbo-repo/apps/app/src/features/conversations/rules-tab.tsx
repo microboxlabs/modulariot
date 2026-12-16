@@ -221,6 +221,7 @@ export default function RulesTab({
   lang,
   layout,
   d,
+  columnState,
   rootDict,
 }: Readonly<{
   lang: string;
@@ -228,13 +229,15 @@ export default function RulesTab({
   d: I18nRecord;
   /** The whole dictionary, for the table's own words. */
   rootDict: I18nRecord;
+  columnState?: ReturnType<typeof useColumnFilterState>;
 }>) {
   const { data: rules, error, isLoading } = useConversationRules();
   const { data: catalog } = useEventCatalog();
   const symptomName = useSymptomNames();
   const summaryOf = (r: RuleSummary) =>
     triggerSummary(r.trigger, d, symptomName, catalog);
-  const state = useColumnFilterState();
+  const localState = useColumnFilterState();
+  const state = columnState ?? localState;
   const columns = ruleColumns({ summaryOf, lang, d });
 
   return (

@@ -309,12 +309,13 @@ const EMPTY_CELL = <span className="text-gray-300 dark:text-gray-600">—</span>
 export function rutForms(rut: string | null | undefined): string[] {
   if (!rut) return [];
   const bare = rut.replace(/[.\s]/g, "");
-  const [body, check] = bare.split("-");
+  const normalized = bare.replace(/^(\d{7,8})([\dkK])$/, "$1-$2");
+  const [body, check] = normalized.split("-");
   const dotted = body.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return [
     ...new Set([
       rut,
-      bare,
+      normalized,
       bare.replace(/-/g, ""),
       check === undefined ? dotted : `${dotted}-${check}`,
     ]),
@@ -349,7 +350,8 @@ export function contactColumns({
       filter: "search",
       // The name orders; the search also finds the description and the RUT,
       // written with or without its dots.
-      value: (contact) =>
+      value: (contact) => contact.name,
+      searchText: (contact) =>
         [contact.name, contact.description, ...rutForms(contact.rut)]
           .filter(Boolean)
           .join(" "),
@@ -362,9 +364,9 @@ export function contactColumns({
               <button
                 type="button"
                 onClick={() => onEdit(contact)}
-                className="flex min-w-0 items-center gap-2 text-left focus:outline-none"
+                className="flex min-w-0 items-center gap-2 text-left focus-visible:underline"
               >
-                <span className="truncate font-medium text-gray-900 hover:underline focus-visible:underline dark:text-white">
+                <span className="truncate font-medium text-gray-900 hover:underline dark:text-white">
                   {contact.name}
                 </span>
                 <KindTag contact={contact} labels={labels} />
@@ -391,7 +393,8 @@ export function contactColumns({
       label: labels.columns.companyOrRut,
       filter: "search",
       // The company orders; the search also finds its RUT, with or without dots.
-      value: (contact) =>
+      value: (contact) => contact.company,
+      searchText: (contact) =>
         [contact.company, ...rutForms(contact.companyRut)]
           .filter(Boolean)
           .join(" "),
@@ -474,6 +477,7 @@ export default function ContactTable({
   onRemove,
   dictionary,
   label,
+  noMatchesLabel,
   controlled,
 }: Readonly<{
   contacts: readonly BookContact[];
@@ -486,6 +490,7 @@ export default function ContactTable({
   /** What the table lists, for screen readers. */
   label: string;
   /** The filters and the order, when the cards share them. */
+  noMatchesLabel?: string;
   controlled?: ComponentProps<typeof BaseTable<BookContact>>["controlled"];
 }>) {
   const badgesById = new Map(badges.map((b) => [b.id, b]));
@@ -499,6 +504,7 @@ export default function ContactTable({
         rowKey={(contact) => contact.id}
         dictionary={dictionary}
         striped
+        noMatchesLabel={noMatchesLabel}
         controlled={controlled}
       />
     </div>

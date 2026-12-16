@@ -11,6 +11,9 @@ import { readBadges } from "../contact-book/taxonomy-store";
 import ContactBookPageContent from "./contact-book-page-content";
 
 const book = vi.hoisted(() => ({
+  more: false,
+  nextPage: false,
+  loadMore: vi.fn(),
   remove: vi.fn(),
   save: vi.fn(),
   getContact: vi.fn(),
@@ -60,13 +63,16 @@ vi.mock("../contact-book/store", async (original) => ({
   useContactBookPages: () => ({
     contacts: [
       { id: "c1", name: "Persona Ejemplo", phone: "", role: "", methods: [] },
+      ...(book.nextPage
+        ? [{ id: "c2", name: "Zoe", phone: "", role: "", methods: [] }]
+        : []),
     ],
     facets: undefined,
     hydrated: true,
     error: undefined,
-    hasMore: false,
+    hasMore: book.more,
     loadingMore: false,
-    loadMore: vi.fn(),
+    loadMore: book.loadMore,
     save: book.save,
     addMany: vi.fn(),
     remove: book.remove,
@@ -93,8 +99,39 @@ async function deleteFirstContact() {
 describe("ContactBookPageContent — delete", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    book.more = false;
+    book.nextPage = false;
     window.localStorage.clear();
     window.history.replaceState({}, "", "/");
+  });
+
+  it("loads later pages before reporting no matches", async () => {
+    book.more = true;
+    const user = userEvent.setup();
+    const page = (
+      <ContactBookPageContent
+        dict={dict}
+        rootDict={es as unknown as I18nRecord}
+        lang="es"
+      />
+    );
+    const { rerender } = render(page);
+    await user.type(screen.getAllByRole("searchbox")[0], "Z");
+    expect(book.loadMore).toHaveBeenCalled();
+    expect(
+      screen.queryByText(es.pages.userSettings.contactBook.emptyFiltered)
+    ).toBeNull();
+    book.more = false;
+    book.nextPage = true;
+    rerender(
+      <ContactBookPageContent
+        dict={dict}
+        rootDict={es as unknown as I18nRecord}
+        lang="es"
+      />
+    );
+    expect(screen.getByText("Zoe")).toBeTruthy();
+    expect(screen.queryByText("Persona Ejemplo")).toBeNull();
   });
 
   it("preserves a linked contact's tags before local badges have loaded", async () => {

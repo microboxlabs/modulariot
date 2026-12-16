@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Spinner } from "flowbite-react";
 import { HiOutlineBookOpen, HiOutlineUpload, HiPlus } from "react-icons/hi";
+import { isFiltering } from "@/features/common/components/base-table/visible-rows";
 import FilteredCards, {
   useColumnFilterState,
 } from "@/features/common/components/base-table/filtered-cards";
@@ -129,7 +130,19 @@ export default function ContactBookPageContent({
     renameTag,
     deleteTag,
   } = useContactBookPages(query);
-  const sentinelRef = useLoadMore(loadMore, hasMore && !loadingMore);
+  const filtering = isFiltering(columnFilters.filters);
+  const sentinelRef = useLoadMore(
+    loadMore,
+    !filtering && hasMore && !loadingMore
+  );
+  // Multiple roles and partial RUTs cannot be expressed in the API query.
+  useEffect(() => {
+    if (filtering && hasMore && !loadingMore) loadMore();
+  }, [filtering, hasMore, loadingMore, loadMore]);
+  const noMatches = tr(
+    error ? "loadError" : hasMore ? "loadingMore" : "emptyFiltered",
+    d
+  );
   const { badges } = useContactBadges();
   const { data: reach } = useContactReach();
   const organizations = useMemo(() => bookCompanies(facets), [facets]);
@@ -266,7 +279,7 @@ export default function ContactBookPageContent({
             state={columnFilters}
             noMatches={
               <p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                {tr("emptyFiltered", d)}
+                {noMatches}
               </p>
             }
           >
@@ -297,6 +310,7 @@ export default function ContactBookPageContent({
             onRemove={removeContact}
             dictionary={rootDict}
             label={tr("title", d)}
+            noMatchesLabel={noMatches}
             controlled={columnFilters}
           />
         )}

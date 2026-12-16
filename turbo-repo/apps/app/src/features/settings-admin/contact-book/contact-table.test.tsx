@@ -398,6 +398,7 @@ describe("rutForms", () => {
       "76123456K",
       "76.123.456-K",
     ]);
+    expect(rutForms("123456785")).toContain("12.345.678-5");
     expect(rutForms(undefined)).toEqual([]);
   });
 });

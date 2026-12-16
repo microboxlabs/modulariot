@@ -296,7 +296,7 @@ export default function ActivityTab({
           {tr("loadFailed", d)}
         </p>
       )}
-      {!error && (
+      {(!error || !!runs?.length) && (
         <RunsTable
           runs={runs ?? []}
           lang={lang}

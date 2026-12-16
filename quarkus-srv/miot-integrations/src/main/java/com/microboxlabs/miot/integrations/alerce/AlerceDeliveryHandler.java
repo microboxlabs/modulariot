@@ -37,7 +37,7 @@ public class AlerceDeliveryHandler implements ModulithJobHandler {
 
     @Override
     public boolean isReady() {
-        return connections.anyConfigured();
+        return connections.anyDianaConfigured();
     }
 
     @Override
@@ -60,9 +60,10 @@ public class AlerceDeliveryHandler implements ModulithJobHandler {
         if (earlier != null) {
             return JobOutcome.skipped("Delivery of service " + serviceCode + " was already sent by job " + earlier);
         }
-        AlerceTmsSettings settings = connections.settings(tenantCode);
+        DianaSettings settings = connections.dianaSettings(tenantCode);
         AlerceTmsClient.ServiceStatus status = client.status(
-                connections.statusConnection(tenantCode, settings), settings.statusPath(), serviceCode, false);
+                connections.statusConnection(tenantCode, settings.statusConnectionId()), settings.statusPath(),
+                serviceCode, false);
         if (status.liquidated()) {
             return JobOutcome.skipped("Service " + serviceCode + " is liquidated in Alerce (liquidated_alerce=1)");
         }

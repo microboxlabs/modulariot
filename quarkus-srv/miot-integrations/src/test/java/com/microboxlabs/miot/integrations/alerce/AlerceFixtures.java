@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.integrations.alerce;
 
 import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
+import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.integrations.domain.AsyncJob;
 import com.microboxlabs.miot.integrations.domain.AuthType;
 import com.microboxlabs.miot.integrations.domain.CredentialType;
@@ -36,22 +37,34 @@ final class AlerceFixtures {
         metadata.put(AlerceTms.META_TMS_ORGANIZATION, "tms-org");
         metadata.put(AlerceTms.META_LOGIN_PATH, "/adapter/Login");
         metadata.put(AlerceTms.META_ARRIVAL_PATH, "/adapter/LlegadaViajes");
+        metadata.put(AlerceTms.META_TIME_ZONE, "America/Santiago");
+        metadata.put(AlerceTms.META_STATUS_CONNECTION_ID, "pg-1");
+        return new ResolvedConnection("tms-1", URI.create("https://alerce.example.com/"), metadata,
+                Map.of(AlerceTms.SECRET_PASSWORD, "tms-pass"), AuthType.BASIC, CredentialType.BASIC_AUTH,
+                Map.of(AlerceTms.PUBLIC_USERNAME, "tms-user"));
+    }
+
+    static ResolvedConnection dianaConnection() {
+        Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put(AlerceTms.META_ORDER_PATH, "/diana/enviaOrden");
-        metadata.put(AlerceTms.META_ORDER_ORGANIZATION, "SITRANS");
-        metadata.put(AlerceTms.META_ORDER_DELEGATION, "000");
+        metadata.put(AlerceTms.META_DELEGATION, "000");
         metadata.put(AlerceTms.META_SIGNER_NAME, "1-9");
         metadata.put(AlerceTms.META_SIGNER_DOCUMENT, "CV");
         metadata.put(AlerceTms.META_TIME_ZONE, "America/Santiago");
         metadata.put(AlerceTms.META_STATUS_CONNECTION_ID, "pg-1");
-        return new ResolvedConnection("tms-1", URI.create("https://alerce.example.com/"), metadata,
-                Map.of(AlerceTms.SECRET_PASSWORD, "tms-pass", AlerceTms.SECRET_ORDER_PASSWORD, "order-pass",
-                        AlerceTms.SECRET_ORDER_SEED, "s33d"),
-                AuthType.BASIC, CredentialType.BASIC_AUTH,
-                Map.of(AlerceTms.PUBLIC_USERNAME, "tms-user", AlerceTms.PUBLIC_ORDER_USERNAME, "order-user"));
+        return new ResolvedConnection("diana-1", URI.create("https://diana.example.com/"), metadata,
+                Map.of(DianaTokenCredential.SECRET_PASSWORD, "order-pass", DianaTokenCredential.SECRET_SEED, "s33d"),
+                AuthType.BASIC, CredentialType.ALERCE_DIANA_TOKEN,
+                Map.of(DianaTokenCredential.PUBLIC_USERNAME, "order-user",
+                        DianaTokenCredential.PUBLIC_ORGANIZATION, "SITRANS"));
     }
 
     static AlerceTmsSettings settings() {
         return AlerceTmsSettings.from(tmsConnection());
+    }
+
+    static DianaSettings dianaSettings() {
+        return DianaSettings.from(dianaConnection());
     }
 
     static ResolvedConnection statusConnection() {
@@ -142,12 +155,17 @@ final class AlerceFixtures {
         }
 
         @Override
-        public boolean anyConfigured() {
+        public boolean anyTmsConfigured() {
             return configured;
         }
 
         @Override
-        public AlerceTmsSettings settings(String tenantCode) {
+        public boolean anyDianaConfigured() {
+            return configured;
+        }
+
+        @Override
+        public AlerceTmsSettings tmsSettings(String tenantCode) {
             if (settingsError != null) {
                 throw settingsError;
             }
@@ -155,7 +173,15 @@ final class AlerceFixtures {
         }
 
         @Override
-        public ResolvedConnection statusConnection(String tenantCode, AlerceTmsSettings settings) {
+        public DianaSettings dianaSettings(String tenantCode) {
+            if (settingsError != null) {
+                throw settingsError;
+            }
+            return AlerceFixtures.dianaSettings();
+        }
+
+        @Override
+        public ResolvedConnection statusConnection(String tenantCode, String statusConnectionId) {
             return AlerceFixtures.statusConnection();
         }
     }

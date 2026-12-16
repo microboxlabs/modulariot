@@ -29,7 +29,7 @@ export type CredentialTypeId =
   | "GOOGLE_MAPS"
   | "TELNYX"
   | "BASIC_AUTH"
-  | "ALERCE_TMS";
+  | "ALERCE_DIANA_TOKEN";
 
 /** Where a credential is referenced from — the "configure once, reuse" payoff. */
 export type CredentialUsageKind =
@@ -94,7 +94,7 @@ export interface CredentialListItem {
     | Auth0M2MConfig
     | GoogleServiceAccountConfig
     | BasicAuthConfig
-    | AlerceTmsConfig
+    | AlerceDianaTokenConfig
     | Record<string, string>;
 }
 
@@ -116,11 +116,10 @@ export interface BasicAuthConfig {
   readonly username: string;
 }
 
-/** Non-secret half of an Alerce TMS credential: the two basic-auth users. */
-export interface AlerceTmsConfig {
+/** Non-secret half of an Alerce Diana Token credential; password and seed are the secret. */
+export interface AlerceDianaTokenConfig {
   readonly username: string;
-  readonly orderUsername: string;
-  readonly provider?: string;
+  readonly organization: string;
 }
 
 /** Non-secret half of an Azure Entra client-credentials credential. */
@@ -338,11 +337,10 @@ export const CREDENTIAL_TYPES: readonly CredentialTypeDescriptor[] = [
     supportsTest: false,
   },
   {
-    // A basic credential tagged with ALERCE_TMS_PROVIDER: the TMS login, the Diana
-    // enviaOrden user and the enviaOrden token seed, read by the Alerce jobs.
-    id: "ALERCE_TMS",
-    nameKey: "types.alerceTms.name",
-    descriptionKey: "types.alerceTms.description",
+    // Basic auth plus the organization and seed of the token in Diana Pocket's body.
+    id: "ALERCE_DIANA_TOKEN",
+    nameKey: "types.alerceDianaToken.name",
+    descriptionKey: "types.alerceDianaToken.description",
     available: true,
     supportsTest: false,
     // The Alerce mark without its wordmark, which is black and would not read on dark.
@@ -686,26 +684,25 @@ export const BasicAuthCredentialEditSchema = BasicAuthCredentialSchema.extend({
 
 export type BasicAuthFormData = z.infer<typeof BasicAuthCredentialSchema>;
 
-/** Marks a basic credential as an Alerce TMS one, like {@link RESEND_PROVIDER}. */
-export const ALERCE_TMS_PROVIDER = "alerce_tms";
+/** Basic auth plus the organization and seed of the Diana Pocket token. */
+export const AlerceDianaTokenCredentialSchema =
+  BasicAuthCredentialSchema.extend({
+    organization: z.string().trim().min(1, "validation.organizationRequired"),
+    seed: z
+      .string()
+      .refine((value) => value.trim().length > 0, "validation.seedRequired"),
+  });
 
-const requiredSecret = (message: string) =>
-  z.string().refine((value) => value.trim().length > 0, message);
+/** On edit password and seed may be left blank to keep the stored ones. */
+export const AlerceDianaTokenCredentialEditSchema =
+  AlerceDianaTokenCredentialSchema.extend({
+    password: BasicAuthCredentialEditSchema.shape.password,
+    seed: z.string().optional(),
+  });
 
-export const AlerceTmsCredentialSchema = BasicAuthCredentialSchema.extend({
-  orderUsername: z.string().trim().min(1, "validation.orderUsernameRequired"),
-  orderPassword: requiredSecret("validation.orderPasswordRequired"),
-  orderSeed: requiredSecret("validation.orderSeedRequired"),
-});
-
-/** On edit each secret may be left blank to keep the stored one. */
-export const AlerceTmsCredentialEditSchema = AlerceTmsCredentialSchema.extend({
-  password: BasicAuthCredentialEditSchema.shape.password,
-  orderPassword: z.string().optional(),
-  orderSeed: z.string().optional(),
-});
-
-export type AlerceTmsFormData = z.infer<typeof AlerceTmsCredentialSchema>;
+export type AlerceDianaTokenFormData = z.infer<
+  typeof AlerceDianaTokenCredentialSchema
+>;
 
 /**
  * Any credential form's data. The list/create/update paths are type-agnostic —
@@ -719,7 +716,7 @@ export type CredentialFormData =
   | GoogleServiceAccountFormData
   | BearerTokenFormData
   | BasicAuthFormData
-  | AlerceTmsFormData;
+  | AlerceDianaTokenFormData;
 
 export interface CredentialTestResult {
   readonly success: boolean;

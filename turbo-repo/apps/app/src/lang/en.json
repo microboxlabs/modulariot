@@ -2995,9 +2995,9 @@
             "name": "Google Maps",
             "description": "A Google Maps Platform API key, for locating addresses (geocoding)."
           },
-          "alerceTms": {
-            "name": "Alerce TMS",
-            "description": "Alerce credentials: TMS login and Diana enviaOrden with its seed."
+          "alerceDianaToken": {
+            "name": "Alerce Diana Token",
+            "description": "Diana Pocket user and password, plus the organization and seed that compute the token of each request."
           },
           "basic": {
             "name": "Basic auth",
@@ -3130,14 +3130,6 @@
           "passwordPlaceholder": "The account's password",
           "passwordEditPlaceholder": "Leave blank to keep the current password",
           "passwordHelp": "Stored encrypted and never returned.",
-          "alerceTmsAddTitle": "New Alerce TMS credential",
-          "alerceTmsEditTitle": "Edit Alerce TMS credential",
-          "alerceTmsSubtitle": "Username and password for the TMS login and for Diana enviaOrden, and the seed of the enviaOrden token.",
-          "alerceTmsLoginSection": "TMS login (4.7 arrival)",
-          "alerceTmsOrderSection": "Diana enviaOrden (5.11)",
-          "orderSeed": "Token seed",
-          "orderSeedPlaceholder": "The seed Sitrans provides",
-          "orderSeedEditPlaceholder": "Leave blank to keep the current seed",
           "resendAddTitle": "New Resend key",
           "resendEditTitle": "Edit Resend key",
           "resendSubtitle": "The key the email channel sends with. A send-only key is enough.",
@@ -3163,7 +3155,16 @@
           "telnyxAddTitle": "New Telnyx API key",
           "telnyxEditTitle": "Edit Telnyx API key",
           "telnyxSubtitle": "The API key the platform uses to issue Telnyx call tokens.",
-          "telnyxTokenHelp": "In Telnyx: Account Settings › Keys & Credentials › API Keys. It starts with KEY."
+          "telnyxTokenHelp": "In Telnyx: Account Settings › Keys & Credentials › API Keys. It starts with KEY.",
+          "alerceDianaTokenAddTitle": "New Alerce Diana Token credential",
+          "alerceDianaTokenEditTitle": "Edit Alerce Diana Token credential",
+          "alerceDianaTokenSubtitle": "Basic authentication plus the Diana Pocket token seed.",
+          "organization": "Organization",
+          "organizationPlaceholder": "The Diana organization, e.g. SITRANS",
+          "seed": "Token seed",
+          "seedPlaceholder": "The seed Alerce provides",
+          "seedEditPlaceholder": "Leave blank to keep the current seed",
+          "seedHelp": "Token = MD5 of delegation@organization#service|driver|seed, computed on each request."
         },
         "delete": {
           "title": "Delete this credential?",
@@ -3204,9 +3205,8 @@
           "tokenRequired": "Token is required",
           "usernameRequired": "Username is required",
           "passwordRequired": "Password is required",
-          "orderUsernameRequired": "The enviaOrden username is required",
-          "orderPasswordRequired": "The enviaOrden password is required",
-          "orderSeedRequired": "The seed is required"
+          "organizationRequired": "The organization is required",
+          "seedRequired": "The seed is required"
         }
       },
       "selectables": {

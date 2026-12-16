@@ -2995,9 +2995,9 @@
             "name": "Google Maps",
             "description": "Una clave API de Google Maps Platform, para ubicar direcciones (geocoding)."
           },
-          "alerceTms": {
-            "name": "Alerce TMS",
-            "description": "Credenciales de Alerce: login TMS y Diana enviaOrden con su semilla."
+          "alerceDianaToken": {
+            "name": "Alerce Diana Token",
+            "description": "Usuario y contraseña de Diana Pocket, y la organización y semilla con que se calcula el token de cada envío."
           },
           "basic": {
             "name": "Autenticación básica",
@@ -3130,14 +3130,6 @@
           "passwordPlaceholder": "La contraseña de la cuenta",
           "passwordEditPlaceholder": "Déjala en blanco para mantener la contraseña actual",
           "passwordHelp": "Se guarda cifrada y nunca se devuelve.",
-          "alerceTmsAddTitle": "Nueva credencial Alerce TMS",
-          "alerceTmsEditTitle": "Editar credencial Alerce TMS",
-          "alerceTmsSubtitle": "Usuario y contraseña del login TMS y de Diana enviaOrden, y la semilla del token de enviaOrden.",
-          "alerceTmsLoginSection": "Login TMS (llegada 4.7)",
-          "alerceTmsOrderSection": "Diana enviaOrden (5.11)",
-          "orderSeed": "Semilla del token",
-          "orderSeedPlaceholder": "La semilla que entrega Sitrans",
-          "orderSeedEditPlaceholder": "Déjala en blanco para mantener la semilla actual",
           "resendAddTitle": "Nueva clave de Resend",
           "resendEditTitle": "Editar clave de Resend",
           "resendSubtitle": "La clave con la que el canal de correo envía. Basta una clave de solo envío.",
@@ -3163,7 +3155,16 @@
           "telnyxAddTitle": "Nueva API key de Telnyx",
           "telnyxEditTitle": "Editar API key de Telnyx",
           "telnyxSubtitle": "La API key con la que la plataforma emite los tokens de llamada de Telnyx.",
-          "telnyxTokenHelp": "En Telnyx: Account Settings › Keys & Credentials › API Keys. Empieza con KEY."
+          "telnyxTokenHelp": "En Telnyx: Account Settings › Keys & Credentials › API Keys. Empieza con KEY.",
+          "alerceDianaTokenAddTitle": "Nueva credencial Alerce Diana Token",
+          "alerceDianaTokenEditTitle": "Editar credencial Alerce Diana Token",
+          "alerceDianaTokenSubtitle": "Autenticación basic más la semilla del token de Diana Pocket.",
+          "organization": "Organización",
+          "organizationPlaceholder": "La organización Diana, p. ej. SITRANS",
+          "seed": "Semilla del token",
+          "seedPlaceholder": "La semilla que entrega Alerce",
+          "seedEditPlaceholder": "Déjala en blanco para mantener la semilla actual",
+          "seedHelp": "Token = MD5 de delegación@organización#servicio|repartidor|semilla, calculado en cada envío."
         },
         "delete": {
           "title": "¿Eliminar esta credencial?",
@@ -3204,9 +3205,8 @@
           "tokenRequired": "El token es obligatorio",
           "usernameRequired": "El usuario es obligatorio",
           "passwordRequired": "La contraseña es obligatoria",
-          "orderUsernameRequired": "El usuario de enviaOrden es obligatorio",
-          "orderPasswordRequired": "La contraseña de enviaOrden es obligatoria",
-          "orderSeedRequired": "La semilla es obligatoria"
+          "organizationRequired": "La organización es obligatoria",
+          "seedRequired": "La semilla es obligatoria"
         }
       },
       "selectables": {

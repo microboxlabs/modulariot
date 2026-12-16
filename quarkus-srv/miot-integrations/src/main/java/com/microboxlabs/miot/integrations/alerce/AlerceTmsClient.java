@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import com.microboxlabs.miot.integrations.auth.AuthResolutionException;
 import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
 import com.microboxlabs.miot.integrations.auth.ResolvedAuth;
+import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
 import com.microboxlabs.miot.integrations.net.OutboundUrlGuard;
 import com.microboxlabs.miot.integrations.service.ResolvedConnection;
@@ -22,14 +23,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,7 +36,7 @@ import java.util.Set;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Calls the Alerce TMS adapter: login, trip arrival (4.7) and Diana Pocket {@code enviaOrden} (5.11), plus the
+ * Calls the Alerce TMS adapter (login, trip arrival 4.7), Diana Pocket ({@code enviaOrden} 5.11) and the
  * coordinator's {@code fn_status_alerce} over PostgREST. Every call is recorded in the job's HTTP trace with
  * credentials, tokens and the seed masked. Every failure throws {@link AlerceCallException}.
  */
@@ -53,7 +51,7 @@ public class AlerceTmsClient {
     private static final String ORDER_TOKEN = "token";
     private static final String JSON_TYPE = "application/json";
     private static final Set<String> SECRET_KEYS = Set.of(ORDER_TOKEN, AUTH_TOKEN, SERVICE_KEY, "authorization",
-            "password", "seed", "orderseed", "orderpassword", "access_token", "refresh_token");
+            "password", "seed", "access_token", "refresh_token");
     private static final String REDACTED = "<redacted>";
     private static final int MAX_DETAIL_CHARS = 500;
 
@@ -182,13 +180,14 @@ public class AlerceTmsClient {
     }
 
     /** Posts one {@code enviaOrden} for one expedition. Accepted only on 2xx with {@code resultados.correcto=true}. */
-    public void sendOrder(AlerceTmsSettings settings, String truckLicensePlate, String serviceCode,
+    public void sendOrder(DianaSettings settings, String truckLicensePlate, String serviceCode,
                           OffsetDateTime deliveredAt, String expeditionCode, String expeditionNumber) {
         Map<String, Object> body = orderBody(settings, truckLicensePlate, serviceCode, deliveredAt,
                 expeditionCode, expeditionNumber);
+        DianaTokenCredential credential = settings.credential();
         Exchange reply = post(join(settings.baseUrl(), settings.orderPath()),
-                basicAuth(settings.orderUsername(), settings.orderPassword()), body,
-                List.of(settings.orderPassword(), settings.orderSeed(), body.get(ORDER_TOKEN).toString()), false);
+                basicAuth(credential.username(), credential.password()), body,
+                List.of(credential.password(), credential.seed(), body.get(ORDER_TOKEN).toString()), false);
         requireSuccessStatus("Alerce enviaOrden", reply);
         JsonNode node = parse("Alerce enviaOrden", reply);
         JsonNode correct = node.path("resultados").path("correcto");
@@ -213,7 +212,7 @@ public class AlerceTmsClient {
         return body;
     }
 
-    static Map<String, Object> orderBody(AlerceTmsSettings settings, String truckLicensePlate, String serviceCode,
+    static Map<String, Object> orderBody(DianaSettings settings, String truckLicensePlate, String serviceCode,
                                          OffsetDateTime deliveredAt, String expeditionCode,
                                          String expeditionNumber) {
         String at = ORDER_FORMAT.format(deliveredAt.atZoneSameInstant(settings.timeZone()));
@@ -233,26 +232,13 @@ public class AlerceTmsClient {
         expedition.put("num_documentos_entrega", "");
         expedition.put("envio", expeditionNumber);
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("organizacion", settings.orderOrganization());
-        body.put("delegacion", settings.orderDelegation());
+        DianaTokenCredential credential = settings.credential();
+        body.put("organizacion", credential.organization());
+        body.put("delegacion", settings.delegation());
         body.put("repartidor", truckLicensePlate);
-        body.put(ORDER_TOKEN, orderToken(settings.orderDelegation(), settings.orderOrganization(), truckLicensePlate,
-                settings.orderSeed()));
+        body.put(ORDER_TOKEN, credential.token(settings.delegation(), AlerceTms.DIANA_SEND_ORDER, truckLicensePlate));
         body.put("datos", Map.of("expedicion", expedition));
         return body;
-    }
-
-    /** MD5 hex of {@code <delegation>@<organization>#enviaOrden|<driver>|<seed>}. */
-    static String orderToken(String delegation, String organization, String driver, String seed) {
-        String plain = delegation + "@" + organization + "#enviaOrden|" + driver + "|" + seed;
-        try {
-            // Alerce defines the enviaOrden token as MD5; it protects nothing on our side.
-            MessageDigest md5 = MessageDigest.getInstance("MD5"); // NOSONAR java:S4790
-            byte[] digest = md5.digest(plain.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("MD5 is not available", e);
-        }
     }
 
     private Exchange post(URI url, Map<String, String> headers, Map<String, Object> body,

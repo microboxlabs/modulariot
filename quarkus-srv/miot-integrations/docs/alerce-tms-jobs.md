@@ -63,39 +63,59 @@ expedition, including ones Alerce accepted on an earlier attempt.
 Every HTTP call is in the job's HTTP trace (`attempt_history[].http`). Basic auth headers, `token`,
 `auth_token`, `service_key` and the seed are replaced with `<redacted>`. The login response is masked in full.
 
-## Connection
+## Connections
 
-One `ALERCE_TMS` connection per tenant, marked by the `orderPath` metadata key. Other `ALERCE_TMS`
-connections are ignored. The handlers are not ready until some tenant has one.
+Each job uses one connection per tenant. Other connections of the same type are ignored. A handler is
+not ready until some tenant has its connection.
 
-Base URL: the Alerce adapter host. Metadata:
+| Job | Provider type | Marked by | Credential |
+| --- | --- | --- | --- |
+| `alerce_arrival` | `ALERCE_TMS` | `arrivalPath` metadata | `BASIC_AUTH` |
+| `alerce_delivery` | `ALERCE_DIANA` | `orderPath` metadata | `ALERCE_DIANA_TOKEN` |
+
+Metadata of both connections:
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `tmsOrganization` | yes | `organizacion` sent to the login |
-| `loginPath` | yes | Login path |
-| `arrivalPath` | yes | Arrival (4.7) path |
-| `orderPath` | yes | `enviaOrden` path |
-| `orderOrganization` | yes | `organizacion` of `enviaOrden` and the token |
-| `orderDelegation` | yes | `delegacion` of `enviaOrden` and the token |
-| `signerName` | yes | `nombre_firmante` |
-| `signerDocument` | yes | `doc_firmante` |
 | `timeZone` | yes | IANA zone for the dates, for example `America/Santiago` |
 | `statusConnectionId` | yes | `POSTGREST` connection that serves `fn_status_alerce` |
 | `statusPath` | no | Default `rpc/fn_status_alerce` |
 
-Credential profile: create it in Settings › Credentials with the **Alerce TMS** type. It is stored as
-`BASIC_AUTH` with `provider = alerce_tms` in the public config. Editing it changes only the secrets you fill in.
+### `ALERCE_TMS`
+
+Base URL: the Alerce adapter host.
+
+| Key | Meaning |
+| --- | --- |
+| `tmsOrganization` | `organizacion` sent to the login |
+| `loginPath` | Login path |
+| `arrivalPath` | Arrival (4.7) path |
+
+Credential: a **Basic** credential. `username` and `password` are the basic auth of login and arrival.
+
+### `ALERCE_DIANA`
+
+Base URL: the Diana Pocket host.
+
+| Key | Meaning |
+| --- | --- |
+| `orderPath` | `enviaOrden` path |
+| `delegation` | `delegacion` of `enviaOrden` and the token |
+| `signerName` | `nombre_firmante` |
+| `signerDocument` | `doc_firmante` |
+
+Credential: an **Alerce Diana Token** credential (`ALERCE_DIANA_TOKEN`), created in Settings ›
+Credentials. Editing it changes only the secrets you fill in.
 
 | Field | Where | Meaning |
 | --- | --- | --- |
-| `username` | public config | Basic auth of login and arrival |
-| `password` | secret | Basic auth of login and arrival |
-| `orderUsername` | public config | Basic auth of `enviaOrden` |
-| `orderPassword` | secret | Basic auth of `enviaOrden` |
-| `orderSeed` | secret | Seed of the `enviaOrden` token |
+| `username` | public config | Basic auth of Diana Pocket |
+| `organization` | public config | `organizacion` of the request and the token |
+| `password` | secret | Basic auth of Diana Pocket |
+| `seed` | secret | Seed of the token |
 
-The `enviaOrden` token is the MD5 hex of `<orderDelegation>@<orderOrganization>#enviaOrden|<truckLicensePlate>|<orderSeed>`.
+The token is the MD5 hex of `<delegation>@<organization>#<service>|<truckLicensePlate>|<seed>`, where
+the service is `enviaOrden` for this job.
 
 ## Production rollout
 

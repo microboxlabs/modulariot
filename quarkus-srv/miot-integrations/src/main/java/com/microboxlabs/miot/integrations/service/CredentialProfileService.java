@@ -1,5 +1,6 @@
 package com.microboxlabs.miot.integrations.service;
 
+import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.core.auth.PlatformScope;
 import com.microboxlabs.miot.integrations.orgaccount.ManagedGoogleIdentityUnavailableException;
 import com.microboxlabs.miot.integrations.auth.google.GoogleServiceAccountConfigs;
@@ -167,7 +168,7 @@ public class CredentialProfileService {
     /**
      * Partial update. An absent or empty {@code secretConfig} keeps the stored secret —
      * the form cannot show it, so it submits nothing to mean "leave it alone". A bearer or
-     * basic credential keeps every secret key that the request leaves out.
+     * Alerce Diana Token credential keeps every secret key that the request leaves out.
      *
      * @return the updated credential, or {@code null} when it does not exist
      */
@@ -250,8 +251,8 @@ public class CredentialProfileService {
         }
         Map<String, Object> secret = new LinkedHashMap<>(requestedSecret);
         if (current.credentialType() == CredentialType.BEARER_TOKEN
-                || current.credentialType() == CredentialType.BASIC_AUTH) {
-            // The WhatsApp and Alerce TMS forms send only the secrets they changed.
+                || current.credentialType() == CredentialType.ALERCE_DIANA_TOKEN) {
+            // The WhatsApp and Alerce Diana Token forms send only the secrets they changed.
             decrypt(current).forEach(secret::putIfAbsent);
         }
         return secret;
@@ -484,6 +485,9 @@ public class CredentialProfileService {
         }
         if (GoogleServiceAccountConfigs.supports(type)) {
             GoogleServiceAccountConfigs.validatePublicConfig(publicConfig);
+        }
+        if (type == CredentialType.ALERCE_DIANA_TOKEN) {
+            DianaTokenCredential.validatePublicConfig(publicConfig);
         }
     }
 

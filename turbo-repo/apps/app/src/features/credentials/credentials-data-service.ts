@@ -2,7 +2,6 @@
 
 import { ApiError } from "@/features/settings-admin/data/json-client";
 import {
-  ALERCE_TMS_PROVIDER,
   AUTH0_M2M_PROVIDER,
   GOOGLE_MAPS_PROVIDER,
   MAPBOX_PROVIDER,
@@ -10,7 +9,7 @@ import {
   RESEND_PROVIDER,
   WHATSAPP_PROVIDER,
   buildAuth0TokenUrl,
-  type AlerceTmsFormData,
+  type AlerceDianaTokenFormData,
   type Auth0M2MFormData,
   type AzureEntraFormData,
   type BasicAuthFormData,
@@ -106,7 +105,6 @@ async function sendJson<T>(
 function toApiCredentialType(typeId: CredentialTypeId): CredentialTypeId {
   if (typeId === "AUTH0_M2M") return "OAUTH2_CLIENT_CREDENTIALS";
   if (TAGGED_BEARER_TYPES.has(typeId)) return "BEARER_TOKEN";
-  if (typeId === "ALERCE_TMS") return "BASIC_AUTH";
   return typeId;
 }
 
@@ -127,12 +125,6 @@ function fromApiCredentialType(
     response.publicConfig?.provider === AUTH0_M2M_PROVIDER
   ) {
     return "AUTH0_M2M";
-  }
-  if (
-    response.credentialType === "BASIC_AUTH" &&
-    response.publicConfig?.provider === ALERCE_TMS_PROVIDER
-  ) {
-    return "ALERCE_TMS";
   }
   if (response.credentialType === "BEARER_TOKEN") {
     for (const [typeId, provider] of TAGGED_BEARER_TYPES) {
@@ -169,7 +161,8 @@ function toListItem(response: CredentialProfileResponse): CredentialListItem {
 function summaryOf(response: CredentialProfileResponse): string {
   const username = response.publicConfig?.username;
   if (
-    response.credentialType === "BASIC_AUTH" &&
+    (response.credentialType === "BASIC_AUTH" ||
+      response.credentialType === "ALERCE_DIANA_TOKEN") &&
     typeof username === "string"
   ) {
     return username;
@@ -208,8 +201,10 @@ function isGoogleForm(
   return "clientEmail" in form;
 }
 
-function isAlerceTmsForm(form: CredentialFormData): form is AlerceTmsFormData {
-  return "orderUsername" in form;
+function isAlerceDianaTokenForm(
+  form: CredentialFormData
+): form is AlerceDianaTokenFormData {
+  return "seed" in form;
 }
 
 function isBasicForm(form: CredentialFormData): form is BasicAuthFormData {
@@ -246,12 +241,11 @@ function toSecretConfig(
   if (isBearerForm(form)) {
     return bearerSecret(form);
   }
-  if (isAlerceTmsForm(form)) {
-    // Only the secrets that were filled in: the API keeps the others.
+  if (isAlerceDianaTokenForm(form)) {
+    // Only the secrets that were filled in, as typed: the API keeps the others.
     const secret: Record<string, string> = {};
     if (form.password) secret.password = form.password;
-    if (form.orderPassword) secret.orderPassword = form.orderPassword;
-    if (form.orderSeed) secret.orderSeed = form.orderSeed;
+    if (form.seed) secret.seed = form.seed;
     return Object.keys(secret).length > 0 ? secret : undefined;
   }
   if (isBasicForm(form)) {
@@ -301,11 +295,10 @@ function toPublicConfig(form: CredentialFormData): Record<string, string> {
   if (isBearerForm(form)) {
     return form.provider ? { provider: form.provider } : {};
   }
-  if (isAlerceTmsForm(form)) {
+  if (isAlerceDianaTokenForm(form)) {
     return {
-      provider: ALERCE_TMS_PROVIDER,
       username: form.username.trim(),
-      orderUsername: form.orderUsername.trim(),
+      organization: form.organization.trim(),
     };
   }
   if (isBasicForm(form)) {
@@ -367,7 +360,7 @@ export function createCredential(
   return sendJson<CredentialProfileResponse>("POST", base(orgSlug), {
     displayName: form.name,
     credentialType: toApiCredentialType(typeId),
-    ...(typeId === "BASIC_AUTH" || typeId === "ALERCE_TMS"
+    ...(typeId === "BASIC_AUTH" || typeId === "ALERCE_DIANA_TOKEN"
       ? { authType: "BASIC" }
       : {}),
     environment: form.environment,

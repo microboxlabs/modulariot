@@ -454,18 +454,25 @@ class CredentialProfileServiceTest {
     }
 
     @Test
-    void credentialsScreenCanChangeOnlyTheAlerceSeed() {
+    void credentialsScreenCanChangeOnlyTheDianaSeed() {
         CredentialProfileResponse created = service().create(TENANT, ACTOR, new CreateCredentialProfileRequest(
-                "Alerce TMS", CredentialType.BASIC_AUTH, AuthType.BASIC, null,
-                Map.of("provider", "alerce_tms", "username", "tms", "orderUsername", "diana"),
-                Map.of("password", "tms-pass", "orderPassword", "diana-pass", "orderSeed", "old")));
+                "Alerce Diana", CredentialType.ALERCE_DIANA_TOKEN, null, null,
+                Map.of("username", "diana", "organization", "SITRANS"),
+                Map.of("password", "diana-pass", "seed", "old")));
 
         service().update(TENANT, ACTOR, created.id(), new UpdateCredentialProfileRequest(
-                null, null, null, Map.of("orderSeed", "new")));
+                null, null, null, Map.of("seed", "new")));
 
-        assertEquals(Map.of("password", "tms-pass", "orderPassword", "diana-pass", "orderSeed", "new"),
+        assertEquals(Map.of("password", "diana-pass", "seed", "new"),
                 new IntegrationSecretCipher(new ObjectMapper(), "unit-test-key")
                         .decrypt(credentials.storedSecret));
+    }
+
+    @Test
+    void refusesADianaTokenCredentialWithNoOrganization() {
+        assertThrows(IllegalArgumentException.class, () -> service().create(TENANT, ACTOR,
+                new CreateCredentialProfileRequest("Alerce Diana", CredentialType.ALERCE_DIANA_TOKEN, null, null,
+                        Map.of("username", "diana"), Map.of("password", "p", "seed", "s"))));
     }
 
     @Test

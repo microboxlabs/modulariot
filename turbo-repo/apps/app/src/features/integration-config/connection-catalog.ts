@@ -19,6 +19,7 @@ export interface ConnectionMark {
 }
 
 const PROVIDER_LABELS: Record<string, string> = {
+  ALERCE_DIANA: "Alerce Diana",
   ALERCE_TMS: "Alerce TMS",
   CAR_IMAGES: "CarImages",
   GEOCODING: "Geocoding",
@@ -49,6 +50,7 @@ export const TELNYX_LOGO: BrandLogoSources = {
 };
 
 const PROVIDER_MARKS: Record<string, ConnectionMark> = {
+  ALERCE_DIANA: { logo: { default: "/credential-logos/alerce.svg" } },
   ALERCE_TMS: { logo: { default: "/credential-logos/alerce.svg" } },
   CAR_IMAGES: { icon: Image },
   GEOCODING: {

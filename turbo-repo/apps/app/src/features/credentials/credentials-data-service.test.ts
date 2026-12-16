@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  AlerceTmsFormData,
+  AlerceDianaTokenFormData,
   Auth0M2MFormData,
   AzureEntraFormData,
   BasicAuthFormData,
@@ -399,82 +399,65 @@ describe("basic auth credentials", () => {
   });
 });
 
-describe("Alerce TMS credentials", () => {
-  const ALERCE_FORM: AlerceTmsFormData = {
-    name: "Alerce TMS",
+describe("Alerce Diana Token credentials", () => {
+  const DIANA_FORM: AlerceDianaTokenFormData = {
+    name: "Alerce Diana",
     environment: "DEVELOPMENT",
-    username: " tms-user ",
-    password: "tms-pass",
-    orderUsername: " diana-user ",
-    orderPassword: "diana-pass",
-    orderSeed: "seed",
+    username: " diana-user ",
+    password: "diana-pass",
+    organization: " DEMO_ORG ",
+    seed: " seed ",
   };
 
-  it("stores a tagged basic credential and reads it back as Alerce TMS", async () => {
+  it("stores its own credential type and reads it back", async () => {
     const fetchMock = stubFetch({
       body: apiCredential({
-        credentialType: "BASIC_AUTH",
-        publicConfig: {
-          provider: "alerce_tms",
-          username: "tms-user",
-          orderUsername: "diana-user",
-        },
+        credentialType: "ALERCE_DIANA_TOKEN",
+        publicConfig: { username: "diana-user", organization: "DEMO_ORG" },
       }),
     });
 
-    const created = await createCredential(ORG, "ALERCE_TMS", ALERCE_FORM);
+    const created = await createCredential(
+      ORG,
+      "ALERCE_DIANA_TOKEN",
+      DIANA_FORM
+    );
 
     expect(bodyOf(fetchMock)).toEqual({
-      displayName: "Alerce TMS",
-      credentialType: "BASIC_AUTH",
+      displayName: "Alerce Diana",
+      credentialType: "ALERCE_DIANA_TOKEN",
       authType: "BASIC",
       environment: "DEVELOPMENT",
-      publicConfig: {
-        provider: "alerce_tms",
-        username: "tms-user",
-        orderUsername: "diana-user",
-      },
-      secretConfig: {
-        password: "tms-pass",
-        orderPassword: "diana-pass",
-        orderSeed: "seed",
-      },
+      publicConfig: { username: "diana-user", organization: "DEMO_ORG" },
+      secretConfig: { password: "diana-pass", seed: " seed " },
     });
-    expect(created.typeId).toBe("ALERCE_TMS");
-    expect(created.summary).toBe("tms-user");
+    expect(created.typeId).toBe("ALERCE_DIANA_TOKEN");
+    expect(created.summary).toBe("diana-user");
   });
 
   it("sends only the secrets the edit filled in", async () => {
     const fetchMock = stubFetch({
-      body: apiCredential({
-        credentialType: "BASIC_AUTH",
-        publicConfig: { provider: "alerce_tms" },
-      }),
+      body: apiCredential({ credentialType: "ALERCE_DIANA_TOKEN" }),
     });
 
     await updateCredential(ORG, "cred-1", {
-      ...ALERCE_FORM,
+      ...DIANA_FORM,
       password: "",
-      orderPassword: "",
-      orderSeed: "new-seed",
+      seed: "new-seed",
     });
 
-    expect(bodyOf(fetchMock).secretConfig).toEqual({ orderSeed: "new-seed" });
+    expect(bodyOf(fetchMock).secretConfig).toEqual({ seed: "new-seed" });
   });
 
-  it("sends no secret when the edit leaves every one blank", async () => {
+  it("sends no secret when the edit leaves both blank", async () => {
     const fetchMock = stubFetch({
-      body: apiCredential({
-        credentialType: "BASIC_AUTH",
-        publicConfig: { provider: "alerce_tms" },
-      }),
+      body: apiCredential({ credentialType: "ALERCE_DIANA_TOKEN" }),
     });
 
     await updateCredential(ORG, "cred-1", {
-      ...ALERCE_FORM,
+      ...DIANA_FORM,
       password: "",
-      orderPassword: "",
-      orderSeed: "",
+      seed: "",
     });
 
     expect(bodyOf(fetchMock)).not.toHaveProperty("secretConfig");

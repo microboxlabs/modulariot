@@ -16,6 +16,15 @@ vi.mock("../whatsapp/whatsapp-channel-card", () => ({
 vi.mock("../platform/org-service-account-card", () => ({
   default: () => <div data-testid="service-account" />,
 }));
+vi.mock("../platform/org-product-plan-card", () => ({
+  default: ({
+    slug,
+    parentSlug,
+  }: {
+    slug: string;
+    parentSlug: string | null;
+  }) => <div data-testid="product-plan">{parentSlug ?? slug}</div>,
+}));
 
 describe("OrgDetailPanel", () => {
   it("shows GPS webhooks to an owner; WhatsApp and email are in Comunicaciones", () => {
@@ -60,7 +69,7 @@ describe("OrgDetailPanel", () => {
     expect(screen.queryByTestId("gps-webhooks")).not.toBeInTheDocument();
   });
 
-  it("shows the service account only to a platform owner", () => {
+  it("shows the service account and plan only to a platform owner", () => {
     const organization = {
       id: 1,
       slug: "mintral",
@@ -75,9 +84,11 @@ describe("OrgDetailPanel", () => {
         dict={{}}
         lang="es"
         isPlatformOwner={false}
+        platformParentSlug={null}
       />
     );
     expect(screen.queryByTestId("service-account")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("product-plan")).not.toBeInTheDocument();
 
     rerender(
       <OrgDetailPanel
@@ -85,9 +96,11 @@ describe("OrgDetailPanel", () => {
         dict={{}}
         lang="es"
         isPlatformOwner
+        platformParentSlug={null}
       />
     );
     expect(screen.getByTestId("service-account")).toBeInTheDocument();
+    expect(screen.getByTestId("product-plan")).toHaveTextContent("mintral");
   });
 
   it("does not treat an Alfresco site role as application ownership", () => {

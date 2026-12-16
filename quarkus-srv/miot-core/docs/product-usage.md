@@ -39,6 +39,15 @@ Any other top-level field is refused.
 | `sharedBoards` | Shared boards |
 | `minRefreshSeconds` | Shortest refresh interval |
 | `sessionsWithAgent` | Sessions that used the agent |
+| `prepSources` | Source nodes of data preparation |
+| `prepSteps` | Step nodes of data preparation |
+| `prepTables` | Table nodes of data preparation |
+| `boardsReadingProject` | Boards with a query on the project's tables |
+| `prepRuns` | Data preparation runs of the day |
+| `prepRunSeconds` | Seconds those runs took |
+| `prepRowsRead` | Rows those runs read |
+| `prepReadMb` | MB those runs read |
+| `prepStoredMb` | MB those runs wrote |
 | `views.<kind>` | View nodes of one kind. `<kind>` is a letter, then up to 31 letters, digits, `_`, `-`. 32 kinds at most. |
 
 Other counter keys are dropped. A value that is not an integer in range refuses the whole report.

@@ -1,6 +1,8 @@
 package com.microboxlabs.miot.core.api;
 
-import com.microboxlabs.miot.core.billing.PromoCodes;
+import com.microboxlabs.miot.core.billing.CheckoutSessions;
+import com.microboxlabs.miot.core.billing.PlanChanges;
+import com.microboxlabs.miot.core.billing.PromotionCodes;
 import com.microboxlabs.miot.core.billing.Subscriptions;
 import com.microboxlabs.miot.core.iam.Caller;
 import com.microboxlabs.miot.core.iam.CoreAccessCatalog;
@@ -48,16 +50,21 @@ public class OrgBillingResource {
     }
 
     private final Subscriptions subscriptions;
+    private final PlanChanges changes;
+    private final CheckoutSessions sessions;
     private final ProductTrials trials;
-    private final PromoCodes promos;
+    private final PromotionCodes promos;
     private final SecurityIdentity identity;
     private final List<String> clientIdClaims;
 
     @Inject
-    public OrgBillingResource(Subscriptions subscriptions, ProductTrials trials, PromoCodes promos,
-            SecurityIdentity identity,
+    public OrgBillingResource(Subscriptions subscriptions, PlanChanges changes, CheckoutSessions sessions,
+            ProductTrials trials,
+            PromotionCodes promos, SecurityIdentity identity,
             @ConfigProperty(name = "miot.auth.client-id-claims", defaultValue = "aud,azp") List<String> clientIdClaims) {
         this.subscriptions = subscriptions;
+        this.changes = changes;
+        this.sessions = sessions;
         this.trials = trials;
         this.promos = promos;
         this.identity = identity;
@@ -65,15 +72,21 @@ public class OrgBillingResource {
     }
 
     @POST
-    @Path("/checkout")
-    @Operation(operationId = "checkoutProduct", summary = "Start paying an offer; answers the provider's payment URL",
-            description = "Body {offer, period, promoCode, payerEmail}. 503 billing_unavailable without provider"
-                    + " credentials.")
+    @Path("/checkout-sessions")
+    @Operation(operationId = "createCheckoutSession", summary = "Open a card checkout for the product's payment page",
+            description = "Body {offer, period, promoCode}. Answers 201 {id, expiresAt}; the session lives 15 minutes"
+                    + " and replaces an open one. With an ACTIVE subscription the session is an upgrade: it charges the"
+                    + " new offer less the unused part of the last charge and replaces the subscription when paid. 409"
+                    + " subscription_exists (same offer and period, or a checkout pending), subscription_not_active,"
+                    + " change_not_upgrade; 422 period_change_unsupported (annual to monthly), promo_code_invalid (a"
+                    + " code on an upgrade), amount_below_minimum when the first or list amount is below the"
+                    + " currency's minimum charge; 503 billing_unavailable without provider credentials or public key.")
     @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
-    public Uni<Response> checkout(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
-            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail,
-            Subscriptions.CheckoutRequest body) {
-        return ProductResponses.ok(() -> subscriptions.checkout(organizationId, product, body, user(devEmail)));
+    public Uni<Response> createCheckoutSession(@PathParam(ORG) String organizationId,
+            @PathParam(PRODUCT) String product, @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail,
+            CheckoutSessions.CreateRequest body) {
+        return ProductResponses.respond(() -> sessions.create(organizationId, product, body, user(devEmail)),
+                Response.Status.CREATED);
     }
 
     @GET
@@ -96,6 +109,33 @@ public class OrgBillingResource {
     }
 
     @POST
+    @Path("/subscription/change")
+    @Operation(operationId = "scheduleProductPlanChange", summary = "Schedule a downgrade for the next charge",
+            description = "Body {offer, period}; period defaults to the subscription's. The provider charges the new"
+                    + " offer's price from the next charge, and the plan changes when that charge is approved; an"
+                    + " introductory price ends. Scheduling again replaces the change. Answers the subscription. 409"
+                    + " change_requires_payment (an upgrade: open a checkout session), subscription_exists (same"
+                    + " offer), subscription_not_active; 404 subscription_not_found; 422 period_change_unsupported,"
+                    + " offer_not_purchasable, billing_provider_rejected; 502 billing_provider_error.")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> scheduleChange(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail, PlanChanges.ChangeRequest body) {
+        return ProductResponses.ok(() -> changes.schedule(organizationId, product, body, user(devEmail)));
+    }
+
+    @POST
+    @Path("/subscription/change/cancel")
+    @Consumes(MediaType.WILDCARD)
+    @Operation(operationId = "cancelProductPlanChange", summary = "Remove the scheduled downgrade",
+            description = "The provider charges the subscription's list amount again. Answers the subscription;"
+                    + " without a scheduled change it changes nothing.")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> cancelChange(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail) {
+        return ProductResponses.ok(() -> changes.unschedule(organizationId, product, user(devEmail)));
+    }
+
+    @POST
     @Path("/trial")
     @Consumes(MediaType.WILDCARD)
     @Operation(operationId = "startProductTrial", summary = "Start the organization's one free trial",
@@ -110,12 +150,27 @@ public class OrgBillingResource {
     @POST
     @Path("/promo-codes/check")
     @Operation(operationId = "checkPromoCode", summary = "Check a discount code before paying",
-            description = "422 promo_code_invalid for any code that cannot be used; 429 too_many_attempts.")
+            description = "422 promo_code_invalid for any code that cannot be used; 422 amount_below_minimum when the"
+                    + " discounted amount is known and below the currency's minimum charge; 429 too_many_attempts.")
     @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
     public Uni<Response> checkPromo(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
-            PromoCheckRequest body) {
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail, PromoCheckRequest body) {
+        String email = IamIdentityAugmentor.callerOf(identity, devEmail, clientIdClaims).email();
         return ProductResponses.ok(() -> promos.check(organizationId, product, body == null ? null : body.code(),
-                body == null ? null : body.offer()));
+                body == null ? null : body.offer(), email));
+    }
+
+    @POST
+    @Path("/promo-codes/redeem")
+    @Operation(operationId = "redeemPromoCode", summary = "Redeem a courtesy code: the plan for some months, no charge",
+            description = "Body {code, offer}; offer is optional when the code grants one offer. Answers 201 with the"
+                    + " plan in force. 422 promo_code_invalid for any code that cannot be redeemed here, discount"
+                    + " codes included; 409 subscription_exists or plan_exists; 429 too_many_attempts.")
+    @PermissionsAllowed(value = CoreAccessCatalog.BILLING_MANAGE, permission = OrgPermission.class, params = ORG)
+    public Uni<Response> redeemPromo(@PathParam(ORG) String organizationId, @PathParam(PRODUCT) String product,
+            @HeaderParam(IamIdentityAugmentor.DEV_EMAIL_HEADER) String devEmail, PromotionCodes.RedeemRequest body) {
+        return ProductResponses.respond(() -> promos.redeem(organizationId, product, body, user(devEmail)),
+                Response.Status.CREATED);
     }
 
     private String user(String devEmail) {

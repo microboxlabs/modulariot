@@ -3,6 +3,7 @@ package com.microboxlabs.miot.core.billing;
 import io.smallrye.mutiny.Uni;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -19,12 +20,15 @@ public interface BillingProvider {
 
     enum NoticeKind { SUBSCRIPTION, CHARGE, PAYMENT }
 
-    /** A recurring charge to create; {@code reference} is our subscription id. */
+    /**
+     * A recurring charge to create on a card; {@code reference} is our subscription id and {@code cardToken} the
+     * provider's one-use token for the card.
+     */
     record NewSubscription(String reference, String reason, String payerEmail, long amount, String currency,
-            int frequencyMonths, String idempotencyKey) {
+            int frequencyMonths, String cardToken, String idempotencyKey) {
     }
 
-    record CreatedSubscription(String externalId, String checkoutUrl) {
+    record CreatedSubscription(String externalId, String rawStatus) {
     }
 
     enum SubscriptionState { PENDING, AUTHORIZED, PAUSED, CANCELED, UNKNOWN }
@@ -47,11 +51,24 @@ public interface BillingProvider {
     record Notice(NoticeKind kind, String resourceId) {
     }
 
+    /**
+     * Creates the subscription authorized on the card; the provider charges the first period soon after. A refused
+     * card fails with a rejected {@link BillingProviderException}.
+     */
     Uni<CreatedSubscription> create(NewSubscription request);
 
     Uni<RemoteSubscription> subscription(String externalId);
 
+    /** The authorized subscription found for {@code reference}, or null. */
+    Uni<RemoteSubscription> findByReference(String reference, String payerEmail);
+
+    /** Whether the canceled subscription has no approved or unsettled charges. */
+    Uni<Boolean> canReleaseRedemption(String externalId);
+
     Uni<RemoteCharge> charge(String externalId);
+
+    /** Every charge of the subscription, in any state. */
+    Uni<List<RemoteCharge>> charges(String subscriptionExternalId);
 
     Uni<RemotePayment> payment(String paymentId);
 
@@ -63,7 +80,7 @@ public interface BillingProvider {
      * Checks the notice's signature and says which resource it names. {@code query} and {@code headers} are
      * single-valued; header names are lower case.
      *
-     * @throws SecurityException when the signature is missing or wrong
+     * @throws NoticeRejectedException when the signature is missing or wrong
      */
     Notice verify(Map<String, String> headers, Map<String, String> query, String body);
 }

@@ -1,3 +1,5 @@
+export const ACCESS_UNAVAILABLE_DIGEST = "ACCESS_UNAVAILABLE";
+
 /** One gate. Any one of `requiredPermissions` opens it; a rule without permissions is open. */
 export interface AccessRule {
   readonly requiredPermissions?: readonly string[];

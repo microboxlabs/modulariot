@@ -2,6 +2,7 @@
  * Pure operations over the explorer layout: names, moves, uniqueness.
  * Kept free of React so they are tested on their own.
  */
+import { withinDateRange } from "@/features/common/components/base-table/date-range";
 import type {
   ExplorerFacets,
   ExplorerSort,
@@ -475,13 +476,7 @@ function createdWithin(
 ): boolean {
   if (range === null) return true;
   const time = createdAt ? Date.parse(createdAt) : Number.NaN;
-  if (Number.isNaN(time)) return false;
-  return time >= localTime(range.from) && time <= localTime(range.to);
-}
-
-/** "YYYY-MM-DD HH:mm:ss" in the viewer's own time zone, as epoch ms. */
-function localTime(value: string): number {
-  return new Date(value.replace(" ", "T")).getTime();
+  return withinDateRange(time, range);
 }
 
 interface TreeFilter {

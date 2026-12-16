@@ -10,7 +10,7 @@ import {
 } from "react-icons/hi";
 import { Button } from "flowbite-react";
 import { twMerge } from "tailwind-merge";
-import { useDismiss } from "./use-dismiss";
+import { useDismiss } from "@/features/common/hooks/use-dismiss";
 
 interface ExplorerNewMenuProps {
   newLabel: string;

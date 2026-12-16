@@ -292,7 +292,7 @@ describe("the creation date filter", () => {
     },
     {
       ...sources[1]!,
-      createdAt: new Date(2026, 10, 22, 23, 59, 59).toISOString(),
+      createdAt: new Date(2026, 10, 22, 23, 59, 59, 999).toISOString(),
     },
     { id: "/dashboards/yard", name: "Yard", href: "/dashboards/yard" },
   ];

@@ -10,12 +10,8 @@ import {
   HiTrash,
 } from "react-icons/hi";
 import { BrandLogo } from "@/features/common/components/brand-logo";
-import BaseTable, {
-  type BaseTableColumn,
-} from "@/features/common/components/base-table/base-table";
-import FilteredCards, {
-  useColumnFilterState,
-} from "@/features/common/components/base-table/filtered-cards";
+import type { BaseTableColumn } from "@/features/common/components/base-table/base-table";
+import { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
@@ -30,13 +26,8 @@ import type {
   IntegrationConnection,
   IntegrationTemplate,
 } from "../integration-config.types";
-import {
-  CARD,
-  CARD_BUTTON,
-  EmptyRow,
-  RowMenu,
-  SUBLINE,
-} from "./integration-row";
+import { IntegrationList } from "./integration-list";
+import { CARD, CARD_BUTTON, RowMenu, SUBLINE } from "./integration-row";
 import { isBigQueryConnection } from "../bigquery-query";
 
 interface ConnectionsListProps {
@@ -139,40 +130,20 @@ export function ConnectionsList({
     };
   });
 
-  if (layout === "list") {
-    return (
-      <BaseTable
-        label={tr("sections.connections", dict)}
-        columns={columns}
-        rows={items}
-        rowKey={(item) => item.connection.id}
-        dictionary={rootDict}
-        emptyLabel={emptyMessage}
-        controlled={state}
-      />
-    );
-  }
-
-  // The table keeps its columns with nothing to show; the cards say so alone.
-  if (items.length === 0) return <EmptyRow message={emptyMessage} />;
-
   return (
-    <FilteredCards
+    <IntegrationList
       label={tr("sections.connections", dict)}
       columns={columns}
       rows={items}
+      rowKey={(item) => item.connection.id}
       dictionary={rootDict}
+      dict={dict}
+      emptyMessage={emptyMessage}
+      layout={layout}
       state={state}
-      noMatches={<EmptyRow message={tr("filters.noMatches", dict)} />}
     >
-      {(shown) => (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((item) => (
-            <ConnectionCard key={item.connection.id} {...item} dict={dict} />
-          ))}
-        </div>
-      )}
-    </FilteredCards>
+      {(item) => <ConnectionCard {...item} dict={dict} />}
+    </IntegrationList>
   );
 }
 

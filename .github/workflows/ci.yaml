@@ -59,13 +59,17 @@ jobs:
       contents: read
     outputs:
       apps: ${{ steps.filter.outputs.apps }}
+      dashboard_postgres: ${{ steps.dashboard-scope.outputs.postgres }}
     steps:
       - uses: actions/checkout@v5
 
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          list-files: json
           filters: |
+            all:
+              - '**'
             apps:
               - 'turbo-repo/apps/**'
               - 'turbo-repo/packages/ui/**'
@@ -75,6 +79,78 @@ jobs:
               - 'turbo-repo/packages/eslint-config/**'
               - 'turbo-repo/package-lock.json'
               - 'turbo-repo/docker/**'
+
+      # PostgreSQL is skipped only on a pull request whose every changed file
+      # is UI. Push, manual runs, an empty list, a list at the 3,000-file API
+      # limit or any other path keep it.
+      - name: Decide whether Dashboard Server Tests need PostgreSQL
+        id: dashboard-scope
+        # A large file list can exceed the environment size limit; PostgreSQL then stays on.
+        continue-on-error: true
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGED_FILES: ${{ github.event_name == 'pull_request' && steps.filter.outputs.all_files || '' }}
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          def ui_only(files):
+              if not isinstance(files, list) or not 0 < len(files) < 3000:
+                  return False
+              clients, helpers = [], set()
+              for name in files:
+                  if not isinstance(name, str) or not re.fullmatch(
+                      r"turbo-repo/(apps/app/src/((features|app)/.+\.tsx?|lang/[^/]+\.json)|packages/(ui|miot-dashboard-ui)/src/.+\.(tsx?|css))", name
+                  ):
+                      return False
+                  path = Path(name)
+                  if path.resolve() != Path.cwd() / path or not path.is_file():
+                      return False
+                  if re.search(r"[/.-](api|server|services?|actions?|route|auth|contracts?|db|postgres)[/.-]", name, re.I):
+                      return False
+                  if path.suffix in (".json", ".css"):
+                      continue
+                  code = path.read_text()
+                  if re.search(r"""['"]use server['"]|next/(headers|server)|node:|process\.env|[/.-](server|db|contracts?|services)/|dashboard-(server|contract)|\b(pg|postgres|prisma)\b""", code):
+                      return False
+                  if re.match(r"""\s*['"]use client['"]""", code) and "server-only" not in code:
+                      clients.append((path, code))
+                  elif path.name == "page.tsx" and "/src/app/" in name:
+                      # A translated page may wrap client components, but must not load other data.
+                      if "await getDictionary(lang)" not in code or "<RouteGuard " not in code:
+                          return False
+                      code = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
+                      body = re.sub(r"export default async function \w+\(|await (params\b|getDictionary\(lang\))|return\s*\(", "", code)
+                      if re.search(r"\bawait\b|[\w$)]\s*\(", body):
+                          return False
+                  elif "server-only" in code:
+                      return False
+                  elif ".test." in name and "@testing-library/react" in code:
+                      continue
+                  elif "/packages/" in name:
+                      continue
+                  elif path.suffix == ".ts" and "/features/" in name and not re.search(r"\b(async|await|fetch)\b", code):
+                      helpers.add(path)
+                  else:
+                      return False
+              # Accept synchronous helpers only when a changed client imports them directly.
+              for path, code in clients:
+                  for module in re.findall(r"""from\s+['"]\./([^/'"]+)['"]""", code):
+                      helpers.discard(path.parent / (module + ".ts"))
+              return not helpers
+
+          postgres = True
+          if os.environ["EVENT_NAME"] == "pull_request":
+              try:
+                  postgres = not ui_only(json.loads(os.environ["CHANGED_FILES"]))
+              except (ValueError, OSError):
+                  pass
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"postgres={str(postgres).lower()}", file=output)
+          print(f"Dashboard Server Tests with PostgreSQL: {str(postgres).lower()}")
 
   # ===========================================================================
   # Install - Shared dependency installation with node_modules cache
@@ -169,13 +245,19 @@ jobs:
   dashboard-server-test:
     name: Dashboard Server Tests
     runs-on: ubuntu-latest
-    needs: install
+    needs: [install, changes]
+    if: ${{ !cancelled() && needs.install.result == 'success' }}
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      postgres_result: ${{ steps.postgres-tests.outcome }}
+    env:
+      WITH_POSTGRES: ${{ needs.changes.outputs.dashboard_postgres != 'false' }}
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        # The runner does not start a service whose image is empty.
+        image: ${{ needs.changes.outputs.dashboard_postgres != 'false' && 'mirror.gcr.io/library/postgres:17' || '' }}
         env:
           POSTGRES_USER: dashboard_test
           POSTGRES_PASSWORD: dashboard_test
@@ -202,6 +284,7 @@ jobs:
           key: node-modules-${{ hashFiles('turbo-repo/package-lock.json') }}
           fail-on-cache-miss: true
       - name: Install the optional PostgreSQL test driver
+        if: env.WITH_POSTGRES == 'true'
         run: npm install --prefix "$RUNNER_TEMP/dashboard-test-peers" --no-audit --no-fund pg@8.23.0
       - name: Build the dashboard contract
         run: npm run build --workspace=@microboxlabs/miot-dashboard-contract
@@ -210,11 +293,17 @@ jobs:
         run: npm test
         working-directory: turbo-repo/examples/dashboard-ui-standalone
       - name: Test the server with SQLite and PostgreSQL
+        id: postgres-tests
+        if: env.WITH_POSTGRES == 'true'
         run: npm test
         working-directory: turbo-repo/packages/miot-dashboard-server
         env:
           NODE_PATH: ${{ runner.temp }}/dashboard-test-peers/node_modules
           MIOT_DASHBOARD_TEST_POSTGRES_URL: postgresql://dashboard_test:dashboard_test@localhost:5432/dashboard_test
+      - name: Test the server with SQLite and in-memory stores
+        if: env.WITH_POSTGRES != 'true'
+        run: npm test
+        working-directory: turbo-repo/packages/miot-dashboard-server
 
   # ===========================================================================
   # Build - Validate the Next.js apps that participate in release/deploy flows
@@ -261,14 +350,17 @@ jobs:
     steps:
       - name: Create summary
         run: |
-          echo "# CI Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Component | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Install | ${{ needs.install.result == 'success' && 'Passed' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Lint & Types | ${{ needs.lint.result == 'success' && 'Passed' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Build Apps | ${{ needs.build.result == 'success' && 'Built' || needs.build.result == 'skipped' && 'Skipped' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Dashboard Server Tests | ${{ needs.dashboard-server-test.result == 'success' && 'Passed' || needs.dashboard-server-test.result == 'skipped' && 'Skipped' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- Commit: \`${GITHUB_SHA::7}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- Release publishing: handled by \`app-release-train.yml\`" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "# CI Summary"
+            echo ""
+            echo "| Component | Status |"
+            echo "|-----------|--------|"
+            echo "| Install | ${{ needs.install.result == 'success' && 'Passed' || 'Failed' }} |"
+            echo "| Lint & Types | ${{ needs.lint.result == 'success' && 'Passed' || 'Failed' }} |"
+            echo "| Build Apps | ${{ needs.build.result == 'success' && 'Built' || needs.build.result == 'skipped' && 'Skipped' || 'Failed' }} |"
+            echo "| Dashboard Server Tests | ${{ needs.dashboard-server-test.result == 'success' && 'Passed' || needs.dashboard-server-test.result == 'skipped' && 'Skipped' || 'Failed' }} |"
+            echo "| Dashboard PostgreSQL | ${{ needs.changes.outputs.dashboard_postgres == 'false' && 'Skipped (UI-only PR)' || needs.dashboard-server-test.outputs.postgres_result || 'Not run' }} |"
+            echo ""
+            echo "- Commit: \`${GITHUB_SHA::7}\`"
+            echo "- Release publishing: handled by \`app-release-train.yml\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -28,7 +28,7 @@ describe("trip geofence source", () => {
       new NextRequest(`http://app.test/map?tripId=${id}`)
     );
     expect(await result.json()).toEqual({ data: geofences });
-    expect(forward).toHaveBeenCalledWith(`trips/${id}/geofences`);
+    expect(forward).toHaveBeenCalledWith(`trips/${id}/geofences`, "");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -37,8 +37,19 @@ describe("trip geofence source", () => {
       new NextRequest("http://app.test/map?tripId=SVC%20001")
     );
     expect(await result.json()).toEqual({ data: geofences });
-    expect(forward).toHaveBeenCalledWith("trips/SVC%20001/geofences");
+    expect(forward).toHaveBeenCalledWith("trips/SVC%20001/geofences", "");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards the truck when resolving a shared service code", async () => {
+    await GET(
+      new NextRequest("http://app.test/map?tripId=SVC%20001&assetId=AB%2F12")
+    );
+
+    expect(forward).toHaveBeenCalledWith(
+      "trips/SVC%20001/geofences",
+      "?assetId=AB%2F12"
+    );
   });
 
   it("passes a modulith error through", async () => {

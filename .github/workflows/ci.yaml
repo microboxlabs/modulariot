@@ -175,7 +175,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_USER: dashboard_test
           POSTGRES_PASSWORD: dashboard_test

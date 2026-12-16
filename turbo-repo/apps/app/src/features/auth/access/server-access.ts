@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import type { Session } from "next-auth";
@@ -8,81 +9,108 @@ import { modulithHost } from "@/lib/modulith-host";
 import { resolveTenantScope } from "@/app/api/utils/tenant-scope";
 import { quarkusAuthHeaders } from "@/app/api/utils/quarkus-proxy";
 import { PLATFORM_OWNER_ROLE } from "@/features/settings-admin/platform/platform.types";
-import { decideAccess, describeRule, type AccessRule } from "./access-control";
+import {
+  ACCESS_UNAVAILABLE_DIGEST,
+  decideAccess,
+  describeRule,
+  type AccessRule,
+} from "./access-control";
 
-async function fetchPermissions(org: string): Promise<string[]> {
-  const headers = await quarkusAuthHeaders();
-  if (!headers) throw new Error("No session");
-  const res = await fetch(
-    `${modulithHost()}/api/v1/orgs/${encodeURIComponent(org)}/me/access`,
-    { headers, cache: "no-store", signal: AbortSignal.timeout(10_000) }
-  );
-  if (!res.ok) throw new Error(`GET me/access → ${res.status}`);
-  const body = (await res.json()) as { permissions?: string[] };
-  return body.permissions ?? [];
-}
+type Verdict = "allow" | "deny" | "unavailable";
+type GrantRead = string[] | null | "unavailable";
+const grants = z.array(z.string());
 
-/** The caller's permissions in the active organization; `null` when they cannot be loaded. */
-async function loadPermissions(session: Session): Promise<string[] | null> {
-  if (!session.user) return null;
-  const scope = await resolveTenantScope();
-  if (!scope.resolved) return null;
-  const org = scope.scope.activeOrg.slug;
-  try {
-    return await fetchPermissions(org);
-  } catch (err) {
-    logger.error({ err, org }, "Failed to load the caller's permissions");
-    return null;
+export class AccessUnavailableError extends Error {
+  // Next.js omits the original error message in production.
+  readonly digest = ACCESS_UNAVAILABLE_DIGEST;
+
+  constructor() {
+    super("Access could not be verified");
+    this.name = "AccessUnavailableError";
   }
 }
 
-/** The signed-in caller's permissions in the active organization; null without a session or when unreadable. */
-export async function currentPermissions(): Promise<string[] | null> {
-  const session = await auth();
-  return session?.user ? loadPermissions(session) : null;
+async function readGrants(
+  path: string,
+  field: "permissions" | "roleCodes"
+): Promise<GrantRead> {
+  try {
+    const headers = await quarkusAuthHeaders();
+    if (!headers) return null;
+    const res = await fetch(`${modulithHost()}/api/v1/${path}`, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 401 || res.status === 403) return null;
+    if (!res.ok) throw new Error(`GET ${path} → ${res.status}`);
+    const body = (await res.json()) as Record<string, unknown>;
+    return grants.parse(body[field]);
+  } catch (err) {
+    logger.error({ err, path }, "Failed to load the caller's access");
+    return "unavailable";
+  }
 }
 
-/** Decides one gate for a session with its permissions in the active organization. */
+async function loadPermissions(session: Session): Promise<GrantRead> {
+  if (!session.user) return null;
+  const scope = await resolveTenantScope();
+  if (!scope.resolved) {
+    return scope.response.status >= 500 ? "unavailable" : null;
+  }
+  const org = encodeURIComponent(scope.scope.activeOrg.slug);
+  return readGrants(`orgs/${org}/me/access`, "permissions");
+}
+
+async function decideRule(
+  session: Session,
+  rule: AccessRule
+): Promise<Verdict> {
+  if ((rule.requiredPermissions?.length ?? 0) === 0) return "allow";
+  const permissions = await loadPermissions(session);
+  if (permissions === "unavailable") return "unavailable";
+  return decideAccess(rule, permissions) ? "allow" : "deny";
+}
+
+async function decidePlatformOwner(): Promise<Verdict> {
+  const roles = await readGrants("platform/roles/me", "roleCodes");
+  if (roles === "unavailable") return "unavailable";
+  return roles?.includes(PLATFORM_OWNER_ROLE) ? "allow" : "deny";
+}
+
+export async function currentPermissions(
+  onUnavailable: "omit" | "retry" = "omit"
+): Promise<string[] | null> {
+  const session = await auth();
+  if (!session?.user) return null;
+  const permissions = await loadPermissions(session);
+  if (permissions !== "unavailable") return permissions;
+  if (onUnavailable === "retry") throw new AccessUnavailableError();
+  return null;
+}
+
 export async function hasAccess(
   session: Session,
   rule: AccessRule
 ): Promise<boolean> {
-  if ((rule.requiredPermissions?.length ?? 0) === 0) return true;
-  return decideAccess(rule, await loadPermissions(session));
+  return (await decideRule(session, rule)) === "allow";
 }
 
-/** Whether the caller holds `PLATFORM_OWNER`; false when the modulith cannot be read. */
 export async function isPlatformOwner(): Promise<boolean> {
-  try {
-    const headers = await quarkusAuthHeaders();
-    if (!headers) return false;
-    const res = await fetch(`${modulithHost()}/api/v1/platform/roles/me`, {
-      headers,
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) throw new Error(`GET platform/roles/me → ${res.status}`);
-    const body = (await res.json()) as { roleCodes?: unknown };
-    return (
-      Array.isArray(body.roleCodes) &&
-      body.roleCodes.includes(PLATFORM_OWNER_ROLE)
-    );
-  } catch (err) {
-    logger.error({ err }, "Failed to load the caller's platform roles");
-    return false;
-  }
+  return (await decidePlatformOwner()) === "allow";
 }
 
 type PermissionResult =
   | { authorized: true; session: Session }
   | { authorized: false; response: NextResponse };
 
-/** API route gate: 401 without a session, 403 when the gate is closed. */
+/** API route gate: 401 without a session, 403 on denial, 503 on a failed read. */
 export async function requirePermission(
   rule: AccessRule,
   context?: string
 ): Promise<PermissionResult> {
   return authorize(
-    (session) => hasAccess(session, rule),
+    (session) => decideRule(session, rule),
     describeRule(rule),
     context
   );
@@ -95,11 +123,11 @@ export async function requirePermission(
 export async function requirePlatformOwner(
   context?: string
 ): Promise<PermissionResult> {
-  return authorize(() => isPlatformOwner(), PLATFORM_OWNER_ROLE, context);
+  return authorize(decidePlatformOwner, PLATFORM_OWNER_ROLE, context);
 }
 
 async function authorize(
-  decide: (session: Session) => Promise<boolean>,
+  decide: (session: Session) => Promise<Verdict>,
   key: string,
   context?: string
 ): Promise<PermissionResult> {
@@ -110,8 +138,18 @@ async function authorize(
       response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
     };
   }
-  if (await decide(session)) {
+  const verdict = await decide(session);
+  if (verdict === "allow") {
     return { authorized: true, session };
+  }
+  if (verdict === "unavailable") {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        { error: "Access could not be verified" },
+        { status: 503 }
+      ),
+    };
   }
   logger.warn(
     { userEmail: session.user.email, key, context },
@@ -129,7 +167,7 @@ export async function guardPage(
   context: string
 ): Promise<void> {
   await guard(
-    (session) => hasAccess(session, rule),
+    (session) => decideRule(session, rule),
     describeRule(rule),
     context
   );
@@ -137,17 +175,19 @@ export async function guardPage(
 
 /** Server page gate for deployment-wide pages: only a platform owner passes. */
 export async function guardPlatformOwnerPage(context: string): Promise<void> {
-  await guard(() => isPlatformOwner(), PLATFORM_OWNER_ROLE, context);
+  await guard(decidePlatformOwner, PLATFORM_OWNER_ROLE, context);
 }
 
 async function guard(
-  decide: (session: Session) => Promise<boolean>,
+  decide: (session: Session) => Promise<Verdict>,
   key: string,
   context: string
 ): Promise<void> {
   const session = await auth();
   if (!session?.user) redirect("/sign-in");
-  if (await decide(session)) return;
+  const verdict = await decide(session);
+  if (verdict === "allow") return;
+  if (verdict === "unavailable") throw new AccessUnavailableError();
   logger.warn(
     { userEmail: session.user.email, key, context },
     "Forbidden: caller lacks the required access"

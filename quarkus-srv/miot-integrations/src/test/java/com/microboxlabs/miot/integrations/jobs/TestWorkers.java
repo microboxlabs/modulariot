@@ -16,6 +16,15 @@ public final class TestWorkers {
     private TestWorkers() {
     }
 
+    /** An enabled worker over {@code handlers}, for handler tests in other packages. */
+    public static ModulithJobWorker worker(AsyncJobService service, Map<String, ModulithJobHandler> handlers) {
+        return new ModulithJobWorker(service, handlers, true, 5, 60);
+    }
+
+    public static void drain(ModulithJobWorker worker) {
+        worker.drain();
+    }
+
     /** Records {@link #onEnqueued} kicks without claiming or running anything. */
     public static class RecordingWorker extends ModulithJobWorker {
 

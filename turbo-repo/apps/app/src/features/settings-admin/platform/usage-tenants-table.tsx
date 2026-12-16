@@ -104,7 +104,11 @@ export default function UsageTenantsTable<R extends UsageTenantRow>({
       key: "quota",
       label: label("quota"),
       // How much of its quota it used, to order by the closest to running out.
-      value: (row) => (row.quota > 0 ? row.used / row.quota : row.used),
+      value: (row) => {
+        if (!row.subscribed && !quotaWithoutSubscription) return null;
+        if (row.quota <= 0) return row.used > 0 ? 1 : 0;
+        return row.used / row.quota;
+      },
       render: (row) =>
         row.subscribed || quotaWithoutSubscription ? (
           <div className="min-w-48">

@@ -13,7 +13,10 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-/** The public price list of a product. Needs no token; the HTTP policy for this path must be permit. */
+/**
+ * The public price list of a product. Needs no token; the HTTP policy for this path must be permit. CORS in
+ * {@link CheckoutCors}.
+ */
 @Path("/api/v1/products/{product}/offers")
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Product Offers", description = "What each product sells")

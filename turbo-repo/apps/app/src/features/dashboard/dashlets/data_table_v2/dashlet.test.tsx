@@ -31,7 +31,14 @@ function show(config: Record<string, unknown> = {}) {
       ...config,
     },
   } as unknown as DashletComponentProps["widget"];
-  return render(<Dashlet widget={widget} editMode={false} />);
+  const view = render(<Dashlet widget={widget} editMode={false} />);
+  return (nextRows: Record<string, string>[]) =>
+    view.rerender(
+      <Dashlet
+        widget={{ ...widget, config: { ...widget.config, rows: nextRows } }}
+        editMode={false}
+      />
+    );
 }
 
 const trucks = () =>
@@ -53,6 +60,18 @@ describe("data_table_v2 on the base table", () => {
     const kmHeader = screen.getAllByRole("columnheader")[1];
     fireEvent.click(within(kmHeader).getAllByRole("button")[0]);
     expect(trucks()).toEqual(["FL-3", "FL-1", "FL-2"]);
+  });
+
+  it("sorts scientific notation numerically", () => {
+    show({
+      rows: [
+        { truck: "A", km: "1e3" },
+        { truck: "B", km: "20" },
+      ],
+    });
+    const km = screen.getByRole("columnheader", { name: "KM" });
+    fireEvent.click(within(km).getAllByRole("button")[0]);
+    expect(trucks()).toEqual(["B", "A"]);
   });
 
   it("opens the first row action on the first cell, as a link", () => {
@@ -170,6 +189,13 @@ describe("data_table_v2 column filters, on the base table's capsules", () => {
     });
     act(() => vi.advanceTimersByTime(300));
     expect(trucks()).toEqual(["FL-42"]);
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "FL-43" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /clearFilters/ }));
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(trucks()).toHaveLength(60);
   });
 
   it("filters yes/no columns, one answer at a time", () => {
@@ -203,6 +229,27 @@ describe("data_table_v2 column filters, on the base table's capsules", () => {
 describe("data_table_v2 selection and right-click actions", () => {
   const withIds = rows.map((row, index) => ({ ...row, id: `T${index + 1}` }));
 
+  it.each(["", "shared"])("isolates ambiguous IDs (%s) until refresh", (id) => {
+    const refresh = show({
+      rows: [
+        { id, truck: "A" },
+        { id, truck: "B" },
+        { id: "unique", truck: "C" },
+      ],
+      selectionActions: { enabled: true, items: [] },
+    });
+    const selected = () => screen.getAllByRole("row", { selected: true });
+    fireEvent.click(screen.getAllByRole("checkbox")[1]);
+    expect(selected()).toHaveLength(1);
+    fireEvent.click(screen.getAllByRole("checkbox")[3]);
+    refresh([
+      { id, truck: "D" },
+      { id: "unique", truck: "C" },
+    ]);
+    expect(selected()).toHaveLength(1);
+    expect(selected()[0]).toHaveTextContent("C");
+  });
+
   it("has no boxes unless multiple selection is on", () => {
     show({ rows: withIds });
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
@@ -221,7 +268,7 @@ describe("data_table_v2 selection and right-click actions", () => {
         },
       ],
     });
-    fireEvent.contextMenu(screen.getByText("FL-2"));
+    fireEvent.contextMenu(screen.getByText("FL-2", { selector: "span" }));
     expect(
       screen.getByRole("menuitem", { name: "Historial" })
     ).toBeInTheDocument();
@@ -247,11 +294,11 @@ describe("data_table_v2 selection and right-click actions", () => {
     });
     const entries = () =>
       screen.getAllByRole("menuitem").map((item) => item.textContent);
-    fireEvent.contextMenu(screen.getByText("FL-2"));
+    fireEvent.contextMenu(screen.getByText("FL-2", { selector: "span" }));
     const fromRightClick = entries();
     expect(fromRightClick).toEqual(["Historial", "Mapa"]);
     fireEvent.keyDown(document, { key: "Escape" });
-    const row = screen.getByText("FL-2").closest("tr")!;
+    const row = screen.getByText("FL-2", { selector: "span" }).closest("tr")!;
     fireEvent.click(within(row).getByRole("button", { name: /moreActions/ }));
     expect(entries()).toEqual(fromRightClick);
     // Each entry shows its icon, as in the dashboards list.
@@ -295,7 +342,7 @@ describe("data_table_v2 selection and right-click actions", () => {
     ).toBeInTheDocument();
     fireEvent.click(within(bar).getByRole("button", { name: /Reporte/ }));
     expect(open).toHaveBeenCalledWith(
-      "https://example.com/r?ids=T1,T3&n=2",
+      "https://example.com/r?ids=T1%2CT3&n=2",
       "_blank",
       "noopener,noreferrer"
     );

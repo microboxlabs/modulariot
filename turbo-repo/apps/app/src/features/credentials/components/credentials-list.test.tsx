@@ -57,3 +57,34 @@ describe("CredentialsList as a table", () => {
     expect(screen.getByText("Nothing here")).toBeTruthy();
   });
 });
+
+it("keeps the name filter and order when switching to cards", () => {
+  const credentials = [
+    credential,
+    { ...credential, id: "c2", name: "Partner" },
+    { ...credential, id: "c3", name: "Other" },
+  ];
+  const list = (layout: "cards" | "list") => (
+    <CredentialsList
+      credentials={credentials}
+      onOpen={vi.fn()}
+      onDelete={vi.fn()}
+      emptyMessage=""
+      layout={layout}
+      dict={dict}
+      rootDict={en}
+    />
+  );
+  const { rerender } = render(list("list"));
+  fireEvent.change(screen.getAllByRole("searchbox")[0], {
+    target: { value: "Partner" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /sort by credential/i }));
+  const names = () =>
+    screen
+      .getAllByRole("button", { name: /^(Partner|Partner API|Other)$/ })
+      .map((button) => button.textContent);
+  expect(names()).toEqual(["Partner", "Partner API"]);
+  rerender(list("cards"));
+  expect(names()).toEqual(["Partner", "Partner API"]);
+});

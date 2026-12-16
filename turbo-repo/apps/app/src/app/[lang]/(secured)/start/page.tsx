@@ -9,7 +9,7 @@ import { homePath } from "@/features/common/providers/alfresco-api/ecm-config";
 export default async function StartPage({ params }: ParamsWithLang) {
   const { lang } = await params;
   const page = firstAllowedPage(
-    await currentPermissions(),
+    await currentPermissions("retry"),
     homePath(),
     process.env.BOARD_MODULE,
     process.env.DASHBOARD_MODULE,

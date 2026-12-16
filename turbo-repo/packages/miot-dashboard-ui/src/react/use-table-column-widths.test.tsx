@@ -10,7 +10,9 @@ function Host({
   onCommit = () => {},
   savedWidths,
   columns: currentColumns = columns,
+  minColumnWidth,
 }: {
+  readonly minColumnWidth?: (index: number) => number;
   readonly columns?: typeof columns;
   readonly editable?: boolean;
   readonly onCommit?: (w: Record<string, number>) => void;
@@ -27,6 +29,7 @@ function Host({
     editable,
     onCommit,
     measureStickyOffsets: measure,
+    minColumnWidth,
   });
   return (
     <>
@@ -55,6 +58,10 @@ function Host({
                   type="button"
                   onMouseDown={(e) => controls.handleResizeMouseDown(e, i)}
                   onDoubleClick={() => controls.autoFitColumn(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowRight") controls.resizeColumnBy(i, 10);
+                    if (e.key === "ArrowLeft") controls.resizeColumnBy(i, -10);
+                  }}
                 >
                   {c.key}
                 </button>
@@ -77,7 +84,9 @@ function Host({
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
     function (this: HTMLElement) {
-      return this.tagName === "TABLE" ? 500 : 100;
+      return this.tagName === "TABLE"
+        ? 500
+        : Number.parseFloat(this.style.width) || 100;
     },
   );
 });
@@ -191,4 +200,97 @@ it("converts screen drag distance to column units inside a scaled dashboard", ()
   });
   fireEvent.mouseUp(document, { clientX: 60 });
   expect(onCommit).toHaveBeenCalledExactlyOnceWith({ first: 200, second: 100 });
+});
+
+it("stops a drag at the column's own minimum instead of going under it", () => {
+  const onCommit = vi.fn();
+  render(
+    <Host editable onCommit={onCommit} minColumnWidth={(index) => (index === 0 ? 90 : 0)} />,
+  );
+  const first = screen.getByRole("button", { name: "first" });
+  fireEvent.mouseDown(first, { clientX: 100 });
+  fireEvent.mouseMove(document, { clientX: 20 });
+  // While dragging, the column is never drawn under its minimum.
+  expect(document.querySelector("col")?.style.width).toBe("90px");
+  fireEvent.mouseUp(document, { clientX: 20 });
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith({ first: 90, second: 100 });
+});
+
+it("keeps the 80px drag floor for tables without minimums", () => {
+  const onCommit = vi.fn();
+  render(<Host editable onCommit={onCommit} />);
+  fireEvent.mouseDown(screen.getByRole("button", { name: "first" }), { clientX: 100 });
+  fireEvent.mouseUp(document, { clientX: 0 });
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith({ first: 80, second: 100 });
+});
+
+it("applies minimums to saved and measured widths even when both fit", () => {
+  render(
+    <Host
+      savedWidths={{ first: 70 }}
+      minColumnWidth={(index) => [90, 120, 100][index] ?? 0}
+    />,
+  );
+  expect(screen.getByRole("status").textContent).toBe("[90,120,null]");
+});
+
+it("redistributes the remaining space after reserving the last column and a fixed minimum", () => {
+  render(
+    <Host
+      savedWidths={{ first: 200, second: 200 }}
+      minColumnWidth={(index) => [80, 180, 200][index] ?? 0}
+    />,
+  );
+  expect(screen.getByRole("status").textContent).toBe("[120,180,null]");
+});
+
+it("keeps the 80px reserve when the last minimum is smaller", () => {
+  render(
+    <Host
+      savedWidths={{ first: 300, second: 300 }}
+      minColumnWidth={() => 75}
+    />,
+  );
+  expect(screen.getByRole("status").textContent).toBe("[210,210,null]");
+});
+
+it("lets the table scroll when the minimums exceed the available width", () => {
+  render(<Host minColumnWidth={() => 180} />);
+  expect(screen.getByRole("status").textContent).toBe("[180,180,null]");
+  expect(screen.getByRole("table").style.minWidth).toBe("540px");
+});
+
+it("keeps the last column flexible above its minimum after an arrow key", () => {
+  const onCommit = vi.fn();
+  render(
+    <Host
+      editable
+      onCommit={onCommit}
+      savedWidths={{ second: 295 }}
+      minColumnWidth={(index) => (index === 0 ? 95 : 100)}
+    />,
+  );
+  const first = screen.getByRole("button", { name: "first" });
+  fireEvent.keyDown(first, { key: "ArrowRight" });
+  expect(screen.getByRole("table").style.minWidth).toBe("505px");
+  expect(onCommit).toHaveBeenLastCalledWith({ first: 110, second: 295 });
+  fireEvent.keyDown(first, { key: "ArrowLeft" });
+  fireEvent.keyDown(first, { key: "ArrowLeft" });
+  expect(screen.getByRole("table").style.minWidth).toBe("490px");
+  expect(onCommit).toHaveBeenLastCalledWith({ first: 95, second: 295 });
+});
+
+it("auto-fits to at least the minimum and leaves room for the last column", () => {
+  const onCommit = vi.fn();
+  render(
+    <Host
+      editable
+      onCommit={onCommit}
+      savedWidths={{ first: 200 }}
+      minColumnWidth={() => 125}
+    />,
+  );
+  fireEvent.doubleClick(screen.getByRole("button", { name: "first" }));
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith({ first: 125, second: 125 });
+  expect(screen.getByRole("table").style.minWidth).toBe("375px");
 });

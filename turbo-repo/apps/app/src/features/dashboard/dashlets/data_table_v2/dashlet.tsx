@@ -13,6 +13,7 @@ import type {
   DashletLayoutDefaults,
 } from "@/features/dashboard/dashlets/types";
 import type {
+  DataType,
   TableColumn,
   SortConfig,
 } from "@/features/dashboard/dashlets/common/column-types";
@@ -29,9 +30,9 @@ import {
 import { SelectionBar } from "./selection-bar";
 import {
   TableColumnFilter,
+  type TableColumnFilterProps,
   ClearFiltersButton,
 } from "@/features/dashboard/dashlets/common/table-column-filter";
-import { isSafeActionUrl } from "@/features/dashboard/dashlets/common/action-helpers";
 import { useDashletData } from "@/features/dashboard/dashlets/common/use-dashlet-data";
 import { useEffectiveRefreshInterval } from "../../hooks/use-effective-refresh-interval";
 import { useCompiledColumns } from "@/features/dashboard/dashlets/common/use-compiled-columns";
@@ -72,8 +73,8 @@ import type {
   ActionsConfig,
   RowAction,
 } from "@/features/dashboard/dashlets/common/action-types";
-import type { DataType } from "@/features/dashboard/dashlets/common/column-types";
 import {
+  isSafeActionUrl,
   normalizeActionsConfig,
   normalizeRowActions,
 } from "@/features/dashboard/dashlets/common/action-helpers";
@@ -357,6 +358,24 @@ function MarkdownTooltip({
 
 type Row = Record<string, string>;
 
+function renderFilterHeader(
+  {
+    leading,
+    isLast,
+  }: Parameters<NonNullable<BaseTableColumn<Row>["header"]>>[0],
+  reset: number,
+  props: TableColumnFilterProps
+) {
+  return (
+    <TableColumnFilter
+      key={reset}
+      {...props}
+      leading={leading}
+      align={isLast ? "right" : "left"}
+    />
+  );
+}
+
 interface ResolvedRowAction {
   readonly action: RowAction;
   readonly href: string;
@@ -568,20 +587,16 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
               )}
             </span>
           ),
-          header: ({ leading, isLast }) => (
-            <TableColumnFilter
-              key={filterReset}
-              columnKey={column.key}
-              label={label}
-              dataType={dataType}
-              currentFilter={columnFilters[column.key]}
-              enumValues={enumValues[column.key] ?? []}
-              onFilterChange={setColumnFilter}
-              dictionary={dictionary}
-              leading={leading}
-              align={isLast ? "right" : "left"}
-            />
-          ),
+          header: (slot) =>
+            renderFilterHeader(slot, filterReset, {
+              columnKey: column.key,
+              label,
+              dataType,
+              currentFilter: columnFilters[column.key],
+              enumValues: enumValues[column.key] ?? [],
+              onFilterChange: setColumnFilter,
+              dictionary,
+            }),
           sortable: sort.enabled && sort.columns.includes(column.key),
           description:
             column.descriptionEnabled && column.description ? (

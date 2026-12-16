@@ -355,6 +355,10 @@ export function contactColumns({
     const key = roleKey(role);
     if (key && !roleLabels.has(key)) roleLabels.set(key, role.trim());
   }
+  const badgeText = (contact: BookContact) =>
+    badgesOf(contact, badgesById)
+      .map((badge) => badge.name)
+      .join(", ");
   return [
     {
       key: "name",
@@ -430,10 +434,8 @@ export function contactColumns({
       key: "badges",
       label: labels.columns.badges,
       filter: "search",
-      value: (contact) =>
-        badgesOf(contact, badgesById)
-          .map((b) => b.name)
-          .join(", "),
+      value: badgeText,
+      searchText: (contact) => contact.tags?.join(", ") ?? badgeText(contact),
       render: (contact) => {
         const badges = badgesOf(contact, badgesById);
         return badges.length > 0 ? (

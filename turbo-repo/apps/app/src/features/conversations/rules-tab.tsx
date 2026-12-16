@@ -139,10 +139,12 @@ export function RuleCard({
 
 function ruleColumns({
   summaryOf,
+  eventOf,
   lang,
   d,
 }: Readonly<{
   summaryOf: (r: RuleSummary) => string;
+  eventOf: (r: RuleSummary) => string;
   lang: string;
   d: I18nRecord;
 }>): BaseTableColumn<RuleSummary>[] {
@@ -169,6 +171,7 @@ function ruleColumns({
       label: tr("colWhen", d),
       filter: "search",
       value: (rule) => summaryOf(rule),
+      searchText: (rule) => `${summaryOf(rule)} ${eventOf(rule)}`,
     },
     {
       key: "steps",
@@ -236,9 +239,11 @@ export default function RulesTab({
   const symptomName = useSymptomNames();
   const summaryOf = (r: RuleSummary) =>
     triggerSummary(r.trigger, d, symptomName, catalog);
+  const eventOf = (r: RuleSummary) =>
+    r.trigger?.event ? eventFullLabel(r.trigger.event, d, catalog) : "";
   const localState = useColumnFilterState();
   const state = columnState ?? localState;
-  const columns = ruleColumns({ summaryOf, lang, d });
+  const columns = ruleColumns({ summaryOf, eventOf, lang, d });
 
   return (
     <div className="flex flex-col gap-4">
@@ -274,11 +279,7 @@ export default function RulesTab({
                 <RuleCard
                   key={r.id}
                   rule={r}
-                  event={
-                    r.trigger?.event
-                      ? eventFullLabel(r.trigger.event, d, catalog)
-                      : ""
-                  }
+                  event={eventOf(r)}
                   summary={summaryOf(r)}
                   href={ruleHref(lang, r.id)}
                   lang={lang}

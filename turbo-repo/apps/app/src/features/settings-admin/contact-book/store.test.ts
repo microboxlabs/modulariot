@@ -85,6 +85,7 @@ describe("contact book mapping", () => {
       description: "Jefe de turno",
       rut: "11.111.111-1",
       company: "Empresa Ejemplo",
+      tags: ["transporte"],
       badgeIds: ["b1"],
       provisional: false,
     });

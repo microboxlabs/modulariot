@@ -79,13 +79,16 @@ describe("Breadcrumb", () => {
       expect(screen.queryByText("Two")).toBeNull();
     });
 
-    it("closes the menu on Escape", () => {
-      render(<Breadcrumb path={trail()} />);
+    it("returns focus to the trigger when Escape closes the menu", () => {
+      render(<Breadcrumb path={trail({ href: "/es/two" })} />);
       const menu = screen.getByRole("button", { name: "Two / Three" });
       fireEvent.click(menu);
-      expect(screen.getByText("Two")).toBeVisible();
-      fireEvent.keyDown(menu, { key: "Escape" });
-      expect(screen.queryByText("Two")).toBeNull();
+      const link = screen.getByRole("link", { name: "Two" });
+      link.focus();
+      expect(link).toHaveFocus();
+      fireEvent.keyDown(link, { key: "Escape" });
+      expect(screen.queryByRole("link", { name: "Two" })).toBeNull();
+      expect(menu).toHaveFocus();
     });
 
     it("opens the menu while items are dragged over it, until the drag ends", () => {

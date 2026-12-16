@@ -26,6 +26,7 @@ export type FormModalProps = Readonly<{
   cancelLabel?: string;
   /** Whether form is processing */
   isProcessing?: boolean;
+  submitDisabled?: boolean;
   /** Error to display (supports both generic Error and Alfresco-specific errors) */
   error?: Error | ErrorWithAlfrescoError | null;
   /** Form submit handler */
@@ -46,6 +47,8 @@ export type FormModalProps = Readonly<{
   showCancelButton?: boolean;
   /** Whether to show the close (X) button in the header */
   showHeaderClose?: boolean;
+  /** Render above a settings drawer (z-[800]) */
+  aboveDrawer?: boolean;
 }>;
 
 /**
@@ -76,19 +79,28 @@ export default function FormModal({
   submitLabel,
   cancelLabel = "Cancelar",
   isProcessing = false,
+  submitDisabled = false,
   error = null,
   onSubmit,
   size = "4xl",
   showCancelButton = false,
   showHeaderClose = false,
+  aboveDrawer = false,
 }: FormModalProps) {
   const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isProcessing || submitDisabled) return;
     onSubmit();
   };
 
   return (
-    <Modal dismissible show={isOpen} onClose={onClose} size={size}>
+    <Modal
+      dismissible
+      show={isOpen}
+      onClose={onClose}
+      size={size}
+      className={aboveDrawer ? "z-[900]" : undefined}
+    >
       <form onSubmit={handleSubmit}>
         {/* Plain div instead of flowbite's <ModalHeader> — ModalHeader renders
             a built-in close (X) button that the app's modal convention doesn't
@@ -156,7 +168,11 @@ export default function FormModal({
                 {cancelLabel}
               </Button>
             )}
-            <Button color="blue" type="submit" disabled={isProcessing}>
+            <Button
+              color="blue"
+              type="submit"
+              disabled={isProcessing || submitDisabled}
+            >
               {submitLabel}
             </Button>
           </div>

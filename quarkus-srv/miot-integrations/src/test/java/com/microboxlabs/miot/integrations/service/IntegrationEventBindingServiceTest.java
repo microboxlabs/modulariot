@@ -153,6 +153,21 @@ class IntegrationEventBindingServiceTest {
                 bindings.saved.get(0).fieldTemplates().get("guidMultimedia"));
     }
 
+    @Test
+    void expeditionDeliveredBindingsMayReadTheDeliveryContextRoots() {
+        var delivery = new UpsertIntegrationEventBindingRequest(
+                "delivery.expedition_delivered", null, null, CONNECTION_ID, OPERATION_ID,
+                Map.of(),
+                Map.of("guidMultimedia", "{{truck.licensePlate}}",
+                        "aprobado", "{{delivery.at}}"),
+                Map.of(), null, null, true);
+
+        service().upsert(TENANT, CHILD_ORG, delivery, ACTOR);
+
+        assertEquals("{{truck.licensePlate}}",
+                bindings.saved.get(0).fieldTemplates().get("guidMultimedia"));
+    }
+
     /** A review binding still cannot read job-payload roots — the roots are per event. */
     @Test
     void reviewBindingsStillCannotReadJobPayloadRoots() {

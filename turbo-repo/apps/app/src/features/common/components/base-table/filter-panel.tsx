@@ -213,7 +213,12 @@ function isOn<T>(
 ): boolean {
   if (filter === "search") return (filters.search[key] ?? "").trim() !== "";
   if (filter === "date") return Boolean(filters.dates[key]);
-  return (filters.options[key] ?? []).join() !== (resting[key] ?? []).join();
+  const selected = new Set(filters.options[key]);
+  const defaults = new Set(resting[key]);
+  return (
+    selected.size !== defaults.size ||
+    [...selected].some((value) => !defaults.has(value))
+  );
 }
 
 /** `filters` with those of `columns` back at rest, and the others as they are. */

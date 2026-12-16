@@ -23,8 +23,9 @@ export function TabbedTables<K extends string>({
   label: string;
   tabs: readonly TableTab<K>[];
 }>) {
-  const [current, setCurrent] = useState<K>(tabs[0].key);
+  const [current, setCurrent] = useState<K | undefined>(tabs[0]?.key);
   const tab = tabs.find(({ key }) => key === current) ?? tabs[0];
+  if (!tab) return null;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">

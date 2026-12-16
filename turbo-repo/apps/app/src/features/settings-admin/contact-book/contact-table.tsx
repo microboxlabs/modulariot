@@ -42,6 +42,7 @@ import {
 import { formatChileanPhone } from "@/features/symptoms/components/map-view/prototype/call-center/format-chilean-phone";
 import type { BookContact } from "./store";
 import { BADGE_CLASS } from "./contact-badges-section";
+import { groupThousands } from "./contact-duplicates";
 import HoverTooltip from "./hover-tooltip";
 import type { ContactBadge } from "./taxonomy-store";
 
@@ -309,12 +310,13 @@ const EMPTY_CELL = <span className="text-gray-300 dark:text-gray-600">—</span>
 export function rutForms(rut: string | null | undefined): string[] {
   if (!rut) return [];
   const bare = rut.replace(/[.\s]/g, "");
-  const [body, check] = bare.split("-");
-  const dotted = body.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const normalized = bare.replace(/^(\d{7,8})([\dkK])$/, "$1-$2");
+  const [body, check] = normalized.split("-");
+  const dotted = groupThousands(body);
   return [
     ...new Set([
       rut,
-      bare,
+      normalized,
       bare.replace(/-/g, ""),
       check === undefined ? dotted : `${dotted}-${check}`,
     ]),
@@ -331,17 +333,32 @@ function badgesOf(
   });
 }
 
+function roleKey(role: string): string {
+  return role.trim().toLowerCase();
+}
+
 export function contactColumns({
   labels,
   onEdit,
   onRemove,
   badgesById,
+  roles,
 }: Readonly<{
   labels: ContactTableLabels;
   onEdit: (contact: BookContact) => void;
   onRemove: (id: string) => void;
   badgesById: ReadonlyMap<string, ContactBadge>;
+  roles: readonly string[];
 }>): BaseTableColumn<BookContact>[] {
+  const roleLabels = new Map<string, string>();
+  for (const role of roles) {
+    const key = roleKey(role);
+    if (key && !roleLabels.has(key)) roleLabels.set(key, role.trim());
+  }
+  const badgeText = (contact: BookContact) =>
+    badgesOf(contact, badgesById)
+      .map((badge) => badge.name)
+      .join(", ");
   return [
     {
       key: "name",
@@ -349,7 +366,8 @@ export function contactColumns({
       filter: "search",
       // The name orders; the search also finds the description and the RUT,
       // written with or without its dots.
-      value: (contact) =>
+      value: (contact) => contact.name,
+      searchText: (contact) =>
         [contact.name, contact.description, ...rutForms(contact.rut)]
           .filter(Boolean)
           .join(" "),
@@ -362,9 +380,9 @@ export function contactColumns({
               <button
                 type="button"
                 onClick={() => onEdit(contact)}
-                className="flex min-w-0 items-center gap-2 text-left focus:outline-none"
+                className="flex min-w-0 items-center gap-2 text-left focus-visible:underline"
               >
-                <span className="truncate font-medium text-gray-900 hover:underline focus-visible:underline dark:text-white">
+                <span className="truncate font-medium text-gray-900 hover:underline dark:text-white">
                   {contact.name}
                 </span>
                 <KindTag contact={contact} labels={labels} />
@@ -383,6 +401,8 @@ export function contactColumns({
       key: "role",
       label: labels.columns.role,
       filter: "options",
+      options: Array.from(roleLabels, ([value, label]) => ({ value, label })),
+      values: (contact) => [roleKey(contact.role)],
       value: (contact) => contact.role,
       render: (contact) => contact.role || EMPTY_CELL,
     },
@@ -391,7 +411,8 @@ export function contactColumns({
       label: labels.columns.companyOrRut,
       filter: "search",
       // The company orders; the search also finds its RUT, with or without dots.
-      value: (contact) =>
+      value: (contact) => contact.company,
+      searchText: (contact) =>
         [contact.company, ...rutForms(contact.companyRut)]
           .filter(Boolean)
           .join(" "),
@@ -413,10 +434,8 @@ export function contactColumns({
       key: "badges",
       label: labels.columns.badges,
       filter: "search",
-      value: (contact) =>
-        badgesOf(contact, badgesById)
-          .map((b) => b.name)
-          .join(", "),
+      value: badgeText,
+      searchText: (contact) => contact.tags?.join(", ") ?? badgeText(contact),
       render: (contact) => {
         const badges = badgesOf(contact, badgesById);
         return badges.length > 0 ? (
@@ -436,11 +455,11 @@ export function contactColumns({
       key: "methods",
       label: labels.columns.methods,
       filter: "search",
-      // The methods the contact can be reached on, by name.
       value: (contact) =>
-        TABLE_METHODS.filter((m) => contactMethodValue(contact, m))
-          .map((m) => labels.methodLabels[m])
-          .join(", "),
+        TABLE_METHODS.flatMap((method) => {
+          const address = contactMethodValue(contact, method);
+          return address ? [labels.methodLabels[method], address] : [];
+        }).join(", "),
       sortable: false,
       render: (contact) => <ContactMethods contact={contact} labels={labels} />,
     },
@@ -468,15 +487,18 @@ export function contactColumns({
  *  contacts loaded so far. */
 export default function ContactTable({
   contacts,
+  roles = contacts.map((contact) => contact.role),
   badges,
   labels,
   onEdit,
   onRemove,
   dictionary,
   label,
+  noMatchesLabel,
   controlled,
 }: Readonly<{
   contacts: readonly BookContact[];
+  roles?: readonly string[];
   badges: readonly ContactBadge[];
   labels: ContactTableLabels;
   onEdit: (contact: BookContact) => void;
@@ -486,7 +508,10 @@ export default function ContactTable({
   /** What the table lists, for screen readers. */
   label: string;
   /** The filters and the order, when the cards share them. */
-  controlled?: ComponentProps<typeof BaseTable<BookContact>>["controlled"];
+  noMatchesLabel?: string;
+  controlled?: NonNullable<
+    ComponentProps<typeof BaseTable<BookContact>>["controlled"]
+  >;
 }>) {
   const badgesById = new Map(badges.map((b) => [b.id, b]));
   return (
@@ -494,11 +519,18 @@ export default function ContactTable({
     <div>
       <BaseTable
         label={label}
-        columns={contactColumns({ labels, onEdit, onRemove, badgesById })}
+        columns={contactColumns({
+          labels,
+          onEdit,
+          onRemove,
+          badgesById,
+          roles,
+        })}
         rows={contacts}
         rowKey={(contact) => contact.id}
         dictionary={dictionary}
         striped
+        noMatchesLabel={noMatchesLabel}
         controlled={controlled}
       />
     </div>

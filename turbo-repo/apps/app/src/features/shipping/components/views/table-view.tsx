@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import BaseTable, {
   type BaseTableColumn,
@@ -16,6 +17,8 @@ interface TableViewProps {
   readonly query: TaskPagesQuery;
   /** A search's results, shown as they are, in place of the pages. */
   readonly found?: readonly KanbanBoardTask[];
+  readonly searching?: boolean;
+  readonly onUnauthorized: () => void;
   readonly dict: I18nRecord;
   /** The whole dictionary, for the table's own words. */
   readonly rootDict: I18nRecord;
@@ -102,10 +105,18 @@ export function TableView({
   boards,
   query,
   found,
+  searching = false,
+  onUnauthorized,
   dict,
   rootDict,
 }: TableViewProps) {
   const pages = useTaskPages(query, boards, !found);
+  const unauthorized = !found && pages.error?.status === 401;
+  useEffect(() => {
+    if (unauthorized) onUnauthorized();
+  }, [unauthorized, onUnauthorized]);
+  if (unauthorized) return null;
+
   return (
     <BaseTable
       label={tr("views.table", dict)}
@@ -113,7 +124,7 @@ export function TableView({
       rows={found ?? pages.rows}
       rowKey={(task) => task.id}
       dictionary={rootDict}
-      loading={!found && pages.isLoading}
+      loading={found ? searching : pages.isLoading}
       loadingMore={!found && pages.loadingMore}
       error={found ? null : pages.error?.message}
       onEndReached={found ? undefined : pages.loadMore}

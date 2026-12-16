@@ -1,5 +1,6 @@
 "use client";
 
+import { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -94,6 +95,9 @@ export default function CommunicationsPage({
   const { data: rules } = useConversationRules();
   const [activityFilters, setActivityFilters] =
     useState<ActivityFilters>(NO_ACTIVITY_FILTERS);
+  const ruleColumns = useColumnFilterState();
+  const templateColumns = useColumnFilterState();
+  const metaColumns = useColumnFilterState();
   const [layout, setLayout] = useState<RulesLayout>("cards");
   const { data: metaTemplates } = useMetaTemplates(section === "meta");
   const [metaFilters, setMetaFilters] = useState<MetaFilters>(NO_META_FILTERS);
@@ -113,7 +117,7 @@ export default function CommunicationsPage({
   const onSection = (next: CommunicationsSection) => {
     const q = new URLSearchParams(params.toString());
     q.delete("tab");
-    if (next === DEFAULT_SECTION) q.delete("section");
+    if (next === DEFAULT_SECTION && !platformScope) q.delete("section");
     else q.set("section", next);
     replaceQuery(q);
   };
@@ -273,7 +277,13 @@ export default function CommunicationsPage({
         />
         <div className="-m-1 flex min-h-0 flex-col gap-4 p-1 md:overflow-y-auto">
           {section === "rules" && (
-            <RulesTab lang={lang} layout={layout} d={d} rootDict={rootDict} />
+            <RulesTab
+              columnState={ruleColumns}
+              lang={lang}
+              layout={layout}
+              d={d}
+              rootDict={rootDict}
+            />
           )}
           {section === "activity" && (
             <ActivityTab
@@ -285,6 +295,7 @@ export default function CommunicationsPage({
           )}
           {section === "templates" && (
             <MessageTemplatesPanel
+              columnState={templateColumns}
               layout={layout}
               lang={lang}
               d={d}
@@ -293,6 +304,7 @@ export default function CommunicationsPage({
           )}
           {section === "meta" && (
             <MetaTemplatesSection
+              columnState={metaColumns}
               canWrite
               d={d}
               layout={layout}

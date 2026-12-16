@@ -118,6 +118,18 @@ function HeaderMenu({
   const close = useCallback(() => setOpen(false), []);
   useDismiss(root, open, close, menu);
   const place = useMenuPlace(root, open);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const panel = menu.current?.firstElementChild;
+    if (!(panel instanceof HTMLElement)) return;
+    panel.style.translate = "";
+    const rect = panel.getBoundingClientRect();
+    const offset = Math.max(
+      -rect.left,
+      Math.min(0, window.innerWidth - rect.right)
+    );
+    panel.style.translate = `${offset}px`;
+  }, [place]);
   // Opened from the keyboard, the menu takes the focus: it is not next in line.
   const fromKeys = useRef(false);
   useEffect(() => {
@@ -128,6 +140,7 @@ function HeaderMenu({
   return (
     <div ref={root} className={twMerge("relative", className)}>
       <button
+        ref={trigger}
         type="button"
         aria-label={label}
         title={label}
@@ -158,9 +171,21 @@ function HeaderMenu({
           >
             <div
               role="menu"
+              onKeyDown={(event) => {
+                if (event.key === "Tab") {
+                  const controls = event.currentTarget.querySelectorAll(
+                    "input:enabled, select:enabled, button:enabled"
+                  );
+                  const edge = event.shiftKey ? 0 : controls.length - 1;
+                  if (event.target !== controls[edge]) return;
+                } else if (event.key !== "Escape") return;
+                trigger.current?.focus();
+                close();
+              }}
+              style={{ maxWidth: "100vw" }}
               aria-label={label}
               className={twMerge(
-                "pointer-events-auto absolute min-w-48 rounded-md border border-gray-200 bg-white py-1 text-sm font-normal shadow-lg dark:border-gray-700 dark:bg-gray-800",
+                "pointer-events-auto absolute min-w-[min(12rem,100vw)] rounded-md border border-gray-200 bg-white py-1 text-sm font-normal shadow-lg dark:border-gray-700 dark:bg-gray-800",
                 place.above ? "bottom-full mb-1" : "top-full mt-1",
                 align === "right" ? "right-0" : "left-0",
                 menuClassName

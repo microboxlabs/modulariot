@@ -206,7 +206,7 @@ export function useSymptomTableFilters(): {
   if (pending && pending.query !== query) setPending(null);
 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => clearTimeout(timer.current), [query]);
 
   const shown = pending?.filters ?? saved;
   const filters = typed
@@ -251,7 +251,9 @@ export function useSymptomTableFilters(): {
       return;
     }
     setTyped({ query, search: { ...next.search } });
+    const href = globalThis.location.href;
     timer.current = setTimeout(() => {
+      if (globalThis.location.href !== href) return;
       const params = paramsFor(next);
       if (params) write(params, true);
     }, SEARCH_DELAY_MS);

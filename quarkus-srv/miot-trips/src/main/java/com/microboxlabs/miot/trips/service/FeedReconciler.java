@@ -458,8 +458,10 @@ public class FeedReconciler {
             prepareVehicleRegistration(vehicle, registers, carrier);
         }
         for (Resource driver : drivers) {
-            if (driver.id == null && registers) {
+            if (registers && driver.id == null) {
+                driver.details = r.detailsOf(driver.key());
                 driver.registration = Registration.READY;
+            } else if (registers && desired.actualEnd() == null) {
                 driver.details = r.detailsOf(driver.key());
             }
         }
@@ -477,22 +479,48 @@ public class FeedReconciler {
     /**
      * Steps that add to fleet the resources it lacks, before anything uses them: the carrier (found by tax id,
      * active or not, or registered) when a vehicle needs it, then the vehicles, then the drivers, linked to that
-     * carrier when there is one. Each step sets the resource's id, which the later steps read.
+     * carrier when there is one. Each step sets the resource's id, which the later steps read. Then the phones of the
+     * drivers fleet already has.
      */
     private void planRegistrations(Plan plan, String tenantCode, String actor, ResolvedResources resources) {
         List<Resource> pending = resources.named().stream().filter(Resource::pending).toList();
-        if (pending.isEmpty()) {
-            return;
+        if (!pending.isEmpty()) {
+            FeedServiceRequest.Carrier carrier = resources.carrier();
+            UUID[] carrierId = new UUID[1];
+            if (carrier != null) {
+                String label = carrier.name() == null || carrier.name().isBlank() ? carrier.taxId() : carrier.name();
+                plan.step("find or register carrier " + label,
+                        () -> carrierId[0] = findOrRegisterCarrier(tenantCode, actor, carrier));
+            }
+            for (Resource resource : pending) {
+                planRegistration(plan, tenantCode, actor, resource, carrierId);
+            }
         }
-        FeedServiceRequest.Carrier carrier = resources.carrier();
-        UUID[] carrierId = new UUID[1];
-        if (carrier != null) {
-            String label = carrier.name() == null || carrier.name().isBlank() ? carrier.taxId() : carrier.name();
-            plan.step("find or register carrier " + label,
-                    () -> carrierId[0] = findOrRegisterCarrier(tenantCode, actor, carrier));
-        }
-        for (Resource resource : pending) {
-            planRegistration(plan, tenantCode, actor, resource, carrierId);
+        planDriverPhones(plan, tenantCode, actor, resources.drivers());
+    }
+
+    /**
+     * Steps that give fleet the phone an unfinished service sends for a driver it already has, and write it on the
+     * live rows of the driver's open trips. Ordered by driver id, so two services updating the same drivers cannot
+     * deadlock.
+     */
+    private void planDriverPhones(Plan plan, String tenantCode, String actor, List<Resource> drivers) {
+        List<Resource> known = drivers.stream().filter(d -> d.id != null).sorted(Comparator.comparing(Resource::id))
+                .toList();
+        for (Resource driver : known) {
+            String phone = driver.details == null ? null : driver.details.phone();
+            Optional<FleetResources.Driver> current = FleetResources.plausiblePhone(phone)
+                    ? fleet.driver(tenantCode, driver.id) : Optional.empty();
+            if (current.isEmpty() || FleetResources.samePhone(phone, current.get().phone())) {
+                continue;
+            }
+            UUID id = driver.id;
+            String rut = current.get().rut();
+            plan.step("update driver " + driver.key() + " phone", () -> {
+                if (fleet.updateDriverPhone(tenantCode, actor, id, phone)) {
+                    trips.driverPhoneChanged(tenantCode, rut, phone);
+                }
+            });
         }
     }
 

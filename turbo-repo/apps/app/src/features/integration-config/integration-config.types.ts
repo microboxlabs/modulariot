@@ -164,7 +164,6 @@ export const PROVIDER_TYPES: readonly string[] = [
   "N8N",
   "POSTGREST",
   "ALERCE_TMS",
-  "ALERCE_DIANA",
   "AUTH0",
   "ECM",
 ];

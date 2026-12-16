@@ -7,6 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
+import com.microboxlabs.miot.integrations.auth.basic.BasicAuthStrategy;
+import com.microboxlabs.miot.integrations.auth.basic.BasicCredentialAuthProvider;
+import com.microboxlabs.miot.integrations.auth.diana.DianaTokenBodySigner;
+import com.microboxlabs.miot.integrations.domain.AuthType;
+import com.microboxlabs.miot.integrations.domain.CredentialType;
 import com.microboxlabs.miot.integrations.domain.IntegrationOperation;
 import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
 import java.net.URI;
@@ -246,5 +252,28 @@ class IntegrationOperationInvokerTest {
         Map<String, Object> headers = (Map<String, Object>) entry.get("requestHeaders");
         assertEquals("application/json", headers.get("Content-Type"));
         assertEquals("application/json", headers.get("Accept"));
+    }
+
+    @Test
+    void aBodySigningCredentialSignsTheBodyAndTheTraceMasksTheSignature() {
+        IntegrationOperationInvoker invoker = new IntegrationOperationInvoker(
+                null, null, new CredentialAuthRegistry(List.of(new BasicCredentialAuthProvider(new BasicAuthStrategy()))),
+                List.of(new DianaTokenBodySigner()), HttpClient.newHttpClient(), new ObjectMapper(),
+                Duration.ofSeconds(2));
+        ResolvedConnection connection = new ResolvedConnection("c1", URI.create("http://127.0.0.1"), Map.of(),
+                Map.of("password", "order-pass", "seed", "s33d"), AuthType.BASIC, CredentialType.ALERCE_DIANA_TOKEN,
+                Map.of("username", "order-user", "organization", "SITRANS"));
+        IntegrationOperation operation = new IntegrationOperation(
+                "op1", "c1", "enviaOrden", "POST", "/diana/enviaOrden", Map.of(), Map.of(), false);
+
+        JobHttpTrace.begin();
+        assertThrows(IllegalArgumentException.class, () -> invoker.execute(connection, operation,
+                Map.of("delegacion", "000", "repartidor", "ABCD12")));
+        Map<String, Object> entry = JobHttpTrace.end().get(0);
+
+        String body = (String) entry.get("requestBody");
+        assertTrue(body.contains("\"organizacion\":\"SITRANS\""), body);
+        assertTrue(body.contains("\"token\":\"<redacted>\""), body);
+        assertFalse(body.contains("6d6aef96083aab8230a81d6c0d8dc27c"), body);
     }
 }

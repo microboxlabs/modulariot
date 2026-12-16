@@ -10,7 +10,6 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import com.microboxlabs.miot.integrations.auth.AuthResolutionException;
 import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
 import com.microboxlabs.miot.integrations.auth.ResolvedAuth;
-import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
 import com.microboxlabs.miot.integrations.net.OutboundUrlGuard;
 import com.microboxlabs.miot.integrations.service.ResolvedConnection;
@@ -36,8 +35,8 @@ import java.util.Set;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Calls the Alerce TMS adapter (login, trip arrival 4.7), Diana Pocket ({@code enviaOrden} 5.11) and the
- * coordinator's {@code fn_status_alerce} over PostgREST. Every call is recorded in the job's HTTP trace with
+ * Calls the Alerce TMS adapter (login, trip arrival 4.7) and the coordinator's {@code fn_status_alerce} over
+ * PostgREST. Every call is recorded in the job's HTTP trace with
  * credentials, tokens and the seed masked. Every failure throws {@link AlerceCallException}.
  */
 @ApplicationScoped
@@ -45,12 +44,10 @@ public class AlerceTmsClient {
 
     static final String ARRIVAL_ALREADY_DONE = "PARADA LLEGADA EFECTUADA";
     private static final DateTimeFormatter ARRIVAL_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-    private static final DateTimeFormatter ORDER_FORMAT = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
     private static final String AUTH_TOKEN = "auth_token";
     private static final String SERVICE_KEY = "service_key";
-    private static final String ORDER_TOKEN = "token";
     private static final String JSON_TYPE = "application/json";
-    private static final Set<String> SECRET_KEYS = Set.of(ORDER_TOKEN, AUTH_TOKEN, SERVICE_KEY, "authorization",
+    private static final Set<String> SECRET_KEYS = Set.of(AUTH_TOKEN, SERVICE_KEY, "authorization",
             "password", "seed", "access_token", "refresh_token");
     private static final String REDACTED = "<redacted>";
     private static final int MAX_DETAIL_CHARS = 500;
@@ -179,27 +176,6 @@ public class AlerceTmsClient {
         throw new AlerceCallException("Alerce rejected the arrival: " + detail(reply.redactedBody()));
     }
 
-    /** Posts one {@code enviaOrden} for one expedition. Accepted only on 2xx with {@code resultados.correcto=true}. */
-    public void sendOrder(DianaSettings settings, String truckLicensePlate, String serviceCode,
-                          OffsetDateTime deliveredAt, String expeditionCode, String expeditionNumber) {
-        Map<String, Object> body = orderBody(settings, truckLicensePlate, serviceCode, deliveredAt,
-                expeditionCode, expeditionNumber);
-        DianaTokenCredential credential = settings.credential();
-        Exchange reply = post(join(settings.baseUrl(), settings.orderPath()),
-                basicAuth(credential.username(), credential.password()), body,
-                List.of(credential.password(), credential.seed(), body.get(ORDER_TOKEN).toString()), false);
-        requireSuccessStatus("Alerce enviaOrden", reply);
-        JsonNode node = parse("Alerce enviaOrden", reply);
-        JsonNode correct = node.path("resultados").path("correcto");
-        if (!correct.isBoolean()) {
-            throw new AlerceCallException("Alerce enviaOrden returned no acknowledgement: " + detail(reply.redactedBody()));
-        }
-        if (!correct.booleanValue()) {
-            throw new AlerceCallException("Alerce rejected enviaOrden for expedition " + expeditionCode + ": "
-                    + detail(reply.redactedBody()));
-        }
-    }
-
     static Map<String, Object> arrivalBody(String serviceCode, String delegateCode, OffsetDateTime arrivalAt,
                                            String comment, ZoneId zone) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -209,35 +185,6 @@ public class AlerceTmsClient {
         body.put("numero_precinto", serviceCode);
         // Capitalized as the ECM's AlerceTripArrivalModel sends it.
         body.put("Observaciones", comment);
-        return body;
-    }
-
-    static Map<String, Object> orderBody(DianaSettings settings, String truckLicensePlate, String serviceCode,
-                                         OffsetDateTime deliveredAt, String expeditionCode,
-                                         String expeditionNumber) {
-        String at = ORDER_FORMAT.format(deliveredAt.atZoneSameInstant(settings.timeZone()));
-        Map<String, Object> expedition = new LinkedHashMap<>();
-        expedition.put("expedicion", expeditionCode);
-        expedition.put("hoja", serviceCode);
-        expedition.put("latitud", "");
-        expedition.put("longitud", "");
-        expedition.put("operacion", "E");
-        expedition.put("fecha_inicio", at);
-        expedition.put("fecha_fin", at);
-        expedition.put("incidencia", "");
-        expedition.put("incidencia_texto", "");
-        expedition.put("temperatura", "");
-        expedition.put("nombre_firmante", settings.signerName());
-        expedition.put("doc_firmante", settings.signerDocument());
-        expedition.put("num_documentos_entrega", "");
-        expedition.put("envio", expeditionNumber);
-        Map<String, Object> body = new LinkedHashMap<>();
-        DianaTokenCredential credential = settings.credential();
-        body.put("organizacion", credential.organization());
-        body.put("delegacion", settings.delegation());
-        body.put("repartidor", truckLicensePlate);
-        body.put(ORDER_TOKEN, credential.token(settings.delegation(), AlerceTms.DIANA_SEND_ORDER, truckLicensePlate));
-        body.put("datos", Map.of("expedicion", expedition));
         return body;
     }
 

@@ -14,9 +14,8 @@ import java.time.Duration;
 import org.jboss.logging.Logger;
 
 /**
- * Finds the connections of the Alerce jobs: the tenant's active {@code ALERCE_TMS} connection whose metadata has
- * {@link AlerceTms#META_ARRIVAL_PATH} for the arrival, and its active {@code ALERCE_DIANA} connection whose
- * metadata has {@link AlerceTms#META_ORDER_PATH} for the delivery. Other connections of those types are left alone.
+ * Finds the arrival's connection: the tenant's active {@code ALERCE_TMS} connection whose metadata has
+ * {@link AlerceTms#META_ARRIVAL_PATH}. Other {@code ALERCE_TMS} connections are left alone.
  */
 @ApplicationScoped
 public class AlerceTmsConnections {
@@ -26,8 +25,9 @@ public class AlerceTmsConnections {
 
     private final IntegrationConnectionRepository repository;
     private final IntegrationConnectionResolver resolver;
-    private final ReadyCheck tmsReady = new ReadyCheck(ProviderType.ALERCE_TMS, AlerceTms.META_ARRIVAL_PATH);
-    private final ReadyCheck dianaReady = new ReadyCheck(ProviderType.ALERCE_DIANA, AlerceTms.META_ORDER_PATH);
+    private volatile boolean configured;
+    private volatile boolean checked;
+    private volatile long checkedAtNanos;
 
     @Inject
     public AlerceTmsConnections(IntegrationConnectionRepository repository, IntegrationConnectionResolver resolver) {
@@ -35,30 +35,36 @@ public class AlerceTmsConnections {
         this.resolver = resolver;
     }
 
-    /** Whether any tenant has the arrival's connection. Cached for a minute: the worker asks before every claim. */
-    public boolean anyTmsConfigured() {
-        return tmsReady.configured();
-    }
-
-    /** Whether any tenant has the delivery's connection. Cached like {@link #anyTmsConfigured()}. */
-    public boolean anyDianaConfigured() {
-        return dianaReady.configured();
+    /** Whether any tenant has the connection. Cached for a minute: the worker asks before every claim. */
+    public boolean anyConfigured() {
+        long now = System.nanoTime();
+        if (checked && now - checkedAtNanos < READY_CACHE.toNanos()) {
+            return configured;
+        }
+        try {
+            configured = repository.existsActiveByProviderWithMetadataKey(
+                    ProviderType.ALERCE_TMS, AlerceTms.META_ARRIVAL_PATH);
+        } catch (RuntimeException e) {
+            LOG.warnf("Could not check for an ALERCE_TMS connection: %s", e.getMessage());
+            configured = false;
+        }
+        checkedAtNanos = now;
+        checked = true;
+        return configured;
     }
 
     /**
      * @throws ConnectionNotConfiguredException when the tenant has no such connection
      * @throws ConnectionResolutionException when it is incomplete
      */
-    public AlerceTmsSettings tmsSettings(String tenantCode) {
-        return AlerceTmsSettings.from(resolve(tenantCode, ProviderType.ALERCE_TMS, AlerceTms.META_ARRIVAL_PATH));
-    }
-
-    /**
-     * @throws ConnectionNotConfiguredException when the tenant has no such connection
-     * @throws ConnectionResolutionException when it is incomplete
-     */
-    public DianaSettings dianaSettings(String tenantCode) {
-        return DianaSettings.from(resolve(tenantCode, ProviderType.ALERCE_DIANA, AlerceTms.META_ORDER_PATH));
+    public AlerceTmsSettings settings(String tenantCode) {
+        IntegrationConnection connection = repository.findActiveByProviderWithMetadataKey(
+                tenantCode, ProviderType.ALERCE_TMS, AlerceTms.META_ARRIVAL_PATH);
+        if (connection == null) {
+            throw new ConnectionNotConfiguredException(
+                    "No ALERCE_TMS connection with arrivalPath is configured for this organization");
+        }
+        return AlerceTmsSettings.from(resolver.resolve(tenantCode, connection));
     }
 
     /** The PostgREST connection that serves {@code fn_status_alerce}. */
@@ -69,43 +75,5 @@ public class AlerceTmsConnections {
             throw new ConnectionResolutionException("statusConnectionId must reference an active POSTGREST connection");
         }
         return resolver.resolve(tenantCode, connection);
-    }
-
-    private ResolvedConnection resolve(String tenantCode, ProviderType type, String markerKey) {
-        IntegrationConnection connection = repository.findActiveByProviderWithMetadataKey(tenantCode, type, markerKey);
-        if (connection == null) {
-            throw new ConnectionNotConfiguredException("No " + type + " connection with " + markerKey
-                    + " is configured for this organization");
-        }
-        return resolver.resolve(tenantCode, connection);
-    }
-
-    private final class ReadyCheck {
-        private final ProviderType type;
-        private final String markerKey;
-        private volatile boolean configured;
-        private volatile boolean checked;
-        private volatile long checkedAtNanos;
-
-        ReadyCheck(ProviderType type, String markerKey) {
-            this.type = type;
-            this.markerKey = markerKey;
-        }
-
-        boolean configured() {
-            long now = System.nanoTime();
-            if (checked && now - checkedAtNanos < READY_CACHE.toNanos()) {
-                return configured;
-            }
-            try {
-                configured = repository.existsActiveByProviderWithMetadataKey(type, markerKey);
-            } catch (RuntimeException e) {
-                LOG.warnf("Could not check for an %s connection: %s", type, e.getMessage());
-                configured = false;
-            }
-            checkedAtNanos = now;
-            checked = true;
-            return configured;
-        }
     }
 }

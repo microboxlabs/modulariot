@@ -1,7 +1,6 @@
 package com.microboxlabs.miot.integrations.alerce;
 
-import static com.microboxlabs.miot.integrations.alerce.AlerceFixtures.ORDER_OK;
-import static com.microboxlabs.miot.integrations.alerce.AlerceFixtures.ORDER_REJECTED;
+import static com.microboxlabs.miot.integrations.alerce.AlerceFixtures.LOGIN_OK;
 import static com.microboxlabs.miot.integrations.alerce.AlerceFixtures.STATUS_CLEAR;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,39 +23,39 @@ import org.junit.jupiter.api.Test;
 class AlerceJobsThroughWorkerTest {
 
     private final AlerceFixtures.FakeTransport transport = new AlerceFixtures.FakeTransport()
-            .reply("fn_status_alerce", 200, STATUS_CLEAR);
+            .reply("fn_status_alerce", 200, STATUS_CLEAR)
+            .reply("Login", 200, LOGIN_OK);
     private final LaneJobs jobs = new LaneJobs();
     private final ModulithJobWorker worker = TestWorkers.worker(jobs, Map.<String, ModulithJobHandler>of(
-            AlerceTms.JOB_DELIVERY,
-            new AlerceDeliveryHandler(new AlerceFixtures.FakeConnections(), AlerceFixtures.client(transport), jobs)));
+            AlerceTms.JOB_ARRIVAL,
+            new AlerceArrivalHandler(new AlerceFixtures.FakeConnections(), AlerceFixtures.client(transport))));
 
     @Test
-    void anAcceptedDeliveryIsReportedSucceededWithItsExchanges() {
-        transport.reply("enviaOrden", 200, ORDER_OK);
+    void anAcceptedArrivalIsReportedSucceededWithItsExchanges() {
+        transport.reply("LlegadaViajes", 200, "{\"code\":\"OK\"}");
 
-        ReportJobRequest report = run(AlerceFixtures.deliveryPayload());
+        ReportJobRequest report = run(AlerceFixtures.arrivalPayload());
 
         assertEquals("SUCCEEDED", report.outcome());
         assertEquals(3, report.exchanges().size());
     }
 
     @Test
-    void aRejectedDeliveryIsReportedFailedRetryableWithTheRejection() {
-        transport.reply("enviaOrden", 200, ORDER_REJECTED);
+    void aRejectedArrivalIsReportedFailedRetryableWithTheRejection() {
+        String rejected = "{\"code\":\"ERROR\",\"involvedObject\":{\"respuesta\":\"SERVICIO NO EXISTE\"}}";
+        transport.reply("LlegadaViajes", 200, rejected);
 
-        ReportJobRequest report = run(AlerceFixtures.deliveryPayload());
+        ReportJobRequest report = run(AlerceFixtures.arrivalPayload());
 
         assertEquals("FAILED", report.outcome());
         assertTrue(report.retryable());
-        assertTrue(report.detail().contains("Expedicion no existe"), report.detail());
-        Map<String, Object> last = report.exchanges().get(report.exchanges().size() - 1);
-        assertEquals(ORDER_REJECTED, last.get("responseBody"));
+        assertTrue(report.detail().contains("SERVICIO NO EXISTE"), report.detail());
     }
 
     @Test
     void anInvalidPayloadIsReportedFailedNotRetryable() {
-        Map<String, Object> payload = AlerceFixtures.deliveryPayload();
-        payload.remove(AlerceTms.PAYLOAD_EXPEDITIONS);
+        Map<String, Object> payload = AlerceFixtures.arrivalPayload();
+        payload.remove(AlerceTms.PAYLOAD_SERVICE_CODE);
 
         ReportJobRequest report = run(payload);
 
@@ -65,29 +64,8 @@ class AlerceJobsThroughWorkerTest {
         assertTrue(transport.calls.isEmpty());
     }
 
-    @Test
-    void anAutomaticDuplicateIsSkippedBeforeHttp() {
-        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
-
-        assertEquals("SKIPPED", run(AlerceFixtures.deliveryPayload()).outcome());
-        assertTrue(transport.calls.isEmpty());
-    }
-
-    @Test
-    void aManualResendUsesHttpEvenAfterASuccessfulSend() {
-        jobs.succeeded.add(AlerceFixtures.finishedDelivery("job-0", "SUCCEEDED"));
-        transport.reply("enviaOrden", 200, ORDER_OK);
-
-        assertEquals("SUCCEEDED", run(AlerceFixtures.deliveryPayload(), "manual").outcome());
-        assertEquals(2, transport.callsTo("enviaOrden").size());
-    }
-
     private ReportJobRequest run(Map<String, Object> payload) {
-        return run(payload, "listener");
-    }
-
-    private ReportJobRequest run(Map<String, Object> payload, String enqueuedBy) {
-        jobs.claims.add(List.of(AlerceFixtures.job("job-1", AlerceTms.JOB_DELIVERY, payload, enqueuedBy)));
+        jobs.claims.add(List.of(AlerceFixtures.job("job-1", AlerceTms.JOB_ARRIVAL, payload, "listener")));
         TestWorkers.drain(worker);
         assertEquals(1, jobs.reports.size());
         return jobs.reports.get(0);

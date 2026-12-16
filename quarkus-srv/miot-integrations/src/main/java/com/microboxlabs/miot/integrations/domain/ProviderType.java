@@ -3,8 +3,6 @@ package com.microboxlabs.miot.integrations.domain;
 public enum ProviderType {
     POSTGREST,
     ALERCE_TMS,
-    /** Alerce Diana Pocket (enviaOrden, enviaImagen); its credential is an ALERCE_DIANA_TOKEN. */
-    ALERCE_DIANA,
     N8N,
     AUTH0,
     ECM,

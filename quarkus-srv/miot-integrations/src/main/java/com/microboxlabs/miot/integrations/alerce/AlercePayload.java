@@ -1,18 +1,12 @@
 package com.microboxlabs.miot.integrations.alerce;
 
 import com.microboxlabs.miot.integrations.jobs.NonRetryableJobException;
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
-/** Reads the arrival and delivery payloads. A missing or malformed field parks the job: a retry sends the same. */
+/** Reads the arrival payload. A missing or malformed field parks the job: a retry sends the same. */
 final class AlercePayload {
-
-    record Expedition(String code, String number) {
-    }
 
     private AlercePayload() {
     }
@@ -38,28 +32,6 @@ final class AlercePayload {
         }
     }
 
-    static List<Expedition> requireExpeditions(Map<String, Object> payload) {
-        Object raw = payload == null ? null : payload.get(AlerceTms.PAYLOAD_EXPEDITIONS);
-        if (!(raw instanceof List<?> items) || items.isEmpty()) {
-            throw invalid(AlerceTms.PAYLOAD_EXPEDITIONS + " must be a non-empty list");
-        }
-        List<Expedition> expeditions = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            if (!(items.get(i) instanceof Map<?, ?> item)) {
-                throw invalid(AlerceTms.PAYLOAD_EXPEDITIONS + "[" + i + "] must be an object");
-            }
-            String field = AlerceTms.PAYLOAD_EXPEDITIONS + "[" + i + "].";
-            String code = expeditionIdentifier(item.get(AlerceTms.EXPEDITION_CODE), field + AlerceTms.EXPEDITION_CODE);
-            String number = expeditionIdentifier(item.get(AlerceTms.EXPEDITION_NUMBER), field + AlerceTms.EXPEDITION_NUMBER);
-            if (code == null || number == null) {
-                throw invalid(AlerceTms.PAYLOAD_EXPEDITIONS + "[" + i + "] needs "
-                        + AlerceTms.EXPEDITION_CODE + " and " + AlerceTms.EXPEDITION_NUMBER);
-            }
-            expeditions.add(new Expedition(code, number));
-        }
-        return expeditions;
-    }
-
     private static String optionalText(Object value, String field) {
         if (value == null) {
             return null;
@@ -68,17 +40,6 @@ final class AlercePayload {
             return text.isBlank() ? null : text.trim();
         }
         throw invalid(field + " must be a string");
-    }
-
-    private static String expeditionIdentifier(Object value, String field) {
-        if (value instanceof Number number) {
-            try {
-                return new BigDecimal(number.toString()).stripTrailingZeros().toPlainString();
-            } catch (NumberFormatException e) {
-                throw invalid(field + " must be a finite number");
-            }
-        }
-        return optionalText(value, field);
     }
 
     private static NonRetryableJobException invalid(String reason) {

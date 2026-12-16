@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microboxlabs.miot.integrations.auth.AuthResolutionException;
 import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
+import com.microboxlabs.miot.integrations.auth.CredentialBodySigner;
 import com.microboxlabs.miot.integrations.auth.ResolvedAuth;
 import com.microboxlabs.miot.integrations.domain.IntegrationOperation;
 import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
@@ -11,6 +12,7 @@ import com.microboxlabs.miot.integrations.net.OutboundUrlGuard;
 import com.microboxlabs.miot.integrations.net.BoundedHttpTransport;
 import com.microboxlabs.miot.integrations.persistence.IntegrationOperationRepository;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.net.URI;
@@ -21,6 +23,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -59,6 +62,7 @@ public class IntegrationOperationInvoker {
     private final IntegrationConnectionResolver connectionResolver;
     private final IntegrationOperationRepository operationRepository;
     private final CredentialAuthRegistry authRegistry;
+    private final Iterable<CredentialBodySigner> bodySigners;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
     private final Duration timeout;
@@ -68,9 +72,19 @@ public class IntegrationOperationInvoker {
             IntegrationConnectionResolver connectionResolver,
             IntegrationOperationRepository operationRepository,
             CredentialAuthRegistry authRegistry,
+            Instance<CredentialBodySigner> bodySigners,
             @ConfigProperty(name = "miot.integrations.operation-invoker.timeout-seconds", defaultValue = "20")
             int timeoutSeconds) {
-        this(connectionResolver, operationRepository, authRegistry,
+        this(connectionResolver, operationRepository, authRegistry, bodySigners,
+                HttpClient.newHttpClient(), new ObjectMapper(), Duration.ofSeconds(timeoutSeconds));
+    }
+
+    public IntegrationOperationInvoker(
+            IntegrationConnectionResolver connectionResolver,
+            IntegrationOperationRepository operationRepository,
+            CredentialAuthRegistry authRegistry,
+            int timeoutSeconds) {
+        this(connectionResolver, operationRepository, authRegistry, List.of(),
                 HttpClient.newHttpClient(), new ObjectMapper(), Duration.ofSeconds(timeoutSeconds));
     }
 
@@ -81,9 +95,21 @@ public class IntegrationOperationInvoker {
             HttpClient httpClient,
             ObjectMapper objectMapper,
             Duration timeout) {
+        this(connectionResolver, operationRepository, authRegistry, List.of(), httpClient, objectMapper, timeout);
+    }
+
+    IntegrationOperationInvoker(
+            IntegrationConnectionResolver connectionResolver,
+            IntegrationOperationRepository operationRepository,
+            CredentialAuthRegistry authRegistry,
+            Iterable<CredentialBodySigner> bodySigners,
+            HttpClient httpClient,
+            ObjectMapper objectMapper,
+            Duration timeout) {
         this.connectionResolver = connectionResolver;
         this.operationRepository = operationRepository;
         this.authRegistry = authRegistry;
+        this.bodySigners = bodySigners;
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
         this.timeout = timeout;
@@ -165,7 +191,13 @@ public class IntegrationOperationInvoker {
             requireParameterFreeAddress(connection.baseUrl(), operation.path());
         }
         String method = method(operation);
-        String requestBody = BODY_METHODS.contains(method) ? serialize(body) : null;
+        String requestBody = null;
+        String recordedBody = null;
+        if (BODY_METHODS.contains(method)) {
+            CredentialBodySigner.SignedBody signed = signBody(connection, operation, body);
+            requestBody = serialize(signed.body());
+            recordedBody = signed.secretFields().isEmpty() ? requestBody : serialize(masked(signed));
+        }
         URI url = buildUrl(connection.baseUrl(), operation.path(), combinedParameters);
 
         // The request as it will be recorded for the audit trail: the same call, with every
@@ -198,21 +230,21 @@ public class IntegrationOperationInvoker {
                             ? httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString())
                             : BoundedHttpTransport.send(httpClient, builder.build(), maxResponseBytes, timeout);
             trace(method, recordedUrl, recordedHeaders, response.statusCode(), startedAt,
-                    requestBody, response.body(), null);
+                    recordedBody, response.body(), null);
             return new OperationInvocationResult(response.statusCode(), response.body());
         } catch (IOException e) {
-            trace(method, recordedUrl, recordedHeaders, null, startedAt, requestBody, null, e.toString());
+            trace(method, recordedUrl, recordedHeaders, null, startedAt, recordedBody, null, e.toString());
             throw new OperationInvocationException(
                     "Call to " + operation.name() + " failed: " + e.getMessage(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            trace(method, recordedUrl, recordedHeaders, null, startedAt, requestBody, null, e.toString());
+            trace(method, recordedUrl, recordedHeaders, null, startedAt, recordedBody, null, e.toString());
             throw new OperationInvocationException("Call to " + operation.name() + " was interrupted", e);
         } catch (RuntimeException e) {
             // A failure before the request left the process — the SSRF guard rejecting an
             // unresolvable or internal host. Record the intended request (nothing else would
             // have) and rethrow unchanged so the worker's outcome classification is untouched.
-            trace(method, recordedUrl, recordedHeaders, null, startedAt, requestBody, null, e.getMessage());
+            trace(method, recordedUrl, recordedHeaders, null, startedAt, recordedBody, null, e.getMessage());
             throw e;
         }
     }
@@ -235,6 +267,36 @@ public class IntegrationOperationInvoker {
             throw new OperationInvocationException(
                     "Bounded operations require a base URL and path without query strings or fragments");
         }
+    }
+
+    /** The body with the fields its credential adds, if a {@link CredentialBodySigner} handles the credential. */
+    private CredentialBodySigner.SignedBody signBody(
+            ResolvedConnection connection, IntegrationOperation operation, Object body) {
+        if (!connection.hasAuth() || !(body instanceof Map<?, ?> fields)) {
+            return CredentialBodySigner.SignedBody.unsigned(body);
+        }
+        for (CredentialBodySigner signer : bodySigners) {
+            if (signer.supports(connection.credentialType())) {
+                Map<String, Object> object = new LinkedHashMap<>();
+                fields.forEach((key, value) -> object.put(String.valueOf(key), value));
+                try {
+                    return signer.sign(connection.authContext(), operation.path(), object);
+                } catch (AuthResolutionException e) {
+                    throw new OperationInvocationException("Could not sign the request of connection "
+                            + connection.connectionId() + ": " + e.getMessage(), e);
+                }
+            }
+        }
+        return CredentialBodySigner.SignedBody.unsigned(body);
+    }
+
+    private static Object masked(CredentialBodySigner.SignedBody signed) {
+        if (!(signed.body() instanceof Map<?, ?> fields)) {
+            return signed.body();
+        }
+        Map<Object, Object> masked = new LinkedHashMap<>(fields);
+        signed.secretFields().forEach(field -> masked.computeIfPresent(field, (key, value) -> REDACTED));
+        return masked;
     }
 
     private ResolvedAuth resolveAuth(ResolvedConnection connection) {

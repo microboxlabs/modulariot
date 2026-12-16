@@ -1,7 +1,6 @@
 package com.microboxlabs.miot.integrations.alerce;
 
 import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
-import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.integrations.domain.AsyncJob;
 import com.microboxlabs.miot.integrations.domain.AuthType;
 import com.microboxlabs.miot.integrations.domain.CredentialType;
@@ -24,8 +23,6 @@ import java.util.Optional;
 final class AlerceFixtures {
 
     static final String TENANT = "tenant-a";
-    static final String ORDER_OK = "{\"resultados\":{\"correcto\":true,\"id\":16904710}}";
-    static final String ORDER_REJECTED = "{\"resultados\":{\"correcto\":false,\"mensaje\":\"Expedicion no existe\"}}";
     static final String LOGIN_OK = "{\"code\":\"OK\",\"auth_token\":\"tok-123\",\"service_key\":\"key-456\"}";
     static final String STATUS_CLEAR = "{\"arrival_alerce\": 0, \"delivered_alerce\": 0, \"liquidated_alerce\": null}";
 
@@ -44,27 +41,8 @@ final class AlerceFixtures {
                 Map.of(AlerceTms.PUBLIC_USERNAME, "tms-user"));
     }
 
-    static ResolvedConnection dianaConnection() {
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put(AlerceTms.META_ORDER_PATH, "/diana/enviaOrden");
-        metadata.put(AlerceTms.META_DELEGATION, "000");
-        metadata.put(AlerceTms.META_SIGNER_NAME, "1-9");
-        metadata.put(AlerceTms.META_SIGNER_DOCUMENT, "CV");
-        metadata.put(AlerceTms.META_TIME_ZONE, "America/Santiago");
-        metadata.put(AlerceTms.META_STATUS_CONNECTION_ID, "pg-1");
-        return new ResolvedConnection("diana-1", URI.create("https://diana.example.com/"), metadata,
-                Map.of(DianaTokenCredential.SECRET_PASSWORD, "order-pass", DianaTokenCredential.SECRET_SEED, "s33d"),
-                AuthType.BASIC, CredentialType.ALERCE_DIANA_TOKEN,
-                Map.of(DianaTokenCredential.PUBLIC_USERNAME, "order-user",
-                        DianaTokenCredential.PUBLIC_ORGANIZATION, "SITRANS"));
-    }
-
     static AlerceTmsSettings settings() {
         return AlerceTmsSettings.from(tmsConnection());
-    }
-
-    static DianaSettings dianaSettings() {
-        return DianaSettings.from(dianaConnection());
     }
 
     static ResolvedConnection statusConnection() {
@@ -78,24 +56,6 @@ final class AlerceFixtures {
     static AsyncJob job(String id, String jobType, Map<String, Object> payload, String enqueuedBy) {
         return new AsyncJob(id, TENANT, "ecm-1", "modulith", jobType, "S-100", "chain-1", 1, id + ":dedupe",
                 payload, JobState.RUNNING, 1, 5, null, "w", null, null, List.of(), enqueuedBy, null, null, null);
-    }
-
-    /** A finished delivery of service S-100 whose last report was {@code outcome}. */
-    static AsyncJob finishedDelivery(String id, String outcome) {
-        return new AsyncJob(id, TENANT, "ecm-1", "modulith", AlerceTms.JOB_DELIVERY, "S-100", "chain-0", 1,
-                id + ":dedupe", Map.of(), JobState.SUCCEEDED, 1, 5, null, null, null, null,
-                List.of(Map.of("outcome", "FAILED"), Map.of("outcome", outcome)), "listener", null, null, null);
-    }
-
-    static Map<String, Object> deliveryPayload() {
-        Map<String, Object> payload = new HashMap<>();
-        payload.put(AlerceTms.PAYLOAD_SERVICE_CODE, "S-100");
-        payload.put(AlerceTms.PAYLOAD_TRUCK_LICENSE_PLATE, "ABCD12");
-        payload.put(AlerceTms.PAYLOAD_DELIVERED_AT, "2026-12-10T15:04:05Z");
-        payload.put(AlerceTms.PAYLOAD_EXPEDITIONS, List.of(
-                Map.of(AlerceTms.EXPEDITION_CODE, 3527418, AlerceTms.EXPEDITION_NUMBER, "E-1"),
-                Map.of(AlerceTms.EXPEDITION_CODE, "3527419", AlerceTms.EXPEDITION_NUMBER, "E-2")));
-        return payload;
     }
 
     static Map<String, Object> arrivalPayload() {
@@ -155,29 +115,16 @@ final class AlerceFixtures {
         }
 
         @Override
-        public boolean anyTmsConfigured() {
+        public boolean anyConfigured() {
             return configured;
         }
 
         @Override
-        public boolean anyDianaConfigured() {
-            return configured;
-        }
-
-        @Override
-        public AlerceTmsSettings tmsSettings(String tenantCode) {
+        public AlerceTmsSettings settings(String tenantCode) {
             if (settingsError != null) {
                 throw settingsError;
             }
             return AlerceFixtures.settings();
-        }
-
-        @Override
-        public DianaSettings dianaSettings(String tenantCode) {
-            if (settingsError != null) {
-                throw settingsError;
-            }
-            return AlerceFixtures.dianaSettings();
         }
 
         @Override

@@ -27,7 +27,7 @@ public class AlerceArrivalHandler implements ModulithJobHandler {
 
     @Override
     public boolean isReady() {
-        return connections.anyTmsConfigured();
+        return connections.anyConfigured();
     }
 
     @Override
@@ -37,7 +37,7 @@ public class AlerceArrivalHandler implements ModulithJobHandler {
         OffsetDateTime arrivalAt = AlercePayload.requireDateTime(payload, AlerceTms.PAYLOAD_ARRIVAL_AT);
         String comment = AlercePayload.optionalText(payload, AlerceTms.PAYLOAD_COMMENT);
 
-        AlerceTmsSettings settings = connections.tmsSettings(tenantCode);
+        AlerceTmsSettings settings = connections.settings(tenantCode);
         AlerceTmsClient.ServiceStatus status = client.status(
                 connections.statusConnection(tenantCode, settings.statusConnectionId()), settings.statusPath(),
                 serviceCode, true);

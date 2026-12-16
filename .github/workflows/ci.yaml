@@ -81,12 +81,15 @@ jobs:
               - 'turbo-repo/docker/**'
 
       # PostgreSQL is skipped only on a pull request whose every changed file
-      # is UI. Push, manual runs, an empty list or any other path keep it.
+      # is UI. Push, manual runs, an empty list, a list at the 3,000-file API
+      # limit or any other path keep it.
       - name: Decide whether Dashboard Server Tests need PostgreSQL
         id: dashboard-scope
+        # A large file list can exceed the environment size limit; PostgreSQL then stays on.
+        continue-on-error: true
         env:
           EVENT_NAME: ${{ github.event_name }}
-          CHANGED_FILES: ${{ steps.filter.outputs.all_files }}
+          CHANGED_FILES: ${{ github.event_name == 'pull_request' && steps.filter.outputs.all_files || '' }}
         run: |
           postgres=true
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -94,7 +97,7 @@ jobs:
               def ui:
                 test("^turbo-repo/(apps/app/src/(app|features)/|apps/app/src/lang/[^/]+\\.json$|packages/(ui|miot-dashboard-ui)/src/)")
                 and (test("/(api|server|services)/|^turbo-repo/apps/app/src/features/auth/|/route\\.[^/]+$|\\.server\\.|/actions\\.ts$") | not);
-              if type == "array" and length > 0 and all(.[]; type == "string" and ui) then "false" else "true" end
+              if type == "array" and length > 0 and length < 3000 and all(.[]; type == "string" and ui) then "false" else "true" end
             ' <<< "${CHANGED_FILES:-null}" 2>/dev/null || echo true)
           fi
           echo "postgres=$postgres" >> "$GITHUB_OUTPUT"
@@ -303,7 +306,7 @@ jobs:
           echo "| Lint & Types | ${{ needs.lint.result == 'success' && 'Passed' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Build Apps | ${{ needs.build.result == 'success' && 'Built' || needs.build.result == 'skipped' && 'Skipped' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Dashboard Server Tests | ${{ needs.dashboard-server-test.result == 'success' && 'Passed' || needs.dashboard-server-test.result == 'skipped' && 'Skipped' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Dashboard PostgreSQL | ${{ needs.changes.outputs.dashboard_postgres == 'false' && 'Skipped (UI-only PR)' || 'Used' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Dashboard PostgreSQL | ${{ needs.dashboard-server-test.result != 'success' && 'Not run' || needs.changes.outputs.dashboard_postgres == 'false' && 'Skipped (UI-only PR)' || 'Used' }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- Commit: \`${GITHUB_SHA::7}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Release publishing: handled by \`app-release-train.yml\`" >> $GITHUB_STEP_SUMMARY

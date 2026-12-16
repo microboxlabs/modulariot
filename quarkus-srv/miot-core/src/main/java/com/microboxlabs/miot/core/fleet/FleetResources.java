@@ -93,6 +93,24 @@ public interface FleetResources {
         throw new UnsupportedOperationException("fleet is not enabled");
     }
 
+    /**
+     * Sets the driver's mobile phone to {@code mobilePhone}, unless its phone already has those digits. Joins the
+     * caller's transaction. Returns whether the driver changed.
+     */
+    default boolean updateDriverPhone(String tenantCode, String actor, UUID driverId, String mobilePhone) {
+        throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /** The same digits, or one ends with the other: {@code +56 9 1234 5678} and {@code 912345678} match. */
+    static boolean samePhone(String a, String b) {
+        String x = a == null ? "" : a.replaceAll("\\D", "");
+        String y = b == null ? "" : b.replaceAll("\\D", "");
+        if (x.equals(y)) {
+            return true;
+        }
+        return Math.min(x.length(), y.length()) >= 8 && (x.endsWith(y) || y.endsWith(x));
+    }
+
     /** Whether the fleet module is in the build; without it the driver reads below find nothing. */
     default boolean listsDrivers() {
         return false;

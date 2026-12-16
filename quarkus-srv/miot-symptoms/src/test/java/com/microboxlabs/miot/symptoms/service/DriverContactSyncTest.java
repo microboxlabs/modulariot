@@ -161,6 +161,50 @@ class DriverContactSyncTest {
     }
 
     @Test
+    void aPhoneChangedInFleetAfterTheContactsLastEditReplacesIt() {
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        Contact before = contact("111111111");
+        assertEquals("+56982587276", before.phone());
+
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, before.updatedAt().plusSeconds(1), "9 2253 8237");
+        var counts = sync().run().get(TENANT);
+
+        Contact after = contact("111111111");
+        assertEquals(1, counts.replaced);
+        assertEquals(0, counts.filled);
+        assertEquals("+56922538237", after.phone());
+        assertEquals(new ContactChannels("+56922538237", "+56922538237", null, null, null), after.channels());
+        AuditEvent updated = audit().stream().filter(e -> e.action().equals("contact.updated")).findFirst()
+                .orElseThrow();
+        assertEquals(List.of("phone"), updated.details().get("replaced"));
+    }
+
+    @Test
+    void aReplacedPhoneKeepsAWhatsappAPersonSetApart() {
+        contacts.insert(new Contact(null, TENANT, "Uno", "Conductor", "+56982587276",
+                List.of(CallMethod.PHONE, CallMethod.WHATSAPP), true, null, "alice", null, null, "111111111", "RUT",
+                null, null, new ContactChannels("+56982587276", "+56933334444", null, null, null),
+                List.of("conductor"), null, false, null));
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        assertEquals("+56982587276", contact("111111111").phone(), "the same number: nothing to replace");
+
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, contact("111111111").updatedAt().plusSeconds(1), "922538237");
+        sync().run();
+
+        Contact c = contact("111111111");
+        assertEquals("+56922538237", c.phone());
+        assertEquals("+56922538237", c.channels().phone());
+        assertEquals("+56933334444", c.channels().whatsapp());
+        assertEquals("alice", c.createdBy());
+    }
+
+    @Test
     void aCompanyRutIsNotFilledUnderAnotherCompanysName() {
         contacts.insert(new Contact(null, TENANT, "Juan", null, null, List.of(), true, null, "alice", null, null,
                 "111111111", "RUT", "Otra Empresa", null, ContactChannels.NONE, List.of(), null, false, null));

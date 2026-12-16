@@ -244,6 +244,11 @@ public class TripService {
         });
     }
 
+    /** Rebuilds the trip's live row after a change outside the trip, such as its driver's phone in fleet. */
+    public void refreshLive(String tenantCode, UUID tripId) {
+        tx.inTransaction(() -> live.refresh(tenantCode, tripId));
+    }
+
     /** Unlinks; refused while cargo of that mandate rides on the trip. */
     public void unlinkMandate(String tenantCode, String actor, UUID tripId, UUID mandateId) {
         tx.inTransaction(() -> {

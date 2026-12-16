@@ -31,10 +31,11 @@ import org.jboss.logging.Logger;
 
 /**
  * Copies the drivers each tenant assigned to a trip in the last {@code window} from fleet into the tenant's contact
- * book. The book wins: an existing contact (same national id) only gets its empty fields filled. A driver switched
- * off in fleet switches off only a contact this sync created. Each run reads the drivers assigned since the tenant's
- * watermark, then the synced drivers whose fleet row changed since it and still have an assignment in the window;
- * the first run reads the whole window. Concurrent contact edits cause the sync's update to be skipped.
+ * book. An existing contact (same national id) gets its empty fields filled, and its phone replaced when the driver
+ * changed in fleet after the contact's last edit. A driver switched off in fleet switches off only a contact this
+ * sync created. Each run reads the drivers assigned since the tenant's watermark, then the synced drivers whose fleet
+ * row changed since it and still have an assignment in the window; the first run reads the whole window. Concurrent
+ * contact edits cause the sync's update to be skipped.
  *
  * <p>One replica runs it at a time, under a transaction-scoped Postgres advisory lock. It does nothing without the fleet or trips
  * module.
@@ -63,6 +64,7 @@ public class DriverContactSync {
     static final class Counts {
         int created;
         int filled;
+        int replaced;
         int deactivated;
         int phonesDropped;
         final Map<String, Integer> skipped = new TreeMap<>();
@@ -143,9 +145,9 @@ public class DriverContactSync {
                     progress.save(tenant, SOURCE, now);
                 }
                 done.put(tenant, counts);
-                LOG.infof("Driver contact sync %s: created=%d filled=%d deactivated=%d skipped=%d %s "
-                        + "phones-dropped=%d", tenant, counts.created, counts.filled, counts.deactivated,
-                        counts.skippedTotal(), counts.skipped, counts.phonesDropped);
+                LOG.infof("Driver contact sync %s: created=%d filled=%d replaced=%d deactivated=%d skipped=%d %s "
+                        + "phones-dropped=%d", tenant, counts.created, counts.filled, counts.replaced,
+                        counts.deactivated, counts.skippedTotal(), counts.skipped, counts.phonesDropped);
             } catch (RuntimeException e) {
                 LOG.warnf("Driver contact sync %s failed: %s", tenant, e.getMessage());
             }
@@ -275,7 +277,7 @@ public class DriverContactSync {
         counts.deactivated++;
     }
 
-    /** Fills the contact's empty fields from the driver; a value a person set is never replaced. */
+    /** Fills the contact's empty fields from the driver, and replaces its phone with a newer one from fleet. */
     private void fill(Contact c, DriverDetails d, Counts counts) {
         List<String> filled = new ArrayList<>();
         String role = c.role();
@@ -283,19 +285,55 @@ public class DriverContactSync {
             role = ROLE;
             filled.add("role");
         }
-        PhoneFields phone = fillPhone(c, d, counts, filled);
+        boolean replaced = replacesPhone(c, d);
+        PhoneFields phone = replaced ? replacePhone(c, d) : fillPhone(c, d, counts, filled);
         CompanyFields company = fillCompany(c, d, filled);
         List<String> tags = fillTags(c, filled);
-        if (filled.isEmpty()) {
+        if (filled.isEmpty() && !replaced) {
             return;
         }
         if (contacts.updateIfUnchanged(copy(c, role, phone, c.active(), company, tags), c.updatedAt()).isEmpty()) {
             counts.skip(CONCURRENT_EDIT);
             return;
         }
-        audit.log(c.tenantCode(), ACTOR, "contact.updated", ContactService.ENTITY, c.id(), null,
-                Map.of("source", ACTOR, "filled", List.copyOf(filled)));
-        counts.filled++;
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("source", ACTOR);
+        details.put("filled", List.copyOf(filled));
+        if (replaced) {
+            details.put("replaced", List.of("phone"));
+            counts.replaced++;
+        }
+        audit.log(c.tenantCode(), ACTOR, "contact.updated", ContactService.ENTITY, c.id(), null, details);
+        if (!filled.isEmpty()) {
+            counts.filled++;
+        }
+    }
+
+    /** The contact has another phone, and the driver changed in fleet after the contact's last edit. */
+    private boolean replacesPhone(Contact c, DriverDetails d) {
+        if (c.phone() == null || d.updatedAt() == null || c.updatedAt() == null
+                || !d.updatedAt().isAfter(c.updatedAt())) {
+            return false;
+        }
+        String driverPhone = phone(d.phone(), settings.countryCode());
+        return driverPhone != null && !driverPhone.equals(c.phone());
+    }
+
+    /** The driver's phone in place of the contact's, also in the channels that held the old one or none. */
+    private PhoneFields replacePhone(Contact c, DriverDetails d) {
+        String driverPhone = phone(d.phone(), settings.countryCode());
+        ContactChannels ch = c.channels() == null ? ContactChannels.NONE : c.channels();
+        List<CallMethod> methods = new ArrayList<>(c.methods() == null ? List.of() : c.methods());
+        for (CallMethod m : List.of(CallMethod.PHONE, CallMethod.WHATSAPP)) {
+            if (!methods.contains(m)) {
+                methods.add(m);
+            }
+        }
+        String old = c.phone();
+        return new PhoneFields(driverPhone, methods, new ContactChannels(
+                ch.phone() == null || ch.phone().equals(old) ? driverPhone : ch.phone(),
+                ch.whatsapp() == null || ch.whatsapp().equals(old) ? driverPhone : ch.whatsapp(),
+                ch.meet(), ch.teams(), ch.email()));
     }
 
     private record PhoneFields(String phone, List<CallMethod> methods, ContactChannels channels) {

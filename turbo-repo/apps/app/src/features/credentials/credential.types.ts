@@ -345,6 +345,8 @@ export const CREDENTIAL_TYPES: readonly CredentialTypeDescriptor[] = [
     descriptionKey: "types.alerceTms.description",
     available: true,
     supportsTest: false,
+    // The Alerce mark without its wordmark, which is black and would not read on dark.
+    logo: { default: "/credential-logos/alerce.svg" },
   },
 ];
 

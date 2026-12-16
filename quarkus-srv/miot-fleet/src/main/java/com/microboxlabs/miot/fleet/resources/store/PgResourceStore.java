@@ -79,12 +79,11 @@ public class PgResourceStore implements ResourceStore {
                    COALESCE(NULLIF(trim(d.mobile_phone), ''), NULLIF(trim(d.phone), '')) AS phone,
                    d.is_active AND COALESCE(d.status, 'active') <> 'inactive' AS usable,
                    c.legal_name, c.rut AS carrier_rut, d.updated_at,
-                   COALESCE((SELECT max(v.version_to) FROM miot_fleet.driver v
-                             WHERE v.version_of = d.id
-                               AND COALESCE(NULLIF(trim(v.mobile_phone), ''), NULLIF(trim(v.phone), ''))
-                                   IS DISTINCT FROM
-                                   COALESCE(NULLIF(trim(d.mobile_phone), ''), NULLIF(trim(d.phone), ''))),
-                            d.created_at) AS phone_changed_at,
+                   (SELECT max(v.version_to) FROM miot_fleet.driver v
+                    WHERE v.version_of = d.id
+                      AND COALESCE(NULLIF(trim(v.mobile_phone), ''), NULLIF(trim(v.phone), ''))
+                          IS DISTINCT FROM
+                          COALESCE(NULLIF(trim(d.mobile_phone), ''), NULLIF(trim(d.phone), ''))) AS phone_changed_at,
                    ARRAY(SELECT DISTINCT COALESCE(NULLIF(trim(v.mobile_phone), ''), NULLIF(trim(v.phone), ''))
                          FROM miot_fleet.driver v
                          WHERE v.version_of = d.id

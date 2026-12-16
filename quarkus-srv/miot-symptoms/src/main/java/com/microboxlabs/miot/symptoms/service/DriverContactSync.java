@@ -49,6 +49,7 @@ public class DriverContactSync {
     private static final Logger LOG = Logger.getLogger(DriverContactSync.class);
     static final String SOURCE = "fleet-driver";
     static final String ACTOR = "fleet-sync";
+    private static final int AUDIT_PAGE = 50;
     static final String ROLE = "Conductor";
     static final String TAG = "conductor";
     static final String LOCK = "miot_symptoms.contact_sync:" + SOURCE;
@@ -310,19 +311,26 @@ public class DriverContactSync {
     }
 
     /**
-     * The contact has another phone, and that phone is one the driver had in fleet before, or the driver's phone
-     * changed in fleet after the contact's last edit.
+     * The contact has another phone, and the driver's phone changed in fleet after the contact's last edit, or the
+     * contact's phone is one the driver had in fleet before and no person edited the contact since the change.
      */
     private boolean replacesPhone(Contact c, DriverDetails d) {
         String driverPhone = phone(d.phone(), settings.countryCode());
-        if (c.phone() == null || driverPhone == null || driverPhone.equals(c.phone())) {
+        OffsetDateTime changed = d.phoneChangedAt();
+        if (c.phone() == null || driverPhone == null || changed == null || driverPhone.equals(c.phone())) {
             return false;
         }
-        if (d.previousPhones().stream().map(p -> phone(p, settings.countryCode())).anyMatch(c.phone()::equals)) {
+        if (c.updatedAt() != null && changed.isAfter(c.updatedAt())) {
             return true;
         }
-        OffsetDateTime changed = d.phoneChangedAt() == null ? d.updatedAt() : d.phoneChangedAt();
-        return changed != null && c.updatedAt() != null && changed.isAfter(c.updatedAt());
+        return d.previousPhones().stream().map(p -> phone(p, settings.countryCode())).anyMatch(c.phone()::equals)
+                && !editedByPersonSince(c, changed);
+    }
+
+    private boolean editedByPersonSince(Contact c, OffsetDateTime since) {
+        return audit.list(c.tenantCode(), ContactService.ENTITY, c.id(), null, null, null, AUDIT_PAGE).stream()
+                .takeWhile(e -> e.createdAt() == null || e.createdAt().isAfter(since))
+                .anyMatch(e -> !ACTOR.equals(e.actor()));
     }
 
     /** The driver's phone in place of the contact's, and in the channels that held the old one; methods stay. */

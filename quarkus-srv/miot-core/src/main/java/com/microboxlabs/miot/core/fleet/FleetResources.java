@@ -29,8 +29,8 @@ public interface FleetResources {
 
     /**
      * A driver's current row with its carrier. {@code phone} is the mobile phone when there is one; {@code active} is
-     * false when the driver is deleted or switched off. {@code phoneChangedAt} is when {@code phone} took its value;
-     * {@code previousPhones} are the other phones the driver had in fleet.
+     * false when the driver is deleted or switched off. {@code phoneChangedAt} is when {@code phone} took its value,
+     * null when the driver never had another phone; {@code previousPhones} are the other phones it had in fleet.
      */
     record DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
             String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt, OffsetDateTime phoneChangedAt,
@@ -42,8 +42,7 @@ public interface FleetResources {
 
         public DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
                 String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt) {
-            this(id, document, fullName, phone, active, carrierLegalName, carrierTaxId, updatedAt, updatedAt,
-                    List.of());
+            this(id, document, fullName, phone, active, carrierLegalName, carrierTaxId, updatedAt, null, List.of());
         }
     }
 
@@ -114,9 +113,9 @@ public interface FleetResources {
     }
 
     /**
-     * The same digits, or one ends with the other when at least one has no international prefix ({@code +} or
-     * {@code 00}): {@code +56 9 1234 5678} and {@code 912345678} match, {@code +351 912345678} and
-     * {@code +51 912345678} do not.
+     * The same digits, or one ends with the other's nine or more digits when at least one has no international prefix
+     * ({@code +} or {@code 00}): {@code +56 9 1234 5678} and {@code 912345678} match, {@code +351 912345678} and
+     * {@code +51 912345678} do not, nor do {@code 22538237} and {@code 922538237}.
      */
     static boolean samePhone(String a, String b) {
         String x = digits(a);
@@ -127,7 +126,16 @@ public interface FleetResources {
         if (international(a) && international(b)) {
             return false;
         }
-        return Math.min(x.length(), y.length()) >= 8 && (x.endsWith(y) || y.endsWith(x));
+        return Math.min(x.length(), y.length()) >= 9 && (x.endsWith(y) || y.endsWith(x));
+    }
+
+    /** At most 64 characters with 8 to 15 digits: a phone, not a placeholder such as {@code -} or {@code sin dato}. */
+    static boolean plausiblePhone(String phone) {
+        if (phone == null || phone.trim().length() > 64) {
+            return false;
+        }
+        int digits = phone.replaceAll("\\D", "").length();
+        return digits >= 8 && digits <= 15;
     }
 
     private static String digits(String phone) {

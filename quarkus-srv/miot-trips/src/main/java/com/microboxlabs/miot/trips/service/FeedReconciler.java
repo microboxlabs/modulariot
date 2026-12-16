@@ -458,11 +458,11 @@ public class FeedReconciler {
             prepareVehicleRegistration(vehicle, registers, carrier);
         }
         for (Resource driver : drivers) {
-            if (registers) {
+            if (registers && driver.id == null) {
                 driver.details = r.detailsOf(driver.key());
-                if (driver.id == null) {
-                    driver.registration = Registration.READY;
-                }
+                driver.registration = Registration.READY;
+            } else if (registers && desired.actualEnd() == null) {
+                driver.details = r.detailsOf(driver.key());
             }
         }
         return new ResolvedResources(truck, trailer, drivers,
@@ -500,16 +500,18 @@ public class FeedReconciler {
     }
 
     /**
-     * Steps that give fleet the phone the feed sends for a driver it already has, and write it on the live rows of the
-     * driver's open trips. Ordered by driver id, so two services updating the same drivers cannot deadlock.
+     * Steps that give fleet the phone an unfinished service sends for a driver it already has, and write it on the
+     * live rows of the driver's open trips. Ordered by driver id, so two services updating the same drivers cannot
+     * deadlock.
      */
     private void planDriverPhones(Plan plan, String tenantCode, String actor, List<Resource> drivers) {
         List<Resource> known = drivers.stream().filter(d -> d.id != null).sorted(Comparator.comparing(Resource::id))
                 .toList();
         for (Resource driver : known) {
-            String phone = driver.details == null ? null : blankToNull(driver.details.phone());
-            Optional<FleetResources.Driver> current = fleet.driver(tenantCode, driver.id);
-            if (phone == null || current.isEmpty() || FleetResources.samePhone(phone, current.get().phone())) {
+            String phone = driver.details == null ? null : driver.details.phone();
+            Optional<FleetResources.Driver> current = FleetResources.plausiblePhone(phone)
+                    ? fleet.driver(tenantCode, driver.id) : Optional.empty();
+            if (current.isEmpty() || FleetResources.samePhone(phone, current.get().phone())) {
                 continue;
             }
             UUID id = driver.id;

@@ -183,7 +183,8 @@ class PgTripDriversTest {
                 "982587276", null, null, null, Carrier.ACTIVE, false, null, null, null, ACTOR, null, ACTOR));
         DriverDetails renamed = fleet.drivers(tenant, List.of(id)).get(0);
         assertTrue(renamed.updatedAt().isAfter(created.updatedAt()));
-        assertEquals(created.phoneChangedAt(), renamed.phoneChangedAt(), "a new name keeps the phone's time");
+        assertNull(created.phoneChangedAt(), "the phone never changed");
+        assertNull(renamed.phoneChangedAt(), "a new name is not a phone change");
         assertEquals(List.of(), renamed.previousPhones());
 
         assertTrue(fleet.updateDriverPhone(tenant, ACTOR, id, "9 2253 8237"));
@@ -192,5 +193,6 @@ class PgTripDriversTest {
         assertEquals(List.of("982587276"), moved.previousPhones());
         assertTrue(moved.phoneChangedAt().isAfter(renamed.updatedAt().minusNanos(1)), moved.toString());
         assertFalse(fleet.updateDriverPhone(tenant, ACTOR, id, "+56922538237"), "the same digits change nothing");
+        assertFalse(fleet.updateDriverPhone(tenant, ACTOR, id, "sin dato"), "a placeholder is not a phone");
     }
 }

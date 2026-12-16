@@ -218,6 +218,32 @@ class DriverContactSyncTest {
     }
 
     @Test
+    void aPersonWhoSetsBackAPhoneFleetHadBeforeKeepsIt() {
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, T.plusSeconds(100), "922538237");
+        sync().run();
+        assertEquals("+56922538237", contact("111111111").phone());
+
+        Contact c = contact("111111111");
+        contacts.updateIfUnchanged(new Contact(c.id(), c.tenantCode(), c.name(), c.role(), "+56982587276",
+                c.methods(), c.active(), c.notes(), c.createdBy(), c.createdAt(), null, c.nationalId(),
+                c.nationalIdType(), c.company(), c.position(),
+                new ContactChannels("+56982587276", "+56982587276", null, null, null), c.tags(), c.memberUserId(),
+                c.provisional(), c.companyRut(), c.companyTaxIdType()), c.updatedAt()).orElseThrow();
+        new AuditService(auditStore).log(TENANT, "alice", "contact.updated", ContactService.ENTITY, c.id(), null,
+                Map.of());
+        clock = Clock.fixed(NOW.plusSeconds(600), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, contact("111111111").updatedAt().plusSeconds(1));
+        var counts = sync().run().get(TENANT);
+
+        assertEquals(0, counts.replaced);
+        assertEquals("+56982587276", contact("111111111").phone());
+    }
+
+    @Test
     void aReplacedPhoneKeepsTheMethodsAndAWhatsappAPersonSetApart() {
         contacts.insert(new Contact(null, TENANT, "Uno", "Conductor", "+56982587276",
                 List.of(CallMethod.PHONE), true, null, "alice", null, null, "111111111", "RUT",

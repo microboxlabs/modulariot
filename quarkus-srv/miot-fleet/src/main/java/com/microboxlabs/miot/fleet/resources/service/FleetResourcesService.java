@@ -153,7 +153,7 @@ public class FleetResourcesService implements FleetResources {
 
     @Override
     public boolean updateDriverPhone(String tenantCode, String actor, UUID driverId, String mobilePhone) {
-        if (mobilePhone == null || mobilePhone.isBlank()) {
+        if (!FleetResources.plausiblePhone(mobilePhone)) {
             return false;
         }
         Optional<Driver> current = store.driverSummary(tenantCode, driverId);

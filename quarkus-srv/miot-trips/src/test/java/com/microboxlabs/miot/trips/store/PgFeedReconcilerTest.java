@@ -1472,6 +1472,28 @@ class PgFeedReconcilerTest {
     }
 
     @Test
+    void aPlaceholderOrAFinishedServiceLeavesTheDriverPhoneAlone() {
+        registering();
+        FeedServiceRequest.Carrier carrier = new FeedServiceRequest.Carrier("20-99999999-1", "Transportes Nuevos SAC");
+        send("S-060", registered(1, 6, "NEW-606", null, carrier,
+                List.of(new FeedServiceRequest.Person("20000006", "Conductor Seis", "982587276")), "20000006"));
+        UUID driver = fleet.driverByDocument(tenant, "20000006").orElseThrow().id();
+
+        FeedResult placeholder = send("S-061", registered(8, 12, "NEW-606", null, carrier,
+                List.of(new FeedServiceRequest.Person("20000006", "Conductor Seis", "sin dato")), "20000006"));
+        FeedResult finished = send("S-062", withActuals(registered(-12, -5, "NEW-606", null, carrier,
+                List.of(new FeedServiceRequest.Person("20000006", "Conductor Seis", "911112222")), "20000006"),
+                at(-11.5), at(-6), at(-5.5)));
+
+        assertEquals(List.of(), placeholder.errors());
+        assertEquals(FeedReconciler.REGULARIZE, finished.action(), finished.toString());
+        List<String> operations = new ArrayList<>(placeholder.operations());
+        operations.addAll(finished.operations());
+        assertTrue(operations.stream().noneMatch(o -> o.startsWith("update driver")), operations.toString());
+        assertEquals("982587276", fleet.driver(tenant, driver).orElseThrow().phone());
+    }
+
+    @Test
     void aFeedThatDoesNotRegisterResourcesLeavesDriverPhonesAlone() {
         FeedResult r = send("S-059", registered(1, 6, "ABC-123", null, null,
                 List.of(new FeedServiceRequest.Person("10000001", "Otro Nombre", "911112222")), "10000001"));

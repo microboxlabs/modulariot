@@ -27,5 +27,18 @@ class FleetResourcesTest {
         assertTrue(FleetResources.samePhone(null, " "));
         assertFalse(FleetResources.samePhone("912345678", null));
         assertFalse(FleetResources.samePhone("1234567", "91234567"));
+        assertFalse(FleetResources.samePhone("22538237", "922538237"));
+    }
+
+    @Test
+    void aPlaceholderIsNotAPhone() {
+        assertTrue(FleetResources.plausiblePhone("+56 9 2253 8237"));
+        assertTrue(FleetResources.plausiblePhone("22538237"));
+        assertFalse(FleetResources.plausiblePhone(null));
+        assertFalse(FleetResources.plausiblePhone("-"));
+        assertFalse(FleetResources.plausiblePhone("sin dato"));
+        assertFalse(FleetResources.plausiblePhone("0"));
+        assertFalse(FleetResources.plausiblePhone("1234567890123456"));
+        assertFalse(FleetResources.plausiblePhone("912345678 " + "x".repeat(60)));
     }
 }

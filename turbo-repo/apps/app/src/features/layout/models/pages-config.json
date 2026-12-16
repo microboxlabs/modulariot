@@ -123,6 +123,7 @@
     "label": "settings",
     "items": [
       { "href": "/users/settings/platform", "label": "platform" },
+      { "href": "/users/settings/products", "label": "products" },
       { "href": "/users/settings/organizations", "label": "organizations" },
       { "href": "/users/settings/team", "label": "team" },
       { "href": "/users/settings/gps", "label": "gps" },

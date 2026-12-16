@@ -145,16 +145,20 @@ export function TeamKeysTab({
         </Button>
       </div>
       {accounts.error && <Alert color="gray">{tr("loadFailed", d)}</Alert>}
-      <BaseTable
-        label={tr("tabKeys", d)}
-        columns={accountColumns({ base, roles, lang, d })}
-        rows={list}
-        rowKey={(account) => account.id}
-        dictionary={rootDict}
-        striped
-        loading={accounts.isLoading}
-        emptyLabel={all.length === 0 ? tr("noAccounts", d) : tr("noMatches", d)}
-      />
+      {(!accounts.error || accounts.data) && (
+        <BaseTable
+          label={tr("tabKeys", d)}
+          columns={accountColumns({ base, roles, lang, d })}
+          rows={list}
+          rowKey={(account) => account.id}
+          dictionary={rootDict}
+          striped
+          loading={accounts.isLoading}
+          emptyLabel={
+            all.length === 0 ? tr("noAccounts", d) : tr("noMatches", d)
+          }
+        />
+      )}
     </div>
   );
 }

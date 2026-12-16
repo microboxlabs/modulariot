@@ -33,7 +33,7 @@ export interface MemberFilterOptions {
 
 type ListKey = Exclude<keyof MemberFilters, "query">;
 
-const LIST_KEYS: readonly ListKey[] = ["statuses", "sources", "teams"];
+const LIST_KEYS: readonly ListKey[] = ["roles", "statuses", "sources", "teams"];
 
 /**
  * Status and source come from the members themselves: with one value they
@@ -46,6 +46,7 @@ const MIN_OPTIONS: Partial<Record<ListKey, number>> = {
 };
 
 const LABEL_KEYS: Partial<Record<ListKey, string>> = {
+  roles: "filterModuleRole",
   statuses: "filterStatus",
   sources: "filterSource",
   teams: "filterTeam",
@@ -123,30 +124,23 @@ function offeredKeys(options: MemberFilterOptions): ListKey[] {
   );
 }
 
-/** Whether the bar has any filter: with none, the page leaves it out. */
-export function hasMemberBar(options: MemberFilterOptions): boolean {
-  return offeredKeys(options).length > 0;
+export function hasMemberBar(
+  options: MemberFilterOptions,
+  filters: MemberFilters
+): boolean {
+  return isFilteringMembers(filters) || offeredKeys(options).length > 0;
 }
 
-/**
- * The Members tab filter strip: a multi-select badge per filter that has no
- * column (the table's headers search and filter the rest), the shown count
- * and a clear action.
- */
 export function TeamMembersToolbar({
   filters,
   onFiltersChange,
   options,
-  shown,
-  total,
   d,
   rootDict,
 }: Readonly<{
   filters: MemberFilters;
   onFiltersChange: (filters: MemberFilters) => void;
   options: MemberFilterOptions;
-  shown: number;
-  total: number;
   d: I18nRecord;
   rootDict: I18nRecord;
 }>) {
@@ -177,7 +171,6 @@ export function TeamMembersToolbar({
           {tr("clearFilters", d)}
         </Button>
       )}
-      <ShownCount shown={shown} total={total} d={d} />
     </>
   );
 }

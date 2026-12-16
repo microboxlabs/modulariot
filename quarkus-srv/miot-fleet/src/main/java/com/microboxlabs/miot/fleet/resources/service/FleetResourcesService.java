@@ -151,6 +151,20 @@ public class FleetResourcesService implements FleetResources {
                 mobilePhone, null, null, null, null, REGISTERED_BY)).id());
     }
 
+    @Override
+    public boolean updateDriverPhone(String tenantCode, String actor, UUID driverId, String mobilePhone) {
+        if (!FleetResources.plausiblePhone(mobilePhone)) {
+            return false;
+        }
+        Optional<Driver> current = store.driverSummary(tenantCode, driverId);
+        if (current.isEmpty() || FleetResources.samePhone(mobilePhone, current.get().phone())) {
+            return false;
+        }
+        resources.updateDriver(tenantCode, actor, driverId, new DriverRequest(null, null, null, null, null, null,
+                null, mobilePhone.trim(), null, null, null, null, null));
+        return true;
+    }
+
     /**
      * Rechecks the normalized key after a transaction-scoped lock. One tenant lock also avoids deadlocks when
      * concurrent services name several new drivers in different orders. Known resources keep the lockless read path.

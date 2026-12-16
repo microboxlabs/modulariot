@@ -61,6 +61,7 @@ const data = vi.hoisted(() => {
       createdAt: "2026-01-01T00:00:00Z",
     },
   ];
+  teams.push({ ...teams[0], id: "t2", name: "Day shift", members: [] });
   const permissions: CatalogPermission[] = [
     {
       key: "tower:read",
@@ -158,6 +159,8 @@ vi.mock("./team-api", () => ({
   deleteTeam: vi.fn(),
 }));
 
+import { hasMemberBar } from "./team-toolbar";
+import { NO_MEMBER_FILTERS } from "./team-filters";
 import TeamPageContent from "./team-page-content";
 
 function renderPage(lang = "en") {
@@ -222,7 +225,7 @@ describe("TeamPageContent members filters", () => {
     expect(screen.getByText("Read trips")).toBeInTheDocument();
   });
 
-  it("lists every member with the total count", () => {
+  it("lists every member", () => {
     renderPage();
     expect(shownNames()).toEqual([
       "Member Alpha",
@@ -230,7 +233,7 @@ describe("TeamPageContent members filters", () => {
       "Member Gamma",
     ]);
     expect(screen.getByText("You")).toBeInTheDocument();
-    expect(screen.getByText("3 of 3")).toBeInTheDocument();
+    expect(screen.queryByText("3 of 3")).toBeNull();
   });
 
   it("searches by name or email from the column's header", async () => {
@@ -242,21 +245,28 @@ describe("TeamPageContent members filters", () => {
     expect(shownNames()).toEqual(["Member Beta"]);
   });
 
-  it("keeps in the bar only the filters the table has no column for", () => {
+  it("keeps exact module role selection in the bar", () => {
     renderPage();
     for (const name of ["Search by name or email"]) {
       expect(screen.queryByRole("searchbox", { name })).toBeNull();
     }
     expect(screen.queryByRole("button", { name: "Base role" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Module role" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Module role" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Team" })).toBeInTheDocument();
+  });
+
+  it("filters by the selected module role", async () => {
+    renderPage();
+    await pick("Module role", "Tower operator");
+    expect(shownNames()).toEqual(["Member Beta", "Member Gamma"]);
   });
 
   it("filters by team from the bar, then clears", async () => {
     renderPage();
     await pick("Team", "Night shift");
     expect(shownNames()).toEqual(["Member Alpha", "Member Gamma"]);
-    expect(screen.getByText("2 of 3")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Clear filters" })
     );
@@ -294,30 +304,40 @@ describe("TeamPageContent members filters", () => {
 });
 
 describe("TeamPageContent members bar", () => {
-  it("is left out when there is nothing to pick from", () => {
-    const { members, teams } = data;
-    data.members = members.map((m) => ({
-      ...m,
-      source: "NATIVE",
-      status: "ACTIVE",
-    }));
-    data.teams = [];
-    renderPage();
-    expect(screen.queryByText("3 of 3")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
-    data.members = members;
-    data.teams = teams;
+  it("keeps Clear filters available after the last team disappears", () => {
+    const options = {
+      baseRoles: [],
+      roles: [],
+      statuses: [],
+      sources: [],
+      teams: [],
+    };
+    expect(hasMemberBar(options, NO_MEMBER_FILTERS)).toBe(false);
+    expect(hasMemberBar(options, { ...NO_MEMBER_FILTERS, teams: ["t1"] })).toBe(
+      true
+    );
   });
 });
 
 describe("TeamPageContent other tab searches", () => {
-  it.each(["Invitations", "Teams", "API keys"])(
+  it.each([
+    ["Invitations", "alpha@example.test", "beta@example.test"],
+    ["Teams", "Night shift", "Day shift"],
+    ["API keys", "Account alpha", "Account beta"],
+  ])(
     "searches the %s tab from its headers alone",
-    async (tab) => {
+    async (tab, match, other) => {
       renderPage();
       await userEvent.click(screen.getByRole("button", { name: tab }));
       const boxes = screen.queryAllByRole("searchbox");
-      expect(boxes.length).toBeGreaterThan(0);
+      expect(screen.getByText(other)).toBeInTheDocument();
+      await userEvent.type(boxes[0], match);
+      expect(screen.getByText(match)).toBeInTheDocument();
+      expect(screen.queryByText(other)).toBeNull();
+      await userEvent.type(boxes[0], "xyz");
+      expect(
+        screen.getByText("No row matches the filters")
+      ).toBeInTheDocument();
       expect(boxes.some((box) => box.id.startsWith("team-"))).toBe(false);
     }
   );

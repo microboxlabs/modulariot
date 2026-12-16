@@ -428,7 +428,7 @@ export default function SymptomCatalog({
                 </FilteredCards>
               )}
 
-              {layout === "list" && (
+              {layout === "list" && (!error || all.length > 0) && (
                 <div>
                   <BaseTable
                     label={template ? tr("templatesTitle", d) : tr("title", d)}

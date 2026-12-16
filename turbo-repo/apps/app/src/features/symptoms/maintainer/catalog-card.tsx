@@ -224,8 +224,8 @@ export function symptomColumns({
       key: "symptom",
       label: tr("colSymptom", d),
       filter: "search",
-      // The name orders; the search also finds the family.
-      value: (s) =>
+      value: (s) => s.definition.name,
+      searchText: (s) =>
         `${s.definition.name} ${familyOf(s.definition.family) ?? ""}`,
       render: (s) => (
         <button

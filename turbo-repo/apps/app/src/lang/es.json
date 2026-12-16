@@ -7963,6 +7963,19 @@
     "read_only_closed": "Caso cerrado. Solo lectura.",
     "list": {
       "description": "Los casos abiertos de la flota, en vivo. Filtra desde las columnas y abre uno para tratarlo.",
+      "operators": {
+        "title": "Operadores",
+        "summary": "{count} operadores",
+        "online": "{count} en línea",
+        "free": "Conectado y libre",
+        "treating": "Tratando un caso",
+        "inactive": "Inactivo",
+        "offline": "Desconectado",
+        "ago": "hace {time}",
+        "noTrip": "Sin viaje",
+        "empty": "Sin operadores",
+        "open": "Ver los operadores"
+      },
       "since": "Desde",
       "created": "Creado",
       "groups": {

@@ -35,6 +35,7 @@ export function isFiltering({ search, options, dates }: TableFilters): boolean {
 interface ValueColumn<T> {
   readonly key: string;
   readonly value: (row: T) => CellValue;
+  readonly searchText?: (row: T) => string;
   readonly filter?: TableFilterKind;
   /** A row's several values for an "options" filter, such as its channels. */
   readonly values?: (row: T) => readonly string[];
@@ -67,7 +68,10 @@ function matches<T>(
   const value = column.value(row);
   if (column.filter === "search") {
     const query = plain((filters.search[column.key] ?? "").trim());
-    return !query || plain(String(value ?? "")).includes(query);
+    return (
+      !query ||
+      plain(column.searchText?.(row) ?? String(value ?? "")).includes(query)
+    );
   }
   if (column.filter === "options") {
     const selected = filters.options[column.key] ?? [];

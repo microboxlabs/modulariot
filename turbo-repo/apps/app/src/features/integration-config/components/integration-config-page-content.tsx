@@ -29,15 +29,9 @@ import {
 import { PLATFORM_SCOPE_SLUG } from "@/features/common/platform-scope";
 import { ManagedGeocodingProviderModal } from "./managed-geocoding-provider-modal";
 import {
-  connectionTypeName,
   isPlatformManaged,
-  DEFAULT_CONNECTION_FILTERS,
   DEFAULT_CONNECTION_SORT,
-  filterConnections,
-  hasActiveConnectionFilters,
   sortConnections,
-  type ConnectionFilters,
-  type ConnectionSort,
 } from "../connection-catalog";
 import { useIntegrationConfig } from "../use-integration-config";
 import type {
@@ -45,8 +39,8 @@ import type {
   IntegrationTemplate,
   NativeProvider,
 } from "../integration-config.types";
+import { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import { ConnectionsList } from "./connections-list";
-import { ConnectionsToolbar } from "./connections-toolbar";
 import { TemplatesList } from "./templates-list";
 import { TemplateFormModal } from "./template-form-modal";
 import { TemplatePickerModal } from "./template-picker-modal";
@@ -104,6 +98,7 @@ export function IntegrationConfigPageContent({
   const pathname = usePathname();
   const params = useSearchParams();
   const section = sectionOf(params);
+  const connectionState = useColumnFilterState();
   const sectionsDict = dict?.sections as I18nRecord;
   // The dashboard server lets organization owners save queries; admins read and run them.
   const canSaveQueries =
@@ -182,27 +177,12 @@ export function IntegrationConfigPageContent({
   const [deletingConnection, setDeletingConnection] =
     useState<IntegrationConnection | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
-  const [filters, setFilters] = useState<ConnectionFilters>(
-    DEFAULT_CONNECTION_FILTERS
-  );
-  const [sort, setSort] = useState<ConnectionSort>(DEFAULT_CONNECTION_SORT);
   const [layout, setLayout] = useState<CatalogLayout>("cards");
 
-  const types = useMemo(
-    () =>
-      [
-        ...new Set(
-          connections.map((connection) =>
-            connectionTypeName(connection, templates)
-          )
-        ),
-      ].sort((a, b) => a.localeCompare(b)),
-    [connections, templates]
-  );
+  // The list filters and orders itself, from its headers or its card of filters.
   const visible = useMemo(
-    () =>
-      sortConnections(filterConnections(connections, templates, filters), sort),
-    [connections, templates, filters, sort]
+    () => sortConnections(connections, DEFAULT_CONNECTION_SORT),
+    [connections]
   );
 
   const instanceCount = (templateId: string) =>
@@ -396,19 +376,6 @@ export function IntegrationConfigPageContent({
       icon={HiOutlineLink}
       title={tr("page.title", dict)}
       description={tr("page.subtitle", dict)}
-      filters={
-        section === "connections" && (
-          <ConnectionsToolbar
-            filters={filters}
-            onFiltersChange={setFilters}
-            sort={sort}
-            onSortChange={setSort}
-            types={types}
-            dict={dict}
-            rootDict={rootDict}
-          />
-        )
-      }
       actions={
         section !== "bigquery" && (
           <div className="flex shrink-0 items-center gap-2">
@@ -491,6 +458,7 @@ export function IntegrationConfigPageContent({
           )}
           {section === "connections" && !isLoading && (
             <ConnectionsList
+              controlled={connectionState}
               connections={visible}
               templates={templates}
               credentials={credentials}
@@ -504,13 +472,10 @@ export function IntegrationConfigPageContent({
                 navigate("bigquery", { source: connection.id })
               }
               testing={testing}
-              emptyMessage={
-                hasActiveConnectionFilters(filters)
-                  ? tr("filters.noMatches", dict)
-                  : tr("connections.empty", dict)
-              }
+              emptyMessage={tr("connections.empty", dict)}
               layout={layout}
               dict={dict}
+              rootDict={rootDict}
             />
           )}
           {section === "templates" && !isLoading && (
@@ -528,6 +493,7 @@ export function IntegrationConfigPageContent({
                 emptyMessage={tr("templates.empty", dict)}
                 layout={layout}
                 dict={dict}
+                rootDict={rootDict}
               />
             </>
           )}

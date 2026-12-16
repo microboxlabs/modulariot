@@ -77,7 +77,6 @@ vi.mock("./connections-list", () => ({
       </button>
     )),
 }));
-vi.mock("./connections-toolbar", () => ({ ConnectionsToolbar: () => null }));
 vi.mock("./templates-list", () => ({ TemplatesList: () => null }));
 vi.mock("./template-form-modal", () => ({ TemplateFormModal: () => null }));
 vi.mock("./template-picker-modal", () => ({

@@ -49,7 +49,6 @@ vi.mock("@/features/common/components/settings-page-shell", () => ({
 vi.mock("@/features/common/components/layout-toggle", () => ({
   default: () => null,
 }));
-vi.mock("./credentials-toolbar", () => ({ CredentialsToolbar: () => null }));
 vi.mock("./credentials-list", () => ({ CredentialsList: () => null }));
 vi.mock("./credential-delete-dialog", () => ({
   CredentialDeleteDialog: () => null,

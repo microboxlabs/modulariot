@@ -9,7 +9,7 @@ import {
   HiPencil,
 } from "react-icons/hi";
 import { twMerge } from "tailwind-merge";
-import { RowMenu } from "@/features/integration-config/components/integration-row";
+import { RowMenu } from "./product-row-menu";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import type { CurrencyDecimals } from "./products-form";
@@ -303,7 +303,6 @@ export default function PlanCard({
 }: PlanCardProps) {
   const inactive = prices.filter((price) => !price.active).length;
   const canEditPrices = !pricesLoading && pricesError === null;
-  const menuDict = { menu: { label: tr("menu", dict, { name: offer.name }) } };
 
   return (
     <section
@@ -337,7 +336,7 @@ export default function PlanCard({
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
             <PlanStatusBadges offer={offer} dict={dict} />
-            <RowMenu dict={menuDict}>
+            <RowMenu label={tr("menu", dict, { name: offer.name })}>
               <DropdownItem icon={HiPencil} onClick={onEdit}>
                 {tr("edit", dict)}
               </DropdownItem>

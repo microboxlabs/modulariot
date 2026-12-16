@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, DropdownItem, Spinner } from "flowbite-react";
+import { useMemo } from "react";
+import { Badge, Spinner } from "flowbite-react";
 import {
   HiOutlineChartBar,
   HiOutlineDatabase,
@@ -9,7 +10,8 @@ import {
   HiTrash,
 } from "react-icons/hi";
 import { BrandLogo } from "@/features/common/components/brand-logo";
-import CatalogTable from "@/features/common/components/catalog-table";
+import type { BaseTableColumn } from "@/features/common/components/base-table/base-table";
+import { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
@@ -24,16 +26,12 @@ import type {
   IntegrationConnection,
   IntegrationTemplate,
 } from "../integration-config.types";
-import {
-  CARD,
-  CARD_BUTTON,
-  EmptyRow,
-  RowMenu,
-  SUBLINE,
-} from "./integration-row";
+import { IntegrationList } from "./integration-list";
+import { CARD, CARD_BUTTON, RowMenu, SUBLINE } from "./integration-row";
 import { isBigQueryConnection } from "../bigquery-query";
 
 interface ConnectionsListProps {
+  readonly controlled?: ReturnType<typeof useColumnFilterState>;
   readonly connections: readonly IntegrationConnection[];
   /** Resolve each connection's type name and credential label. */
   readonly templates: readonly IntegrationTemplate[];
@@ -54,6 +52,8 @@ interface ConnectionsListProps {
   readonly emptyMessage: string;
   readonly layout: CatalogLayout;
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
 /**
@@ -61,6 +61,7 @@ interface ConnectionsListProps {
  * connection opens it; the kebab tests, edits or deletes it without opening.
  */
 export function ConnectionsList({
+  controlled,
   connections,
   templates,
   credentials,
@@ -75,10 +76,31 @@ export function ConnectionsList({
   emptyMessage,
   layout,
   dict,
+  rootDict,
 }: Readonly<ConnectionsListProps>) {
-  if (connections.length === 0) {
-    return <EmptyRow message={emptyMessage} />;
-  }
+  // The filters and the order are the same in both views: the table has them
+  // in its header, the cards in a card of capsules over them.
+  const localState = useColumnFilterState();
+  const state = controlled ?? localState;
+  const missing = tr("connections.noCredential", dict);
+  const labels = useMemo(
+    () =>
+      new Map(
+        credentials.map(({ id, name }) => [
+          id,
+          name === missing ? `«${name}»` : name,
+        ])
+      ),
+    [credentials, missing]
+  );
+  const columns = useMemo(() => {
+    const ids = new Set(connections.map((row) => row.credentialProfileId));
+    const options = Array.from(ids, (id) => ({
+      value: id ?? "",
+      label: id === null ? missing : (labels.get(id) ?? id),
+    })).sort((a, b) => a.label.localeCompare(b.label));
+    return connectionColumns(dict, options);
+  }, [dict, labels, connections, missing]);
 
   const items = connections.map((connection) => {
     const managed = isPlatformManaged(connection);
@@ -86,9 +108,10 @@ export function ConnectionsList({
       connection,
       typeName: connectionTypeName(connection, templates),
       credentialName:
-        credentials.find(
-          (credential) => credential.id === connection.credentialProfileId
-        )?.name ?? null,
+        connection.credentialProfileId === null
+          ? null
+          : (labels.get(connection.credentialProfileId) ??
+            connection.credentialProfileId),
       actions: {
         onOpen: managed ? onOpenManaged : () => onOpen(connection),
         // A managed connection is tested through the platform's provider, so it stays read-only.
@@ -107,30 +130,20 @@ export function ConnectionsList({
     };
   });
 
-  if (layout === "list") {
-    return (
-      <CatalogTable
-        columns={[
-          tr("list.colConnection", dict),
-          tr("list.colType", dict),
-          tr("list.colStatus", dict),
-          tr("list.colCredential", dict),
-          "",
-        ]}
-      >
-        {items.map((item) => (
-          <ConnectionRow key={item.connection.id} {...item} dict={dict} />
-        ))}
-      </CatalogTable>
-    );
-  }
-
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-      {items.map((item) => (
-        <ConnectionCard key={item.connection.id} {...item} dict={dict} />
-      ))}
-    </div>
+    <IntegrationList
+      label={tr("sections.connections", dict)}
+      columns={columns}
+      rows={items}
+      rowKey={(item) => item.connection.id}
+      dictionary={rootDict}
+      dict={dict}
+      emptyMessage={emptyMessage}
+      layout={layout}
+      state={state}
+    >
+      {(item) => <ConnectionCard {...item} dict={dict} />}
+    </IntegrationList>
   );
 }
 
@@ -200,18 +213,26 @@ function ConnectionCard({
   );
 }
 
-function ConnectionRow({
-  connection,
-  typeName,
-  credentialName,
-  actions,
-  testing,
-  dict,
-}: ConnectionItemProps) {
-  return (
-    <tr className="border-t border-gray-100 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40">
-      <td className="max-w-96 px-4 py-2.5">
-        <div className="flex items-center gap-3">
+type ConnectionItem = Omit<ConnectionItemProps, "dict">;
+
+/**
+ * The columns, each filtered and ordered from its header; the cards have the
+ * same filters in a card over them.
+ */
+function connectionColumns(
+  dict: I18nRecord,
+  options: { value: string; label: string }[]
+): BaseTableColumn<ConnectionItem>[] {
+  return [
+    {
+      key: "name",
+      label: tr("list.colConnection", dict),
+      filter: "search",
+      value: (item) => item.connection.name,
+      searchText: (item) =>
+        `${item.connection.name} ${item.connection.baseUrl}`,
+      render: ({ connection, typeName, actions }) => (
+        <div className="flex max-w-96 items-center gap-3">
           <ConnectionLogo
             connection={connection}
             typeName={typeName}
@@ -222,32 +243,69 @@ function ConnectionRow({
               <button
                 type="button"
                 onClick={actions.onOpen}
-                className="cursor-pointer truncate text-left text-sm font-medium text-gray-900 hover:text-blue-700 dark:text-white dark:hover:text-blue-400"
+                className="block max-w-full cursor-pointer truncate text-left text-gray-900 hover:text-blue-700 hover:underline dark:text-white dark:hover:text-blue-400"
               >
                 {connection.name}
               </button>
             ) : (
-              <span className="truncate text-sm font-medium text-gray-900 dark:text-white">
+              <span className="block truncate text-gray-900 dark:text-white">
                 {connection.name}
               </span>
             )}
             <div className={`${SUBLINE} font-mono`}>{connection.baseUrl}</div>
           </div>
         </div>
-      </td>
-      <td className="px-4 py-2.5">{typeName}</td>
-      <td className="px-4 py-2.5">
+      ),
+    },
+    {
+      key: "type",
+      label: tr("list.colType", dict),
+      filter: "options",
+      value: (item) => item.typeName,
+    },
+    {
+      key: "status",
+      label: tr("list.colStatus", dict),
+      filter: "options",
+      value: (item) =>
+        trDynamic(`status.${connectionState(item.connection)}`, dict),
+      render: ({ connection }) => (
         <StatusBadge connection={connection} dict={dict} />
-        <div className={`${SUBLINE} mt-1`}>{testLine(connection, dict)}</div>
-      </td>
-      <td className="max-w-48 truncate px-4 py-2.5">
-        {credentialName ?? tr("connections.noCredential", dict)}
-      </td>
-      <td className="px-2 py-2.5 text-right">
-        <ConnectionMenu actions={actions} testing={testing} dict={dict} />
-      </td>
-    </tr>
-  );
+      ),
+    },
+    {
+      key: "tested",
+      label: tr("list.colTested", dict),
+      filter: "date",
+      value: (item) => item.connection.lastTestedAt,
+      render: ({ connection }) => testLine(connection, dict),
+    },
+    {
+      key: "credential",
+      options,
+      values: (item) => [item.connection.credentialProfileId ?? ""],
+      label: tr("list.colCredential", dict),
+      filter: "options",
+      value: (item) =>
+        item.credentialName ?? tr("connections.noCredential", dict),
+      render: (item) => (
+        <span className="block max-w-48 truncate">
+          {item.credentialName ?? tr("connections.noCredential", dict)}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: ({ actions, testing }) => (
+        <div className="flex justify-end">
+          <ConnectionMenu actions={actions} testing={testing} dict={dict} />
+        </div>
+      ),
+    },
+  ];
 }
 
 function ConnectionLogo({
@@ -285,34 +343,40 @@ function ConnectionMenu({
     );
   }
   if (!actions.onOpen && !actions.onTest && !actions.onDelete) return null;
+  const items = [
+    {
+      label: tr("common.edit", dict),
+      icon: HiPencil,
+      onClick: actions.onOpen,
+    },
+    {
+      label: tr("connections.test", dict),
+      icon: HiPlay,
+      onClick: actions.onTest,
+    },
+    {
+      label: tr("postgrest.functions", dict),
+      icon: HiOutlineDatabase,
+      onClick: actions.onFunctions,
+    },
+    {
+      label: tr("bigquery.queries", dict),
+      icon: HiOutlineChartBar,
+      onClick: actions.onQueries,
+    },
+    {
+      label: tr("common.delete", dict),
+      icon: HiTrash,
+      onClick: actions.onDelete,
+    },
+  ];
   return (
-    <RowMenu dict={dict}>
-      {actions.onOpen && (
-        <DropdownItem icon={HiPencil} onClick={actions.onOpen}>
-          {tr("common.edit", dict)}
-        </DropdownItem>
+    <RowMenu
+      dict={dict}
+      items={items.flatMap(({ onClick, ...item }) =>
+        onClick ? [{ ...item, onClick }] : []
       )}
-      {actions.onTest && (
-        <DropdownItem icon={HiPlay} onClick={actions.onTest}>
-          {tr("connections.test", dict)}
-        </DropdownItem>
-      )}
-      {actions.onFunctions && (
-        <DropdownItem icon={HiOutlineDatabase} onClick={actions.onFunctions}>
-          {tr("postgrest.functions", dict)}
-        </DropdownItem>
-      )}
-      {actions.onQueries && (
-        <DropdownItem icon={HiOutlineChartBar} onClick={actions.onQueries}>
-          {tr("bigquery.queries", dict)}
-        </DropdownItem>
-      )}
-      {actions.onDelete && (
-        <DropdownItem icon={HiTrash} onClick={actions.onDelete}>
-          {tr("common.delete", dict)}
-        </DropdownItem>
-      )}
-    </RowMenu>
+    />
   );
 }
 

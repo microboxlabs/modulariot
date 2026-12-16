@@ -194,13 +194,13 @@ public class IntegrationOperationInvoker {
         String requestBody = null;
         String recordedBody = null;
         List<String> responseSecrets = List.of();
+        URI url = buildUrl(connection.baseUrl(), operation.path(), combinedParameters);
         if (BODY_METHODS.contains(method)) {
-            CredentialBodySigner.SignedBody signed = signBody(connection, operation, body);
+            CredentialBodySigner.SignedBody signed = signBody(connection, url.getPath(), body);
             requestBody = serialize(signed.body());
             recordedBody = signed.secretFields().isEmpty() ? requestBody : serialize(masked(signed));
             responseSecrets = signed.secretValues();
         }
-        URI url = buildUrl(connection.baseUrl(), operation.path(), combinedParameters);
 
         // The request as it will be recorded for the audit trail: the same call, with every
         // credential masked — auth header values, and any auth query params folded into the
@@ -231,9 +231,10 @@ public class IntegrationOperationInvoker {
                     maxResponseBytes == null
                             ? httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString())
                             : BoundedHttpTransport.send(httpClient, builder.build(), maxResponseBytes, timeout);
+            String loggableBody = redactValues(response.body(), responseSecrets);
             trace(method, recordedUrl, recordedHeaders, response.statusCode(), startedAt,
-                    recordedBody, redactValues(response.body(), responseSecrets), null);
-            return new OperationInvocationResult(response.statusCode(), response.body());
+                    recordedBody, loggableBody, null);
+            return new OperationInvocationResult(response.statusCode(), response.body(), loggableBody);
         } catch (IOException e) {
             trace(method, recordedUrl, recordedHeaders, null, startedAt, recordedBody, null, e.toString());
             throw new OperationInvocationException(
@@ -273,7 +274,7 @@ public class IntegrationOperationInvoker {
 
     /** The body with the fields its credential adds, if a {@link CredentialBodySigner} handles the credential. */
     private CredentialBodySigner.SignedBody signBody(
-            ResolvedConnection connection, IntegrationOperation operation, Object body) {
+            ResolvedConnection connection, String endpointPath, Object body) {
         if (!connection.hasAuth()) {
             return CredentialBodySigner.SignedBody.unsigned(body);
         }
@@ -286,7 +287,7 @@ public class IntegrationOperationInvoker {
                 Map<String, Object> object = new LinkedHashMap<>();
                 fields.forEach((key, value) -> object.put(String.valueOf(key), value));
                 try {
-                    return signer.sign(connection.authContext(), operation.path(), object);
+                    return signer.sign(connection.authContext(), endpointPath, object);
                 } catch (AuthResolutionException e) {
                     throw new OperationInvocationException("Could not sign the request of connection "
                             + connection.connectionId() + ": " + e.getMessage(), e);
@@ -304,7 +305,8 @@ public class IntegrationOperationInvoker {
         String redacted = text;
         for (String secret : secrets) {
             if (secret != null && !secret.isBlank()) {
-                redacted = redacted.replace(secret, REDACTED);
+                redacted = redacted.replace(secret, REDACTED)
+                        .replace(secret.replace("\\", "\\\\").replace("\"", "\\\""), REDACTED);
             }
         }
         return redacted;

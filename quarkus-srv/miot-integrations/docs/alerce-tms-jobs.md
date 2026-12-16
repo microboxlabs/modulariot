@@ -72,6 +72,7 @@ services and gives each expedition its own dedupe key; the dispatch job sends wh
 
 | Piece | Setting |
 | --- | --- |
+| Binding `eventType` | `delivery.expedition_delivered`, no scope |
 | Operation | `POST` to the `enviaOrden` path |
 | Credential | **Alerce Diana Token** (`ALERCE_DIANA_TOKEN`) |
 | Binding fields | `delegacion`, `repartidor`, `datos.expedicion.*`; signer and delegation as literals |
@@ -83,7 +84,7 @@ The Alerce Diana Token credential holds `username` and `organization` (public co
 | Field | Value |
 | --- | --- |
 | `organizacion` | The credential's organization |
-| `token` | MD5 hex of `<delegacion>@<organizacion>#<service>\|<repartidor>\|<seed>`; the service is the last segment of the operation path |
+| `token` | MD5 hex of `<delegacion>@<organizacion>#<service>\|<repartidor>\|<seed>`; the service is the last segment of the request URL path |
 
 The body must be a JSON object with `delegacion` and `repartidor`; they are sent trimmed, as signed. The HTTP
 trace masks the token in the request, and the token, seed and password anywhere in the response.

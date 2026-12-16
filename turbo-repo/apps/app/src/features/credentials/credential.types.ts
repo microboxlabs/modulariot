@@ -697,7 +697,13 @@ export const AlerceDianaTokenCredentialSchema =
 export const AlerceDianaTokenCredentialEditSchema =
   AlerceDianaTokenCredentialSchema.extend({
     password: BasicAuthCredentialEditSchema.shape.password,
-    seed: z.string().optional(),
+    seed: z
+      .string()
+      .refine(
+        (value) => value === "" || value.trim().length > 0,
+        "validation.seedRequired",
+      )
+      .optional(),
   });
 
 export type AlerceDianaTokenFormData = z.infer<

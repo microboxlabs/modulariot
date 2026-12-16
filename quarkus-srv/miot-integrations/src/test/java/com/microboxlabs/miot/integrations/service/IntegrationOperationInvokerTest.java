@@ -301,5 +301,14 @@ class IntegrationOperationInvokerTest {
                 IntegrationOperationInvoker.redactValues("{\"token\":\"abc123\",\"msg\":\"bad s33d\"}",
                         List.of("abc123", "s33d")));
         assertNull(IntegrationOperationInvoker.redactValues(null, List.of("abc123")));
+        assertEquals("{\"echo\":\"<redacted>\"}",
+                IntegrationOperationInvoker.redactValues("{\"echo\":\"a\\\"b\"}", List.of("a\"b")));
+    }
+
+    @Test
+    void theSummaryOfAResultUsesTheMaskedBody() {
+        OperationInvocationResult result = new OperationInvocationResult(400, "bad abc123", "bad <redacted>");
+
+        assertEquals("HTTP 400: bad <redacted>", result.summary());
     }
 }

@@ -40,6 +40,7 @@ import {
 import { isBigQueryConnection } from "../bigquery-query";
 
 interface ConnectionsListProps {
+  readonly controlled?: ReturnType<typeof useColumnFilterState>;
   readonly connections: readonly IntegrationConnection[];
   /** Resolve each connection's type name and credential label. */
   readonly templates: readonly IntegrationTemplate[];
@@ -69,6 +70,7 @@ interface ConnectionsListProps {
  * connection opens it; the kebab tests, edits or deletes it without opening.
  */
 export function ConnectionsList({
+  controlled,
   connections,
   templates,
   credentials,
@@ -87,8 +89,27 @@ export function ConnectionsList({
 }: Readonly<ConnectionsListProps>) {
   // The filters and the order are the same in both views: the table has them
   // in its header, the cards in a card of capsules over them.
-  const state = useColumnFilterState();
-  const columns = useMemo(() => connectionColumns(dict), [dict]);
+  const localState = useColumnFilterState();
+  const state = controlled ?? localState;
+  const missing = tr("connections.noCredential", dict);
+  const labels = useMemo(
+    () =>
+      new Map(
+        credentials.map(({ id, name }) => [
+          id,
+          name === missing ? `«${name}»` : name,
+        ])
+      ),
+    [credentials, missing]
+  );
+  const columns = useMemo(() => {
+    const ids = new Set(connections.map((row) => row.credentialProfileId));
+    const options = Array.from(ids, (id) => ({
+      value: id ?? "",
+      label: id === null ? missing : (labels.get(id) ?? id),
+    })).sort((a, b) => a.label.localeCompare(b.label));
+    return connectionColumns(dict, options);
+  }, [dict, labels, connections, missing]);
 
   const items = connections.map((connection) => {
     const managed = isPlatformManaged(connection);
@@ -96,9 +117,10 @@ export function ConnectionsList({
       connection,
       typeName: connectionTypeName(connection, templates),
       credentialName:
-        credentials.find(
-          (credential) => credential.id === connection.credentialProfileId
-        )?.name ?? null,
+        connection.credentialProfileId === null
+          ? null
+          : (labels.get(connection.credentialProfileId) ??
+            connection.credentialProfileId),
       actions: {
         onOpen: managed ? onOpenManaged : () => onOpen(connection),
         // A managed connection is tested through the platform's provider, so it stays read-only.
@@ -227,15 +249,17 @@ type ConnectionItem = Omit<ConnectionItemProps, "dict">;
  * same filters in a card over them.
  */
 function connectionColumns(
-  dict: I18nRecord
+  dict: I18nRecord,
+  options: { value: string; label: string }[]
 ): BaseTableColumn<ConnectionItem>[] {
   return [
     {
       key: "name",
       label: tr("list.colConnection", dict),
       filter: "search",
-      // The name orders; the search also finds the URL.
-      value: (item) => `${item.connection.name} ${item.connection.baseUrl}`,
+      value: (item) => item.connection.name,
+      searchText: (item) =>
+        `${item.connection.name} ${item.connection.baseUrl}`,
       render: ({ connection, typeName, actions }) => (
         <div className="flex max-w-96 items-center gap-3">
           <ConnectionLogo
@@ -275,14 +299,20 @@ function connectionColumns(
       value: (item) =>
         trDynamic(`status.${connectionState(item.connection)}`, dict),
       render: ({ connection }) => (
-        <div>
-          <StatusBadge connection={connection} dict={dict} />
-          <div className={`${SUBLINE} mt-1`}>{testLine(connection, dict)}</div>
-        </div>
+        <StatusBadge connection={connection} dict={dict} />
       ),
     },
     {
+      key: "tested",
+      label: tr("list.colTested", dict),
+      filter: "date",
+      value: (item) => item.connection.lastTestedAt,
+      render: ({ connection }) => testLine(connection, dict),
+    },
+    {
       key: "credential",
+      options,
+      values: (item) => [item.connection.credentialProfileId ?? ""],
       label: tr("list.colCredential", dict),
       filter: "options",
       value: (item) =>

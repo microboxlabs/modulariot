@@ -2914,6 +2914,7 @@
           "colType": "Type",
           "colEnvironment": "Environment",
           "colUsedBy": "Used by",
+          "colCreated": "Created",
           "colUpdated": "Updated",
           "usedByCount": "Used by {count}",
           "unused": "Not used yet",
@@ -6219,6 +6220,7 @@
       },
       "list": {
         "loading": "Loading connections…",
+        "colTested": "Last test",
         "colConnection": "Connection",
         "colType": "Type",
         "colStatus": "Status",

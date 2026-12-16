@@ -57,6 +57,7 @@ export interface BaseTableColumn<T> {
    * `render`: the text as shown, a number, or an ISO date.
    */
   readonly value: (row: T) => CellValue;
+  readonly searchText?: (row: T) => string;
   /** The cell's content, when it is more than its value: a unit, a link, a button. */
   readonly render?: (row: T) => ReactNode;
   /**

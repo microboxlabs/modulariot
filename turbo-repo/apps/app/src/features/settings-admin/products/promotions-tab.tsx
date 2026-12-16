@@ -7,8 +7,8 @@ import { twMerge } from "tailwind-merge";
 import {
   CARD,
   CARD_BUTTON,
-  RowMenu,
 } from "@/features/integration-config/components/integration-row";
+import { RowMenu } from "./product-row-menu";
 import { toast } from "sonner";
 import CatalogTable from "@/features/common/components/catalog-table";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
@@ -316,11 +316,7 @@ function CouponsList({
             </div>
             {state(coupon)}
             <div className="relative shrink-0">
-              <RowMenu
-                dict={{
-                  menu: { label: tr("menu", dict, { name: coupon.name }) },
-                }}
-              >
+              <RowMenu label={tr("menu", dict, { name: coupon.name })}>
                 <DropdownItem
                   icon={HiOutlineTicket}
                   onClick={() => actions.onOpen(coupon)}

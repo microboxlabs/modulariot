@@ -21,6 +21,7 @@ export default async function ServiceAccountRoute({
     <RouteGuard path="/users/settings/team">
       <ServiceAccountPage
         dict={userSettings}
+        rootDict={dictionary as unknown as I18nRecord}
         lang={lang}
         accountId={decodeURIComponent(accountId)}
       />

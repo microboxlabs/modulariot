@@ -2435,6 +2435,7 @@
         "saveFailed": "Could not save the change.",
         "colName": "Name",
         "colEmail": "Email",
+        "colMember": "Member",
         "colRole": "Role",
         "colAccess": "Access",
         "colJoined": "Member since",

@@ -61,6 +61,7 @@ const data = vi.hoisted(() => {
       createdAt: "2026-01-01T00:00:00Z",
     },
   ];
+  teams.push({ ...teams[0], id: "t2", name: "Day shift", members: [] });
   const permissions: CatalogPermission[] = [
     {
       key: "tower:read",
@@ -118,6 +119,7 @@ vi.mock("next-auth/react", () => ({
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useParams: () => ({ lang: "en" }),
 }));
 vi.mock("@/features/common/components/Breadcrumb/Breadcrumb", () => ({
   Breadcrumb: () => null,
@@ -157,6 +159,8 @@ vi.mock("./team-api", () => ({
   deleteTeam: vi.fn(),
 }));
 
+import { hasMemberBar } from "./team-toolbar";
+import { NO_MEMBER_FILTERS } from "./team-filters";
 import TeamPageContent from "./team-page-content";
 
 function renderPage(lang = "en") {
@@ -172,7 +176,12 @@ function renderPage(lang = "en") {
 
 function shownNames() {
   const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
-  return rows.map((row) => within(row).getAllByRole("cell")[0].textContent);
+  // The first cell has the name over the email; the name is the bold line.
+  return rows.map(
+    (row) =>
+      within(row).getAllByRole("cell")[0].querySelector(".font-medium")
+        ?.textContent
+  );
 }
 
 /** Opens a filter badge and picks one option, as a user would. */
@@ -188,6 +197,10 @@ beforeEach(() => {
   data.catalogError = null;
   data.accessError = null;
 });
+
+/** The member column's search: it finds a name or an email. */
+const memberSearch = () =>
+  screen.getByRole("searchbox", { name: "Search by member" });
 
 describe("TeamPageContent members filters", () => {
   it("reports a root-access failure and hides management actions", () => {
@@ -212,33 +225,48 @@ describe("TeamPageContent members filters", () => {
     expect(screen.getByText("Read trips")).toBeInTheDocument();
   });
 
-  it("lists every member with the total count", () => {
+  it("lists every member", () => {
     renderPage();
     expect(shownNames()).toEqual([
-      "Member AlphaYou",
+      "Member Alpha",
       "Member Beta",
       "Member Gamma",
     ]);
-    expect(screen.getByText("3 of 3")).toBeInTheDocument();
+    expect(screen.getByText("You")).toBeInTheDocument();
+    expect(screen.queryByText("3 of 3")).toBeNull();
   });
 
-  it("searches by name", async () => {
+  it("searches by name or email from the column's header", async () => {
     renderPage();
-    await userEvent.type(
-      screen.getByRole("searchbox", { name: "Search by name or email" }),
-      "beta"
-    );
+    await userEvent.type(memberSearch(), "beta");
     expect(shownNames()).toEqual(["Member Beta"]);
-    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    await userEvent.clear(memberSearch());
+    await userEvent.type(memberSearch(), "u2@");
+    expect(shownNames()).toEqual(["Member Beta"]);
   });
 
-  it("filters by module role and team together, then clears", async () => {
+  it("keeps exact module role selection in the bar", () => {
+    renderPage();
+    for (const name of ["Search by name or email"]) {
+      expect(screen.queryByRole("searchbox", { name })).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: "Base role" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Module role" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Team" })).toBeInTheDocument();
+  });
+
+  it("filters by the selected module role", async () => {
     renderPage();
     await pick("Module role", "Tower operator");
     expect(shownNames()).toEqual(["Member Beta", "Member Gamma"]);
-    await pick("Team", "Night shift");
-    expect(shownNames()).toEqual(["Member Gamma"]);
+  });
 
+  it("filters by team from the bar, then clears", async () => {
+    renderPage();
+    await pick("Team", "Night shift");
+    expect(shownNames()).toEqual(["Member Alpha", "Member Gamma"]);
     await userEvent.click(
       screen.getByRole("button", { name: "Clear filters" })
     );
@@ -251,21 +279,11 @@ describe("TeamPageContent members filters", () => {
     expect(shownNames()).toEqual(["Member Gamma"]);
   });
 
-  it("says nothing matches and offers to clear", async () => {
+  it("says nothing matches, keeping the table's columns", async () => {
     renderPage();
-    await userEvent.type(
-      screen.getByRole("searchbox", { name: "Search by name or email" }),
-      "nobody"
-    );
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(
-      screen.getByText("No results match the filters.")
-    ).toBeInTheDocument();
-    expect(screen.getByText("0 of 3")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getAllByRole("button", { name: "Clear filters" })[1]
-    );
-    expect(shownNames()).toHaveLength(3);
+    await userEvent.type(memberSearch(), "nobody");
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByText("No row matches the filters")).toBeInTheDocument();
   });
 
   it("hides a filter with a single option", () => {
@@ -276,78 +294,66 @@ describe("TeamPageContent members filters", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("searches by email and clears the search", async () => {
+  it("keeps the bar's filters when switching tabs", async () => {
     renderPage();
-    await userEvent.type(screen.getByRole("searchbox"), "u2@");
-    expect(shownNames()).toEqual(["Member Beta"]);
-    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
-    expect(shownNames()).toHaveLength(3);
-  });
-
-  it("filters by base role and source together", async () => {
-    data.members[1].source = "ALFRESCO";
-    renderPage();
-    await pick("Source", "Alfresco");
-    await pick("Base role", "Admin");
-    expect(shownNames()).toEqual(["Member Beta"]);
-    expect(screen.getByText("1 of 3")).toBeInTheDocument();
-  });
-
-  it("keeps member filters when switching tabs", async () => {
-    renderPage();
-    await userEvent.type(screen.getByRole("searchbox"), "beta");
+    await pick("Team", "Night shift");
     await userEvent.click(screen.getByRole("button", { name: "Teams" }));
     await userEvent.click(screen.getByRole("button", { name: "Members" }));
-    expect(shownNames()).toEqual(["Member Beta"]);
-    expect(screen.getByRole("searchbox")).toHaveValue("beta");
+    expect(shownNames()).toEqual(["Member Alpha", "Member Gamma"]);
   });
+});
 
-  it("localizes search actions and counts in Spanish", async () => {
-    renderPage("es");
-    await userEvent.type(screen.getByRole("searchbox"), "u2@");
-    expect(screen.getByText("1 de 3")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Limpiar búsqueda" })
+describe("TeamPageContent members bar", () => {
+  it("keeps Clear filters available after the last team disappears", () => {
+    const options = {
+      baseRoles: [],
+      roles: [],
+      statuses: [],
+      sources: [],
+      teams: [],
+    };
+    expect(hasMemberBar(options, NO_MEMBER_FILTERS)).toBe(false);
+    expect(hasMemberBar(options, { ...NO_MEMBER_FILTERS, teams: ["t1"] })).toBe(
+      true
     );
-    expect(screen.getByText("3 de 3")).toBeInTheDocument();
   });
 });
 
 describe("TeamPageContent other tab searches", () => {
   it.each([
-    [
-      "Invitations",
-      "alpha@",
-      "alpha@example.test",
-      "beta@example.test",
-      "1 of 2",
-    ],
-    ["Teams", "night", "Night shift", null, "1 of 1"],
-    ["API keys", "alpha", "Account alpha", "Account beta", "1 of 2"],
-    ["Roles", "tower", "Read tower", "Read trips", "1 of 2"],
+    ["Invitations", "alpha@example.test", "beta@example.test"],
+    ["Teams", "Night shift", "Day shift"],
+    ["API keys", "Account alpha", "Account beta"],
   ])(
-    "searches the %s tab and shows a no-match state",
-    async (tab, query, match, excluded, count) => {
+    "searches the %s tab from its headers alone",
+    async (tab, match, other) => {
       renderPage();
       await userEvent.click(screen.getByRole("button", { name: tab }));
-      await userEvent.type(screen.getByRole("searchbox"), query);
+      const boxes = screen.queryAllByRole("searchbox");
+      expect(screen.getByText(other)).toBeInTheDocument();
+      await userEvent.type(boxes[0], match);
+      expect(screen.getByText(match)).toBeInTheDocument();
+      expect(screen.queryByText(other)).toBeNull();
+      await userEvent.type(boxes[0], "xyz");
       expect(
-        within(screen.getByRole("table")).getByText(match)
+        screen.getByText("No row matches the filters")
       ).toBeInTheDocument();
-      if (excluded)
-        expect(screen.queryByText(excluded)).not.toBeInTheDocument();
-      expect(screen.getByText(count)).toBeInTheDocument();
-      await userEvent.type(screen.getByRole("searchbox"), "zzz");
-      expect(screen.queryByRole("table")).not.toBeInTheDocument();
-      expect(
-        screen.getByText("No results match the filters.")
-      ).toBeInTheDocument();
-      await userEvent.click(
-        screen.getByRole("button", { name: "Clear search" })
-      );
-      expect(screen.getByRole("table")).toBeInTheDocument();
+      expect(boxes.some((box) => box.id.startsWith("team-"))).toBe(false);
     }
   );
+
+  it("searches the Roles tab's permissions from the bar", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Roles" }));
+    const box = screen
+      .getAllByRole("searchbox")
+      .find((element) => element.id === "team-permission-search");
+    if (!box) throw new Error("No permission search");
+    await userEvent.type(box, "tower");
+    expect(screen.getByText("Read tower")).toBeInTheDocument();
+    expect(screen.queryByText("Read trips")).not.toBeInTheDocument();
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+  });
 
   it("hides API keys without its permission", () => {
     data.canManageKeys = false;

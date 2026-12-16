@@ -25,7 +25,11 @@ export default async function HarnessSettingsPage({ params }: ParamsWithLang) {
 
   return (
     <RouteGuard path="/users/settings/harness">
-      <HarnessPageContent dict={userSettings} lang={lang} />
+      <HarnessPageContent
+        dict={userSettings}
+        rootDict={dictionary as unknown as I18nRecord}
+        lang={lang}
+      />
     </RouteGuard>
   );
 }

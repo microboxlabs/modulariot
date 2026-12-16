@@ -19,6 +19,8 @@ interface TeamRolesTabProps {
   readonly can?: (permission: string) => boolean;
   readonly lang: string;
   readonly d: I18nRecord;
+  /** The whole dictionary, for the tables' own words. */
+  readonly rootDict: I18nRecord;
 }
 
 const NO_PERMISSION = () => false;
@@ -34,6 +36,7 @@ export function TeamRolesTab({
   can = NO_PERMISSION,
   lang,
   d,
+  rootDict,
 }: TeamRolesTabProps) {
   return (
     <div className="flex flex-col gap-6">
@@ -43,6 +46,7 @@ export function TeamRolesTab({
         can={can}
         lang={lang}
         d={d}
+        rootDict={rootDict}
       />
       <RolesMatrix catalog={catalog} query={query} lang={lang} d={d} />
     </div>

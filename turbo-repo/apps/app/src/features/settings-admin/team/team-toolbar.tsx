@@ -33,28 +33,19 @@ export interface MemberFilterOptions {
 
 type ListKey = Exclude<keyof MemberFilters, "query">;
 
-const LIST_KEYS: readonly ListKey[] = [
-  "baseRoles",
-  "roles",
-  "statuses",
-  "sources",
-  "teams",
-];
+const LIST_KEYS: readonly ListKey[] = ["roles", "statuses", "sources", "teams"];
 
 /**
  * Status and source come from the members themselves: with one value they
  * would not narrow anything, so they need two to show.
  */
-const MIN_OPTIONS: Record<ListKey, number> = {
-  baseRoles: 1,
-  roles: 1,
+const MIN_OPTIONS: Partial<Record<ListKey, number>> = {
   statuses: 2,
   sources: 2,
   teams: 1,
 };
 
-const LABEL_KEYS: Record<ListKey, string> = {
-  baseRoles: "filterBaseRole",
+const LABEL_KEYS: Partial<Record<ListKey, string>> = {
   roles: "filterModuleRole",
   statuses: "filterStatus",
   sources: "filterSource",
@@ -94,7 +85,7 @@ export function ShownCount({
   );
 }
 
-/** The search box of the Invitations, Teams and API keys tabs, with the count. */
+/** The Roles tab's search over its permissions grid, with the count. */
 export function TeamSearchToolbar({
   id,
   query,
@@ -126,25 +117,30 @@ export function TeamSearchToolbar({
   );
 }
 
-/**
- * The Members tab filter strip: search over name and email, a multi-select
- * badge per filter, the shown count and a clear action. Same parts as the
- * platform usage toolbars.
- */
+/** The Members filters with something to pick, which the bar shows. */
+function offeredKeys(options: MemberFilterOptions): ListKey[] {
+  return LIST_KEYS.filter(
+    (key) => options[key].length >= (MIN_OPTIONS[key] ?? 1)
+  );
+}
+
+export function hasMemberBar(
+  options: MemberFilterOptions,
+  filters: MemberFilters
+): boolean {
+  return isFilteringMembers(filters) || offeredKeys(options).length > 0;
+}
+
 export function TeamMembersToolbar({
   filters,
   onFiltersChange,
   options,
-  shown,
-  total,
   d,
   rootDict,
 }: Readonly<{
   filters: MemberFilters;
   onFiltersChange: (filters: MemberFilters) => void;
   options: MemberFilterOptions;
-  shown: number;
-  total: number;
   d: I18nRecord;
   rootDict: I18nRecord;
 }>) {
@@ -152,29 +148,20 @@ export function TeamMembersToolbar({
     onFiltersChange({ ...filters, [key]: values });
   return (
     <>
-      <FilterSearchField
-        id="team-member-search"
-        value={filters.query}
-        placeholder={tr("searchMembers", d)}
-        clearLabel={tr("clearSearch", d)}
-        onChange={(query) => onFiltersChange({ ...filters, query })}
-      />
-      {LIST_KEYS.filter((key) => options[key].length >= MIN_OPTIONS[key]).map(
-        (key) => (
-          <SelectFilterBadge
-            key={key}
-            filter={selectFilter(
-              key,
-              trDynamic(LABEL_KEYS[key], d),
-              options[key]
-            )}
-            values={[...filters[key]]}
-            onApply={(values) => set(key, values)}
-            onClear={() => set(key, [])}
-            dictionary={rootDict}
-          />
-        )
-      )}
+      {offeredKeys(options).map((key) => (
+        <SelectFilterBadge
+          key={key}
+          filter={selectFilter(
+            key,
+            trDynamic(LABEL_KEYS[key] ?? "", d),
+            options[key]
+          )}
+          values={[...filters[key]]}
+          onApply={(values) => set(key, values)}
+          onClear={() => set(key, [])}
+          dictionary={rootDict}
+        />
+      ))}
       {isFilteringMembers(filters) && (
         <Button
           size="xs"
@@ -184,7 +171,6 @@ export function TeamMembersToolbar({
           {tr("clearFilters", d)}
         </Button>
       )}
-      <ShownCount shown={shown} total={total} d={d} />
     </>
   );
 }

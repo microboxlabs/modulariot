@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   HiOutlineClock,
   HiOutlineOfficeBuilding,
   HiOutlinePhone,
 } from "react-icons/hi";
+import type { BaseTableColumn } from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
-import { tr } from "@/features/i18n/tr.service";
+import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { formatUsd } from "@/features/metered-usage/usage-view";
 import {
   parseMonthlyMinutes,
@@ -24,13 +25,9 @@ import UsageQuotaModal, {
   useUsageQuotaEditor,
   type UsageQuotaTarget,
 } from "./usage-quota-modal";
-import UsageTenantsTable, {
-  UsageTenantKpi,
-  UsageTenantTableRow,
-} from "./usage-tenants-table";
+import UsageTenantsTable, { UsageTenantKpi } from "./usage-tenants-table";
 import {
   isFiltering,
-  pageOf,
   switcherOrgs,
   type UsageSort,
 } from "./usage-tenants-view";
@@ -39,6 +36,8 @@ import { usePlatformOrganizations } from "./use-platform-organizations";
 
 interface TelephonyTenantsSectionProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
   readonly lang: string;
   /** Set in the page's filter strip. */
   readonly filters: TelephonyFilters;
@@ -51,11 +50,12 @@ interface TelephonyTenantsSectionProps {
 
 /**
  * Every organization on the platform's telephony line in a month: totals, a
- * filtered, paged table of minutes against the quota, and a modal to give or
+ * filtered table of minutes against the quota, and a modal to give or
  * change an organization's minutes. Same parts as geocoding's Organizaciones.
  */
 export default function TelephonyTenantsSection({
   dict,
+  rootDict,
   lang,
   filters,
   sort,
@@ -63,7 +63,6 @@ export default function TelephonyTenantsSection({
   assigning,
   onAssignDone,
 }: TelephonyTenantsSectionProps) {
-  const [page, setPage] = useState(1);
   const editor = useUsageQuotaEditor<UsageQuotaTarget & { tenantCode: string }>(
     assigning,
     onAssignDone
@@ -87,7 +86,6 @@ export default function TelephonyTenantsSection({
     () => visibleTelephonyRows(rows, filters, sort),
     [rows, filters, sort]
   );
-  const current = pageOf(shown, page);
   const orgs = useMemo(() => switcherOrgs(organizations), [organizations]);
   const ownMinutes = useMemo(() => {
     const assigned = new Set(
@@ -98,8 +96,6 @@ export default function TelephonyTenantsSection({
     }
     return assigned;
   }, [rows, organizations]);
-
-  useEffect(() => setPage(1), [filters, sort, month]);
 
   const numbers = new Intl.NumberFormat(lang);
 
@@ -136,47 +132,26 @@ export default function TelephonyTenantsSection({
           total: totals.chargeUsd,
           providerCost: totals.providerCostUsd,
         }}
-        columnKeys={[
-          "organization",
-          "quota",
-          "calls",
-          "pending",
-          "providerCost",
-          "charge",
-          "",
-        ]}
+        columns={telephonyColumns(lang, dict)}
         isLoading={isLoading}
         failed={error !== null}
         filtering={isFiltering(filters)}
-        rows={current.rows}
-        pages={current.pages}
-        page={page}
-        onPage={setPage}
-        total={shown.length}
+        rows={shown}
+        alertPct={TELEPHONY_ALERT_PCT}
+        quotaWithoutSubscription
+        rowKey={(row) => row.tenantCode}
+        onEdit={(row) =>
+          editor.open({
+            slug: row.slug,
+            tenantCode: row.tenantCode,
+            name: row.displayName,
+            ownQuota: row.ownQuota,
+          })
+        }
         dict={dict}
+        rootDict={rootDict}
         lang={lang}
-      >
-        {current.rows.map((row) => (
-          <UsageTenantTableRow
-            key={row.tenantCode}
-            row={row}
-            alertPct={TELEPHONY_ALERT_PCT}
-            quotaWithoutSubscription
-            lang={lang}
-            dict={dict}
-            onEdit={() =>
-              editor.open({
-                slug: row.slug,
-                tenantCode: row.tenantCode,
-                name: row.displayName,
-                ownQuota: row.ownQuota,
-              })
-            }
-          >
-            <TelephonyCells row={row} lang={lang} />
-          </UsageTenantTableRow>
-        ))}
-      </UsageTenantsTable>
+      />
 
       <UsageQuotaModal<number | null>
         show={editor.show}
@@ -206,18 +181,37 @@ export default function TelephonyTenantsSection({
   );
 }
 
-function TelephonyCells({
-  row,
-  lang,
-}: Readonly<{ row: TelephonyTenantRow; lang: string }>) {
-  return (
-    <>
-      <td className="px-4 py-2.5">{row.calls.toLocaleString(lang)}</td>
-      <td className="px-4 py-2.5">{row.pending.toLocaleString(lang)}</td>
-      <td className="px-4 py-2.5">{formatUsd(row.providerCostUsd, lang)}</td>
-      <td className="px-4 py-2.5">
-        {row.chargeUsd === null ? "—" : formatUsd(row.chargeUsd, lang)}
-      </td>
-    </>
-  );
+/** Telephony's own columns: calls, pending, cost and charge. */
+function telephonyColumns(
+  lang: string,
+  dict: I18nRecord
+): BaseTableColumn<TelephonyTenantRow>[] {
+  const label = (key: string) => trDynamic(`columns.${key}`, dict);
+  return [
+    {
+      key: "calls",
+      label: label("calls"),
+      value: (row) => row.calls,
+      render: (row) => row.calls.toLocaleString(lang),
+    },
+    {
+      key: "pending",
+      label: label("pending"),
+      value: (row) => row.pending,
+      render: (row) => row.pending.toLocaleString(lang),
+    },
+    {
+      key: "providerCost",
+      label: label("providerCost"),
+      value: (row) => row.providerCostUsd,
+      render: (row) => formatUsd(row.providerCostUsd, lang),
+    },
+    {
+      key: "charge",
+      label: label("charge"),
+      value: (row) => row.chargeUsd,
+      render: (row) =>
+        row.chargeUsd === null ? "—" : formatUsd(row.chargeUsd, lang),
+    },
+  ];
 }

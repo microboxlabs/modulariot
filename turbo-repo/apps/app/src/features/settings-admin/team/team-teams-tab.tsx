@@ -3,20 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Alert, Badge, Button, Spinner } from "flowbite-react";
+import { Alert, Badge, Button } from "flowbite-react";
 import { HiOutlineKey, HiOutlineTrash, HiPlus } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { deleteTeam, useTeams } from "./team-api";
 import { TeamFormModal } from "./team-form-modal";
 import { filterTeams } from "./team-filters";
-import { labelOf, memberLabels } from "./team-model";
-import { NoMatches } from "./team-members-tab";
+import { memberLabels } from "./team-model";
+import { roleNames, RoleBadges } from "./team-members-tab";
 import type { CatalogRole, Team, TeamMember } from "./team.types";
-
-const CELL = "px-4 py-3 align-middle";
-const HEAD = "px-4 py-3 text-left text-xs font-medium uppercase text-gray-500";
 
 export interface TeamsPermissions {
   /** teams:manage: create, rename, delete and set members. */
@@ -32,71 +32,82 @@ function teamPath(lang: string, id: string) {
 /** Members named in a row before the rest are counted. */
 const SHOWN_MEMBERS = 3;
 
-interface TeamRowProps {
-  readonly team: Team;
-  readonly members: TeamMember[];
-  readonly roles: CatalogRole[];
-  readonly allowed: TeamsPermissions;
-  readonly lang: string;
-  readonly d: I18nRecord;
-  readonly onDelete: (team: Team) => void;
-}
-
-function TeamRow({
-  team,
+function teamColumns({
   members,
   roles,
   allowed,
   lang,
   d,
   onDelete,
-}: TeamRowProps) {
-  const labels = memberLabels(team.members, members);
-  const hidden = labels.length - SHOWN_MEMBERS;
-  return (
-    <tr className="border-b border-gray-100 dark:border-gray-800">
-      <td className={CELL}>
-        <div className="font-medium text-gray-900 dark:text-white">
-          {team.name}
-        </div>
-        {team.description && (
-          <div className="text-xs text-gray-500 dark:text-gray-400">
-            {team.description}
+}: Readonly<{
+  members: TeamMember[];
+  roles: CatalogRole[];
+  allowed: TeamsPermissions;
+  lang: string;
+  d: I18nRecord;
+  onDelete: (team: Team) => void;
+}>): BaseTableColumn<Team>[] {
+  return [
+    {
+      key: "name",
+      label: tr("colName", d),
+      filter: "search",
+      value: (team) => team.name,
+      render: (team) => (
+        <div>
+          <div className="font-medium text-gray-900 dark:text-white">
+            {team.name}
           </div>
-        )}
-      </td>
-      <td className={CELL}>
-        <div className="flex flex-wrap items-center gap-1">
-          {labels.length === 0 && (
-            <span className="text-xs text-gray-400">{tr("noMembers", d)}</span>
-          )}
-          {labels.slice(0, SHOWN_MEMBERS).map((label) => (
-            <Badge key={label} color="gray">
-              {label}
-            </Badge>
-          ))}
-          {hidden > 0 && (
-            <span className="text-xs text-gray-500">+{hidden}</span>
+          {team.description && (
+            <div className="text-xs text-gray-500 dark:text-gray-400">
+              {team.description}
+            </div>
           )}
         </div>
-      </td>
-      <td className={CELL}>
-        <div className="flex flex-wrap gap-1">
-          {team.roles.length === 0 && (
-            <span className="text-xs text-gray-400">{tr("noAccess", d)}</span>
-          )}
-          {team.roles.map((key) => (
-            <Badge key={key} color="gray">
-              {labelOf(
-                roles.find((r) => r.key === key),
-                lang,
-                key
-              )}
-            </Badge>
-          ))}
-        </div>
-      </td>
-      <td className={`${CELL} text-right`}>
+      ),
+    },
+    {
+      key: "members",
+      label: tr("tabMembers", d),
+      filter: "search",
+      value: (team) => memberLabels(team.members, members).join(", "),
+      render: (team) => {
+        const labels = memberLabels(team.members, members);
+        const hidden = labels.length - SHOWN_MEMBERS;
+        return (
+          <div className="flex flex-wrap items-center gap-1">
+            {labels.length === 0 && (
+              <span className="text-xs text-gray-400">
+                {tr("noMembers", d)}
+              </span>
+            )}
+            {labels.slice(0, SHOWN_MEMBERS).map((label) => (
+              <Badge key={label} color="gray">
+                {label}
+              </Badge>
+            ))}
+            {hidden > 0 && (
+              <span className="text-xs text-gray-500">+{hidden}</span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: "access",
+      label: tr("colAccess", d),
+      filter: "search",
+      value: (team) => roleNames(team.roles, roles, lang),
+      render: (team) => (
+        <RoleBadges keys={team.roles} roles={roles} lang={lang} d={d} />
+      ),
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (team) => (
         <div className="flex justify-end gap-1">
           <Button
             size="xs"
@@ -122,9 +133,9 @@ function TeamRow({
             </Button>
           )}
         </div>
-      </td>
-    </tr>
-  );
+      ),
+    },
+  ];
 }
 
 interface TeamTeamsTabProps {
@@ -135,6 +146,8 @@ interface TeamTeamsTabProps {
   readonly allowed: TeamsPermissions;
   readonly lang: string;
   readonly d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
 /** The organization's teams, their members and the roles they hold. */
@@ -145,6 +158,7 @@ export function TeamTeamsTab({
   allowed,
   lang,
   d,
+  rootDict,
 }: TeamTeamsTabProps) {
   const teams = useTeams(true);
   const router = useRouter();
@@ -192,40 +206,24 @@ export function TeamTeamsTab({
         </Alert>
       )}
       {teams.error && <Alert color="gray">{tr("loadFailed", d)}</Alert>}
-      {teams.isLoading && <Spinner className="mx-auto" />}
-      {all.length > 0 && list.length === 0 && <NoMatches d={d} />}
-      {teams.data && all.length === 0 && (
-        <p className="py-10 text-center text-sm text-gray-500">
-          {tr("noTeams", d)}
-        </p>
-      )}
-      {list.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-800">
-              <tr>
-                <th className={HEAD}>{tr("colName", d)}</th>
-                <th className={HEAD}>{tr("tabMembers", d)}</th>
-                <th className={HEAD}>{tr("colAccess", d)}</th>
-                <th className={`${HEAD} text-right`}>{tr("colActions", d)}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((team) => (
-                <TeamRow
-                  key={team.id}
-                  team={team}
-                  members={members}
-                  roles={roles}
-                  allowed={allowed}
-                  lang={lang}
-                  d={d}
-                  onDelete={setDeleting}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {(!teams.error || teams.data) && (
+        <BaseTable
+          label={tr("tabTeams", d)}
+          columns={teamColumns({
+            members,
+            roles,
+            allowed,
+            lang,
+            d,
+            onDelete: setDeleting,
+          })}
+          rows={list}
+          rowKey={(team) => team.id}
+          dictionary={rootDict}
+          striped
+          loading={teams.isLoading}
+          emptyLabel={all.length === 0 ? tr("noTeams", d) : tr("noMatches", d)}
+        />
       )}
 
       <TeamFormModal

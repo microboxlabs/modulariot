@@ -75,7 +75,7 @@ export default function OrgSearchPicker({
       </div>
       <ComboboxOptions
         anchor="bottom start"
-        className="z-[60] max-h-80 w-[var(--input-width)] overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg [--anchor-gap:4px] empty:invisible dark:border-gray-600 dark:bg-gray-700"
+        className="z-[1000] max-h-80 w-[var(--input-width)] overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg [--anchor-gap:4px] empty:invisible dark:border-gray-600 dark:bg-gray-700"
       >
         {matches.slice(0, SHOWN).map((org) => {
           const blocked = blockedReason?.(org) ?? null;

@@ -161,6 +161,112 @@ class DriverContactSyncTest {
     }
 
     @Test
+    void aPhoneChangedInFleetAfterTheContactsLastEditReplacesIt() {
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        Contact before = contact("111111111");
+        assertEquals("+56982587276", before.phone());
+
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, before.updatedAt().plusSeconds(1), "9 2253 8237");
+        var counts = sync().run().get(TENANT);
+
+        Contact after = contact("111111111");
+        assertEquals(1, counts.replaced);
+        assertEquals(0, counts.filled);
+        assertEquals("+56922538237", after.phone());
+        assertEquals(new ContactChannels("+56922538237", "+56922538237", null, null, null), after.channels());
+        AuditEvent updated = audit().stream().filter(e -> e.action().equals("contact.updated")).findFirst()
+                .orElseThrow();
+        assertEquals(List.of("phone"), updated.details().get("replaced"));
+    }
+
+    @Test
+    void aPhoneAPersonCorrectedStaysWhenAnotherFleetFieldChanges() {
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        Contact c = contact("111111111");
+        contacts.updateIfUnchanged(new Contact(c.id(), c.tenantCode(), c.name(), c.role(), "+56922538237",
+                c.methods(), c.active(), c.notes(), c.createdBy(), c.createdAt(), null, c.nationalId(),
+                c.nationalIdType(), c.company(), c.position(),
+                new ContactChannels("+56922538237", "+56922538237", null, null, null), c.tags(), c.memberUserId(),
+                c.provisional(), c.companyRut(), c.companyTaxIdType()), c.updatedAt()).orElseThrow();
+
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, contact("111111111").updatedAt().plusSeconds(1));
+        var counts = sync().run().get(TENANT);
+
+        assertEquals(0, counts.replaced);
+        assertEquals("+56922538237", contact("111111111").phone(), "the fleet phone did not change");
+    }
+
+    @Test
+    void aPhoneFleetHadBeforeIsReplacedEvenWhenTheContactWasWrittenLater() {
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        assertEquals("+56982587276", contact("111111111").phone());
+
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, T.plusSeconds(100), "922538237");
+        var counts = sync().run().get(TENANT);
+
+        assertEquals(1, counts.replaced, "the contact's number came from fleet, so the sync wrote it");
+        assertEquals("+56922538237", contact("111111111").phone());
+    }
+
+    @Test
+    void aPersonWhoSetsBackAPhoneFleetHadBeforeKeepsIt() {
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, T.plusSeconds(100), "922538237");
+        sync().run();
+        assertEquals("+56922538237", contact("111111111").phone());
+
+        Contact c = contact("111111111");
+        contacts.updateIfUnchanged(new Contact(c.id(), c.tenantCode(), c.name(), c.role(), "+56982587276",
+                c.methods(), c.active(), c.notes(), c.createdBy(), c.createdAt(), null, c.nationalId(),
+                c.nationalIdType(), c.company(), c.position(),
+                new ContactChannels("+56982587276", "+56982587276", null, null, null), c.tags(), c.memberUserId(),
+                c.provisional(), c.companyRut(), c.companyTaxIdType()), c.updatedAt()).orElseThrow();
+        new AuditService(auditStore).log(TENANT, "alice", "contact.updated", ContactService.ENTITY, c.id(), null,
+                Map.of());
+        clock = Clock.fixed(NOW.plusSeconds(600), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, contact("111111111").updatedAt().plusSeconds(1));
+        var counts = sync().run().get(TENANT);
+
+        assertEquals(0, counts.replaced);
+        assertEquals("+56982587276", contact("111111111").phone());
+    }
+
+    @Test
+    void aReplacedPhoneKeepsTheMethodsAndAWhatsappAPersonSetApart() {
+        contacts.insert(new Contact(null, TENANT, "Uno", "Conductor", "+56982587276",
+                List.of(CallMethod.PHONE), true, null, "alice", null, null, "111111111", "RUT",
+                null, null, new ContactChannels("+56982587276", "+56933334444", null, null, null),
+                List.of("conductor"), null, false, null));
+        DriverDetails d = driver("11.111.111-1", "Uno", "982587276", true);
+        trips.assign(TENANT, d.id(), T.minusDays(2));
+        sync().run();
+        assertEquals("+56982587276", contact("111111111").phone(), "the same number: nothing to replace");
+
+        clock = Clock.fixed(NOW.plusSeconds(300), ZoneOffset.UTC);
+        fleet.change(TENANT, d.id(), true, contact("111111111").updatedAt().plusSeconds(1), "922538237");
+        sync().run();
+
+        Contact c = contact("111111111");
+        assertEquals("+56922538237", c.phone());
+        assertEquals("+56922538237", c.channels().phone());
+        assertEquals("+56933334444", c.channels().whatsapp());
+        assertEquals(List.of(CallMethod.PHONE), c.methods());
+        assertEquals("alice", c.createdBy());
+    }
+
+    @Test
     void aCompanyRutIsNotFilledUnderAnotherCompanysName() {
         contacts.insert(new Contact(null, TENANT, "Juan", null, null, List.of(), true, null, "alice", null, null,
                 "111111111", "RUT", "Otra Empresa", null, ContactChannels.NONE, List.of(), null, false, null));
@@ -501,8 +607,13 @@ class DriverContactSyncTest {
 
         void change(String tenant, UUID id, boolean active, OffsetDateTime at, String phone) {
             DriverDetails d = byTenant.get(tenant).get(id);
+            boolean samePhone = java.util.Objects.equals(phone, d.phone());
+            List<String> previous = new ArrayList<>(d.previousPhones());
+            if (!samePhone && d.phone() != null) {
+                previous.add(d.phone());
+            }
             add(tenant, new DriverDetails(id, d.document(), d.fullName(), phone, active, d.carrierLegalName(),
-                    d.carrierTaxId(), at));
+                    d.carrierTaxId(), at, samePhone ? d.phoneChangedAt() : at, previous));
         }
 
         @Override

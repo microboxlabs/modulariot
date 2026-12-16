@@ -2,6 +2,7 @@ package com.microboxlabs.miot.integrations.service;
 
 import com.microboxlabs.miot.core.auth.PlatformScope;
 import com.microboxlabs.miot.integrations.orgaccount.ManagedGoogleIdentityUnavailableException;
+import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.integrations.auth.google.GoogleServiceAccountConfigs;
 import com.microboxlabs.miot.integrations.auth.oauth.OAuth2CredentialConfigs;
 import com.microboxlabs.miot.integrations.domain.AuthType;
@@ -142,6 +143,7 @@ public class CredentialProfileService {
             throw new IllegalArgumentException("secretConfig is required");
         }
         validateConfig(credentialType, publicConfig);
+        validateSecret(credentialType, publicConfig, secretConfig);
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         CredentialProfile created = credentialProfileRepository.create(new CredentialProfile(
@@ -166,8 +168,8 @@ public class CredentialProfileService {
 
     /**
      * Partial update. An absent or empty {@code secretConfig} keeps the stored secret —
-     * the form cannot show it, so it submits nothing to mean "leave it alone". A bearer
-     * credential keeps every secret key that the request leaves out.
+     * the form cannot show it, so it submits nothing to mean "leave it alone". A bearer or
+     * Alerce Diana Token credential keeps every secret key that the request leaves out.
      *
      * @return the updated credential, or {@code null} when it does not exist
      */
@@ -238,6 +240,10 @@ public class CredentialProfileService {
 
         Map<String, Object> secretConfig = secretForProfileUpdate(current, requestedSecret);
         boolean rotating = !secretConfig.isEmpty();
+        if (rotating) {
+            validateSecret(current.credentialType(),
+                    publicConfig != null ? publicConfig : current.publicConfig(), secretConfig);
+        }
         return new UpdateCredentialProfileParams(tenantCode, id, displayName, environment, publicConfig,
                 rotating ? encrypt(secretConfig, current.displayName()) : null,
                 rotating ? maskSecret(secretConfig) : null, actor);
@@ -249,8 +255,9 @@ public class CredentialProfileService {
             return Map.of();
         }
         Map<String, Object> secret = new LinkedHashMap<>(requestedSecret);
-        if (current.credentialType() == CredentialType.BEARER_TOKEN) {
-            // The WhatsApp credential form sends only the keys it changed.
+        if (current.credentialType() == CredentialType.BEARER_TOKEN
+                || current.credentialType() == CredentialType.ALERCE_DIANA_TOKEN) {
+            // The WhatsApp and Alerce Diana Token forms send only the secrets they changed.
             decrypt(current).forEach(secret::putIfAbsent);
         }
         return secret;
@@ -477,12 +484,23 @@ public class CredentialProfileService {
                 : CredentialUsageKind.INTEGRATION;
     }
 
+    /** Refuses a secret the credential's own signer would reject at send time. */
+    private static void validateSecret(
+            CredentialType type, Map<String, Object> publicConfig, Map<String, Object> secret) {
+        if (type == CredentialType.ALERCE_DIANA_TOKEN) {
+            DianaTokenCredential.from(publicConfig, secret);
+        }
+    }
+
     private void validateConfig(CredentialType type, Map<String, Object> publicConfig) {
         if (OAuth2CredentialConfigs.supports(type)) {
             OAuth2CredentialConfigs.validatePublicConfig(type, publicConfig);
         }
         if (GoogleServiceAccountConfigs.supports(type)) {
             GoogleServiceAccountConfigs.validatePublicConfig(publicConfig);
+        }
+        if (type == CredentialType.ALERCE_DIANA_TOKEN) {
+            DianaTokenCredential.validatePublicConfig(publicConfig);
         }
     }
 

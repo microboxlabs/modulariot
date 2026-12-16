@@ -9,6 +9,7 @@ import {
   RESEND_PROVIDER,
   WHATSAPP_PROVIDER,
   buildAuth0TokenUrl,
+  type AlerceDianaTokenFormData,
   type Auth0M2MFormData,
   type AzureEntraFormData,
   type BasicAuthFormData,
@@ -160,7 +161,8 @@ function toListItem(response: CredentialProfileResponse): CredentialListItem {
 function summaryOf(response: CredentialProfileResponse): string {
   const username = response.publicConfig?.username;
   if (
-    response.credentialType === "BASIC_AUTH" &&
+    (response.credentialType === "BASIC_AUTH" ||
+      response.credentialType === "ALERCE_DIANA_TOKEN") &&
     typeof username === "string"
   ) {
     return username;
@@ -199,6 +201,12 @@ function isGoogleForm(
   return "clientEmail" in form;
 }
 
+function isAlerceDianaTokenForm(
+  form: CredentialFormData
+): form is AlerceDianaTokenFormData {
+  return "seed" in form;
+}
+
 function isBasicForm(form: CredentialFormData): form is BasicAuthFormData {
   return "username" in form;
 }
@@ -232,6 +240,13 @@ function toSecretConfig(
 ): Record<string, string> | undefined {
   if (isBearerForm(form)) {
     return bearerSecret(form);
+  }
+  if (isAlerceDianaTokenForm(form)) {
+    // Only the secrets that were filled in, as typed: the API keeps the others.
+    const secret: Record<string, string> = {};
+    if (form.password) secret.password = form.password;
+    if (form.seed) secret.seed = form.seed;
+    return Object.keys(secret).length > 0 ? secret : undefined;
   }
   if (isBasicForm(form)) {
     // Sent as typed: spaces can be part of a password.
@@ -279,6 +294,12 @@ function toPublicConfig(form: CredentialFormData): Record<string, string> {
   // A bearer credential is all secret; a Resend key keeps only its tag.
   if (isBearerForm(form)) {
     return form.provider ? { provider: form.provider } : {};
+  }
+  if (isAlerceDianaTokenForm(form)) {
+    return {
+      username: form.username.trim(),
+      organization: form.organization.trim(),
+    };
   }
   if (isBasicForm(form)) {
     return { username: form.username.trim() };
@@ -339,7 +360,9 @@ export function createCredential(
   return sendJson<CredentialProfileResponse>("POST", base(orgSlug), {
     displayName: form.name,
     credentialType: toApiCredentialType(typeId),
-    ...(typeId === "BASIC_AUTH" ? { authType: "BASIC" } : {}),
+    ...(typeId === "BASIC_AUTH" || typeId === "ALERCE_DIANA_TOKEN"
+      ? { authType: "BASIC" }
+      : {}),
     environment: form.environment,
     publicConfig: toPublicConfig(form),
     secretConfig: toSecretConfig(form) ?? {},

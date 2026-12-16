@@ -454,6 +454,44 @@ class CredentialProfileServiceTest {
     }
 
     @Test
+    void credentialsScreenCanChangeOnlyTheDianaSeed() {
+        CredentialProfileResponse created = service().create(TENANT, ACTOR, new CreateCredentialProfileRequest(
+                "Alerce Diana", CredentialType.ALERCE_DIANA_TOKEN, null, null,
+                Map.of("username", "diana", "organization", "SITRANS"),
+                Map.of("password", "diana-pass", "seed", "old")));
+
+        service().update(TENANT, ACTOR, created.id(), new UpdateCredentialProfileRequest(
+                null, null, null, Map.of("seed", "new")));
+
+        assertEquals(Map.of("password", "diana-pass", "seed", "new"),
+                new IntegrationSecretCipher(new ObjectMapper(), "unit-test-key")
+                        .decrypt(credentials.storedSecret));
+    }
+
+    @Test
+    void refusesAnEditThatLeavesTheDianaSeedBlank() {
+        CredentialProfileResponse created = service().create(TENANT, ACTOR, new CreateCredentialProfileRequest(
+                "Alerce Diana", CredentialType.ALERCE_DIANA_TOKEN, null, null,
+                Map.of("username", "diana", "organization", "SITRANS"),
+                Map.of("password", "diana-pass", "seed", "old")));
+
+        var service = service();
+        String id = created.id();
+        var blankSeed = new UpdateCredentialProfileRequest(null, null, null, Map.of("seed", "   "));
+
+        assertThrows(IllegalArgumentException.class, () -> service.update(TENANT, ACTOR, id, blankSeed));
+    }
+
+    @Test
+    void refusesADianaTokenCredentialWithNoOrganization() {
+        var service = service();
+        var noOrganization = new CreateCredentialProfileRequest("Alerce Diana", CredentialType.ALERCE_DIANA_TOKEN,
+                null, null, Map.of("username", "diana"), Map.of("password", "p", "seed", "s"));
+
+        assertThrows(IllegalArgumentException.class, () -> service.create(TENANT, ACTOR, noOrganization));
+    }
+
+    @Test
     void credentialsScreenCanChangeOnlyAWebhookKey() {
         CredentialProfileResponse created = service().create(TENANT, ACTOR, new CreateCredentialProfileRequest(
                 "WhatsApp", null, AuthType.BEARER_TOKEN, null, Map.of(),

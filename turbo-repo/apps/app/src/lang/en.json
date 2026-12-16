@@ -2998,6 +2998,10 @@
             "name": "Google Maps",
             "description": "A Google Maps Platform API key, for locating addresses (geocoding)."
           },
+          "alerceDianaToken": {
+            "name": "Alerce Diana Token",
+            "description": "Diana Pocket user and password, plus the organization and seed that compute the token of each request."
+          },
           "basic": {
             "name": "Basic auth",
             "description": "Username and password sent as HTTP basic authentication."
@@ -3154,7 +3158,16 @@
           "telnyxAddTitle": "New Telnyx API key",
           "telnyxEditTitle": "Edit Telnyx API key",
           "telnyxSubtitle": "The API key the platform uses to issue Telnyx call tokens.",
-          "telnyxTokenHelp": "In Telnyx: Account Settings › Keys & Credentials › API Keys. It starts with KEY."
+          "telnyxTokenHelp": "In Telnyx: Account Settings › Keys & Credentials › API Keys. It starts with KEY.",
+          "alerceDianaTokenAddTitle": "New Alerce Diana Token credential",
+          "alerceDianaTokenEditTitle": "Edit Alerce Diana Token credential",
+          "alerceDianaTokenSubtitle": "Basic authentication plus the Diana Pocket token seed.",
+          "organization": "Organization",
+          "organizationPlaceholder": "The Diana organization, e.g. SITRANS",
+          "seed": "Token seed",
+          "seedPlaceholder": "The seed Alerce provides",
+          "seedEditPlaceholder": "Leave blank to keep the current seed",
+          "seedHelp": "Token = MD5 of delegation@organization#service|driver|seed, computed on each request."
         },
         "delete": {
           "title": "Delete this credential?",
@@ -3194,7 +3207,9 @@
           "privateKeyRequired": "Private key is required",
           "tokenRequired": "Token is required",
           "usernameRequired": "Username is required",
-          "passwordRequired": "Password is required"
+          "passwordRequired": "Password is required",
+          "organizationRequired": "The organization is required",
+          "seedRequired": "The seed is required"
         }
       },
       "selectables": {

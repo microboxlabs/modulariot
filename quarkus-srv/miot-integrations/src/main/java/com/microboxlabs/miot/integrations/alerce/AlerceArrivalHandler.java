@@ -39,7 +39,8 @@ public class AlerceArrivalHandler implements ModulithJobHandler {
 
         AlerceTmsSettings settings = connections.settings(tenantCode);
         AlerceTmsClient.ServiceStatus status = client.status(
-                connections.statusConnection(tenantCode, settings), settings.statusPath(), serviceCode, true);
+                connections.statusConnection(tenantCode, settings.statusConnectionId()), settings.statusPath(),
+                serviceCode, true);
         if (status.liquidated()) {
             return JobOutcome.skipped("Service " + serviceCode + " is liquidated in Alerce (liquidated_alerce=1)");
         }

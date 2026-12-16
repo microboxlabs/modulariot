@@ -2998,6 +2998,10 @@
             "name": "Google Maps",
             "description": "Una clave API de Google Maps Platform, para ubicar direcciones (geocoding)."
           },
+          "alerceDianaToken": {
+            "name": "Alerce Diana Token",
+            "description": "Usuario y contraseña de Diana Pocket, y la organización y semilla con que se calcula el token de cada envío."
+          },
           "basic": {
             "name": "Autenticación básica",
             "description": "Usuario y contraseña enviados como HTTP basic."
@@ -3154,7 +3158,16 @@
           "telnyxAddTitle": "Nueva API key de Telnyx",
           "telnyxEditTitle": "Editar API key de Telnyx",
           "telnyxSubtitle": "La API key con la que la plataforma emite los tokens de llamada de Telnyx.",
-          "telnyxTokenHelp": "En Telnyx: Account Settings › Keys & Credentials › API Keys. Empieza con KEY."
+          "telnyxTokenHelp": "En Telnyx: Account Settings › Keys & Credentials › API Keys. Empieza con KEY.",
+          "alerceDianaTokenAddTitle": "Nueva credencial Alerce Diana Token",
+          "alerceDianaTokenEditTitle": "Editar credencial Alerce Diana Token",
+          "alerceDianaTokenSubtitle": "Autenticación basic más la semilla del token de Diana Pocket.",
+          "organization": "Organización",
+          "organizationPlaceholder": "La organización Diana, p. ej. SITRANS",
+          "seed": "Semilla del token",
+          "seedPlaceholder": "La semilla que entrega Alerce",
+          "seedEditPlaceholder": "Déjala en blanco para mantener la semilla actual",
+          "seedHelp": "Token = MD5 de delegación@organización#servicio|repartidor|semilla, calculado en cada envío."
         },
         "delete": {
           "title": "¿Eliminar esta credencial?",
@@ -3194,7 +3207,9 @@
           "privateKeyRequired": "La clave privada es obligatoria",
           "tokenRequired": "El token es obligatorio",
           "usernameRequired": "El usuario es obligatorio",
-          "passwordRequired": "La contraseña es obligatoria"
+          "passwordRequired": "La contraseña es obligatoria",
+          "organizationRequired": "La organización es obligatoria",
+          "seedRequired": "La semilla es obligatoria"
         }
       },
       "selectables": {

@@ -22,14 +22,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,8 +35,8 @@ import java.util.Set;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Calls the Alerce TMS adapter: login, trip arrival (4.7) and Diana Pocket {@code enviaOrden} (5.11), plus the
- * coordinator's {@code fn_status_alerce} over PostgREST. Every call is recorded in the job's HTTP trace with
+ * Calls the Alerce TMS adapter (login, trip arrival 4.7) and the coordinator's {@code fn_status_alerce} over
+ * PostgREST. Every call is recorded in the job's HTTP trace with
  * credentials, tokens and the seed masked. Every failure throws {@link AlerceCallException}.
  */
 @ApplicationScoped
@@ -47,13 +44,11 @@ public class AlerceTmsClient {
 
     static final String ARRIVAL_ALREADY_DONE = "PARADA LLEGADA EFECTUADA";
     private static final DateTimeFormatter ARRIVAL_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-    private static final DateTimeFormatter ORDER_FORMAT = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
     private static final String AUTH_TOKEN = "auth_token";
     private static final String SERVICE_KEY = "service_key";
-    private static final String ORDER_TOKEN = "token";
     private static final String JSON_TYPE = "application/json";
-    private static final Set<String> SECRET_KEYS = Set.of(ORDER_TOKEN, AUTH_TOKEN, SERVICE_KEY, "authorization",
-            "password", "seed", "orderseed", "orderpassword", "access_token", "refresh_token");
+    private static final Set<String> SECRET_KEYS = Set.of(AUTH_TOKEN, SERVICE_KEY, "authorization",
+            "password", "seed", "access_token", "refresh_token");
     private static final String REDACTED = "<redacted>";
     private static final int MAX_DETAIL_CHARS = 500;
 
@@ -181,26 +176,6 @@ public class AlerceTmsClient {
         throw new AlerceCallException("Alerce rejected the arrival: " + detail(reply.redactedBody()));
     }
 
-    /** Posts one {@code enviaOrden} for one expedition. Accepted only on 2xx with {@code resultados.correcto=true}. */
-    public void sendOrder(AlerceTmsSettings settings, String truckLicensePlate, String serviceCode,
-                          OffsetDateTime deliveredAt, String expeditionCode, String expeditionNumber) {
-        Map<String, Object> body = orderBody(settings, truckLicensePlate, serviceCode, deliveredAt,
-                expeditionCode, expeditionNumber);
-        Exchange reply = post(join(settings.baseUrl(), settings.orderPath()),
-                basicAuth(settings.orderUsername(), settings.orderPassword()), body,
-                List.of(settings.orderPassword(), settings.orderSeed(), body.get(ORDER_TOKEN).toString()), false);
-        requireSuccessStatus("Alerce enviaOrden", reply);
-        JsonNode node = parse("Alerce enviaOrden", reply);
-        JsonNode correct = node.path("resultados").path("correcto");
-        if (!correct.isBoolean()) {
-            throw new AlerceCallException("Alerce enviaOrden returned no acknowledgement: " + detail(reply.redactedBody()));
-        }
-        if (!correct.booleanValue()) {
-            throw new AlerceCallException("Alerce rejected enviaOrden for expedition " + expeditionCode + ": "
-                    + detail(reply.redactedBody()));
-        }
-    }
-
     static Map<String, Object> arrivalBody(String serviceCode, String delegateCode, OffsetDateTime arrivalAt,
                                            String comment, ZoneId zone) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -211,48 +186,6 @@ public class AlerceTmsClient {
         // Capitalized as the ECM's AlerceTripArrivalModel sends it.
         body.put("Observaciones", comment);
         return body;
-    }
-
-    static Map<String, Object> orderBody(AlerceTmsSettings settings, String truckLicensePlate, String serviceCode,
-                                         OffsetDateTime deliveredAt, String expeditionCode,
-                                         String expeditionNumber) {
-        String at = ORDER_FORMAT.format(deliveredAt.atZoneSameInstant(settings.timeZone()));
-        Map<String, Object> expedition = new LinkedHashMap<>();
-        expedition.put("expedicion", expeditionCode);
-        expedition.put("hoja", serviceCode);
-        expedition.put("latitud", "");
-        expedition.put("longitud", "");
-        expedition.put("operacion", "E");
-        expedition.put("fecha_inicio", at);
-        expedition.put("fecha_fin", at);
-        expedition.put("incidencia", "");
-        expedition.put("incidencia_texto", "");
-        expedition.put("temperatura", "");
-        expedition.put("nombre_firmante", settings.signerName());
-        expedition.put("doc_firmante", settings.signerDocument());
-        expedition.put("num_documentos_entrega", "");
-        expedition.put("envio", expeditionNumber);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("organizacion", settings.orderOrganization());
-        body.put("delegacion", settings.orderDelegation());
-        body.put("repartidor", truckLicensePlate);
-        body.put(ORDER_TOKEN, orderToken(settings.orderDelegation(), settings.orderOrganization(), truckLicensePlate,
-                settings.orderSeed()));
-        body.put("datos", Map.of("expedicion", expedition));
-        return body;
-    }
-
-    /** MD5 hex of {@code <delegation>@<organization>#enviaOrden|<driver>|<seed>}. */
-    static String orderToken(String delegation, String organization, String driver, String seed) {
-        String plain = delegation + "@" + organization + "#enviaOrden|" + driver + "|" + seed;
-        try {
-            // Alerce defines the enviaOrden token as MD5; it protects nothing on our side.
-            MessageDigest md5 = MessageDigest.getInstance("MD5"); // NOSONAR java:S4790
-            byte[] digest = md5.digest(plain.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("MD5 is not available", e);
-        }
     }
 
     private Exchange post(URI url, Map<String, String> headers, Map<String, Object> body,

@@ -3419,6 +3419,8 @@
         "emailHint": "Communication rules send their email notices here.",
         "colRole": "Role",
         "colCompany": "Company",
+        "colNameOrRut": "Name or RUT",
+        "colCompanyOrRut": "Company or RUT",
         "methodEmail": "Email",
         "roleLabel": "Role",
         "filterRole": "Role",

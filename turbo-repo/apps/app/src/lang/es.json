@@ -3419,6 +3419,8 @@
         "emailHint": "Las reglas de Comunicaciones envían aquí los avisos por correo.",
         "colRole": "Rol",
         "colCompany": "Empresa",
+        "colNameOrRut": "Nombre o RUT",
+        "colCompanyOrRut": "Empresa o RUT",
         "methodEmail": "Correo",
         "roleLabel": "Rol",
         "filterRole": "Rol",

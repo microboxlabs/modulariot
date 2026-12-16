@@ -2,12 +2,12 @@
 
 import {
   useState,
+  type ComponentProps,
   type ComponentType,
   type ReactNode,
   type SVGProps,
 } from "react";
 import Link from "next/link";
-import { Dropdown, DropdownItem } from "flowbite-react";
 import {
   HiCheck,
   HiExclamation,
@@ -26,7 +26,11 @@ import {
   BrandLogo,
   type LogoKeyline,
 } from "@/features/common/components/brand-logo";
-import CatalogTable from "@/features/common/components/catalog-table";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
+import KebabMenu from "@/features/common/components/kebab-menu";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { channelLogo } from "@/features/conversations/channel-icon";
 import type { ContactReachRule } from "@/features/conversations/conversations-api";
 import InitialIdentifier from "@/features/common/components/user-related/initial-identifier";
@@ -38,6 +42,7 @@ import {
 import { formatChileanPhone } from "@/features/symptoms/components/map-view/prototype/call-center/format-chilean-phone";
 import type { BookContact } from "./store";
 import { BADGE_CLASS } from "./contact-badges-section";
+import { groupThousands } from "./contact-duplicates";
 import HoverTooltip from "./hover-tooltip";
 import type { ContactBadge } from "./taxonomy-store";
 
@@ -79,8 +84,12 @@ const TABLE_METHODS: ContactMethod[] = [...ALL_CALL_METHODS, "email"];
 export interface ContactTableLabels {
   columns: {
     name: string;
+    /** The name column's header, whose search also finds the RUT. */
+    nameOrRut: string;
     role: string;
     company: string;
+    /** The company column's header, whose search also finds its RUT. */
+    companyOrRut: string;
     badges: string;
     methods: string;
     actions: string;
@@ -265,19 +274,6 @@ function ContactMethods({
   );
 }
 
-/** Softer than Flowbite's default menu: rounded card with a light shadow,
- *  items that ease their hover colour, labels on one line. */
-const ROW_MENU_THEME = {
-  content: "p-0 focus:outline-none",
-  floating: {
-    base: "z-10 w-fit min-w-40 overflow-hidden rounded-xl border border-gray-200 shadow-lg shadow-gray-900/10 focus:outline-none dark:border-gray-600 dark:shadow-black/40",
-    content: "p-0 text-sm text-gray-700 dark:text-gray-200",
-    item: {
-      base: "flex w-full cursor-pointer items-center justify-start whitespace-nowrap px-3 py-2 text-sm text-gray-700 transition-colors duration-150 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:bg-gray-600 dark:focus:text-white",
-    },
-  },
-};
-
 function RowMenu({
   labels,
   onEdit,
@@ -288,96 +284,142 @@ function RowMenu({
   onRemove: () => void;
 }>) {
   return (
-    <Dropdown
-      inline
-      arrowIcon={false}
-      label=""
-      placement="bottom-end"
-      theme={ROW_MENU_THEME}
-      renderTrigger={() => (
-        <button
-          type="button"
-          aria-label={labels.columns.actions}
-          className="cursor-pointer p-1 text-gray-400 transition-colors duration-200 hover:text-gray-900 focus:outline-none focus-visible:text-gray-900 dark:text-gray-500 dark:hover:text-white dark:focus-visible:text-white"
-        >
-          <HiDotsVertical className="h-4 w-4" />
-        </button>
-      )}
-    >
-      <DropdownItem icon={HiOutlinePencil} onClick={onEdit}>
-        {labels.edit}
-      </DropdownItem>
-      <DropdownItem
-        icon={HiOutlineTrash}
-        onClick={onRemove}
-        className="text-red-500 hover:bg-red-50 focus:bg-red-50 dark:text-red-500 dark:hover:bg-red-500/10 dark:hover:text-red-500 dark:focus:bg-red-500/10 dark:focus:text-red-500"
-      >
-        {labels.remove}
-      </DropdownItem>
-    </Dropdown>
+    <KebabMenu
+      label={labels.columns.actions}
+      trigger={<HiDotsVertical className="h-4 w-4" />}
+      triggerClassName="cursor-pointer p-1 text-gray-400 transition-colors duration-200 hover:text-gray-900 focus:outline-none focus-visible:text-gray-900 dark:text-gray-500 dark:hover:text-white dark:focus-visible:text-white"
+      items={[
+        { label: labels.edit, icon: HiOutlinePencil, onClick: onEdit },
+        {
+          label: labels.remove,
+          icon: HiOutlineTrash,
+          onClick: onRemove,
+          danger: true,
+        },
+      ]}
+    />
   );
 }
 
 const EMPTY_CELL = <span className="text-gray-300 dark:text-gray-600">—</span>;
 
-function ContactTableRow({
-  contact,
+/**
+ * A RUT as it may be typed: as saved, without dots, without dots or hyphen,
+ * and with dots, so a search finds it however it is written.
+ */
+export function rutForms(rut: string | null | undefined): string[] {
+  if (!rut) return [];
+  const bare = rut.replace(/[.\s]/g, "");
+  const normalized = bare.replace(/^(\d{7,8})([\dkK])$/, "$1-$2");
+  const [body, check] = normalized.split("-");
+  const dotted = groupThousands(body);
+  return [
+    ...new Set([
+      rut,
+      normalized,
+      bare.replace(/-/g, ""),
+      check === undefined ? dotted : `${dotted}-${check}`,
+    ]),
+  ];
+}
+
+function badgesOf(
+  contact: BookContact,
+  badgesById: ReadonlyMap<string, ContactBadge>
+): ContactBadge[] {
+  return (contact.badgeIds ?? []).flatMap((id) => {
+    const badge = badgesById.get(id);
+    return badge ? [badge] : [];
+  });
+}
+
+function roleKey(role: string): string {
+  return role.trim().toLowerCase();
+}
+
+export function contactColumns({
   labels,
   onEdit,
   onRemove,
   badgesById,
+  roles,
 }: Readonly<{
-  contact: BookContact;
   labels: ContactTableLabels;
   onEdit: (contact: BookContact) => void;
   onRemove: (id: string) => void;
   badgesById: ReadonlyMap<string, ContactBadge>;
-}>) {
-  const description = contact.description || contact.rut;
-  const badges = (contact.badgeIds ?? []).flatMap((id) => {
-    const badge = badgesById.get(id);
-    return badge ? [badge] : [];
-  });
-
-  return (
-    <tr
-      onClick={() => onEdit(contact)}
-      className="cursor-pointer border-t border-gray-100 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50"
-    >
-      <td className="px-4 py-3">
-        <div className="flex items-center gap-3">
-          <InitialIdentifier name={contact.name || "?"} size={32} />
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
+  roles: readonly string[];
+}>): BaseTableColumn<BookContact>[] {
+  const roleLabels = new Map<string, string>();
+  for (const role of roles) {
+    const key = roleKey(role);
+    if (key && !roleLabels.has(key)) roleLabels.set(key, role.trim());
+  }
+  const badgeText = (contact: BookContact) =>
+    badgesOf(contact, badgesById)
+      .map((badge) => badge.name)
+      .join(", ");
+  return [
+    {
+      key: "name",
+      label: labels.columns.nameOrRut,
+      filter: "search",
+      // The name orders; the search also finds the description and the RUT,
+      // written with or without its dots.
+      value: (contact) => contact.name,
+      searchText: (contact) =>
+        [contact.name, contact.description, ...rutForms(contact.rut)]
+          .filter(Boolean)
+          .join(" "),
+      render: (contact) => {
+        const description = contact.description || contact.rut;
+        return (
+          <div className="flex items-center gap-3">
+            <InitialIdentifier name={contact.name || "?"} size={32} />
+            <div className="min-w-0">
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit(contact);
-                }}
-                className="truncate text-left font-medium text-gray-900 hover:underline focus:outline-none focus-visible:underline dark:text-white"
+                onClick={() => onEdit(contact)}
+                className="flex min-w-0 items-center gap-2 text-left focus-visible:underline"
               >
-                {contact.name}
+                <span className="truncate font-medium text-gray-900 hover:underline dark:text-white">
+                  {contact.name}
+                </span>
+                <KindTag contact={contact} labels={labels} />
               </button>
-              <KindTag contact={contact} labels={labels} />
+              {description && (
+                <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                  {description}
+                </p>
+              )}
             </div>
-            {description && (
-              <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                {description}
-              </p>
-            )}
           </div>
-        </div>
-      </td>
-      <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
-        {contact.role || EMPTY_CELL}
-      </td>
-      <td className="px-4 py-3">
-        {contact.company || contact.companyRut ? (
+        );
+      },
+    },
+    {
+      key: "role",
+      label: labels.columns.role,
+      filter: "options",
+      options: Array.from(roleLabels, ([value, label]) => ({ value, label })),
+      values: (contact) => [roleKey(contact.role)],
+      value: (contact) => contact.role,
+      render: (contact) => contact.role || EMPTY_CELL,
+    },
+    {
+      key: "company",
+      label: labels.columns.companyOrRut,
+      filter: "search",
+      // The company orders; the search also finds its RUT, with or without dots.
+      value: (contact) => contact.company,
+      searchText: (contact) =>
+        [contact.company, ...rutForms(contact.companyRut)]
+          .filter(Boolean)
+          .join(" "),
+      render: (contact) =>
+        contact.company || contact.companyRut ? (
           <div className="min-w-0">
-            <p className="truncate text-gray-700 dark:text-gray-300">
-              {contact.company || EMPTY_CELL}
-            </p>
+            <p className="truncate">{contact.company || EMPTY_CELL}</p>
             {contact.companyRut && (
               <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400">
                 {contact.companyRut}
@@ -386,10 +428,17 @@ function ContactTableRow({
           </div>
         ) : (
           EMPTY_CELL
-        )}
-      </td>
-      <td className="px-4 py-3">
-        {badges.length > 0 ? (
+        ),
+    },
+    {
+      key: "badges",
+      label: labels.columns.badges,
+      filter: "search",
+      value: badgeText,
+      searchText: (contact) => contact.tags?.join(", ") ?? badgeText(contact),
+      render: (contact) => {
+        const badges = badgesOf(contact, badgesById);
+        return badges.length > 0 ? (
           <div className="flex flex-wrap gap-1">
             {badges.map((b) => (
               <span key={b.id} className={BADGE_CLASS}>
@@ -399,62 +448,92 @@ function ContactTableRow({
           </div>
         ) : (
           EMPTY_CELL
-        )}
-      </td>
-      {/* Copying an address or opening the menu doesn't open the contact. */}
-      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-        <ContactMethods contact={contact} labels={labels} />
-      </td>
-      <td className="px-2 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-        <RowMenu
-          labels={labels}
-          onEdit={() => onEdit(contact)}
-          onRemove={() => onRemove(contact.id)}
-        />
-      </td>
-    </tr>
-  );
+        );
+      },
+    },
+    {
+      key: "methods",
+      label: labels.columns.methods,
+      filter: "search",
+      value: (contact) =>
+        TABLE_METHODS.flatMap((method) => {
+          const address = contactMethodValue(contact, method);
+          return address ? [labels.methodLabels[method], address] : [];
+        }).join(", "),
+      sortable: false,
+      render: (contact) => <ContactMethods contact={contact} labels={labels} />,
+    },
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (contact) => (
+        <div className="flex justify-end">
+          <RowMenu
+            labels={labels}
+            onEdit={() => onEdit(contact)}
+            onRemove={() => onRemove(contact.id)}
+          />
+        </div>
+      ),
+    },
+  ];
 }
 
-/** Settings › Libreta de contactos as a list, in the settings catalogs'
- *  table: initial, name (description underneath), role, company and its
- *  RUT, badges, contact methods with the email, and a row menu. */
+/** Settings › Libreta de contactos as a list, in the app's table: initial,
+ *  name (description underneath), role, company and its RUT, badges,
+ *  contact methods with the email, and a row menu. Each header filters the
+ *  contacts loaded so far. */
 export default function ContactTable({
   contacts,
+  roles = contacts.map((contact) => contact.role),
   badges,
   labels,
   onEdit,
   onRemove,
+  dictionary,
+  label,
+  noMatchesLabel,
+  controlled,
 }: Readonly<{
   contacts: readonly BookContact[];
+  roles?: readonly string[];
   badges: readonly ContactBadge[];
   labels: ContactTableLabels;
   onEdit: (contact: BookContact) => void;
   onRemove: (id: string) => void;
+  /** The whole dictionary, for the table's own words. */
+  dictionary: I18nRecord;
+  /** What the table lists, for screen readers. */
+  label: string;
+  /** The filters and the order, when the cards share them. */
+  noMatchesLabel?: string;
+  controlled?: NonNullable<
+    ComponentProps<typeof BaseTable<BookContact>>["controlled"]
+  >;
 }>) {
   const badgesById = new Map(badges.map((b) => [b.id, b]));
   return (
-    <CatalogTable
-      columns={[
-        labels.columns.name,
-        labels.columns.role,
-        labels.columns.company,
-        labels.columns.badges,
-        labels.columns.methods,
-        "",
-      ]}
-    >
-      {contacts.map((contact) => (
-        <ContactTableRow
-          key={contact.id}
-          contact={contact}
-          labels={labels}
-          onEdit={onEdit}
-          onRemove={onRemove}
-          badgesById={badgesById}
-        />
-      ))}
-    </CatalogTable>
+    // As tall as its rows: the page's column would stretch it.
+    <div>
+      <BaseTable
+        label={label}
+        columns={contactColumns({
+          labels,
+          onEdit,
+          onRemove,
+          badgesById,
+          roles,
+        })}
+        rows={contacts}
+        rowKey={(contact) => contact.id}
+        dictionary={dictionary}
+        striped
+        noMatchesLabel={noMatchesLabel}
+        controlled={controlled}
+      />
+    </div>
   );
 }
 

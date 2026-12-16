@@ -332,6 +332,7 @@ export default function ContactBookPageContent({
         contacts={(wholeBook ?? []).map((c) => toBookContact(c, badges))}
         onImport={addMany}
         dict={dict}
+        rootDict={rootDict}
       />
     </SettingsPageShell>
   );

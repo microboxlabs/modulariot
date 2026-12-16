@@ -84,6 +84,7 @@ const renderUsage = () =>
   render(
     <OrgTelephonyUsage
       dict={u as unknown as I18nRecord}
+      rootDict={{}}
       orgSlug="mintral"
       lang="es"
     />
@@ -255,6 +256,7 @@ describe("OrgTelephonyUsage", () => {
     rerender(
       <OrgTelephonyUsage
         dict={u as unknown as I18nRecord}
+        rootDict={{}}
         orgSlug="mintral"
         lang="es"
       />
@@ -265,6 +267,7 @@ describe("OrgTelephonyUsage", () => {
     rerender(
       <OrgTelephonyUsage
         dict={u as unknown as I18nRecord}
+        rootDict={{}}
         orgSlug="mintral"
         lang="es"
       />

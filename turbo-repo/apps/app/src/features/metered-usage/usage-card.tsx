@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import { IconTile } from "@/features/common/components/icon-tile/icon-tile";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import QuotaBar from "./quota-bar";
 
 const cardClass =
@@ -135,12 +139,18 @@ export function UsageQuotaCard({
 
 export interface BreakdownColumn {
   label: string;
-  align?: "right";
+  /** The header's filter: "options" for a column of a few words, "search" for free text. */
+  filter?: "search" | "options";
 }
 
 export interface BreakdownRow {
   key: string;
   cells: readonly ReactNode[];
+}
+
+/** What a cell reads for the filters and the order: its text or number. */
+function cellValue(cell: ReactNode): string | number {
+  return typeof cell === "string" || typeof cell === "number" ? cell : "";
 }
 
 /** A card with a small table, e.g. usage by source or by destination. */
@@ -150,60 +160,41 @@ export function UsageBreakdownCard({
   empty,
   columns,
   rows,
+  dictionary,
 }: Readonly<{
   icon: IconType;
   title: string;
   empty: string;
   columns: readonly BreakdownColumn[];
   rows: readonly BreakdownRow[];
+  /** The whole dictionary, for the table's own words. */
+  dictionary: I18nRecord;
 }>) {
-  const align = (c: BreakdownColumn) =>
-    c.align === "right" ? "text-right" : "";
+  const tableColumns: BaseTableColumn<BreakdownRow>[] = columns.map(
+    (column, index) => ({
+      key: String(index),
+      label: column.label,
+      filter: column.filter,
+      value: (row) => cellValue(row.cells[index]),
+      render: (row) => row.cells[index],
+    })
+  );
   return (
     <section className={cardClass}>
       <div className={cardHeaderClass}>
         <IconTile icon={icon} />
         <h2 className={cardTitleClass}>{title}</h2>
       </div>
-      {rows.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-gray-500 dark:text-gray-400">
-          {empty}
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-gray-600 dark:text-gray-300">
-            <thead className="text-gray-500 dark:text-gray-400">
-              <tr>
-                {columns.map((c) => (
-                  <th
-                    key={c.label}
-                    className={`px-4 py-2 font-medium ${align(c)}`}
-                  >
-                    {c.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.key}
-                  className="border-t border-gray-100 dark:border-gray-700"
-                >
-                  {row.cells.map((cell, i) => (
-                    <td
-                      key={columns[i]?.label ?? i}
-                      className={`px-4 py-2 ${align(columns[i] ?? { label: "" })}`}
-                    >
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <BaseTable
+        bare
+        label={title}
+        columns={tableColumns}
+        rows={rows}
+        rowKey={(row) => row.key}
+        dictionary={dictionary}
+        emptyLabel={empty}
+        dense
+      />
     </section>
   );
 }

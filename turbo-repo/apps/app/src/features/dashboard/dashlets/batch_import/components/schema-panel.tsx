@@ -2,6 +2,10 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { HiChevronDown, HiChevronRight, HiCheck, HiXMark } from "react-icons/hi2";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { IntrospectedParam } from "../engine/types";
 
 interface SchemaPanelProps {
@@ -9,6 +13,8 @@ interface SchemaPanelProps {
   /** Headers currently present in the (mapped) document. A param is considered
    *  "covered" when its name appears here. */
   mappedHeaders: string[];
+  /** The whole dictionary, for the table's own words. */
+  dictionary: I18nRecord;
   labels: {
     title: string;
     required: string;
@@ -52,6 +58,7 @@ function describeBounds(p: IntrospectedParam): string | null {
 export const SchemaPanel = memo(function SchemaPanel({
   params,
   mappedHeaders,
+  dictionary,
   labels,
 }: Readonly<SchemaPanelProps>) {
   const presentSet = new Set(mappedHeaders);
@@ -72,6 +79,66 @@ export const SchemaPanel = memo(function SchemaPanel({
     }
     prevMissingRef.current = missingRequired.length;
   }, [missingRequired.length]);
+
+  const columns: BaseTableColumn<IntrospectedParam>[] = [
+    {
+      key: "state",
+      label: labels.present,
+      filter: "options",
+      value: (p) => (presentSet.has(p.name) ? labels.present : labels.missing),
+      render: (p) =>
+        presentSet.has(p.name) ? (
+          <HiCheck
+            className="inline h-4 w-4 text-green-600 dark:text-green-400"
+            aria-label={labels.present}
+          />
+        ) : (
+          <HiXMark
+            className={`inline h-4 w-4 ${
+              p.required
+                ? "text-red-600 dark:text-red-400"
+                : "text-gray-400 dark:text-gray-500"
+            }`}
+            aria-label={labels.missing}
+          />
+        ),
+    },
+    {
+      key: "name",
+      label: labels.colName,
+      filter: "search",
+      value: (p) => p.name,
+      render: (p) => <span className="font-mono">{p.name}</span>,
+    },
+    {
+      key: "type",
+      label: labels.colType,
+      filter: "options",
+      value: (p) => describeType(p),
+    },
+    {
+      key: "required",
+      label: `${labels.required} / ${labels.optional}`,
+      filter: "options",
+      value: (p) => (p.required ? labels.required : labels.optional),
+      render: (p) =>
+        p.required ? (
+          <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">
+            {labels.required}
+          </span>
+        ) : (
+          <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+            {labels.optional}
+          </span>
+        ),
+    },
+    {
+      key: "constraints",
+      label: labels.colConstraints,
+      filter: "search",
+      value: (p) => describeBounds(p) ?? "—",
+    },
+  ];
 
   const total = required.length;
   const summary =
@@ -107,73 +174,15 @@ export const SchemaPanel = memo(function SchemaPanel({
       </button>
       {open && (
         <div className="max-h-40 overflow-auto border-t border-gray-200 dark:border-gray-700">
-          <table className="w-full border-collapse bg-transparent">
-            <thead className="bg-gray-100 text-[10px] uppercase tracking-wide text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-              <tr>
-                <th className="w-8 border-r border-gray-200 px-2 py-1 text-center dark:border-gray-700"></th>
-                <th className="border-r border-gray-200 px-2 py-1 text-left dark:border-gray-700">
-                  {labels.colName}
-                </th>
-                <th className="border-r border-gray-200 px-2 py-1 text-left dark:border-gray-700">
-                  {labels.colType}
-                </th>
-                <th className="border-r border-gray-200 px-2 py-1 text-left dark:border-gray-700">
-                  {labels.required} / {labels.optional}
-                </th>
-                <th className="px-2 py-1 text-left">{labels.colConstraints}</th>
-              </tr>
-            </thead>
-            <tbody className="bg-transparent">
-              {params.map((p) => {
-                const present = presentSet.has(p.name);
-                const bounds = describeBounds(p);
-                return (
-                  <tr
-                    key={p.name}
-                    className="border-t border-gray-200 bg-transparent text-xs text-gray-700 dark:border-gray-700 dark:text-gray-200"
-                  >
-                    <td className="border-r border-gray-200 px-2 py-1 text-center dark:border-gray-700">
-                      {present ? (
-                        <HiCheck
-                          className="inline h-4 w-4 text-green-600 dark:text-green-400"
-                          aria-label={labels.present}
-                        />
-                      ) : (
-                        <HiXMark
-                          className={`inline h-4 w-4 ${
-                            p.required
-                              ? "text-red-600 dark:text-red-400"
-                              : "text-gray-400 dark:text-gray-500"
-                          }`}
-                          aria-label={labels.missing}
-                        />
-                      )}
-                    </td>
-                    <td className="border-r border-gray-200 px-2 py-1 font-mono text-gray-800 dark:border-gray-700 dark:text-gray-100">
-                      {p.name}
-                    </td>
-                    <td className="border-r border-gray-200 px-2 py-1 text-gray-600 dark:border-gray-700 dark:text-gray-400">
-                      {describeType(p)}
-                    </td>
-                    <td className="border-r border-gray-200 px-2 py-1 dark:border-gray-700">
-                      {p.required ? (
-                        <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">
-                          {labels.required}
-                        </span>
-                      ) : (
-                        <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                          {labels.optional}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2 py-1 text-gray-500 dark:text-gray-400">
-                      {bounds ?? "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <BaseTable
+            bare
+            dense
+            label={labels.title}
+            columns={columns}
+            rows={params}
+            rowKey={(p) => p.name}
+            dictionary={dictionary}
+          />
         </div>
       )}
     </div>

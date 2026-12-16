@@ -598,6 +598,7 @@ export default function MonitorList({
               orgSlug={activeOrg?.slug ?? null}
               lang={lang}
               d={gd?.usage as I18nRecord}
+              rootDict={rootDict}
             />
           )}
         </div>

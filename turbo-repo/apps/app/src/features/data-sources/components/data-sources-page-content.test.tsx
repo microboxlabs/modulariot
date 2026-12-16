@@ -53,7 +53,14 @@ describe("DataSourcesPageContent", () => {
 
   it("links trainers to the learning workspace", () => {
     trainer.isTrainer = true;
-    render(<DataSourcesPageContent dict={dict} siteId="acme" lang="es" />);
+    render(
+      <DataSourcesPageContent
+        dict={dict}
+        rootDict={{}}
+        siteId="acme"
+        lang="es"
+      />
+    );
 
     expect(
       screen.getByRole("link", { name: "Open learning workspace" })
@@ -61,7 +68,14 @@ describe("DataSourcesPageContent", () => {
   });
 
   it("hides the link from other members", () => {
-    render(<DataSourcesPageContent dict={dict} siteId="acme" lang="es" />);
+    render(
+      <DataSourcesPageContent
+        dict={dict}
+        rootDict={{}}
+        siteId="acme"
+        lang="es"
+      />
+    );
 
     expect(
       screen.queryByRole("link", { name: "Open learning workspace" })

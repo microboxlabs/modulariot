@@ -162,6 +162,7 @@ function ActivationSection({
   problems,
   readOnly,
   d,
+  rootDict,
   onChange,
 }: Readonly<{
   spec: SymptomSpec;
@@ -172,6 +173,7 @@ function ActivationSection({
   problems: CelProblem[];
   readOnly: boolean;
   d: I18nRecord;
+  rootDict: I18nRecord;
   onChange: (spec: SymptomSpec) => void;
 }>) {
   const [mode, setMode] = useState<EditMode>("form");
@@ -228,6 +230,7 @@ function ActivationSection({
           fields={fields}
           readOnly={readOnly}
           d={d}
+          rootDict={rootDict}
           onChange={update}
         />
       )}
@@ -285,6 +288,7 @@ export default function SymptomRuleSections({
   findings,
   readOnly,
   d,
+  rootDict,
   onChange,
   onConfigureResponse,
 }: Readonly<{
@@ -299,6 +303,8 @@ export default function SymptomRuleSections({
   findings: Finding[] | undefined;
   readOnly: boolean;
   d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
   onChange: (spec: SymptomSpec) => void;
   /** Opens a level's response under "Respuesta". */
   onConfigureResponse: (icu: number) => void;
@@ -358,6 +364,7 @@ export default function SymptomRuleSections({
         problems={activation}
         readOnly={readOnly}
         d={d}
+        rootDict={rootDict}
         onChange={onChange}
       />
 

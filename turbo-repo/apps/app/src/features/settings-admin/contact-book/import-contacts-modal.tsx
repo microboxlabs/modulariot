@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { HiOutlineDocumentText, HiOutlineUpload } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import AbsoluteModal from "@/features/common/components/absolute-modal/absolute-modal";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
@@ -156,63 +159,63 @@ function DropZone({
   );
 }
 
+/** One row of the table: what the file says, and what the import makes of it. */
+interface PreviewRow {
+  readonly values: ImportRow["values"];
+  readonly status?: ImportRowStatus;
+}
+
 function RowsTable({
   rows,
-  showStatus,
+  filterable = false,
   d,
+  rootDict,
 }: Readonly<{
-  rows: readonly ImportRow["values"][];
-  showStatus?: readonly ImportRowStatus[];
+  rows: readonly PreviewRow[];
+  /** The headers filter and order the rows: for a file's rows, not the example. */
+  filterable?: boolean;
   d: I18nRecord;
+  rootDict: I18nRecord;
 }>) {
-  const cell = "whitespace-nowrap px-3 py-2";
-  return (
-    <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-      <table className="w-full text-xs">
-        <thead className="bg-gray-50 dark:bg-gray-900/50">
-          <tr>
-            {showStatus && (
-              <th className={`${cell} text-left font-semibold text-gray-500`}>
-                {tr("importColStatus", d)}
-              </th>
-            )}
-            {IMPORT_COLUMNS.map((c) => (
-              <th
-                key={c.field}
-                className={`${cell} text-left font-semibold text-gray-500 dark:text-gray-400`}
-              >
-                {c.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((values, i) => (
-            <tr
-              key={`${values.name ?? ""}-${i}`}
-              className="border-t border-gray-100 dark:border-gray-700"
-            >
-              {showStatus?.[i] && (
-                <td className={cell}>
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-medium ${statusTone(showStatus[i])}`}
-                  >
-                    {trDynamic(STATUS_KEYS[showStatus[i]], d)}
-                  </span>
-                </td>
-              )}
-              {IMPORT_COLUMNS.map((c) => (
-                <td
-                  key={c.field}
-                  className={`${cell} text-gray-700 dark:text-gray-300`}
+  const columns: BaseTableColumn<PreviewRow>[] = [
+    ...(rows.some((row) => row.status)
+      ? [
+          {
+            key: "status",
+            label: tr("importColStatus", d),
+            filter: filterable ? ("options" as const) : undefined,
+            sortable: filterable,
+            value: (row: PreviewRow) =>
+              row.status ? trDynamic(STATUS_KEYS[row.status], d) : "",
+            render: (row: PreviewRow) =>
+              row.status && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusTone(row.status)}`}
                 >
-                  {values[c.field] ?? ""}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  {trDynamic(STATUS_KEYS[row.status], d)}
+                </span>
+              ),
+          },
+        ]
+      : []),
+    ...IMPORT_COLUMNS.map((c) => ({
+      key: c.field,
+      label: c.header,
+      filter: filterable ? ("search" as const) : undefined,
+      sortable: filterable,
+      value: (row: PreviewRow) => row.values[c.field] ?? "",
+    })),
+  ];
+  return (
+    <div className="max-h-96 min-h-0">
+      <BaseTable
+        label={tr("importPreviewLabel", d)}
+        columns={columns}
+        rows={rows}
+        rowKey={(row, index) => `${row.values.name ?? ""}-${index}`}
+        dictionary={rootDict}
+        dense
+      />
     </div>
   );
 }
@@ -231,6 +234,7 @@ export default function ImportContactsModal({
   contacts,
   onImport,
   dict,
+  rootDict,
 }: Readonly<{
   show: boolean;
   onClose: () => void;
@@ -240,6 +244,8 @@ export default function ImportContactsModal({
   ) => void | Promise<TowerContactImportResult | void>;
   /** `pages.userSettings` dictionary. */
   dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
 }>) {
   const d = dict?.contactBook as I18nRecord;
   const [fileName, setFileName] = useState("");
@@ -320,13 +326,13 @@ export default function ImportContactsModal({
                 : tr("importExampleTitle", d)}
             </span>
             {rows ? (
-              <RowsTable
-                rows={rows.map((r) => r.values)}
-                showStatus={rows.map((r) => r.status)}
-                d={d}
-              />
+              <RowsTable rows={rows} filterable d={d} rootDict={rootDict} />
             ) : (
-              <RowsTable rows={EXAMPLE_ROWS} d={d} />
+              <RowsTable
+                rows={EXAMPLE_ROWS.map((values) => ({ values }))}
+                d={d}
+                rootDict={rootDict}
+              />
             )}
           </div>
         </div>

@@ -14,7 +14,7 @@ export const TABLE_FRAME_CLASS =
  * The list's own colour over any background: in dark mode its 40% gray-800 over
  * the page's gray-900, mixed, since what is behind may be another colour.
  */
-const TABLE_BACKGROUND_CLASS =
+export const TABLE_BACKGROUND_CLASS =
   "bg-gray-50 dark:bg-[color-mix(in_oklab,var(--color-gray-800)_40%,var(--color-gray-900))]";
 
 /** The header row, lighter than the rows that scroll under it. */

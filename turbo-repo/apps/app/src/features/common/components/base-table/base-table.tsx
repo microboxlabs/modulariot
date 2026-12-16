@@ -32,6 +32,7 @@ import {
 } from "./header-filters";
 import {
   CELL_INSET_CLASS,
+  TABLE_BACKGROUND_CLASS,
   TABLE_FRAME_CLASS,
   TABLE_HEADER_CLASS,
   TABLE_ROW_CLASS,
@@ -76,6 +77,13 @@ export interface BaseTableColumn<T> {
   readonly values?: (row: T) => readonly string[];
   /** False for a column whose order means nothing. */
   readonly sortable?: boolean;
+  /** "center" for a column of marks, such as a comparison's checks. */
+  readonly align?: "center";
+  /**
+   * The value at the column's edge rather than under a filter capsule's
+   * label: for a table whose headers do not filter.
+   */
+  readonly flush?: boolean;
   /** Shown after the header, such as an icon that explains the column. */
   readonly description?: ReactNode;
   /**
@@ -223,6 +231,29 @@ interface BaseTableProps<T> {
    * messages. The page keeps which rows are open; nothing, no line.
    */
   readonly rowDetail?: (row: T) => ReactNode;
+  /**
+   * The rows in sections, such as a module's permissions: a heading row
+   * across the table opens each run of rows with the same `of`. The page
+   * gives the rows in their sections' order.
+   */
+  readonly groups?: BaseTableGroups<T>;
+  /**
+   * The first column stays on the left while the table scrolls sideways,
+   * with a line between it and the columns passing under it.
+   */
+  readonly stickyFirstColumn?: boolean;
+  /**
+   * Lines across the table, as a comparison has: a faint one under each row
+   * and a clearer one between columns.
+   */
+  readonly gridLines?: boolean;
+}
+
+export interface BaseTableGroups<T> {
+  /** The section a row belongs to. */
+  readonly of: (row: T) => string;
+  /** The section's heading. */
+  readonly label: (group: string) => ReactNode;
 }
 
 /** Placeholder rows under the last one while more load. */
@@ -260,6 +291,22 @@ const LOADING_WIDTHS = ["w-28", "w-20", "w-24", "w-16", "w-32"];
 
 /** The gap between columns is split between both; the ends match the list's. */
 const CELL_CLASS = "px-1.5 first:pl-3 last:pr-3";
+
+/**
+ * The first column held on the left: opaque, so the columns scroll under it,
+ * with a line on its right. Its ground follows the row's hover.
+ */
+const STICKY_HEAD_CLASS =
+  "sticky left-0 z-20 border-r border-gray-200 dark:border-gray-700";
+const STICKY_CELL_CLASS = `sticky left-0 z-[1] border-r border-gray-200 dark:border-gray-700 ${TABLE_BACKGROUND_CLASS} group-hover/row:bg-gray-100 dark:group-hover/row:bg-[color-mix(in_oklab,var(--color-gray-800)_70%,var(--color-gray-900))]`;
+
+/** A comparison's lines: faint under each row, clearer between columns. */
+const ROW_LINE_CLASS = "border-b border-gray-100 dark:border-gray-700/50";
+const COLUMN_LINE_CLASS = "border-r border-r-gray-200 dark:border-r-gray-600";
+
+/** A section's heading row, between the header's weight and the rows'. */
+const GROUP_ROW_CLASS =
+  "border-b border-gray-200 bg-white text-xs font-semibold uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400";
 
 /** What a click on a row leaves alone: the controls inside it. */
 const INTERACTIVE =
@@ -501,7 +548,7 @@ export function ColumnHeader<T>({
     <span
       className={twMerge(
         "relative flex h-7 items-center whitespace-nowrap text-xs font-normal",
-        CELL_INSET_CLASS,
+        !column.flush && CELL_INSET_CLASS,
         leading && "pl-6.5"
       )}
     >
@@ -615,6 +662,9 @@ export default function BaseTable<T>({
   resizing,
   onVisibleRowsChange,
   rowDetail,
+  groups,
+  stickyFirstColumn = false,
+  gridLines = false,
 }: BaseTableProps<T>) {
   // The page's language, for the chosen dates.
   const lang = useParams<{ lang?: string }>()?.lang;
@@ -886,7 +936,12 @@ export default function BaseTable<T>({
                   CELL_CLASS,
                   column.filter &&
                     !resizing &&
-                    (dense ? DENSE_HEADER_WIDTHS : HEADER_WIDTHS)[column.filter]
+                    (dense ? DENSE_HEADER_WIDTHS : HEADER_WIDTHS)[
+                      column.filter
+                    ],
+                  stickyFirstColumn && index === 0 && STICKY_HEAD_CLASS,
+                  gridLines && index < columns.length - 1 && COLUMN_LINE_CLASS,
+                  column.align === "center" && "text-center"
                 )}
               >
                 <div className="flex min-w-0 items-center gap-1">
@@ -975,12 +1030,35 @@ export default function BaseTable<T>({
               const key = shownKeys[index] ?? rowKey(row, index);
               const isSelected = selection?.selected.has(key) === true;
               const detail = rowDetail?.(row);
+              const group = groups?.of(row);
+              const opensGroup =
+                groups !== undefined &&
+                (index === 0 || groups.of(shown[index - 1] as T) !== group);
               return (
                 <Fragment key={key}>
+                  {opensGroup && group !== undefined && (
+                    <tr className={GROUP_ROW_CLASS}>
+                      <th
+                        scope="rowgroup"
+                        colSpan={columnCount}
+                        className="h-9 border-b border-gray-200 px-3 pt-3 pb-1.5 text-left font-semibold dark:border-gray-700"
+                      >
+                        <span
+                          className={twMerge(
+                            !columns[0]?.flush && CELL_INSET_CLASS,
+                            stickyFirstColumn && "sticky left-3"
+                          )}
+                        >
+                          {groups.label(group)}
+                        </span>
+                      </th>
+                    </tr>
+                  )}
                   <tr
                     aria-selected={selection ? isSelected : undefined}
                     className={twMerge(
                       TABLE_ROW_CLASS,
+                      "group/row",
                       dense && DENSE_ROW_CLASS,
                       striped && index % 2 === 1 && STRIPE_CLASS,
                       (link || onRowClick) && "cursor-pointer",
@@ -1014,9 +1092,17 @@ export default function BaseTable<T>({
                           key={column.key}
                           style={width(columnIndex)}
                           className={twMerge(
-                            "h-10 py-1.5",
+                            "h-10 py-1.5 align-middle",
                             CELL_CLASS,
-                            resizing && "overflow-hidden"
+                            resizing && "overflow-hidden",
+                            stickyFirstColumn &&
+                              columnIndex === 0 &&
+                              STICKY_CELL_CLASS,
+                            gridLines && ROW_LINE_CLASS,
+                            gridLines &&
+                              columnIndex < columns.length - 1 &&
+                              COLUMN_LINE_CLASS,
+                            column.align === "center" && "text-center"
                           )}
                         >
                           <div
@@ -1025,7 +1111,11 @@ export default function BaseTable<T>({
                             className={
                               selection && columnIndex === 0
                                 ? SELECT_CELL_CLASS
-                                : CELL_INSET_CLASS
+                                : column.align === "center"
+                                  ? "flex justify-center"
+                                  : column.flush
+                                    ? undefined
+                                    : CELL_INSET_CLASS
                             }
                           >
                             {selection && columnIndex === 0 && (

@@ -15,8 +15,8 @@ describe("visibleRows", () => {
     const rows = [
       { at: local(24, 22) },
       { at: local(25, 1) },
-      { at: local(25, 23) },
-      { at: local(26, 1) },
+      { at: new Date(2026, 9, 25, 23, 59, 59, 999).toISOString() },
+      { at: local(26, 0) },
       { at: null },
     ];
     const range = { from: "2026-10-25 00:00:00", to: "2026-10-25 23:59:59" };

@@ -49,6 +49,18 @@ const noClearAll = () =>
 describe("FilterPanel", () => {
   beforeEach(() => localStorage.clear());
 
+  it("compares defaults by membership, including commas", () => {
+    const defaults = { status: ["A", "B"] };
+    const { unmount } = show(
+      { ...NO_TABLE_FILTERS, options: { status: ["B", "A"] } },
+      defaults
+    );
+    noClearAll();
+    unmount();
+    show({ ...NO_TABLE_FILTERS, options: { status: ["A,B"] } }, defaults);
+    expect(clearAll()).toBeEnabled();
+  });
+
   it("says how many filters are applied, and closes and stays closed", () => {
     const { unmount } = show({
       search: { name: "a" },

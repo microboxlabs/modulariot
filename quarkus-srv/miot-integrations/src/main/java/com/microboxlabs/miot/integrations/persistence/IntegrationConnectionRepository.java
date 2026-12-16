@@ -57,6 +57,24 @@ public class IntegrationConnectionRepository {
             LIMIT 1
             """;
 
+    // As SELECT_ACTIVE_BY_PROVIDER, among the connections whose metadata has key $3: a tenant can hold several
+    // connections of one provider type, each for a different job.
+    private static final String SELECT_ACTIVE_BY_PROVIDER_WITH_METADATA_KEY = "SELECT " + COLUMNS + """
+
+            FROM miot_integrations.integration_connections
+            WHERE tenant_code = $1 AND provider_type = $2 AND active AND metadata ? $3
+            ORDER BY (status = 'ACTIVE') DESC,
+                     last_test_result DESC NULLS LAST,
+                     last_tested_at DESC NULLS LAST
+            LIMIT 1
+            """;
+
+    private static final String EXISTS_ACTIVE_BY_PROVIDER_WITH_METADATA_KEY = """
+            SELECT EXISTS (
+                SELECT 1 FROM miot_integrations.integration_connections
+                WHERE provider_type = $1 AND active AND metadata ? $2
+            ) AS present""";
+
     // Reverse lookup for inbound Meta webhooks: an inbound event carries only the
     // phone_number_id (which of our numbers received it), so we map that back to the org that
     // owns the active WHATSAPP connection advertising it. provider_type is a literal so the
@@ -222,6 +240,25 @@ public class IntegrationConnectionRepository {
                 .await().indefinitely();
         var iterator = rows.iterator();
         return iterator.hasNext() ? mapRow(iterator.next()) : null;
+    }
+
+    /** The tenant's active connection of {@code providerType} whose metadata has {@code metadataKey}, or null. */
+    public IntegrationConnection findActiveByProviderWithMetadataKey(
+            String tenantCode, ProviderType providerType, String metadataKey) {
+        var rows = client().preparedQuery(SELECT_ACTIVE_BY_PROVIDER_WITH_METADATA_KEY)
+                .execute(Tuple.of(tenantCode, providerType.name(), metadataKey))
+                .await().indefinitely();
+        var iterator = rows.iterator();
+        return iterator.hasNext() ? mapRow(iterator.next()) : null;
+    }
+
+    /** Whether any tenant has an active connection of {@code providerType} whose metadata has {@code metadataKey}. */
+    public boolean existsActiveByProviderWithMetadataKey(ProviderType providerType, String metadataKey) {
+        var rows = client().preparedQuery(EXISTS_ACTIVE_BY_PROVIDER_WITH_METADATA_KEY)
+                .execute(Tuple.of(providerType.name(), metadataKey))
+                .await().indefinitely();
+        var iterator = rows.iterator();
+        return iterator.hasNext() && Boolean.TRUE.equals(iterator.next().getBoolean("present"));
     }
 
     /** The active WHATSAPP connection with this id, of any tenant, or null. */

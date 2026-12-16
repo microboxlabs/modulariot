@@ -206,23 +206,25 @@ export function TeamTeamsTab({
         </Alert>
       )}
       {teams.error && <Alert color="gray">{tr("loadFailed", d)}</Alert>}
-      <BaseTable
-        label={tr("tabTeams", d)}
-        columns={teamColumns({
-          members,
-          roles,
-          allowed,
-          lang,
-          d,
-          onDelete: setDeleting,
-        })}
-        rows={list}
-        rowKey={(team) => team.id}
-        dictionary={rootDict}
-        striped
-        loading={teams.isLoading}
-        emptyLabel={all.length === 0 ? tr("noTeams", d) : tr("noMatches", d)}
-      />
+      {(!teams.error || teams.data) && (
+        <BaseTable
+          label={tr("tabTeams", d)}
+          columns={teamColumns({
+            members,
+            roles,
+            allowed,
+            lang,
+            d,
+            onDelete: setDeleting,
+          })}
+          rows={list}
+          rowKey={(team) => team.id}
+          dictionary={rootDict}
+          striped
+          loading={teams.isLoading}
+          emptyLabel={all.length === 0 ? tr("noTeams", d) : tr("noMatches", d)}
+        />
+      )}
 
       <TeamFormModal
         show={creating}

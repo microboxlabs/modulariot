@@ -11,6 +11,7 @@ import com.microboxlabs.miot.symptoms.cases.EngineCaseStore.CaseFilter;
 import com.microboxlabs.miot.symptoms.cases.EngineCaseStore;
 import com.microboxlabs.miot.symptoms.evaluator.OperatorClose;
 import com.microboxlabs.miot.symptoms.lostsignal.TripEnds;
+import com.microboxlabs.miot.symptoms.map.TripWindows;
 import io.quarkus.arc.properties.IfBuildProperty;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
@@ -204,20 +205,8 @@ public class PgEngineCases implements EngineCaseStore {
             CASE WHEN %1$s THEN z.id END ASC""".formatted(OPEN_ONLY);
     /** $2 itself, as cases store a trip id. */
     private static final String TRIP_AS_GIVEN = "SELECT $2::text AS trip_id";
-    /** $2 as a trip id, or the service code of a trips-module trip: its feed service's or a current mandate's. */
-    private static final String TRIP_BY_CODE = TRIP_AS_GIVEN + """
-
-            UNION SELECT f.trip_id::text FROM miot_trips.feed_service f
-             WHERE f.tenant_code = $1 AND f.external_code = $2 AND f.trip_id IS NOT NULL
-            UNION SELECT tm.trip_id::text FROM miot_trips.mandate m
-              JOIN miot_trips.trip_mandate tm ON tm.mandate_id = m.id AND tm.tenant_code = m.tenant_code
-             WHERE m.tenant_code = $1 AND m.external_code = $2 AND m.version_of IS NULL AND m.is_active
-               AND tm.version_of IS NULL AND tm.is_active
-            UNION SELECT tl.trip_id::text FROM miot_trips.trip_live tl
-             WHERE tl.tenant_code = $1 AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE
-                 WHEN jsonb_typeof(tl.mandate_codes) = 'array' THEN tl.mandate_codes
-                 WHEN (tl.mandate_codes #>> '{}') IS JSON ARRAY THEN (tl.mandate_codes #>> '{}')::jsonb
-                 ELSE '[]'::jsonb END) code WHERE btrim(code ->> 'code') = $2)""";
+    /** $2 as a trip id, or the service code of a trips-module trip ({@link TripWindows#TRIPS_OF_CODE}). */
+    private static final String TRIP_BY_CODE = TRIP_AS_GIVEN + "\nUNION " + TripWindows.TRIPS_OF_CODE;
     /**
      * {@link CaseFilter}: $2 trip id or trip code, $3 vehicle id, $4 symptom name, $5 from, $6 to, $7 level, $8 treated only, $9
      * ignored only, $10 whether the level goes to the operators (null for any), $11 the treatment state (null for

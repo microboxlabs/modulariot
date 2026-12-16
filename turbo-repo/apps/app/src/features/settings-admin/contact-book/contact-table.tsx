@@ -42,6 +42,7 @@ import {
 import { formatChileanPhone } from "@/features/symptoms/components/map-view/prototype/call-center/format-chilean-phone";
 import type { BookContact } from "./store";
 import { BADGE_CLASS } from "./contact-badges-section";
+import { groupThousands } from "./contact-duplicates";
 import HoverTooltip from "./hover-tooltip";
 import type { ContactBadge } from "./taxonomy-store";
 
@@ -311,7 +312,7 @@ export function rutForms(rut: string | null | undefined): string[] {
   const bare = rut.replace(/[.\s]/g, "");
   const normalized = bare.replace(/^(\d{7,8})([\dkK])$/, "$1-$2");
   const [body, check] = normalized.split("-");
-  const dotted = body.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const dotted = groupThousands(body);
   return [
     ...new Set([
       rut,
@@ -506,7 +507,9 @@ export default function ContactTable({
   label: string;
   /** The filters and the order, when the cards share them. */
   noMatchesLabel?: string;
-  controlled?: ComponentProps<typeof BaseTable<BookContact>>["controlled"];
+  controlled?: NonNullable<
+    ComponentProps<typeof BaseTable<BookContact>>["controlled"]
+  >;
 }>) {
   const badgesById = new Map(badges.map((b) => [b.id, b]));
   return (

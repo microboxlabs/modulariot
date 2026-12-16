@@ -122,6 +122,19 @@ function runStep(run: ConversationRun, d: I18nRecord) {
     : tr("runStepsDone", d, { n: String(run.step) });
 }
 
+function renderRunDetail(run: ConversationRun, lang: string, d: I18nRecord) {
+  return (
+    <div id={`run-${run.id}-messages`}>
+      {run.lastError && (
+        <p className="mb-2 text-xs text-red-600 dark:text-red-400">
+          {run.lastError}
+        </p>
+      )}
+      <RunMessages run={run} lang={lang} d={d} />
+    </div>
+  );
+}
+
 /**
  * The runs in the app's table, filtered from its headers; a row opens under
  * it to its messages, and to the error that stopped it.
@@ -218,18 +231,7 @@ export function RunsTable({
       emptyLabel={emptyLabel}
       striped
       dense
-      rowDetail={(run) =>
-        open === run.id && (
-          <div id={`run-${run.id}-messages`}>
-            {run.lastError && (
-              <p className="mb-2 text-xs text-red-600 dark:text-red-400">
-                {run.lastError}
-              </p>
-            )}
-            <RunMessages run={run} lang={lang} d={d} />
-          </div>
-        )
-      }
+      rowDetail={(run) => open === run.id && renderRunDetail(run, lang, d)}
     />
   );
 }
@@ -289,6 +291,9 @@ export default function ActivityTab({
     error,
     isLoading,
   } = useConversationRuns({ rule, status });
+  let emptyLabel =
+    rule || status ? tr("runsEmptyFiltered", d) : tr("noRuns", d);
+  if (isLoading) emptyLabel = tr("loading", d);
   return (
     <div className="flex flex-col gap-4">
       {error && (
@@ -302,13 +307,7 @@ export default function ActivityTab({
           lang={lang}
           d={d}
           rootDict={rootDict}
-          emptyLabel={
-            isLoading
-              ? tr("loading", d)
-              : rule || status
-                ? tr("runsEmptyFiltered", d)
-                : tr("noRuns", d)
-          }
+          emptyLabel={emptyLabel}
         />
       )}
     </div>

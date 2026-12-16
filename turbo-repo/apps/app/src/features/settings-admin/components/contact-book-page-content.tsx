@@ -139,10 +139,8 @@ export default function ContactBookPageContent({
   useEffect(() => {
     if (filtering && hasMore && !loadingMore) loadMore();
   }, [filtering, hasMore, loadingMore, loadMore]);
-  const noMatches = tr(
-    error ? "loadError" : hasMore ? "loadingMore" : "emptyFiltered",
-    d
-  );
+  let noMatches = hasMore ? tr("loadingMore", d) : tr("emptyFiltered", d);
+  if (error) noMatches = tr("loadError", d);
   const { badges } = useContactBadges();
   const { data: reach } = useContactReach();
   const organizations = useMemo(() => bookCompanies(facets), [facets]);

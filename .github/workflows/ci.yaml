@@ -95,8 +95,11 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ]; then
             postgres=$(jq -r '
               def ui:
-                test("^turbo-repo/(apps/app/src/(app|features)/|apps/app/src/lang/[^/]+\\.json$|packages/(ui|miot-dashboard-ui)/src/)")
-                and (test("/(api|server|services)/|^turbo-repo/apps/app/src/features/auth/|/route\\.[^/]+$|\\.server\\.|/actions\\.ts$") | not);
+                (test("^turbo-repo/packages/(ui|miot-dashboard-ui)/src/")
+                 or test("^turbo-repo/apps/app/src/lang/[^/]+\\.json$")
+                 or test("^turbo-repo/apps/app/src/features/((common|settings-admin)/components/.*\\.tsx$|conversations/[^/]+\\.tsx$|settings-admin/contact-book/)")
+                 or test("^turbo-repo/apps/app/src/app/\\[lang\\]/\\(secured\\)/users/settings/(communications|contact-book)/page\\.tsx$"))
+                and (test("/(api|server|services)/|/features/(auth|dashboard)/|/server-|/route\\.[^/]+$|\\.server\\.|/actions\\.ts$") | not);
               if type == "array" and length > 0 and length < 3000 and all(.[]; type == "string" and ui) then "false" else "true" end
             ' <<< "${CHANGED_FILES:-null}" 2>/dev/null || echo true)
           fi
@@ -201,6 +204,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      postgres_result: ${{ steps.postgres-tests.outcome }}
     env:
       WITH_POSTGRES: ${{ needs.changes.outputs.dashboard_postgres != 'false' }}
     services:
@@ -242,6 +247,7 @@ jobs:
         run: npm test
         working-directory: turbo-repo/examples/dashboard-ui-standalone
       - name: Test the server with SQLite and PostgreSQL
+        id: postgres-tests
         if: env.WITH_POSTGRES == 'true'
         run: npm test
         working-directory: turbo-repo/packages/miot-dashboard-server
@@ -298,15 +304,17 @@ jobs:
     steps:
       - name: Create summary
         run: |
-          echo "# CI Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Component | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Install | ${{ needs.install.result == 'success' && 'Passed' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Lint & Types | ${{ needs.lint.result == 'success' && 'Passed' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Build Apps | ${{ needs.build.result == 'success' && 'Built' || needs.build.result == 'skipped' && 'Skipped' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Dashboard Server Tests | ${{ needs.dashboard-server-test.result == 'success' && 'Passed' || needs.dashboard-server-test.result == 'skipped' && 'Skipped' || 'Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Dashboard PostgreSQL | ${{ needs.dashboard-server-test.result != 'success' && 'Not run' || needs.changes.outputs.dashboard_postgres == 'false' && 'Skipped (UI-only PR)' || 'Used' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- Commit: \`${GITHUB_SHA::7}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- Release publishing: handled by \`app-release-train.yml\`" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "# CI Summary"
+            echo ""
+            echo "| Component | Status |"
+            echo "|-----------|--------|"
+            echo "| Install | ${{ needs.install.result == 'success' && 'Passed' || 'Failed' }} |"
+            echo "| Lint & Types | ${{ needs.lint.result == 'success' && 'Passed' || 'Failed' }} |"
+            echo "| Build Apps | ${{ needs.build.result == 'success' && 'Built' || needs.build.result == 'skipped' && 'Skipped' || 'Failed' }} |"
+            echo "| Dashboard Server Tests | ${{ needs.dashboard-server-test.result == 'success' && 'Passed' || needs.dashboard-server-test.result == 'skipped' && 'Skipped' || 'Failed' }} |"
+            echo "| Dashboard PostgreSQL | ${{ needs.changes.outputs.dashboard_postgres == 'false' && 'Skipped (UI-only PR)' || needs.dashboard-server-test.outputs.postgres_result || 'Not run' }} |"
+            echo ""
+            echo "- Commit: \`${GITHUB_SHA::7}\`"
+            echo "- Release publishing: handled by \`app-release-train.yml\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -266,15 +266,15 @@ class IntegrationOperationInvokerTest {
         IntegrationOperation operation = new IntegrationOperation(
                 "op1", "c1", "enviaOrden", "POST", "/diana/enviaOrden", Map.of(), Map.of(), false);
 
+        Map<String, Object> body = Map.of("delegacion", "000", "repartidor", "ABCD12");
         JobHttpTrace.begin();
-        assertThrows(IllegalArgumentException.class, () -> invoker.execute(connection, operation,
-                Map.of("delegacion", "000", "repartidor", "ABCD12")));
+        assertThrows(IllegalArgumentException.class, () -> invoker.execute(connection, operation, body));
         Map<String, Object> entry = JobHttpTrace.end().get(0);
 
-        String body = (String) entry.get("requestBody");
-        assertTrue(body.contains("\"organizacion\":\"SITRANS\""), body);
-        assertTrue(body.contains("\"token\":\"<redacted>\""), body);
-        assertFalse(body.contains("6d6aef96083aab8230a81d6c0d8dc27c"), body);
+        String recorded = (String) entry.get("requestBody");
+        assertTrue(recorded.contains("\"organizacion\":\"SITRANS\""), recorded);
+        assertTrue(recorded.contains("\"token\":\"<redacted>\""), recorded);
+        assertFalse(recorded.contains("6d6aef96083aab8230a81d6c0d8dc27c"), recorded);
     }
 
     @Test
@@ -289,8 +289,10 @@ class IntegrationOperationInvokerTest {
         IntegrationOperation operation = new IntegrationOperation(
                 "op1", "c1", "enviaOrden", "POST", "/diana/enviaOrden", Map.of(), Map.of(), false);
 
+        List<Map<String, String>> notAnObject = List.of(Map.of("repartidor", "ABCD12"));
+
         assertThrows(OperationInvocationException.class,
-                () -> invoker.execute(connection, operation, List.of(Map.of("repartidor", "ABCD12"))));
+                () -> invoker.execute(connection, operation, notAnObject));
     }
 
     @Test

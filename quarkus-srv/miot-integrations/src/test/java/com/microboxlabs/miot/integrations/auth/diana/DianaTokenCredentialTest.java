@@ -22,8 +22,10 @@ class DianaTokenCredentialTest {
 
     @Test
     void namesEveryMissingField() {
+        Map<String, Object> publicConfig = Map.of("username", "u");
+        Map<String, Object> secret = Map.of("password", "p");
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> DianaTokenCredential.from(Map.of("username", "u"), Map.of("password", "p")));
+                () -> DianaTokenCredential.from(publicConfig, secret));
 
         assertTrue(error.getMessage().contains("publicConfig organization"), error.getMessage());
         assertTrue(error.getMessage().contains("secret seed"), error.getMessage());
@@ -31,8 +33,9 @@ class DianaTokenCredentialTest {
 
     @Test
     void thePublicHalfNeedsAUserAndAnOrganization() {
+        Map<String, Object> noOrganization = Map.of("username", "u");
         assertThrows(IllegalArgumentException.class,
-                () -> DianaTokenCredential.validatePublicConfig(Map.of("username", "u")));
+                () -> DianaTokenCredential.validatePublicConfig(noOrganization));
         DianaTokenCredential.validatePublicConfig(Map.of("username", "u", "organization", "SITRANS"));
     }
 }

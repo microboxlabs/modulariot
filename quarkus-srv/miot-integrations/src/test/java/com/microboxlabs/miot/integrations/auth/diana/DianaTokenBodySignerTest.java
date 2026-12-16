@@ -53,8 +53,9 @@ class DianaTokenBodySignerTest {
 
     @Test
     void refusesABodyWithoutTheDriver() {
+        Map<String, Object> noDriver = Map.of("delegacion", "000");
         AuthResolutionException error = assertThrows(AuthResolutionException.class,
-                () -> signer.sign(CONTEXT, "/enviaOrden", Map.of("delegacion", "000")));
+                () -> signer.sign(CONTEXT, "/enviaOrden", noDriver));
 
         assertTrue(error.getMessage().contains("repartidor"), error.getMessage());
     }

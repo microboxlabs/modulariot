@@ -61,19 +61,29 @@ export function useTaskPages(
   boards: readonly KanbanBoard[],
   enabled: boolean
 ) {
-  const { data, error, isLoading, size, setSize } = useSWRInfinite<
-    KanbanBoardTaskResponse,
-    FetcherError
-  >((index, previous: KanbanBoardTaskResponse | null) => {
-    if (!enabled) return null;
-    if (previous && index * TASK_PAGE_SIZE >= previous.total) return null;
-    return taskPageKey(query, index);
-  }, fetcher);
+  // SWR walks pages in order. Only the first page revalidates on append.
+  let firstTotal: number | undefined;
+  const { data, error, isLoading, isValidating, size, setSize } =
+    useSWRInfinite<KanbanBoardTaskResponse, FetcherError>(
+      (index, previous: KanbanBoardTaskResponse | null) => {
+        if (!enabled) return null;
+        if (index === 1) firstTotal = previous?.total;
+        if (
+          index > 0 &&
+          firstTotal !== undefined &&
+          index * TASK_PAGE_SIZE >= firstTotal
+        )
+          return null;
+        return taskPageKey(query, index);
+      },
+      fetcher
+    );
 
   const rows = useMemo(() => taskRows(data ?? [], boards), [data, boards]);
+  const total = data?.[0]?.total ?? 0;
+  const requested = Math.min(size, Math.ceil(total / TASK_PAGE_SIZE));
   const loadingMore =
-    !isLoading && !error && size > 0 && !!data && data[size - 1] === undefined;
-  const total = data?.at(-1)?.total ?? 0;
+    isValidating && !isLoading && !error && !!data && data.length < requested;
 
   return {
     rows,

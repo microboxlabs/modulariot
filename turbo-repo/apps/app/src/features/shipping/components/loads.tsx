@@ -10,8 +10,6 @@ import { type TaskLoads, useLoadTable } from "../hooks/use-load-table";
 
 type Load = NonNullable<TaskLoads["carga_json"]>[number];
 
-const NO_LOADS: Load[] = [];
-
 function trackingHref(load: Load) {
   if (load.expedicion_codigo)
     return `/where-is-my-load?expeditionCode=${load.expedicion_codigo}`;
@@ -40,7 +38,16 @@ export default function Loads({
   const { data, error, isLoading } = useLoadTable(trip_id);
   const kanban = dict.kanban as I18nRecord;
 
-  const columns = useMemo<BaseTableColumn<Load>[]>(
+  const rows = useMemo(
+    () =>
+      (data?.carga_json ?? []).map((load, index) => ({
+        ...load,
+        rowId: loadKey(load, index),
+      })),
+    [data]
+  );
+
+  const columns = useMemo<BaseTableColumn<Load & { rowId: string }>[]>(
     () => [
       {
         key: "code",
@@ -102,8 +109,8 @@ export default function Loads({
       striped
       label={tr("load_table", kanban)}
       columns={columns}
-      rows={data?.carga_json ?? NO_LOADS}
-      rowKey={loadKey}
+      rows={rows}
+      rowKey={(row) => row.rowId}
       dictionary={msg}
       emptyLabel={tr("noLoads", kanban)}
       loading={isLoading}

@@ -8538,6 +8538,52 @@
     "read_only_treated": "Caso tratado. Solo lectura.",
     "read_only_ignored": "Caso ignorado. Reanuda el caso para tratarlo.",
     "read_only_closed": "Caso cerrado. Solo lectura.",
+    "list": {
+      "description": "Los casos abiertos de la flota, en vivo. Filtra desde las columnas y abre uno para tratarlo.",
+      "since": "Desde",
+      "created": "Creado",
+      "groups": {
+        "case": "Caso",
+        "time": "Plazos",
+        "trip": "Viaje",
+        "people": "Conductor y transportista"
+      },
+      "handler_you": "Tú",
+      "handler_now": "Tratando ahora",
+      "conditions_all": "Todas",
+      "active_count": "{count} síntomas activos",
+      "total_count": "{count} síntomas",
+      "filters_label": "Filtros de síntomas",
+      "driver_filter": "Conductor (RUT o nombre)",
+      "route_filter": "Origen y destino",
+      "people_filter": "Conductor y transportista",
+      "carrier_filter": "Transportista (RUT)",
+      "carrier_short": "Transportista",
+      "terms_filter": "Patente o viaje",
+      "terms_group": "Patentes y viajes",
+      "terms_remove": "Quitar {term}",
+      "sla_tooltip": "Plazo para atender el caso en su nivel: {time}",
+      "recurrence_tooltip": "Ocurrió {count} veces en este viaje",
+      "filters": {
+        "active": {
+          "lt1h": "Menos de 1 h",
+          "h1_d1": "De 1 h a 1 día",
+          "d1_d7": "De 1 a 7 días",
+          "gt7d": "Más de 7 días"
+        },
+        "sla": {
+          "overdue": "Vencido",
+          "due_soon": "Por vencer",
+          "on_time": "A tiempo",
+          "none": "Sin SLA"
+        },
+        "recurrence": {
+          "first": "Primera vez",
+          "few": "De 2 a 5 veces",
+          "many": "6 veces o más"
+        }
+      }
+    },
     "treated_needs_dates": "Los casos tratados que ya cerraron aparecen al elegir un rango de fechas.",
     "search": "Buscar",
     "seconds": "segundos",

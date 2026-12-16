@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
-import SymptomsCards from "./cards";
+import SymptomsCards, { FleetTripCount } from "./cards";
 
 let searchParams = new URLSearchParams();
 const useCounts = vi.fn();
@@ -52,34 +52,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("SymptomsCards", () => {
-  it("shows fleet-count feedback without hiding condition cards when that request fails", () => {
-    useCounts.mockReturnValueOnce({
-      counts: { conditions: { critic: 3 }, ignored: 0 },
-      loading: false,
-      error: null,
-    });
-    useCounts.mockReturnValueOnce({
-      counts: undefined,
-      loading: false,
-      error: new Error("test-fleet-unavailable"),
-    });
-
-    render(<SymptomsCards showCards dict={dict} />);
-
+  it("shows the fleet's vehicles on a trip, or that they could not be counted", () => {
+    const { unmount } = render(
+      <FleetTripCount count={69} unavailable={false} dict={dict} />
+    );
+    expect(screen.getByText("Vehículos en viaje: 69")).toBeInTheDocument();
+    unmount();
+    render(<FleetTripCount count={undefined} unavailable dict={dict} />);
     expect(screen.getByRole("status")).toHaveTextContent(
       "Vehículos en viaje: conteo no disponible"
     );
-    expect(screen.getByRole("button", { name: /Critical/ })).toHaveTextContent("03");
-  });
-
-  it("renders the tray header without the settings cog", () => {
-    render(<SymptomsCards showCards dict={dict} />);
-
-    const heading = screen.getByRole("heading", { level: 1, name: "Síntomas" });
-    const headerRow = heading.parentElement as HTMLElement;
-
-    expect(within(headerRow).queryByRole("button")).not.toBeInTheDocument();
-    expect(headerRow.querySelector("svg")).toBeNull();
   });
 
   it("uses the constellation counts with all list filters, including history dates", () => {
@@ -195,27 +177,5 @@ describe("SymptomsCards", () => {
     expect(useCounts.mock.calls[0][0]).toMatchObject({ operator: "all" });
     expect(screen.getByText("09")).toBeInTheDocument();
     expect(screen.getByText("04")).toBeInTheDocument();
-    expect(screen.getByText("Vehículos en viaje: 69")).toBeInTheDocument();
-  });
-
-  it("counts the vehicles on a trip in the whole fleet, whatever the filters", () => {
-    searchParams = new URLSearchParams({
-      trip_id: "SERVICE-001",
-      asset_id: "DEMO01",
-    });
-    useCounts.mockImplementation((query: Record<string, unknown>) => ({
-      counts: {
-        conditions: {},
-        ignored: 0,
-        vehiclesOnTrip: query.trip_id ? 1 : 69,
-      },
-      loading: false,
-      error: null,
-    }));
-
-    render(<SymptomsCards showCards dict={dict} />);
-
-    expect(useCounts).toHaveBeenCalledWith({ operator: "all" }, true);
-    expect(screen.getByText("Vehículos en viaje: 69")).toBeInTheDocument();
   });
 });

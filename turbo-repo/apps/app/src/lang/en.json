@@ -8537,6 +8537,52 @@
     "read_only_treated": "Treated case. Read only.",
     "read_only_ignored": "Case ignored. Resume the case to treat it.",
     "read_only_closed": "Closed case. Read only.",
+    "list": {
+      "description": "Your fleet's open cases, live. Filter from the columns and open one to treat it.",
+      "since": "Since",
+      "created": "Created",
+      "groups": {
+        "case": "Case",
+        "time": "Timing",
+        "trip": "Trip",
+        "people": "Driver and carrier"
+      },
+      "handler_you": "You",
+      "handler_now": "Treating it now",
+      "conditions_all": "All",
+      "active_count": "{count} active symptoms",
+      "total_count": "{count} symptoms",
+      "filters_label": "Symptom filters",
+      "driver_filter": "Driver (ID or name)",
+      "route_filter": "Origin and destination",
+      "people_filter": "Driver and carrier",
+      "carrier_filter": "Carrier (ID)",
+      "carrier_short": "Carrier",
+      "terms_filter": "Plate or trip",
+      "terms_group": "Plates and trips",
+      "terms_remove": "Remove {term}",
+      "sla_tooltip": "Time to handle the case at its level: {time}",
+      "recurrence_tooltip": "Happened {count} times on this trip",
+      "filters": {
+        "active": {
+          "lt1h": "Under 1 h",
+          "h1_d1": "1 h to 1 day",
+          "d1_d7": "1 to 7 days",
+          "gt7d": "Over 7 days"
+        },
+        "sla": {
+          "overdue": "Overdue",
+          "due_soon": "Due soon",
+          "on_time": "On time",
+          "none": "No SLA"
+        },
+        "recurrence": {
+          "first": "First time",
+          "few": "2 to 5 times",
+          "many": "6 times or more"
+        }
+      }
+    },
     "treated_needs_dates": "Treated cases that already closed show when you choose a date range.",
     "search": "Search",
     "seconds": "seconds",

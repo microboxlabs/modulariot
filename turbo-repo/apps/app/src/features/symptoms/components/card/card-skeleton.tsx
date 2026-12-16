@@ -5,9 +5,6 @@ import StatusCardSkeleton from "./status-card-skeleton";
 export default function CardSkeleton({ dict }: { dict: I18nRecord }) {
   return (
     <div className="flex flex-col">
-      <h1 className="ml-5 text-xl font-bold tracking-tight text-gray-900 dark:text-white">
-        {(dict.symptoms as I18nRecord).symptoms as string}
-      </h1>
       <div className="relative pb-3 px-5 pt-2 flex flex-row md:flex-row gap-4 overflow-x-auto">
         <CustomCard>
           <div className="flex items-center gap-2">

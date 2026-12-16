@@ -277,12 +277,19 @@ export function isCaseKey(symptomId: number | string, key: unknown): boolean {
   return key.startsWith("/app/api/symptoms");
 }
 
+/**
+ * Said on this tab when a case changed, for the paged symptoms list: SWR's
+ * filtered mutate leaves paged lists out.
+ */
+export const SYMPTOMS_CHANGED_EVENT = "miot:symptoms-changed";
+
 /** Refetches every view of a case; accepts the active cache's scoped mutator. */
 export async function revalidateCase(
   symptomId: number | string | null | undefined,
   revalidate = mutate
 ): Promise<void> {
   if (symptomId == null || symptomId === "") return;
+  globalThis.dispatchEvent(new Event(SYMPTOMS_CHANGED_EVENT));
   await revalidate((key) => isCaseKey(symptomId, key));
 }
 

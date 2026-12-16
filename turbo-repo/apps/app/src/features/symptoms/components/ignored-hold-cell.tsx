@@ -33,7 +33,13 @@ export function ignoredLabel(info: IgnoredInfo, dict: I18nRecord): string {
 export default function IgnoredHoldCell({
   info,
   dict,
-}: Readonly<{ info: IgnoredInfo; dict: I18nRecord }>) {
+  compact = false,
+}: Readonly<{
+  info: IgnoredInfo;
+  dict: I18nRecord;
+  /** At the size of the badges beside it, as on the cards. */
+  compact?: boolean;
+}>) {
   const t = (k: string) => (dict.symptoms as I18nRecord)[k] as string;
   const { mutate } = useSWRConfig();
   const [busy, setBusy] = useState(false);
@@ -54,13 +60,19 @@ export default function IgnoredHoldCell({
 
   return (
     <div className="flex items-center gap-2">
-      <Badge color="gray" className="w-fit">
+      <Badge
+        color="gray"
+        size={compact ? "xs" : undefined}
+        className="w-fit whitespace-nowrap"
+      >
         {ignoredLabel(info, dict)}
       </Badge>
       <Button
         size="xs"
         color="light"
-        className="!text-xs"
+        className={
+          compact ? "!text-xs [&>span]:!px-2 [&>span]:!py-0.5" : "!text-xs"
+        }
         disabled={busy || isPrototypeApiDisabled()}
         onClick={resume}
       >

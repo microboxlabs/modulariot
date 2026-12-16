@@ -7,6 +7,7 @@ import { trDynamic } from "@/features/i18n/tr.service";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { OperatorFilter } from "../model/operator-filter";
 import { useOperatorFilter } from "./use-operator-filter";
+import { CONDITION_PARAM, parseConditions } from "../model/condition-filter";
 import {
   TREATMENT_PARAM,
   parseTreatmentState,
@@ -50,11 +51,13 @@ export function useSymptomTableQuery(
   const searchParams = useSearchParams();
   const get = (key: string) => searchParams.get(key) ?? "";
   const operator = useOperatorFilter();
+  // The server takes one condition; more are the list's to put together.
+  const conditions = parseConditions(searchParams.get(CONDITION_PARAM));
 
   return {
     page,
     pageSize,
-    icu_code: get("icu_code"),
+    icu_code: conditions.length === 1 ? conditions[0] : "",
     trip_id: get("trip_id"),
     asset_id: get("asset_id"),
     driver_id: get("driver_id"),

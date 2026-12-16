@@ -18,7 +18,7 @@ const STATE_COLOR: Record<TreatmentState, "gray" | "warning" | "success"> = {
   treated: "success",
 };
 
-const STATE_LABEL = {
+export const STATE_LABEL = {
   untreated: "symptoms.treatment_state_untreated",
   in_treatment: "symptoms.treatment_state_in_treatment",
   treated: "symptoms.treatment_state_treated",
@@ -31,7 +31,8 @@ const OUTCOME_LABEL = {
   invalidate: "symptoms.treatment_outcome_invalidate",
 } as const;
 
-function operatorFor(
+/** Who a case's state is about: who holds, treats or treated it. */
+export function operatorFor(
   state: TreatmentState,
   shown: CaseTreatment | null | undefined,
   ignored?: IgnoredInfo | null

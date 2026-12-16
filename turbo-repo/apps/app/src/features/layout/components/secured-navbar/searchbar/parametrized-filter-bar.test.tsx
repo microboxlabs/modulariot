@@ -67,74 +67,6 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("the symptoms condition filter", () => {
-  it("shows the condition a card selected in the URL", () => {
-    mockSearchParams = new URLSearchParams("icu_code=3&operator=all");
-    renderBar();
-
-    expect(screen.getByText(/^Condición:?$/)).toBeTruthy();
-    expect(screen.getByText("Condición crítica")).toBeTruthy();
-  });
-
-  it("clears the condition while keeping the operator URL override and stored choice", () => {
-    localStorage.setItem(OPERATOR_FILTER_KEY, "none");
-    mockSearchParams = new URLSearchParams("icu_code=3&operator=all");
-    renderBar();
-
-    fireEvent.click(screen.getByText(/^Condición:?$/));
-    fireEvent.mouseDown(screen.getByRole("button", { name: "Todos" }));
-
-    expect(push).toHaveBeenCalledWith("/es/symptoms?operator=all");
-    expect(localStorage.getItem(OPERATOR_FILTER_KEY)).toBe("none");
-  });
-});
-
-describe("the symptoms treatment filter", () => {
-  function pickTreatment(label: string) {
-    fireEvent.click(screen.getByText(/^Tratamiento:?$/));
-    const matches = screen.getAllByText(label);
-    fireEvent.mouseDown(matches[matches.length - 1]);
-  }
-
-  it("offers the three treatment states in the filter menu", () => {
-    const param = (getNavegationParams(DICT, 0).symptoms ?? []).find(
-      (p) => p.param.key === "treatment"
-    );
-
-    expect(param?.param.type).toBe("selector");
-    expect(param?.options).toEqual([
-      { value: "untreated", label: "Sin tratar" },
-      { value: "in_treatment", label: "En tratamiento" },
-      { value: "treated", label: "Tratado" },
-    ]);
-    expect(param?.defaultValue).toBeUndefined();
-  });
-
-  it("filters by nothing until a state is picked", () => {
-    renderBar();
-
-    expect(screen.queryByText("En tratamiento")).toBeNull();
-  });
-
-  it("writes the picked state to the URL, keeping the other filters", () => {
-    mockSearchParams = new URLSearchParams("asset_id=DEMO01");
-    renderBar();
-
-    pickTreatment("En tratamiento");
-
-    expect(push).toHaveBeenCalledWith(
-      "/es/symptoms?asset_id=DEMO01&treatment=in_treatment"
-    );
-  });
-
-  it("shows the state the URL names", () => {
-    mockSearchParams = new URLSearchParams("treatment=treated");
-    renderBar();
-
-    expect(screen.getByText("Tratado")).toBeTruthy();
-  });
-});
-
 describe("the symptoms operator filter", () => {
   it("shows 'Solo para operadores' by default", () => {
     renderBar();
@@ -189,5 +121,20 @@ describe("the symptoms operator filter", () => {
 
     expect(localStorage.getItem(OPERATOR_FILTER_KEY)).toBe("required");
     expect(push).toHaveBeenCalledWith("/es/symptoms?operator=required");
+  });
+});
+
+describe("the symptoms filter bar", () => {
+  it("leaves to the table's headers the filters it has columns for", () => {
+    const keys = (getNavegationParams(DICT, 0).symptoms ?? []).map(
+      (p) => p.param.key
+    );
+    expect(keys).toEqual([
+      "operator",
+      "driver_id",
+      "carrier_id",
+      "origin",
+      "destination",
+    ]);
   });
 });

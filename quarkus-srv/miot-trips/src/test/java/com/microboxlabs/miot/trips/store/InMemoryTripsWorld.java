@@ -738,6 +738,19 @@ public class InMemoryTripsWorld {
         }
 
         @Override
+        public void updateDriverPhone(String tenantCode, String driverRut, String phone) {
+            live.replaceAll((id, p) -> p.tenantCode().equals(tenantCode) ? new TripLiveProjection(p.tripId(),
+                    p.tenantCode(), p.mandateCodes(), p.assetId(), p.tripType(), p.originGeofenceLabel(),
+                    p.destinationGeofenceLabel(), p.originGeofenceId(), p.destinationGeofenceId(),
+                    p.stopGeofenceIds(), p.status(), p.driverId(), p.driverName(),
+                    driverRut.equals(p.driverId()) ? phone : p.driverContactPhone(), p.secondDriverId(),
+                    p.secondDriverName(),
+                    driverRut.equals(p.secondDriverId()) ? phone : p.secondDriverContactPhone(), p.carrierId(),
+                    p.carrierName(), p.carrierContactPhone(), p.ramplaPlate(), p.startTime(), p.endTime(),
+                    p.estimatedArrivalTime(), p.typeLoad()) : p);
+        }
+
+        @Override
         public List<TripLiveRow> watched() {
             return live.values().stream().filter(p -> p.assetId() != null
                     && (p.originGeofenceId() != null || p.destinationGeofenceId() != null))

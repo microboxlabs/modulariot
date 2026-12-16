@@ -21,6 +21,9 @@ public interface TripLiveStore {
 
     void delete(String tenantCode, UUID tripId);
 
+    /** Sets the contact phone of the driver whose document is {@code driverRut}, as first or second driver. */
+    void updateDriverPhone(String tenantCode, String driverRut, String phone);
+
     /** Every tenant's rows with a vehicle and at least one geofence: the trips whose geofence edges are signals. */
     List<TripLiveRow> watched();
 

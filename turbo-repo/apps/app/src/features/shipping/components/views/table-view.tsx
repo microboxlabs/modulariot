@@ -1,96 +1,134 @@
-import { Spinner, Table, TableBody, TableCell, TableHead, TableHeadCell, TableRow } from "flowbite-react";
-import { KanbanBoardTask } from "../../types/common.types";
+"use client";
+
+import { useEffect } from "react";
 import Link from "next/link";
-import { I18nRecord } from "@/features/i18n/i18n.service.types";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
+import { tr, trDynamic } from "@/features/i18n/tr.service";
+import { useTaskPages, type TaskPagesQuery } from "../../hooks/use-task-pages";
+import type { KanbanBoard, KanbanBoardTask } from "../../types/common.types";
 import DepartureDateShip from "../departure-date-ship/departure-date-ship";
-import { tr } from "@/features/i18n/tr.service";
 
 interface TableViewProps {
-  data: KanbanBoardTask[];
-  dict: I18nRecord;
-  lang: string;
-  set_page: (page: number) => void;
-  page: number;
-  pageSize: number;
-  data_length: number | undefined;
+  /** The page's boards, for each task's stage. */
+  readonly boards: readonly KanbanBoard[];
+  readonly query: TaskPagesQuery;
+  /** A search's results, shown as they are, in place of the pages. */
+  readonly found?: readonly KanbanBoardTask[];
+  readonly searching?: boolean;
+  readonly onUnauthorized: () => void;
+  readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
-export function TableView({ data, dict }: TableViewProps) {
-  if (data.length > 0) {
-    return (
-      <div className="overflow-x-auto bg-white dark:bg-gray-900 dark:text-white h-full flex flex-col border-2 border-gray-200 rounded-lg">
-        <Table striped>
-          <TableHead>
-            <TableRow>
-              <TableHeadCell>{tr("table.service", dict)}</TableHeadCell>
-              <TableHeadCell>{tr("table.licensePlate", dict)}</TableHeadCell>
-              <TableHeadCell>
-                {tr("table.departureDateTime", dict)}
-              </TableHeadCell>
-              <TableHeadCell className="text-center">
-                {tr("table.serviceKind", dict)}
-              </TableHeadCell>
-              <TableHeadCell className="text-center">
-                {tr("table.stage", dict)}
-              </TableHeadCell>
-              <TableHeadCell className="text-center">
-                {tr("table.origin", dict)}-{tr("table.destination", dict)}
-              </TableHeadCell>
-              <TableHeadCell>{tr("table.status", dict)}</TableHeadCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {data.map((task) => {
-              return (
-                <TableRow
-                  key={task.id}
-                  className="bg-white dark:border-gray-700 dark:bg-gray-800"
-                >
-                  <TableCell className="font-medium text-gray-900 dark:text-white cursor-pointer">
-                    <Link href={`/task/edit/${task.id}`} prefetch={false}>
-                      {task.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{task.mintral_truckLicensePlate}</TableCell>
-                  <TableCell>
-                    {task.expectedDepartureDate
-                      ? new Date(task.expectedDepartureDate).toLocaleString()
-                      : "-"}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {task.serviceKind}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {tr(`kanban.${task.title}`, dict)}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {task.origin}-{task.destination}
-                  </TableCell>
-                  <TableCell>
-                    <div className="w-fit">
-                      <DepartureDateShip
-                        dict={dict}
-                        table_name={task.title ?? ""}
-                        date={
-                          (task?.arrivalDate as string) ??
-                          (task?.estimatedArrivalDate as string) ??
-                          ""
-                        }
-                      />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-    );
-  } else {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Spinner aria-label="Default status example" />
-      </div>
-    );
-  }
+const arrivalOf = (task: KanbanBoardTask): string =>
+  (task.arrivalDate as string) ?? (task.estimatedArrivalDate as string) ?? "";
+
+function taskColumns(dict: I18nRecord): BaseTableColumn<KanbanBoardTask>[] {
+  return [
+    {
+      key: "service",
+      label: tr("table.service", dict),
+      filter: "search",
+      value: (task) => task.name,
+      render: (task) => (
+        <Link
+          href={`/task/edit/${task.id}`}
+          prefetch={false}
+          className="font-medium text-gray-900 hover:underline dark:text-white"
+        >
+          {task.name}
+        </Link>
+      ),
+    },
+    {
+      key: "plate",
+      label: tr("table.licensePlate", dict),
+      filter: "search",
+      value: (task) => task.mintral_truckLicensePlate as string | undefined,
+    },
+    {
+      key: "departure",
+      label: tr("table.departureDateTime", dict),
+      filter: "date",
+      value: (task) => task.expectedDepartureDate as string | undefined,
+      render: (task) =>
+        task.expectedDepartureDate
+          ? new Date(task.expectedDepartureDate as string).toLocaleString()
+          : "-",
+    },
+    {
+      key: "serviceKind",
+      label: tr("table.serviceKind", dict),
+      filter: "options",
+      value: (task) => task.serviceKind as string | undefined,
+    },
+    {
+      key: "stage",
+      label: tr("table.stage", dict),
+      filter: "options",
+      value: (task) => trDynamic(`kanban.${task.title}`, dict),
+    },
+    {
+      key: "route",
+      label: `${tr("table.origin", dict)}-${tr("table.destination", dict)}`,
+      filter: "search",
+      value: (task) => `${task.origin ?? ""}-${task.destination ?? ""}`,
+    },
+    {
+      key: "status",
+      label: tr("table.status", dict),
+      // The badge says how the arrival date stands, so it filters by it.
+      filter: "date",
+      value: arrivalOf,
+      render: (task) => (
+        <div className="w-fit">
+          <DepartureDateShip
+            dict={dict}
+            table_name={task.title ?? ""}
+            date={arrivalOf(task)}
+          />
+        </div>
+      ),
+    },
+  ];
+}
+
+/**
+ * The board's tasks in the app's table, which loads more as it scrolls. Its
+ * headers filter the tasks loaded so far.
+ */
+export function TableView({
+  boards,
+  query,
+  found,
+  searching = false,
+  onUnauthorized,
+  dict,
+  rootDict,
+}: TableViewProps) {
+  const pages = useTaskPages(query, boards, !found);
+  const unauthorized = !found && pages.error?.status === 401;
+  useEffect(() => {
+    if (unauthorized) onUnauthorized();
+  }, [unauthorized, onUnauthorized]);
+  if (unauthorized) return null;
+
+  return (
+    <BaseTable
+      label={tr("views.table", dict)}
+      columns={taskColumns(dict)}
+      rows={found ?? pages.rows}
+      rowKey={(task) => task.id}
+      dictionary={rootDict}
+      loading={found ? searching : pages.isLoading}
+      loadingMore={!found && pages.loadingMore}
+      error={found ? null : pages.error?.message}
+      onEndReached={found ? undefined : pages.loadMore}
+      striped
+    />
+  );
 }

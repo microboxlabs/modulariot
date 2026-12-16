@@ -215,6 +215,7 @@ export default function ContactBookPageContent({
   };
 
   const roles = facets?.roles ?? NO_VALUES;
+  const filterRoles = facets?.roles ?? contacts.map((contact) => contact.role);
   const labels = contactTableLabels(d);
   const badgesById = new Map(badges.map((b) => [b.id, b]));
   const emptyBook = facets?.total === 0;
@@ -273,6 +274,7 @@ export default function ContactBookPageContent({
               onEdit: openEdit,
               onRemove: removeContact,
               badgesById,
+              roles: filterRoles,
             })}
             rows={contacts}
             dictionary={rootDict}
@@ -304,6 +306,7 @@ export default function ContactBookPageContent({
         {contacts.length > 0 && layout === "list" && (
           <ContactTable
             contacts={contacts}
+            roles={filterRoles}
             badges={badges}
             labels={labels}
             onEdit={openEdit}

@@ -64,10 +64,18 @@ vi.mock("../contact-book/store", async (original) => ({
     contacts: [
       { id: "c1", name: "Persona Ejemplo", phone: "", role: "", methods: [] },
       ...(book.nextPage
-        ? [{ id: "c2", name: "Zoe", phone: "", role: "", methods: [] }]
+        ? [
+            {
+              id: "c2",
+              name: "Zoe",
+              phone: "",
+              role: "coordinación nocturna",
+              methods: [],
+            },
+          ]
         : []),
     ],
-    facets: undefined,
+    facets: { roles: ["Coordinación nocturna"] },
     hydrated: true,
     error: undefined,
     hasMore: book.more,
@@ -105,7 +113,7 @@ describe("ContactBookPageContent — delete", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("loads later pages before reporting no matches", async () => {
+  it("can filter by a role before any contact with that role has loaded", async () => {
     book.more = true;
     const user = userEvent.setup();
     const page = (
@@ -116,7 +124,8 @@ describe("ContactBookPageContent — delete", () => {
       />
     );
     const { rerender } = render(page);
-    await user.type(screen.getAllByRole("searchbox")[0], "Z");
+    await user.click(screen.getByRole("button", { name: /filtrar por rol/i }));
+    await user.click(screen.getByText("Coordinación nocturna"));
     expect(book.loadMore).toHaveBeenCalled();
     expect(
       screen.queryByText(es.pages.userSettings.contactBook.emptyFiltered)

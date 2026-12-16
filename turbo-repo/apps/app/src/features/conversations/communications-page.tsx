@@ -117,7 +117,7 @@ export default function CommunicationsPage({
   const onSection = (next: CommunicationsSection) => {
     const q = new URLSearchParams(params.toString());
     q.delete("tab");
-    if (next === DEFAULT_SECTION) q.delete("section");
+    if (next === DEFAULT_SECTION && !platformScope) q.delete("section");
     else q.set("section", next);
     replaceQuery(q);
   };

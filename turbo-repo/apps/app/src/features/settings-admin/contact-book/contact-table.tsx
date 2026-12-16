@@ -332,17 +332,28 @@ function badgesOf(
   });
 }
 
+function roleKey(role: string): string {
+  return role.trim().toLowerCase();
+}
+
 export function contactColumns({
   labels,
   onEdit,
   onRemove,
   badgesById,
+  roles,
 }: Readonly<{
   labels: ContactTableLabels;
   onEdit: (contact: BookContact) => void;
   onRemove: (id: string) => void;
   badgesById: ReadonlyMap<string, ContactBadge>;
+  roles: readonly string[];
 }>): BaseTableColumn<BookContact>[] {
+  const roleLabels = new Map<string, string>();
+  for (const role of roles) {
+    const key = roleKey(role);
+    if (key && !roleLabels.has(key)) roleLabels.set(key, role.trim());
+  }
   return [
     {
       key: "name",
@@ -385,6 +396,8 @@ export function contactColumns({
       key: "role",
       label: labels.columns.role,
       filter: "options",
+      options: Array.from(roleLabels, ([value, label]) => ({ value, label })),
+      values: (contact) => [roleKey(contact.role)],
       value: (contact) => contact.role,
       render: (contact) => contact.role || EMPTY_CELL,
     },
@@ -439,11 +452,11 @@ export function contactColumns({
       key: "methods",
       label: labels.columns.methods,
       filter: "search",
-      // The methods the contact can be reached on, by name.
       value: (contact) =>
-        TABLE_METHODS.filter((m) => contactMethodValue(contact, m))
-          .map((m) => labels.methodLabels[m])
-          .join(", "),
+        TABLE_METHODS.flatMap((method) => {
+          const address = contactMethodValue(contact, method);
+          return address ? [labels.methodLabels[method], address] : [];
+        }).join(", "),
       sortable: false,
       render: (contact) => <ContactMethods contact={contact} labels={labels} />,
     },
@@ -471,6 +484,7 @@ export function contactColumns({
  *  contacts loaded so far. */
 export default function ContactTable({
   contacts,
+  roles = contacts.map((contact) => contact.role),
   badges,
   labels,
   onEdit,
@@ -481,6 +495,7 @@ export default function ContactTable({
   controlled,
 }: Readonly<{
   contacts: readonly BookContact[];
+  roles?: readonly string[];
   badges: readonly ContactBadge[];
   labels: ContactTableLabels;
   onEdit: (contact: BookContact) => void;
@@ -499,7 +514,13 @@ export default function ContactTable({
     <div>
       <BaseTable
         label={label}
-        columns={contactColumns({ labels, onEdit, onRemove, badgesById })}
+        columns={contactColumns({
+          labels,
+          onEdit,
+          onRemove,
+          badgesById,
+          roles,
+        })}
         rows={contacts}
         rowKey={(contact) => contact.id}
         dictionary={dictionary}

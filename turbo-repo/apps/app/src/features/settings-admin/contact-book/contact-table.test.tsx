@@ -69,6 +69,37 @@ const person: BookContact = {
 };
 
 describe("ContactTable", () => {
+  it("finds a contact by email in the methods filter", async () => {
+    const user = userEvent.setup();
+    render(
+      <ContactTable
+        contacts={[
+          { ...person, email: "turno@example.com" },
+          {
+            ...person,
+            id: "contact_2",
+            name: "Otro contacto",
+            email: "otro@example.com",
+          },
+        ]}
+        badges={badges}
+        labels={labels}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+        dictionary={es as unknown as I18nRecord}
+        label="Contactos"
+      />
+    );
+
+    await user.type(
+      screen.getByRole("searchbox", { name: /métodos de contacto/i }),
+      "turno@example.com"
+    );
+
+    expect(screen.getByText(person.name)).toBeInTheDocument();
+    expect(screen.queryByText("Otro contacto")).not.toBeInTheDocument();
+  });
+
   it("shows name, description, badges and methods for a contact (skipping deleted badges)", () => {
     render(
       <ContactTable

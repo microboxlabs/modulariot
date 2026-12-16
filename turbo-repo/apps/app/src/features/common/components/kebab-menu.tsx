@@ -43,11 +43,12 @@ export default function KebabMenu({
   useDismiss(button, open, close, menu);
   const place = useMenuPlace(button, open);
 
+  const visible = open && Boolean(place);
   useEffect(() => {
-    if (open && place) {
+    if (visible) {
       menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     }
-  }, [open, place]);
+  }, [visible]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape" || event.key === "Tab") {

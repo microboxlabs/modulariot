@@ -69,6 +69,8 @@ export interface BookContact {
   position?: string;
   /** Id of the organization member this contact was created from, if any. */
   orgMemberId?: string;
+  /** Tag names returned by the API, independent of the local badge IDs. */
+  tags?: readonly string[];
   /** Ids of the badges ("descriptors") describing the contact, from
    *  `taxonomy-store.ts` — e.g. [transportista] [turno noche] [santiago]. */
   badgeIds?: string[];
@@ -91,8 +93,7 @@ function badgeIdByName(badges: readonly ContactBadge[]): Map<string, string> {
   return new Map(badges.map((b) => [normalizeLabel(b.name), b.id]));
 }
 
-/** The API contact in the book's shape. Tags without a local badge are left
- *  out until `useContactBook` creates that badge. */
+/** The API contact in the book's shape. Badge IDs are available when the local badges exist. */
 export function toBookContact(
   c: TowerContact,
   badges: readonly ContactBadge[]
@@ -122,6 +123,7 @@ export function toBookContact(
     email: c.channels?.email ?? undefined,
     position: c.position ?? undefined,
     orgMemberId: c.memberUserId ?? undefined,
+    tags: c.tags ?? undefined,
     badgeIds: (c.tags ?? []).flatMap(
       (name) => idByName.get(normalizeLabel(name)) ?? []
     ),

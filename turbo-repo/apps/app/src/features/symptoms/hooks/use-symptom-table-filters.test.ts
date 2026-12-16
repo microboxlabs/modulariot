@@ -179,6 +179,21 @@ describe("useSymptomTableFilters", () => {
     );
   });
 
+  it("drops a pending search on navigation", () => {
+    const { result, rerender } = renderHook(() => useSymptomTableFilters());
+    act(() =>
+      result.current.onFiltersChange({
+        ...result.current.filters,
+        search: { plate: "AB" },
+      })
+    );
+    nav.params = new URLSearchParams("trip_id=12");
+    rerender();
+    act(() => vi.advanceTimersByTime(400));
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(result.current.filters.search.trip).toBe("12");
+  });
+
   it("waits for typing in the table too, which has fewer filters", () => {
     const { result } = renderHook(() => useSymptomTableFilters());
     const shown = columnFilters(result.current.filters);

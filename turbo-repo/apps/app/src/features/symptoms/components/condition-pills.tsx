@@ -318,10 +318,9 @@ export default function ConditionPills({
   const isOn = (index: number) => on.includes(CONDITION_CODES[index] ?? "");
   const allOn = CONDITION_CODES.every((code) => on.includes(code));
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={tr("symptoms.condition", dict)}
-      className={`${PALETTE} flex overflow-hidden rounded-[1.25rem] border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/40`}
+      className={`${PALETTE} flex min-w-0 overflow-hidden rounded-[1.25rem] border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/40`}
     >
       {withAll && (
         <button
@@ -349,6 +348,8 @@ export default function ConditionPills({
         const name = tr(`searchbar.icu_code_${code}`, dict);
         const count = counts[code];
         const before = index > 0 && isOn(index - 1);
+        const onClass = ON[code].ground ? ON_ON_GROUND_CLASS : ON_CLASS;
+        const countOnClass = ON[code].ground ? COUNT_ON_GROUND : COUNT_ON;
         return (
           <button
             key={code}
@@ -359,11 +360,7 @@ export default function ConditionPills({
             onClick={() => onChange(toggleCondition(selected, code))}
             className={twMerge(
               BUTTON_CLASS,
-              active
-                ? ON[code].ground
-                  ? ON_ON_GROUND_CLASS
-                  : ON_CLASS
-                : OFF_CLASS,
+              active ? onClass : OFF_CLASS,
               active && shapeOf(before, isOn(index + 1))
             )}
           >
@@ -400,11 +397,7 @@ export default function ConditionPills({
               <span
                 className={twMerge(
                   COUNT_CLASS,
-                  active
-                    ? ON[code].ground
-                      ? COUNT_ON_GROUND
-                      : COUNT_ON
-                    : COUNT_OFF
+                  active ? countOnClass : COUNT_OFF
                 )}
               >
                 {count}
@@ -413,6 +406,6 @@ export default function ConditionPills({
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

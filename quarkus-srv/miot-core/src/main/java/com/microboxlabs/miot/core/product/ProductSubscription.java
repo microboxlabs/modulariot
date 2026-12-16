@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -67,9 +68,6 @@ public class ProductSubscription extends PanacheEntityBase {
     @Column(name = "provider_status")
     public String providerStatus;
 
-    @Column(name = "checkout_url")
-    public String checkoutUrl;
-
     @Column(nullable = false)
     public String currency;
 
@@ -88,8 +86,8 @@ public class ProductSubscription extends PanacheEntityBase {
     @Column(name = "last_charge_at")
     public Instant lastChargeAt;
 
-    @Column(name = "promo_code_id")
-    public Long promoCodeId;
+    @Column(name = "promotion_code_id")
+    public Long promotionCodeId;
 
     @Column(name = "intro_price")
     public Long introPrice;
@@ -118,15 +116,60 @@ public class ProductSubscription extends PanacheEntityBase {
     @Column(name = "canceled_at")
     public Instant canceledAt;
 
+    @Column(name = "canceled_by")
+    public String canceledBy;
+
+    @Column(name = "cancel_reason")
+    public String cancelReason;
+
+    /** A downgrade applied at the first charge of {@code scheduledAmount} billed after {@code scheduledAt}. */
+    @Column(name = "scheduled_offer")
+    public String scheduledOffer;
+
+    @Column(name = "scheduled_amount")
+    public Long scheduledAmount;
+
+    @Column(name = "scheduled_at")
+    public Instant scheduledAt;
+
+    /** The subscription an upgrade replaces this one with. */
+    @Column(name = "replaced_by")
+    public UUID replacedBy;
+
+    public boolean live() {
+        return status != Status.CANCELED;
+    }
+
+    public void clearScheduledChange() {
+        scheduledOffer = null;
+        scheduledAmount = null;
+        scheduledAt = null;
+    }
+
+    /** Authorized on the card but no charge approved yet: access only until {@code paidUntil}, without grace. */
+    public boolean provisional() {
+        return activatedAt == null;
+    }
+
+    /** Ends the access of a provisional subscription at {@code now}. */
+    public void endProvisionalAccess(Instant now) {
+        if (provisional() && paidUntil != null && paidUntil.isAfter(now)) {
+            paidUntil = now;
+        }
+    }
+
+    private static final List<Status> LIVE_STATUSES = List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE);
+
+    /** While an upgrade is authorized the replaced subscription is also live; the newest comes first. */
+    private static final String LIVE = "organizationId = ?1 and product = ?2 and status in ?3 order by createdAt desc";
+
     public static Uni<ProductSubscription> findLive(Long organizationId, String product) {
-        return find("organizationId = ?1 and product = ?2 and status in ?3", organizationId, product,
-                List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).firstResult();
+        return find(LIVE, organizationId, product, LIVE_STATUSES).firstResult();
     }
 
     /** The live subscription, row-locked against charge processing. Needs a transaction. */
     public static Uni<ProductSubscription> lockLive(Long organizationId, String product) {
-        return find("organizationId = ?1 and product = ?2 and status in ?3", organizationId, product,
-                List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE)).withLock(LockModeType.PESSIMISTIC_WRITE)
+        return find(LIVE, organizationId, product, LIVE_STATUSES).withLock(LockModeType.PESSIMISTIC_WRITE)
                 .firstResult();
     }
 
@@ -137,29 +180,32 @@ public class ProductSubscription extends PanacheEntityBase {
 
     /**
      * The subscription giving access at {@code now}, preferring ACTIVE, then the latest paid period. An ACTIVE one
-     * whose renewal was never reported stops giving access {@link #ACTIVE_GRACE} after its paid period.
+     * whose renewal was never reported stops giving access {@link #ACTIVE_GRACE} after its paid period; a provisional
+     * one at its paid period.
      */
     public static Uni<ProductSubscription> findGranting(Long organizationId, String product, Instant now) {
-        return find("organizationId = ?1 and product = ?2 and ((status = ?3 and paidUntil > ?6)"
-                        + " or (status in ?4 and paidUntil > ?5))"
-                        + " order by case when status = ?3 then 0 else 1 end, paidUntil desc", organizationId,
-                product, Status.ACTIVE, List.of(Status.PAST_DUE, Status.CANCELED), now, now.minus(ACTIVE_GRACE))
-                .firstResult();
+        return find("organizationId = ?1 and product = ?2 and paidUntil > ?3", organizationId, product,
+                now.minus(ACTIVE_GRACE)).<ProductSubscription>list().map(rows -> granting(rows, now));
     }
 
-    public static Uni<List<ProductSubscription>> findPendingBefore(Instant cutoff) {
-        return find("status = ?1 and createdAt < ?2", Status.PENDING, cutoff).list();
+    /** The one of {@code rows} giving access at {@code now}, by the rule of {@link #findGranting}; else null. */
+    public static ProductSubscription granting(List<ProductSubscription> rows, Instant now) {
+        return rows.stream().filter(s -> s.paidUntil != null && (s.status == Status.ACTIVE && !s.provisional()
+                        ? s.paidUntil.isAfter(now.minus(ACTIVE_GRACE))
+                        : s.status != Status.PENDING && s.paidUntil.isAfter(now)))
+                .min(Comparator.<ProductSubscription>comparingInt(s -> s.status == Status.ACTIVE ? 0 : 1)
+                        .thenComparing(s -> s.paidUntil, Comparator.reverseOrder()))
+                .orElse(null);
     }
 
-    public static Uni<Boolean> everActivated(Long organizationId, String product) {
-        return count("organizationId = ?1 and product = ?2 and activatedAt is not null", organizationId, product)
+    public static Uni<List<ProductSubscription>> ofProduct(String product) {
+        return find("product = ?1 order by createdAt desc", product).list();
+    }
+
+    public static Uni<Boolean> hasLiveOrPaid(Long organizationId, String product) {
+        return count("organizationId = ?1 and product = ?2 and (activatedAt is not null or status in ?3)",
+                organizationId, product, List.of(Status.PENDING, Status.ACTIVE, Status.PAST_DUE))
                 .map(n -> n > 0);
-    }
-
-    /** Whether the organization already paid a subscription with the promo code. */
-    public static Uni<Boolean> usedPromo(Long organizationId, Long promoCodeId) {
-        return count("organizationId = ?1 and promoCodeId = ?2 and activatedAt is not null", organizationId,
-                promoCodeId).map(n -> n > 0);
     }
 
     public static Uni<ProductSubscription> lockByExternalId(String provider, String externalId) {
@@ -167,14 +213,25 @@ public class ProductSubscription extends PanacheEntityBase {
                 .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
     }
 
-    /** Live subscriptions past their introductory charges whose provider amount is still the introductory one. */
+    /**
+     * Live subscriptions past their introductory charges whose provider amount is still the introductory one, without
+     * a scheduled change.
+     */
     public static Uni<List<ProductSubscription>> findIntroEnded(String provider) {
         return find("introChargesLeft = 0 and currentAmount <> listAmount and status in ?1"
-                + " and externalId is not null and provider = ?2", List.of(Status.ACTIVE, Status.PAST_DUE), provider)
-                .list();
+                + " and externalId is not null and provider = ?2 and scheduledOffer is null",
+                List.of(Status.ACTIVE, Status.PAST_DUE), provider).list();
+    }
+
+    public static Uni<ProductSubscription> byId(UUID id) {
+        return findById(id);
     }
 
     public static Uni<ProductSubscription> lockById(UUID id) {
         return findById(id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    public static Uni<List<ProductSubscription>> findLegacyPendingBefore(Instant cutoff) {
+        return find("status = ?1 and createdAt < ?2 and externalId is not null", Status.PENDING, cutoff).list();
     }
 }

@@ -105,6 +105,11 @@ public class TripLiveProjector {
                 t.actualStart(), t.actualEnd(), eta(plan), typeLoad(tenantCode, tripId)));
     }
 
+    /** Writes the phone on the live rows where the driver is first or second, without locking their trips. */
+    public void driverPhoneChanged(String tenantCode, String driverRut, String phone) {
+        live.updateDriverPhone(tenantCode, driverRut, phone == null ? null : phone.trim());
+    }
+
     /**
      * Refreshes several trips in id order, the order trips lock in, so two such calls cannot deadlock. The order is
      * the uuid text, as Postgres sorts them ({@code UUID.compareTo} compares signed longs).

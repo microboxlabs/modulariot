@@ -22,6 +22,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import {
+  AccessUnavailableError,
   currentPermissions,
   guardPage,
   guardPlatformOwnerPage,
@@ -29,6 +30,7 @@ import {
   requirePermission,
   requirePlatformOwner,
 } from "./server-access";
+import { ACCESS_UNAVAILABLE_DIGEST } from "./access-control";
 import { ACCESS_RULES } from "./access-rules";
 
 let userCounter = 0;
@@ -115,7 +117,10 @@ describe("server access", () => {
   });
 
   it("denies when the organization cannot be resolved", async () => {
-    resolveTenantScope.mockResolvedValue({ resolved: false });
+    resolveTenantScope.mockResolvedValue({
+      resolved: false,
+      response: new Response("", { status: 403 }),
+    });
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
 
@@ -173,6 +178,91 @@ describe("server access", () => {
     ).resolves.toBeUndefined();
   });
 
+  async function expectUnavailable() {
+    auth.mockResolvedValue(freshSession());
+    await expect(
+      guardPage(ACCESS_RULES.finished, "/finished")
+    ).rejects.toMatchObject({
+      name: "AccessUnavailableError",
+      digest: ACCESS_UNAVAILABLE_DIGEST,
+    });
+    expect(redirect).not.toHaveBeenCalled();
+    await expect(
+      requirePermission(ACCESS_RULES.finished)
+    ).resolves.toMatchObject({
+      authorized: false,
+      response: { status: 503 },
+    });
+  }
+
+  it("offers retry and returns 503 when permissions cannot be read", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("", { status: 502 }))
+    );
+    await expectUnavailable();
+  });
+
+  it("offers retry and returns 503 when organization resolution fails", async () => {
+    resolveTenantScope.mockResolvedValue({
+      resolved: false,
+      response: new Response("", { status: 502 }),
+    });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    await expectUnavailable();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("checks permissions again after a timeout for the same session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new DOMException("Timeout", "TimeoutError"))
+    );
+    await expectUnavailable();
+    await expect(currentPermissions("retry")).rejects.toThrow(
+      AccessUnavailableError
+    );
+    await expect(currentPermissions()).resolves.toBeNull();
+
+    stubPermissions(["coordination:finished.view"]);
+    await expect(
+      guardPage(ACCESS_RULES.finished, "/finished")
+    ).resolves.toBeUndefined();
+  });
+
+  it("cannot grant access from a string instead of a permission list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ permissions: "coordination:finished.view" })
+      )
+    );
+    await expectUnavailable();
+  });
+
+  it.each(["scope", "permissions"])(
+    "keeps a 403 from %s as a denial",
+    async (source) => {
+      auth.mockResolvedValue(freshSession());
+      const response = new Response("", { status: 403 });
+      if (source === "scope") {
+        resolveTenantScope.mockResolvedValue({ resolved: false, response });
+      }
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+      await expect(
+        guardPage(ACCESS_RULES.finished, "/finished")
+      ).rejects.toThrow("NEXT_REDIRECT");
+      expect(redirect).toHaveBeenCalledWith("/no-access?from=%2Ffinished");
+      await expect(
+        requirePermission(ACCESS_RULES.finished)
+      ).resolves.toMatchObject({
+        authorized: false,
+        response: { status: 403 },
+      });
+    }
+  );
+
   it("requirePlatformOwner needs a platform owner, not admin:console", async () => {
     const fetchSpy = vi
       .fn()
@@ -205,15 +295,23 @@ describe("server access", () => {
     expect(owner.authorized).toBe(true);
   });
 
-  it("requirePlatformOwner denies when the platform roles cannot be read", async () => {
+  it("offers retry and returns 503 when platform roles cannot be read", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response("", { status: 502 }))
     );
     auth.mockResolvedValue(freshSession());
 
-    const result = await requirePlatformOwner("/api/admin/logs");
-    expect(result.authorized).toBe(false);
+    await expect(guardPlatformOwnerPage("/admin/console/logs")).rejects.toThrow(
+      AccessUnavailableError
+    );
+    expect(redirect).not.toHaveBeenCalled();
+    await expect(
+      requirePlatformOwner("/api/admin/logs")
+    ).resolves.toMatchObject({
+      authorized: false,
+      response: { status: 503 },
+    });
   });
 
   it("guardPlatformOwnerPage sends a non-owner to no-access", async () => {

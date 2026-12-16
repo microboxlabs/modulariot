@@ -39,7 +39,7 @@ const engine = createTemplateEngine({ helpers: { join: joinHelper } });
  * the rows and `count` how many, e.g. `/report?ids={{join rows "id"}}`.
  */
 export function selectionLink(template: string, rows: readonly Row[]): string {
-  return engine.resolveField(template, { rows, count: rows.length });
+  return engine.resolveUrl(template, { rows, count: rows.length });
 }
 
 /** Opens a link here or in a new tab, as the row's own link does. */

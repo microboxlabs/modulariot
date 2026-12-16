@@ -118,8 +118,7 @@ function SplitInputs({
     />
   );
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={label}
       className={twMerge(
         CAPSULE_CLASS,
@@ -139,7 +138,7 @@ function SplitInputs({
         {icon(halves[1])}
         {input(halves[1], 1)}
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -254,8 +253,7 @@ function TermsInput({
   }, [terms.length]);
 
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={tr("symptoms.list.terms_group", dict)}
       className={twMerge(
         CAPSULE_CLASS,
@@ -322,7 +320,7 @@ function TermsInput({
           className="h-full min-w-12 flex-1 bg-transparent text-xs text-gray-900 placeholder:text-gray-700 focus:outline-none focus:placeholder:text-gray-400 dark:text-white dark:placeholder:text-gray-200 [&::-webkit-search-cancel-button]:appearance-none"
         />
       </div>
-    </div>
+    </fieldset>
   );
 }
 

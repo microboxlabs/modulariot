@@ -1,8 +1,8 @@
 package com.microboxlabs.miot.integrations.service;
 
-import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.core.auth.PlatformScope;
 import com.microboxlabs.miot.integrations.orgaccount.ManagedGoogleIdentityUnavailableException;
+import com.microboxlabs.miot.integrations.auth.diana.DianaTokenCredential;
 import com.microboxlabs.miot.integrations.auth.google.GoogleServiceAccountConfigs;
 import com.microboxlabs.miot.integrations.auth.oauth.OAuth2CredentialConfigs;
 import com.microboxlabs.miot.integrations.domain.AuthType;
@@ -143,6 +143,7 @@ public class CredentialProfileService {
             throw new IllegalArgumentException("secretConfig is required");
         }
         validateConfig(credentialType, publicConfig);
+        validateSecret(credentialType, publicConfig, secretConfig);
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         CredentialProfile created = credentialProfileRepository.create(new CredentialProfile(
@@ -239,6 +240,10 @@ public class CredentialProfileService {
 
         Map<String, Object> secretConfig = secretForProfileUpdate(current, requestedSecret);
         boolean rotating = !secretConfig.isEmpty();
+        if (rotating) {
+            validateSecret(current.credentialType(),
+                    publicConfig != null ? publicConfig : current.publicConfig(), secretConfig);
+        }
         return new UpdateCredentialProfileParams(tenantCode, id, displayName, environment, publicConfig,
                 rotating ? encrypt(secretConfig, current.displayName()) : null,
                 rotating ? maskSecret(secretConfig) : null, actor);
@@ -477,6 +482,14 @@ public class CredentialProfileService {
         return providerType == ProviderType.WHATSAPP || providerType == ProviderType.RESEND
                 ? CredentialUsageKind.CHANNEL
                 : CredentialUsageKind.INTEGRATION;
+    }
+
+    /** Refuses a secret the credential's own signer would reject at send time. */
+    private static void validateSecret(
+            CredentialType type, Map<String, Object> publicConfig, Map<String, Object> secret) {
+        if (type == CredentialType.ALERCE_DIANA_TOKEN) {
+            DianaTokenCredential.from(publicConfig, secret);
+        }
     }
 
     private void validateConfig(CredentialType type, Map<String, Object> publicConfig) {

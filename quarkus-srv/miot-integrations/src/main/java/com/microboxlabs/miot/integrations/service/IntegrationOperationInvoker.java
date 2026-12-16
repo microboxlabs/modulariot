@@ -193,10 +193,12 @@ public class IntegrationOperationInvoker {
         String method = method(operation);
         String requestBody = null;
         String recordedBody = null;
+        List<String> responseSecrets = List.of();
         if (BODY_METHODS.contains(method)) {
             CredentialBodySigner.SignedBody signed = signBody(connection, operation, body);
             requestBody = serialize(signed.body());
             recordedBody = signed.secretFields().isEmpty() ? requestBody : serialize(masked(signed));
+            responseSecrets = signed.secretValues();
         }
         URI url = buildUrl(connection.baseUrl(), operation.path(), combinedParameters);
 
@@ -230,7 +232,7 @@ public class IntegrationOperationInvoker {
                             ? httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString())
                             : BoundedHttpTransport.send(httpClient, builder.build(), maxResponseBytes, timeout);
             trace(method, recordedUrl, recordedHeaders, response.statusCode(), startedAt,
-                    recordedBody, response.body(), null);
+                    recordedBody, redactValues(response.body(), responseSecrets), null);
             return new OperationInvocationResult(response.statusCode(), response.body());
         } catch (IOException e) {
             trace(method, recordedUrl, recordedHeaders, null, startedAt, recordedBody, null, e.toString());
@@ -272,11 +274,15 @@ public class IntegrationOperationInvoker {
     /** The body with the fields its credential adds, if a {@link CredentialBodySigner} handles the credential. */
     private CredentialBodySigner.SignedBody signBody(
             ResolvedConnection connection, IntegrationOperation operation, Object body) {
-        if (!connection.hasAuth() || !(body instanceof Map<?, ?> fields)) {
+        if (!connection.hasAuth()) {
             return CredentialBodySigner.SignedBody.unsigned(body);
         }
         for (CredentialBodySigner signer : bodySigners) {
             if (signer.supports(connection.credentialType())) {
+                if (!(body instanceof Map<?, ?> fields)) {
+                    throw new OperationInvocationException("The credential of connection " + connection.connectionId()
+                            + " signs a JSON object body; the operation was given none");
+                }
                 Map<String, Object> object = new LinkedHashMap<>();
                 fields.forEach((key, value) -> object.put(String.valueOf(key), value));
                 try {
@@ -288,6 +294,20 @@ public class IntegrationOperationInvoker {
             }
         }
         return CredentialBodySigner.SignedBody.unsigned(body);
+    }
+
+    /** The response as recorded: every secret value of the signature replaced, wherever it appears. */
+    static String redactValues(String text, List<String> secrets) {
+        if (text == null) {
+            return null;
+        }
+        String redacted = text;
+        for (String secret : secrets) {
+            if (secret != null && !secret.isBlank()) {
+                redacted = redacted.replace(secret, REDACTED);
+            }
+        }
+        return redacted;
     }
 
     private static Object masked(CredentialBodySigner.SignedBody signed) {

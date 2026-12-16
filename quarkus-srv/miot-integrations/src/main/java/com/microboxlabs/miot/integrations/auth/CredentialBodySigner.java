@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.integrations.auth;
 
 import com.microboxlabs.miot.integrations.domain.CredentialType;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -18,11 +19,14 @@ public interface CredentialBodySigner {
      */
     SignedBody sign(CredentialAuthContext context, String operationPath, Map<String, Object> body);
 
-    /** The body to send and the top-level fields that the HTTP trace masks. */
-    record SignedBody(Object body, Set<String> secretFields) {
+    /**
+     * The body to send, the top-level fields the HTTP trace masks in the request, and the secret values it
+     * masks anywhere in the response.
+     */
+    record SignedBody(Object body, Set<String> secretFields, List<String> secretValues) {
 
         public static SignedBody unsigned(Object body) {
-            return new SignedBody(body, Set.of());
+            return new SignedBody(body, Set.of(), List.of());
         }
     }
 }

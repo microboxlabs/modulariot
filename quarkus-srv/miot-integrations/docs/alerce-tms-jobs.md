@@ -66,12 +66,16 @@ Base URL: the Alerce adapter host. Credential: a **Basic** credential for login 
 The producer enqueues one `integration_event_dispatch` job per expedition. A binding on that event maps the
 context to the `enviaOrden` payload of a `CUSTOM_HTTP` connection made from a template.
 
+Templates have no helpers, so the producer sends the context ready to copy: the delivery time already in
+`dd-MM-yyyy HH:mm:ss` and Chile time, and expedition codes as text. The producer also skips liquidated
+services and gives each expedition its own dedupe key; the dispatch job sends what it is given.
+
 | Piece | Setting |
 | --- | --- |
 | Operation | `POST` to the `enviaOrden` path |
 | Credential | **Alerce Diana Token** (`ALERCE_DIANA_TOKEN`) |
 | Binding fields | `delegacion`, `repartidor`, `datos.expedicion.*`; signer and delegation as literals |
-| Binding `responseConditions` | `{"success": {"resultados.correcto": true}}` |
+| Binding `responseConditions` | `{"success": {"response.resultados.correcto": true}}` |
 
 The Alerce Diana Token credential holds `username` and `organization` (public config) and `password` and
 `seed` (secret). On every request it sends basic auth and adds two body fields:
@@ -81,7 +85,8 @@ The Alerce Diana Token credential holds `username` and `organization` (public co
 | `organizacion` | The credential's organization |
 | `token` | MD5 hex of `<delegacion>@<organizacion>#<service>\|<repartidor>\|<seed>`; the service is the last segment of the operation path |
 
-The body must carry `delegacion` and `repartidor`. The HTTP trace shows `token` as `<redacted>`.
+The body must be a JSON object with `delegacion` and `repartidor`; they are sent trimmed, as signed. The HTTP
+trace masks the token in the request, and the token, seed and password anywhere in the response.
 
 ## Production rollout
 

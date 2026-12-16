@@ -36,6 +36,16 @@ class DianaTokenBodySignerTest {
     }
 
     @Test
+    void sendsTheValuesItSigned() {
+        Map<?, ?> body = (Map<?, ?>) signer.sign(CONTEXT, "/enviaOrden",
+                Map.of("delegacion", " 000 ", "repartidor", "ABCD12 ")).body();
+
+        assertEquals("000", body.get("delegacion"));
+        assertEquals("ABCD12", body.get("repartidor"));
+        assertEquals("6d6aef96083aab8230a81d6c0d8dc27c", body.get("token"));
+    }
+
+    @Test
     void theServiceIsTheLastPathSegment() {
         assertEquals("enviaImagen", DianaTokenBodySigner.service("/diana/enviaImagen/"));
         assertEquals("enviaOrden", DianaTokenBodySigner.service("enviaOrden?x=1"));

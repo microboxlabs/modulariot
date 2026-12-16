@@ -276,4 +276,28 @@ class IntegrationOperationInvokerTest {
         assertTrue(body.contains("\"token\":\"<redacted>\""), body);
         assertFalse(body.contains("6d6aef96083aab8230a81d6c0d8dc27c"), body);
     }
+
+    @Test
+    void aBodySigningCredentialRefusesABodyThatIsNotAnObject() {
+        IntegrationOperationInvoker invoker = new IntegrationOperationInvoker(
+                null, null, new CredentialAuthRegistry(List.of(new BasicCredentialAuthProvider(new BasicAuthStrategy()))),
+                List.of(new DianaTokenBodySigner()), HttpClient.newHttpClient(), new ObjectMapper(),
+                Duration.ofSeconds(2));
+        ResolvedConnection connection = new ResolvedConnection("c1", URI.create("https://diana.example.com"),
+                Map.of(), Map.of("password", "order-pass", "seed", "s33d"), AuthType.BASIC,
+                CredentialType.ALERCE_DIANA_TOKEN, Map.of("username", "order-user", "organization", "SITRANS"));
+        IntegrationOperation operation = new IntegrationOperation(
+                "op1", "c1", "enviaOrden", "POST", "/diana/enviaOrden", Map.of(), Map.of(), false);
+
+        assertThrows(OperationInvocationException.class,
+                () -> invoker.execute(connection, operation, List.of(Map.of("repartidor", "ABCD12"))));
+    }
+
+    @Test
+    void theRecordedResponseHidesTheSignatureSecrets() {
+        assertEquals("{\"token\":\"<redacted>\",\"msg\":\"bad <redacted>\"}",
+                IntegrationOperationInvoker.redactValues("{\"token\":\"abc123\",\"msg\":\"bad s33d\"}",
+                        List.of("abc123", "s33d")));
+        assertNull(IntegrationOperationInvoker.redactValues(null, List.of("abc123")));
+    }
 }

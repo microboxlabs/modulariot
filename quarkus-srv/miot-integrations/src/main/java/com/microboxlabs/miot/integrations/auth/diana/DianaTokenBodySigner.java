@@ -6,6 +6,7 @@ import com.microboxlabs.miot.integrations.auth.CredentialBodySigner;
 import com.microboxlabs.miot.integrations.domain.CredentialType;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -38,9 +39,13 @@ public class DianaTokenBodySigner implements CredentialBodySigner {
         String driver = required(body, DRIVER);
         String service = service(operationPath);
         Map<String, Object> signed = new LinkedHashMap<>(body);
+        // The token covers the values sent, so the body carries them exactly as signed.
+        signed.put(DELEGATION, delegation);
+        signed.put(DRIVER, driver);
         signed.put(ORGANIZATION, credential.organization());
-        signed.put(TOKEN, credential.token(delegation, service, driver));
-        return new SignedBody(signed, Set.of(TOKEN));
+        String token = credential.token(delegation, service, driver);
+        signed.put(TOKEN, token);
+        return new SignedBody(signed, Set.of(TOKEN), List.of(token, credential.seed(), credential.password()));
     }
 
     private static String required(Map<String, Object> body, String field) {

@@ -29,10 +29,15 @@ public interface FleetResources {
 
     /**
      * A driver's current row with its carrier. {@code phone} is the mobile phone when there is one; {@code active} is
-     * false when the driver is deleted or switched off.
+     * false when the driver is deleted or switched off. {@code phoneChangedAt} is when {@code phone} took its value.
      */
     record DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
-            String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt) {
+            String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt, OffsetDateTime phoneChangedAt) {
+
+        public DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
+                String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt) {
+            this(id, document, fullName, phone, active, carrierLegalName, carrierTaxId, updatedAt, updatedAt);
+        }
     }
 
     /** A resource found by its natural key; {@code active} is false when it is switched off. */
@@ -101,14 +106,31 @@ public interface FleetResources {
         throw new UnsupportedOperationException("fleet is not enabled");
     }
 
-    /** The same digits, or one ends with the other: {@code +56 9 1234 5678} and {@code 912345678} match. */
+    /**
+     * The same digits, or one ends with the other when at least one has no international prefix ({@code +} or
+     * {@code 00}): {@code +56 9 1234 5678} and {@code 912345678} match, {@code +351 912345678} and
+     * {@code +51 912345678} do not.
+     */
     static boolean samePhone(String a, String b) {
-        String x = a == null ? "" : a.replaceAll("\\D", "");
-        String y = b == null ? "" : b.replaceAll("\\D", "");
+        String x = digits(a);
+        String y = digits(b);
         if (x.equals(y)) {
             return true;
         }
+        if (international(a) && international(b)) {
+            return false;
+        }
         return Math.min(x.length(), y.length()) >= 8 && (x.endsWith(y) || y.endsWith(x));
+    }
+
+    private static String digits(String phone) {
+        String d = phone == null ? "" : phone.replaceAll("\\D", "");
+        return international(phone) && d.startsWith("00") ? d.substring(2) : d;
+    }
+
+    private static boolean international(String phone) {
+        String t = phone == null ? "" : phone.trim();
+        return t.startsWith("+") || t.startsWith("00");
     }
 
     /** Whether the fleet module is in the build; without it the driver reads below find nothing. */

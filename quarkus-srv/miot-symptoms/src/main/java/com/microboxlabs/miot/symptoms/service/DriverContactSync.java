@@ -31,8 +31,8 @@ import org.jboss.logging.Logger;
 
 /**
  * Copies the drivers each tenant assigned to a trip in the last {@code window} from fleet into the tenant's contact
- * book. An existing contact (same national id) gets its empty fields filled, and its phone replaced when the driver
- * changed in fleet after the contact's last edit. A driver switched off in fleet switches off only a contact this
+ * book. An existing contact (same national id) gets its empty fields filled, and its phone replaced when the driver's
+ * phone changed in fleet after the contact's last edit. A driver switched off in fleet switches off only a contact this
  * sync created. Each run reads the drivers assigned since the tenant's watermark, then the synced drivers whose fleet
  * row changed since it and still have an assignment in the window; the first run reads the whole window. Concurrent
  * contact edits cause the sync's update to be skipped.
@@ -309,30 +309,24 @@ public class DriverContactSync {
         }
     }
 
-    /** The contact has another phone, and the driver changed in fleet after the contact's last edit. */
+    /** The contact has another phone, and the driver's phone changed in fleet after the contact's last edit. */
     private boolean replacesPhone(Contact c, DriverDetails d) {
-        if (c.phone() == null || d.updatedAt() == null || c.updatedAt() == null
-                || !d.updatedAt().isAfter(c.updatedAt())) {
+        OffsetDateTime changed = d.phoneChangedAt() == null ? d.updatedAt() : d.phoneChangedAt();
+        if (c.phone() == null || changed == null || c.updatedAt() == null || !changed.isAfter(c.updatedAt())) {
             return false;
         }
         String driverPhone = phone(d.phone(), settings.countryCode());
         return driverPhone != null && !driverPhone.equals(c.phone());
     }
 
-    /** The driver's phone in place of the contact's, also in the channels that held the old one or none. */
+    /** The driver's phone in place of the contact's, and in the channels that held the old one; methods stay. */
     private PhoneFields replacePhone(Contact c, DriverDetails d) {
         String driverPhone = phone(d.phone(), settings.countryCode());
         ContactChannels ch = c.channels() == null ? ContactChannels.NONE : c.channels();
-        List<CallMethod> methods = new ArrayList<>(c.methods() == null ? List.of() : c.methods());
-        for (CallMethod m : List.of(CallMethod.PHONE, CallMethod.WHATSAPP)) {
-            if (!methods.contains(m)) {
-                methods.add(m);
-            }
-        }
         String old = c.phone();
-        return new PhoneFields(driverPhone, methods, new ContactChannels(
-                ch.phone() == null || ch.phone().equals(old) ? driverPhone : ch.phone(),
-                ch.whatsapp() == null || ch.whatsapp().equals(old) ? driverPhone : ch.whatsapp(),
+        return new PhoneFields(driverPhone, c.methods() == null ? List.of() : c.methods(), new ContactChannels(
+                old.equals(ch.phone()) ? driverPhone : ch.phone(),
+                old.equals(ch.whatsapp()) ? driverPhone : ch.whatsapp(),
                 ch.meet(), ch.teams(), ch.email()));
     }
 

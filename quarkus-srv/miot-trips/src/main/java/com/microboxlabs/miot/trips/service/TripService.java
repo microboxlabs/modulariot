@@ -244,9 +244,9 @@ public class TripService {
         });
     }
 
-    /** Rebuilds the trip's live row after a change outside the trip, such as its driver's phone in fleet. */
-    public void refreshLive(String tenantCode, UUID tripId) {
-        tx.inTransaction(() -> live.refresh(tenantCode, tripId));
+    /** Writes a driver's new phone on the live rows of the driver's open trips. */
+    public void driverPhoneChanged(String tenantCode, String driverRut, String phone) {
+        live.driverPhoneChanged(tenantCode, driverRut, phone);
     }
 
     /** Unlinks; refused while cargo of that mandate rides on the trip. */

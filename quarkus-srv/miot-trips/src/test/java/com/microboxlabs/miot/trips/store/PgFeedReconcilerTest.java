@@ -1467,6 +1467,8 @@ class PgFeedReconcilerTest {
         assertEquals(FeedReconciler.CREATE, newTrip.action());
         assertEquals("911112222", new PgTripLiveStore(() -> pool).find(tenant, UUID.fromString(newTrip.tripId()))
                 .orElseThrow().driverContactPhone(), "a new trip is built with the driver's new phone");
+        assertEquals("911112222", new PgTripLiveStore(() -> pool).find(tenant, UUID.fromString(created.tripId()))
+                .orElseThrow().driverContactPhone(), "the driver's other open trip shows it too");
     }
 
     @Test

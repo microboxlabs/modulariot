@@ -499,21 +499,24 @@ public class FeedReconciler {
         planDriverPhones(plan, tenantCode, actor, resources.drivers());
     }
 
-    /** Steps that give fleet the phone the feed sends for a driver it already has, and rebuild the trip's live row. */
+    /**
+     * Steps that give fleet the phone the feed sends for a driver it already has, and write it on the live rows of the
+     * driver's open trips. Ordered by driver id, so two services updating the same drivers cannot deadlock.
+     */
     private void planDriverPhones(Plan plan, String tenantCode, String actor, List<Resource> drivers) {
-        for (Resource driver : drivers) {
+        List<Resource> known = drivers.stream().filter(d -> d.id != null).sorted(Comparator.comparing(Resource::id))
+                .toList();
+        for (Resource driver : known) {
             String phone = driver.details == null ? null : blankToNull(driver.details.phone());
-            if (driver.id == null || phone == null) {
-                continue;
-            }
-            String current = fleet.driver(tenantCode, driver.id).map(FleetResources.Driver::phone).orElse(null);
-            if (FleetResources.samePhone(phone, current)) {
+            Optional<FleetResources.Driver> current = fleet.driver(tenantCode, driver.id);
+            if (phone == null || current.isEmpty() || FleetResources.samePhone(phone, current.get().phone())) {
                 continue;
             }
             UUID id = driver.id;
+            String rut = current.get().rut();
             plan.step("update driver " + driver.key() + " phone", () -> {
-                if (fleet.updateDriverPhone(tenantCode, actor, id, phone) && plan.tripId != null) {
-                    trips.refreshLive(tenantCode, UUID.fromString(plan.tripId));
+                if (fleet.updateDriverPhone(tenantCode, actor, id, phone)) {
+                    trips.driverPhoneChanged(tenantCode, rut, phone);
                 }
             });
         }

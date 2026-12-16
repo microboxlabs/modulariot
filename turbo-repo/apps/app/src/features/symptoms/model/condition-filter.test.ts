@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   conditionRequests,
+  matchesCondition,
   parseConditions,
   toggleCondition,
 } from "./condition-filter";
@@ -19,6 +20,14 @@ describe("the condition filter", () => {
     expect(toggleCondition([], "9")).toEqual(["4", "3", "2", "1", "9"]);
     // The last one off: every level again.
     expect(toggleCondition(["3"], "3")).toEqual([]);
+  });
+
+  it("only includes held cases in selected levels when requested", () => {
+    const row = { icu_code: "3", ignored: {} };
+    expect(matchesCondition(row, conditionRequests(["3", "4"]))).toBe(false);
+    expect(matchesCondition(row, conditionRequests(["3", "4", "9"]))).toBe(
+      true
+    );
   });
 
   it.each([

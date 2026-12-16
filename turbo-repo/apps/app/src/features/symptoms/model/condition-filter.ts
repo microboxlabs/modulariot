@@ -73,3 +73,10 @@ export function conditionRequests(
   const all = levels.length === LEVEL_CODES.length;
   return { levels: "", held, keep: all ? null : levels };
 }
+
+export function matchesCondition(
+  row: { ignored?: unknown; icu_code: string | number },
+  { held, keep }: ConditionRequests
+): boolean {
+  return row.ignored ? held : !keep || keep.includes(String(row.icu_code));
+}

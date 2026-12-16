@@ -52,6 +52,37 @@ function applySavedWidths(
   });
 }
 
+function fitColumnWidths(
+  widths: (number | null)[],
+  available: number,
+  minimums: readonly number[] | undefined,
+): (number | null)[] {
+  const result = minimums
+    ? widths.map((w, i) => (w == null ? null : Math.max(w, minimums[i] ?? 0)))
+    : widths;
+  let total = result.reduce<number>((sum, w) => sum + (w ?? 0), 0);
+  if (total <= available) return result;
+  if (!minimums) {
+    if (available <= 0) return widths;
+    return widths.map((w) =>
+      w == null ? null : Math.max(40, Math.round((w * available) / total)),
+    );
+  }
+
+  // Allocate the columns that hit their minimum first, then scale the rest.
+  const fixed = result.flatMap((width, index) =>
+    width ? [{ index, width, min: minimums[index] ?? 0 }] : [],
+  );
+  fixed.sort((a, b) => b.min / b.width - a.min / a.width);
+  for (const { index, width, min } of fixed) {
+    const fitted = Math.max(min, Math.round((width * available) / total));
+    result[index] = fitted;
+    available -= fitted;
+    total -= width;
+  }
+  return result;
+}
+
 /** Convert index-based widths into the key-based shape stored in config. */
 function toColumnWidthRecord(
   widths: (number | null)[],
@@ -102,10 +133,24 @@ function clearColumnInlineWidth(table: HTMLTableElement, position: number) {
 }
 
 function captureWidths(table: HTMLTableElement) {
-  const entries = Array.from(table.querySelectorAll<HTMLElement>("col, th, td"), element => ({ element, width: element.style.width, min: element.style.minWidth, max: element.style.maxWidth }));
-  return () => entries.forEach(({element,width,min,max}) => {
-    element.style.width=width; element.style.minWidth=min; element.style.maxWidth=max;
-  });
+  const tableMinimum = table.style.minWidth;
+  const entries = Array.from(
+    table.querySelectorAll<HTMLElement>("col, th, td"),
+    (element) => ({
+      element,
+      width: element.style.width,
+      min: element.style.minWidth,
+      max: element.style.maxWidth,
+    }),
+  );
+  return () => {
+    if (tableMinimum && !table.style.minWidth) table.style.minWidth = tableMinimum;
+    entries.forEach(({ element, width, min, max }) => {
+      element.style.width = width;
+      element.style.minWidth = min;
+      element.style.maxWidth = max;
+    });
+  };
 }
 function actionsWidth(row: HTMLTableRowElement | null, count: number, enabled: boolean) {
   return enabled ? ((row?.children[count] as HTMLElement | undefined)?.offsetWidth ?? 0) : 0;
@@ -125,8 +170,11 @@ export function useTableColumnWidths({
   measureStickyOffsets,
   minColumnWidth,
 }: TableColumnWidthsOptions) {
-  const minWidthRef = useRef(minColumnWidth);
-  minWidthRef.current = minColumnWidth;
+  const minimums = enabled && minColumnWidth
+    ? columns.map((_, i) => Math.ceil(minColumnWidth(i)))
+    : undefined;
+  const minimumsRef = useRef(minimums);
+  minimumsRef.current = minimums;
 
   const cancelDrag = useRef<(() => void) | undefined>(undefined);
   const [actionsColumnWidth, setActionsColumnWidth] = useState(0);
@@ -143,7 +191,7 @@ export function useTableColumnWidths({
   savedWidthsRef.current = savedWidths;
   // Re-measure when column keys/order or the saved widths change (undo/redo,
   // column edits), not only when the column count changes.
-  const columnKeysSig = JSON.stringify(columns.map((c) => c.key));
+  const columnKeysSig = JSON.stringify([columns.map((c) => c.key), minimums]);
   useEffect(() => () => cancelDrag.current?.(), [columnKeysSig, loading, error, enabled]);
   const savedWidthsSig = JSON.stringify(savedWidths ?? {});
   const measuredKeysSigRef = useRef(columnKeysSig);
@@ -193,9 +241,10 @@ export function useTableColumnWidths({
 
     if (!columnWidthsRef.current.every((w) => w === null)) return;
 
-    const containerWidth = table.offsetWidth;
     const restoreWidths = captureWidths(table);
     cols.forEach((_, index) => clearColumnInlineWidth(table, index + 1));
+    if (minimumsRef.current) table.style.minWidth = "";
+    const containerWidth = table.offsetWidth;
 
     const previousLayout = table.style.tableLayout;
     const previousWidth = table.style.width;
@@ -222,22 +271,36 @@ export function useTableColumnWidths({
     // Account for the actions column so it doesn't eat into the last data column.
     const actionsW = actionsWidth(headerRow, cols.length, hasActionsRef.current);
     setActionsColumnWidth(actionsW);
-    // Reserve usable space for the filling column before scaling fixed widths.
-    const available = containerWidth - actionsW - 80;
-    const sum = raw.reduce<number>((a, w) => a + (w ?? 0), 0);
-    // Scale proportionally if natural widths overflow the container.
-    const snapshot =
-      sum > available && available > 0
-        ? raw.map((w, i) =>
-            w == null
-              ? null
-              : Math.max((minWidthRef.current?.(i) ?? 40), Math.round((w * available) / sum)),
-          )
-        : raw;
+    const lastReserve = Math.max(80, minimumsRef.current?.[lastIdx] ?? 0);
+    const snapshot = fitColumnWidths(
+      raw,
+      containerWidth - actionsW - lastReserve,
+      minimumsRef.current,
+    );
 
     columnWidthsRef.current = snapshot;
     setColumnWidths(snapshot);
   }, [enabled, loading, error, hasActions, columns.length, columnKeysSig, savedWidthsSig]);
+
+  // Fixed table layout ignores min-width on the flexible last column.
+  const lastMinimum = minimums?.at(-1);
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    if (!enabled || !table || !lastMinimum || !columnWidths.length) return;
+    const minimum = columnWidths.reduce<number>(
+      (sum, width) => sum + (width ?? 0),
+      actionsColumnWidth + lastMinimum,
+    );
+    const previous = table.style.minWidth;
+    if (previous.endsWith("px") && Number.parseFloat(previous) >= minimum) return;
+    table.style.minWidth = previous
+      ? `max(${previous}, ${minimum}px)`
+      : `${minimum}px`;
+    const applied = table.style.minWidth;
+    return () => {
+      if (table.style.minWidth === applied) table.style.minWidth = previous;
+    };
+  }, [enabled, tableRef, loading, error, columnWidths, actionsColumnWidth, lastMinimum]);
 
   const handleResizeMouseDown = useCallback(
     (e: ReactMouseEvent | ReactPointerEvent, colIdx: number) => {
@@ -261,7 +324,10 @@ export function useTableColumnWidths({
       const scale =
         startWidth > 0 && visualWidth > 0 ? visualWidth / startWidth : 1;
       const widthAt = (clientX: number) =>
-        Math.max((minWidthRef.current?.(colIdx) ?? 80), startWidth + (clientX - startX) / scale);
+        Math.max(
+          minimumsRef.current?.[colIdx] ?? 80,
+          startWidth + (clientX - startX) / scale,
+        );
 
       const doc = colEl.ownerDocument;
       const previousCursor = doc.body.style.cursor;
@@ -305,7 +371,11 @@ export function useTableColumnWidths({
             sumOthers +=
               i === colIdx ? w : Number.parseFloat(c?.style.width ?? "0") || 0;
           });
-          const lastW = Math.max((minWidthRef.current?.(lastIdx) ?? 40), containerW - sumOthers);
+          const lastW = Math.max(
+            minimumsRef.current?.[lastIdx] ?? 40,
+            containerW - sumOthers,
+          );
+          if (minimumsRef.current) table.style.minWidth = "";
           const lastPx = `${lastW}px`;
           lastColEl.style.width = lastPx;
           lastColEl.style.minWidth = lastPx;
@@ -412,10 +482,14 @@ export function useTableColumnWidths({
     });
     const previousLayout = table.style.tableLayout;
     const previousWidth = table.style.width;
+    if (minimumsRef.current) table.style.minWidth = "";
     table.style.tableLayout = "auto";
     table.style.width = "max-content";
     table.getBoundingClientRect(); // force reflow
-    const contentWidth = Math.max((minWidthRef.current?.(colIdx) ?? 0), thEl.offsetWidth);
+    const contentWidth = Math.max(
+      minimumsRef.current?.[colIdx] ?? 0,
+      thEl.offsetWidth,
+    );
 
     restoreWidths();
     table.style.tableLayout = previousLayout;
@@ -456,7 +530,10 @@ export function useTableColumnWidths({
       return;
     cancelDrag.current?.();
     const next = [...columnWidthsRef.current];
-    next[colIdx] = Math.max((minWidthRef.current?.(colIdx) ?? 80), col.offsetWidth + delta);
+    next[colIdx] = Math.max(
+      minimumsRef.current?.[colIdx] ?? 80,
+      col.offsetWidth + delta,
+    );
     next[columnsRef.current.length - 1] = null;
     columnWidthsRef.current = next;
     setColumnWidths(next);

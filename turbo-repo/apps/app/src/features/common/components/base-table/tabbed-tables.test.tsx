@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { TabbedTables } from "./tabbed-tables";
 
 describe("TabbedTables", () => {
+  it("renders nothing without tabs", () => {
+    const { container } = render(<TabbedTables label="Tablas" tabs={[]} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("shows one table at a time, chosen in the selector", () => {
     render(
       <TabbedTables

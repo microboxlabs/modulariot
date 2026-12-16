@@ -137,6 +137,19 @@ public class PgTripLiveStore implements TripLiveStore {
     }
 
     @Override
+    public void updateDriverPhone(String tenantCode, String driverRut, String phone) {
+        query(pool.get(), """
+                UPDATE miot_trips.trip_live
+                SET driver_contact_phone = CASE WHEN driver_id = $2 THEN $3 ELSE driver_contact_phone END,
+                    second_driver_contact_phone = CASE WHEN second_driver_id = $2 THEN $3
+                                                       ELSE second_driver_contact_phone END,
+                    updated_at = now()
+                WHERE tenant_code = $1 AND (driver_id = $2 OR second_driver_id = $2)
+                RETURNING trip_id""", Tuple.of(tenantCode, driverRut, phone))
+                .forEach(r -> TripLiveChannel.changed(pool.get(), tenantCode, r.getValue("trip_id").toString()));
+    }
+
+    @Override
     public List<TripLiveRow> watched() {
         return query(pool.get(), SELECT + COLUMNS + """
                  FROM miot_trips.trip_live

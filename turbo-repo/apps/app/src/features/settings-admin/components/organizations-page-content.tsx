@@ -107,6 +107,9 @@ export default function OrganizationsPageContent({
   const { isPlatformOwner } = useIsPlatformOwner();
   const { organizations: platformOrgs, error: platformOrgsError } =
     usePlatformOrganizations(isPlatformOwner);
+  const selectedPlatformOrg = platformOrgs.find(
+    (org) => org.slug === selectedSlug
+  );
   // Until the caller's own organizations are known, every one would look foreign.
   const scopesKnown = !isLoading && !error;
   const otherOrgs = scopesKnown ? othersThan(platformOrgs, availableOrgs) : [];
@@ -130,6 +133,7 @@ export default function OrganizationsPageContent({
         dict={orgsDict}
         lang={lang}
         isPlatformOwner={isPlatformOwner}
+        platformParentSlug={selectedPlatformOrg?.parentSlug}
       />
     );
   };

@@ -254,6 +254,31 @@ describe("BaseTable as an endless list", () => {
     expect(onEndReached).toHaveBeenCalledOnce();
   });
 
+  it("observes the last row again after an error with unchanged data", () => {
+    const onEndReached = vi.fn();
+    const onVisibleRowsChange = vi.fn();
+    const { rerender } = show({ onEndReached, onVisibleRowsChange });
+    const initial = seen;
+    const table = (error: string | null) => (
+      <BaseTable
+        label="Cargas"
+        rows={cargo}
+        columns={[...columns]}
+        rowKey={(r) => r.id}
+        dictionary={es}
+        onEndReached={onEndReached}
+        onVisibleRowsChange={onVisibleRowsChange}
+        error={error}
+      />
+    );
+    rerender(table("Error"));
+    rerender(table(null));
+    expect(seen).not.toBe(initial);
+    seen(true);
+    expect(onEndReached).toHaveBeenCalledOnce();
+    expect(onVisibleRowsChange).toHaveBeenCalledOnce();
+  });
+
   it("shows placeholders under the rows while more load", () => {
     const { container } = show({ onEndReached: vi.fn(), loadingMore: true });
     expect(names()).toHaveLength(3);
@@ -297,6 +322,28 @@ describe("BaseTable as an endless list", () => {
     expect(follow).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Editar a" }));
     expect(follow).toHaveBeenCalledOnce();
+  });
+
+  it("keeps normal clicks separate from selection and controls", () => {
+    const onRowClick = vi.fn();
+    const onChange = vi.fn();
+    show({ selection: { selected: new Set(), onChange }, onRowClick });
+    fireEvent.click(screen.getByText("Pendiente"));
+    fireEvent.click(screen.getByText("Camión A"));
+    fireEvent.click(screen.getByText("Pendiente"), { ctrlKey: true });
+    expect(onRowClick).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenCalledWith(new Set(["a"]));
+  });
+
+  it("keeps a custom cell link outside the row link", () => {
+    const { container } = show({
+      columns: [
+        { ...columns[0], render: (c) => <a href="#custom">{c.name}</a> },
+      ],
+      rowLink: (c) => ({ href: "/cargo/" + c.id, target: "_self" }),
+    });
+    expect(container.querySelector("a a")).toBeNull();
+    expect(container.querySelectorAll("a")).toHaveLength(6);
   });
 
   it("adds a column with each row's actions", () => {
@@ -391,6 +438,9 @@ describe("BaseTable as an endless list", () => {
       selection: { selected: new Set(["a", "c"]), onChange: vi.fn() },
       contextMenu: { label: (rows) => `${rows.length} filas`, items },
     });
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Camión A" },
+    });
     fireEvent.contextMenu(screen.getByText("Pendiente"));
     expect(items).toHaveBeenLastCalledWith([cargo[0], cargo[2]], cargo[0]);
     expect(screen.getByRole("menu", { name: "2 filas" })).toBeInTheDocument();
@@ -410,6 +460,9 @@ describe("BaseTable as an endless list", () => {
   });
 
   it("keeps resized columns at least as wide as their header needs", () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockReturnValue(900);
     show({
       resizing: {
         savedWidths: { name: 30, status: 300 },
@@ -417,6 +470,7 @@ describe("BaseTable as an endless list", () => {
       },
       selection: { selected: new Set(), onChange: vi.fn() },
     });
+    width.mockRestore();
     const [name, status] = screen.getAllByRole("columnheader");
     // Half its name, its sort arrow, its magnifier, its count and the box.
     expect(name?.style.width).toBe("157px");

@@ -190,6 +190,7 @@ function CollapsedCrumbs({
   parent?: string;
 }>) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const acceptsDrop = items.some(({ crumb }) => crumb.drop);
   const [dragOpen, setDragOpen] = useState(false);
   useEffect(() => {
@@ -200,7 +201,10 @@ function CollapsedCrumbs({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -220,6 +224,7 @@ function CollapsedCrumbs({
       }}
     >
       <button
+        ref={triggerRef}
         type="button"
         aria-label={items.map(({ crumb }) => crumb.label).join(" / ")}
         aria-expanded={isOpen}

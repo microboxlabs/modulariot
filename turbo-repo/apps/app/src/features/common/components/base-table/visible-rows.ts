@@ -1,4 +1,4 @@
-import type { DateRange } from "./date-range";
+import { withinDateRange, type DateRange } from "./date-range";
 
 export type CellValue = string | number | null | undefined;
 
@@ -59,11 +59,6 @@ function isEmpty(value: CellValue): value is null | undefined | "" {
   return value === null || value === undefined || value === "";
 }
 
-/** The picker gives "YYYY-MM-DD HH:mm:ss", in the viewer's time zone. */
-function localTime(text: string): number {
-  return Date.parse(text.replace(" ", "T"));
-}
-
 function matches<T>(
   row: T,
   column: ValueColumn<T>,
@@ -85,7 +80,7 @@ function matches<T>(
   const range = column.filter === "date" && filters.dates[column.key];
   if (!range) return true;
   const time = isEmpty(value) ? Number.NaN : new Date(value).getTime();
-  return time >= localTime(range.from) && time <= localTime(range.to);
+  return withinDateRange(time, range);
 }
 
 /** Rows without a value go last, whichever the direction. */

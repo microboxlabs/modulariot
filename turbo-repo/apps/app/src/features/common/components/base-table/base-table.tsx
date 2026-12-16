@@ -133,7 +133,8 @@ interface BaseTableProps<T> {
   readonly label: string;
   readonly columns: readonly BaseTableColumn<T>[];
   readonly rows: readonly T[];
-  readonly rowKey: (row: T, index: number) => string;
+  /** Stable across filtering and sorting. */
+  readonly rowKey: (row: T) => string;
   /** The whole dictionary, for the filters' own words. */
   readonly dictionary: I18nRecord;
   /**
@@ -630,13 +631,25 @@ export default function BaseTable<T>({
     [remote, rows, columns, filters, sort]
   );
 
+  const notified = useRef<readonly T[] | null>(null);
   useEffect(() => {
-    onVisibleRowsChange?.(shown);
+    if (!onVisibleRowsChange) {
+      notified.current = null;
+      return;
+    }
+    const previous = notified.current;
+    if (
+      previous?.length === shown.length &&
+      shown.every((row, i) => Object.is(row, previous[i]))
+    )
+      return;
+    notified.current = shown;
+    onVisibleRowsChange(shown);
   }, [shown, onVisibleRowsChange]);
 
   // Selection and the right-click menu, over the rows as shown.
   const shownKeys = useMemo(
-    () => shown.map((row, index) => rowKey(row, index)),
+    () => shown.map((row) => rowKey(row)),
     [shown, rowKey]
   );
   const anchor = useRef<string | null>(null);
@@ -674,6 +687,7 @@ export default function BaseTable<T>({
   const clickRow = (
     event: MouseEvent<HTMLTableRowElement>,
     key: string,
+    row: T,
     link: BaseTableRowLink | undefined
   ) => {
     if (selection && selects(event)) {
@@ -687,14 +701,16 @@ export default function BaseTable<T>({
       return;
     }
     if (link) followRowLink(event);
+    else if (!(event.target as HTMLElement).closest(INTERACTIVE))
+      onRowClick?.(row);
   };
   // On a selected row the menu acts on the whole selection.
+  const selectedRows =
+    contextMenu && selection?.selected.size
+      ? rows.filter((row) => selection.selected.has(rowKey(row)))
+      : [];
   const menuTargets = (row: T, key: string): T[] =>
-    selection?.selected.has(key) === true
-      ? shown.filter((_, index) =>
-          selection.selected.has(shownKeys[index] ?? "")
-        )
-      : [row];
+    selection?.selected.has(key) ? selectedRows : [row];
   /** Opens the menu at a point; false when it has nothing to offer. */
   const openMenuAt = (row: T, key: string, x: number, y: number) => {
     if (!contextMenu) return false;
@@ -739,7 +755,13 @@ export default function BaseTable<T>({
   // The endless list: a line under the last row asks for more.
   const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLTableRowElement>(null);
-  useEndReached(box, end, onEndReached, loading || loadingMore, shown.length);
+  useEndReached(
+    box,
+    end,
+    onEndReached,
+    loading || loadingMore || Boolean(error),
+    shown.length
+  );
 
   // Widths follow the rows, so the columns would move as a filter hides them:
   // while one is on they keep the widths they had before.
@@ -972,7 +994,7 @@ export default function BaseTable<T>({
             !loading &&
             shown.map((row, index) => {
               const link = rowLink?.(row);
-              const key = shownKeys[index] ?? rowKey(row, index);
+              const key = shownKeys[index] ?? rowKey(row);
               const isSelected = selection?.selected.has(key) === true;
               const detail = rowDetail?.(row);
               return (
@@ -990,13 +1012,9 @@ export default function BaseTable<T>({
                     )}
                     style={isSelected ? undefined : rowStyle?.(row)}
                     onClick={
-                      link || selection
-                        ? (event) => clickRow(event, key, link)
-                        : onRowClick &&
-                          ((event) => {
-                            const target = event.target as HTMLElement;
-                            if (!target.closest(INTERACTIVE)) onRowClick(row);
-                          })
+                      link || selection || onRowClick
+                        ? (event) => clickRow(event, key, row, link)
+                        : undefined
                     }
                     onContextMenu={
                       contextMenu
@@ -1039,32 +1057,29 @@ export default function BaseTable<T>({
                               inset={Boolean(selection) && columnIndex === 0}
                             >
                               {columnIndex === 0 && link ? (
-                                <a
-                                  data-row-link
-                                  href={link.href}
-                                  target={link.target}
-                                  rel={
-                                    link.target === "_blank"
-                                      ? "noopener noreferrer"
-                                      : undefined
-                                  }
-                                  aria-label={link.label || undefined}
-                                  onClick={(event) => {
-                                    // A control inside the first cell keeps its
-                                    // click, and a selecting click selects.
-                                    const target = event.target as HTMLElement;
-                                    if (
-                                      target.closest(INTERACTIVE) !==
-                                        event.currentTarget ||
-                                      (selection && selects(event))
-                                    ) {
-                                      event.preventDefault();
+                                <>
+                                  <a
+                                    data-row-link
+                                    href={link.href}
+                                    target={link.target}
+                                    rel={
+                                      link.target === "_blank"
+                                        ? "noopener noreferrer"
+                                        : undefined
                                     }
-                                  }}
-                                  className="focus:outline-none focus-visible:underline"
-                                >
-                                  {content}
-                                </a>
+                                    aria-label={link.label || undefined}
+                                    className={
+                                      column.render
+                                        ? "sr-only focus:not-sr-only"
+                                        : "focus-visible:underline"
+                                    }
+                                  >
+                                    {column.render
+                                      ? String(value ?? link.href)
+                                      : content}
+                                  </a>
+                                  {column.render && content}
+                                </>
                               ) : (
                                 content
                               )}

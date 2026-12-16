@@ -517,7 +517,7 @@ export default function MapVisualizationTrip({
   const isDarkMap = isDarkMapStyle(mapStyle);
   const [hoverInfo, setHoverInfo] =
     useState<PickingInfo<PulseProps | PulseListType>>();
-  const { geofence_data } = useGeofences(tripId);
+  const { geofence_data } = useGeofences(tripId, licensePlate);
   const [selectedPulse, setSelectedPulse] = useState<number[]>([]);
   const [camera_movement, setCameraMovement] = useState<boolean>(true);
   const [displayPosition, setDisplayPosition] = useState<number>(0);

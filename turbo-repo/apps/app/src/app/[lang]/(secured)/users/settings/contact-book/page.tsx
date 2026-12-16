@@ -20,7 +20,11 @@ export default async function ContactBookSettingsPage({
 
   return (
     <RouteGuard path="/users/settings/contact-book">
-      <ContactBookPageContent dict={userSettings} lang={lang} />
+      <ContactBookPageContent
+        dict={userSettings}
+        rootDict={dictionary as unknown as I18nRecord}
+        lang={lang}
+      />
     </RouteGuard>
   );
 }

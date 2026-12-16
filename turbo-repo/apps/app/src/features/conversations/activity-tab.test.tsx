@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import es from "@/lang/es.json";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { ConversationRun, RuleSummary } from "./conversations-types";
 
 const api = vi.hoisted(() => ({
@@ -11,7 +12,9 @@ vi.mock("./conversations-api", () => api);
 
 import ActivityTab, { activityFilterDefs, RunsTable } from "./activity-tab";
 
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "es" }) }));
 const d = es.pages.userSettings.communications;
+const root = es as unknown as I18nRecord;
 
 const RUN: ConversationRun = {
   id: "run1",
@@ -47,7 +50,7 @@ const RUN: ConversationRun = {
 
 describe("RunsTable", () => {
   it("shows a row per run and opens it to its messages", () => {
-    render(<RunsTable runs={[RUN]} lang="es" d={d} />);
+    render(<RunsTable runs={[RUN]} lang="es" d={d} rootDict={root} />);
     const row = screen
       .getByText("Botón de pánico")
       .closest("tr") as HTMLElement;
@@ -88,7 +91,7 @@ describe("RunsTable", () => {
       },
       { ...RUN, id: "b", ruleName: "Solo patente", assetId: "WXYZ98" },
     ];
-    render(<RunsTable runs={runs} lang="es" d={d} />);
+    render(<RunsTable runs={runs} lang="es" d={d} rootDict={root} />);
     expect(screen.getByText("Exceso de velocidad · ABCD12")).toBeTruthy();
     expect(screen.getByText("WXYZ98")).toBeTruthy();
     expect(screen.queryByText("Condición 42")).toBeNull();
@@ -96,13 +99,40 @@ describe("RunsTable", () => {
 });
 
 describe("ActivityTab", () => {
+  it("keeps cached runs after an error and distinguishes a header filter from an empty history", () => {
+    api.useConversationRules.mockReturnValue({ data: [] });
+    api.useConversationRuns.mockReturnValue({
+      data: [RUN],
+      error: new Error(),
+    });
+    render(
+      <ActivityTab
+        lang="es"
+        filters={{ rule: "", status: "" }}
+        d={d}
+        rootDict={root}
+      />
+    );
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText(RUN.ruleName)).toBeTruthy();
+    fireEvent.change(screen.getAllByRole("searchbox")[0], {
+      target: { value: "missing" },
+    });
+    expect(screen.getByText(es.common.table.noMatches)).toBeTruthy();
+  });
+
   it("filters the runs by the rule and status the filter bar names", () => {
     api.useConversationRules.mockReturnValue({
       data: [{ id: "r1", name: "Botón de pánico" }],
     });
     api.useConversationRuns.mockReturnValue({ data: [] });
     const { rerender } = render(
-      <ActivityTab lang="es" filters={{ rule: "", status: "" }} d={d} />
+      <ActivityTab
+        lang="es"
+        filters={{ rule: "", status: "" }}
+        d={d}
+        rootDict={root}
+      />
     );
     expect(screen.getByText("Aún no hay ejecuciones.")).toBeTruthy();
     expect(api.useConversationRuns).toHaveBeenLastCalledWith({
@@ -114,6 +144,7 @@ describe("ActivityTab", () => {
         lang="es"
         filters={{ rule: "Botón de pánico", status: "Falló" }}
         d={d}
+        rootDict={root}
       />
     );
     expect(api.useConversationRuns).toHaveBeenLastCalledWith({
@@ -139,6 +170,7 @@ describe("ActivityTab", () => {
         lang="es"
         filters={{ rule: "Pánico (panic-b)", status: "" }}
         d={d}
+        rootDict={root}
       />
     );
     expect(api.useConversationRuns).toHaveBeenLastCalledWith({

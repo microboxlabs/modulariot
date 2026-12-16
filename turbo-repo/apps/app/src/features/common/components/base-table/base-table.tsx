@@ -143,6 +143,7 @@ interface BaseTableProps<T> {
    * page knows why there are none, so it says so here.
    */
   readonly emptyLabel?: string;
+  readonly noMatchesLabel?: string;
   readonly loading?: boolean;
   readonly error?: string | null;
   /** Every other row a shade lighter, to follow a row across. Off by default. */
@@ -597,6 +598,7 @@ export default function BaseTable<T>({
   rowKey,
   dictionary,
   emptyLabel,
+  noMatchesLabel,
   loading = false,
   error,
   striped = false,
@@ -855,7 +857,7 @@ export default function BaseTable<T>({
   } else if (!loading && rows.length === 0) {
     message = emptyLabel ?? tr("common.table.empty", dictionary);
   } else if (!loading && shown.length === 0) {
-    message = tr("common.table.noMatches", dictionary);
+    message = noMatchesLabel ?? tr("common.table.noMatches", dictionary);
   }
 
   return (

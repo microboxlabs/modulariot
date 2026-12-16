@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import es from "@/lang/es.json";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { RuleSummary } from "./conversations-types";
 
 const api = vi.hoisted(() => ({
@@ -10,9 +11,11 @@ const api = vi.hoisted(() => ({
 vi.mock("./conversations-api", () => api);
 vi.mock("./use-symptom-names", () => ({ useSymptomNames: () => () => null }));
 
-import RulesTab, { NO_RULE_FILTERS, ruleFilterDefs } from "./rules-tab";
+import RulesTab from "./rules-tab";
 
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "es" }) }));
 const d = es.pages.userSettings.communications;
+const root = es as unknown as I18nRecord;
 
 const PANIC: RuleSummary = {
   id: "r1",
@@ -44,46 +47,38 @@ describe("RulesTab", () => {
     api.useEventCatalog.mockReturnValue({ data: [] });
   });
 
-  it("offers the states, the rules' events and their channels as filters", () => {
-    const defs = ruleFilterDefs([PANIC, CLOSED], [], d);
-    expect(defs.map((f) => f.label)).toEqual(["Estado", "Evento", "Canal"]);
-    expect(defs[0].options).toEqual(["Activa", "En prueba", "Apagada"]);
-    expect(defs[1].options).toEqual([
-      "Síntomas · Condición abierta",
-      "Síntomas · Condición cerrada",
-    ]);
-    expect(defs[2].options).toEqual(["WhatsApp", "Correo"]);
-  });
-
-  it("shows only the rules that pass the filters", () => {
-    render(
-      <RulesTab
-        lang="es"
-        filters={{ ...NO_RULE_FILTERS, channel: "WhatsApp" }}
-        layout="cards"
-        d={d}
-      />
-    );
+  it("filters the cards from a card of the table's filters", () => {
+    render(<RulesTab lang="es" layout="cards" d={d} rootDict={root} />);
+    const filters = screen.getByRole("search", { name: d.tabRules });
+    fireEvent.change(within(filters).getAllByRole("searchbox")[0], {
+      target: { value: "pánico" },
+    });
     expect(screen.getByText("Botón de pánico")).toBeTruthy();
     expect(screen.queryByText("Cierre de caso")).toBeNull();
   });
 
-  it("says so when no rule passes", () => {
-    render(
-      <RulesTab
-        lang="es"
-        filters={{ ...NO_RULE_FILTERS, state: "En prueba" }}
-        layout="cards"
-        d={d}
-      />
+  it("filters cards by the visible event label", () => {
+    render(<RulesTab lang="es" layout="cards" d={d} rootDict={root} />);
+    const filters = screen.getByRole("search", { name: d.tabRules });
+    fireEvent.change(
+      within(filters).getByRole("searchbox", { name: /cuándo/i }),
+      { target: { value: "Condición abierta" } }
     );
+    expect(screen.getByText("Botón de pánico")).toBeInTheDocument();
+    expect(screen.queryByText("Cierre de caso")).not.toBeInTheDocument();
+  });
+
+  it("says so when no rule passes", () => {
+    render(<RulesTab lang="es" layout="cards" d={d} rootDict={root} />);
+    const filters = screen.getByRole("search", { name: d.tabRules });
+    fireEvent.change(within(filters).getAllByRole("searchbox")[0], {
+      target: { value: "no existe" },
+    });
     expect(screen.getByText("Ninguna regla coincide.")).toBeTruthy();
   });
 
   it("lists the rules as table rows that link to each rule", () => {
-    render(
-      <RulesTab lang="es" filters={NO_RULE_FILTERS} layout="list" d={d} />
-    );
+    render(<RulesTab lang="es" layout="list" d={d} rootDict={root} />);
     const row = screen
       .getByRole("link", { name: "Botón de pánico" })
       .closest("tr") as HTMLElement;
@@ -98,9 +93,7 @@ describe("RulesTab", () => {
   });
 
   it("lays a card out like a symptom card: event under the name, tags, version at the foot", () => {
-    render(
-      <RulesTab lang="es" filters={NO_RULE_FILTERS} layout="cards" d={d} />
-    );
+    render(<RulesTab lang="es" layout="cards" d={d} rootDict={root} />);
     const card = screen
       .getByText("Botón de pánico")
       .closest("a") as HTMLElement;

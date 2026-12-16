@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import es from "@/lang/es.json";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { MetaTemplate } from "./conversations-types";
 
 const APPROVED: MetaTemplate = {
@@ -53,7 +54,9 @@ import MetaTemplatesSection, {
   NO_META_FILTERS,
 } from "./meta-templates-section";
 
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "es" }) }));
 const d = es.pages.userSettings.communications;
+const root = es as unknown as I18nRecord;
 
 /** The header actions and the section, wired the way the Comunicaciones page wires them. */
 function Section({
@@ -70,6 +73,7 @@ function Section({
       <MetaTemplatesSection
         canWrite={canWrite}
         d={d}
+        rootDict={root}
         filters={filters}
         layout={layout}
         creating={creating}
@@ -225,21 +229,12 @@ describe("MetaTemplatesSection", () => {
 });
 
 describe("metaFilterDefs", () => {
-  it("offers the states and categories, and only the templates that pass them", () => {
-    const status = (f: MetaFilters) =>
-      metaFilterDefs([APPROVED, REJECTED], f, d);
-    const all = status(NO_META_FILTERS);
-    expect(all.map((f) => f.label)).toEqual([
-      "Estado",
-      "Categoría",
-      "Plantilla",
-    ]);
-    expect(all[0].options).toEqual(["Aprobada", "Rechazada"]);
-    expect(all[2].options).toEqual([
+  it("offers only the template to open: the rest filters from the header", () => {
+    const defs = metaFilterDefs([APPROVED, REJECTED], d);
+    expect(defs.map((f) => f.label)).toEqual(["Plantilla"]);
+    expect(defs[0].options).toEqual([
       "panic_check · es_CL",
       "trip_reminder · es_CL",
     ]);
-    const rejected = status({ ...NO_META_FILTERS, status: "Rechazada" });
-    expect(rejected[2].options).toEqual(["trip_reminder · es_CL"]);
   });
 });

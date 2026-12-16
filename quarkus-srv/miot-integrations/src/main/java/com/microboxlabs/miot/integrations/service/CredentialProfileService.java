@@ -166,8 +166,8 @@ public class CredentialProfileService {
 
     /**
      * Partial update. An absent or empty {@code secretConfig} keeps the stored secret —
-     * the form cannot show it, so it submits nothing to mean "leave it alone". A bearer
-     * credential keeps every secret key that the request leaves out.
+     * the form cannot show it, so it submits nothing to mean "leave it alone". A bearer or
+     * basic credential keeps every secret key that the request leaves out.
      *
      * @return the updated credential, or {@code null} when it does not exist
      */
@@ -249,8 +249,9 @@ public class CredentialProfileService {
             return Map.of();
         }
         Map<String, Object> secret = new LinkedHashMap<>(requestedSecret);
-        if (current.credentialType() == CredentialType.BEARER_TOKEN) {
-            // The WhatsApp credential form sends only the keys it changed.
+        if (current.credentialType() == CredentialType.BEARER_TOKEN
+                || current.credentialType() == CredentialType.BASIC_AUTH) {
+            // The WhatsApp and Alerce TMS forms send only the secrets they changed.
             decrypt(current).forEach(secret::putIfAbsent);
         }
         return secret;

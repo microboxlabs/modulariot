@@ -454,6 +454,21 @@ class CredentialProfileServiceTest {
     }
 
     @Test
+    void credentialsScreenCanChangeOnlyTheAlerceSeed() {
+        CredentialProfileResponse created = service().create(TENANT, ACTOR, new CreateCredentialProfileRequest(
+                "Alerce TMS", CredentialType.BASIC_AUTH, AuthType.BASIC, null,
+                Map.of("provider", "alerce_tms", "username", "tms", "orderUsername", "diana"),
+                Map.of("password", "tms-pass", "orderPassword", "diana-pass", "orderSeed", "old")));
+
+        service().update(TENANT, ACTOR, created.id(), new UpdateCredentialProfileRequest(
+                null, null, null, Map.of("orderSeed", "new")));
+
+        assertEquals(Map.of("password", "tms-pass", "orderPassword", "diana-pass", "orderSeed", "new"),
+                new IntegrationSecretCipher(new ObjectMapper(), "unit-test-key")
+                        .decrypt(credentials.storedSecret));
+    }
+
+    @Test
     void credentialsScreenCanChangeOnlyAWebhookKey() {
         CredentialProfileResponse created = service().create(TENANT, ACTOR, new CreateCredentialProfileRequest(
                 "WhatsApp", null, AuthType.BEARER_TOKEN, null, Map.of(),

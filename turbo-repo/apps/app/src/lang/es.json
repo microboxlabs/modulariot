@@ -2995,6 +2995,10 @@
             "name": "Google Maps",
             "description": "Una clave API de Google Maps Platform, para ubicar direcciones (geocoding)."
           },
+          "alerceTms": {
+            "name": "Alerce TMS",
+            "description": "Credenciales de Alerce: login TMS y Diana enviaOrden con su semilla."
+          },
           "basic": {
             "name": "Autenticación básica",
             "description": "Usuario y contraseña enviados como HTTP basic."
@@ -3126,6 +3130,14 @@
           "passwordPlaceholder": "La contraseña de la cuenta",
           "passwordEditPlaceholder": "Déjala en blanco para mantener la contraseña actual",
           "passwordHelp": "Se guarda cifrada y nunca se devuelve.",
+          "alerceTmsAddTitle": "Nueva credencial Alerce TMS",
+          "alerceTmsEditTitle": "Editar credencial Alerce TMS",
+          "alerceTmsSubtitle": "Usuario y contraseña del login TMS y de Diana enviaOrden, y la semilla del token de enviaOrden.",
+          "alerceTmsLoginSection": "Login TMS (llegada 4.7)",
+          "alerceTmsOrderSection": "Diana enviaOrden (5.11)",
+          "orderSeed": "Semilla del token",
+          "orderSeedPlaceholder": "La semilla que entrega Sitrans",
+          "orderSeedEditPlaceholder": "Déjala en blanco para mantener la semilla actual",
           "resendAddTitle": "Nueva clave de Resend",
           "resendEditTitle": "Editar clave de Resend",
           "resendSubtitle": "La clave con la que el canal de correo envía. Basta una clave de solo envío.",
@@ -3191,7 +3203,10 @@
           "privateKeyRequired": "La clave privada es obligatoria",
           "tokenRequired": "El token es obligatorio",
           "usernameRequired": "El usuario es obligatorio",
-          "passwordRequired": "La contraseña es obligatoria"
+          "passwordRequired": "La contraseña es obligatoria",
+          "orderUsernameRequired": "El usuario de enviaOrden es obligatorio",
+          "orderPasswordRequired": "La contraseña de enviaOrden es obligatoria",
+          "orderSeedRequired": "La semilla es obligatoria"
         }
       },
       "selectables": {

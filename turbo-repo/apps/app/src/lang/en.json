@@ -2995,6 +2995,10 @@
             "name": "Google Maps",
             "description": "A Google Maps Platform API key, for locating addresses (geocoding)."
           },
+          "alerceTms": {
+            "name": "Alerce TMS",
+            "description": "Alerce credentials: TMS login and Diana enviaOrden with its seed."
+          },
           "basic": {
             "name": "Basic auth",
             "description": "Username and password sent as HTTP basic authentication."
@@ -3126,6 +3130,14 @@
           "passwordPlaceholder": "The account's password",
           "passwordEditPlaceholder": "Leave blank to keep the current password",
           "passwordHelp": "Stored encrypted and never returned.",
+          "alerceTmsAddTitle": "New Alerce TMS credential",
+          "alerceTmsEditTitle": "Edit Alerce TMS credential",
+          "alerceTmsSubtitle": "Username and password for the TMS login and for Diana enviaOrden, and the seed of the enviaOrden token.",
+          "alerceTmsLoginSection": "TMS login (4.7 arrival)",
+          "alerceTmsOrderSection": "Diana enviaOrden (5.11)",
+          "orderSeed": "Token seed",
+          "orderSeedPlaceholder": "The seed Sitrans provides",
+          "orderSeedEditPlaceholder": "Leave blank to keep the current seed",
           "resendAddTitle": "New Resend key",
           "resendEditTitle": "Edit Resend key",
           "resendSubtitle": "The key the email channel sends with. A send-only key is enough.",
@@ -3191,7 +3203,10 @@
           "privateKeyRequired": "Private key is required",
           "tokenRequired": "Token is required",
           "usernameRequired": "Username is required",
-          "passwordRequired": "Password is required"
+          "passwordRequired": "Password is required",
+          "orderUsernameRequired": "The enviaOrden username is required",
+          "orderPasswordRequired": "The enviaOrden password is required",
+          "orderSeedRequired": "The seed is required"
         }
       },
       "selectables": {

@@ -84,7 +84,8 @@ Base URL: the Alerce adapter host. Metadata:
 | `statusConnectionId` | yes | `POSTGREST` connection that serves `fn_status_alerce` |
 | `statusPath` | no | Default `rpc/fn_status_alerce` |
 
-Credential profile (`BASIC_AUTH`):
+Credential profile: create it in Settings › Credentials with the **Alerce TMS** type. It is stored as
+`BASIC_AUTH` with `provider = alerce_tms` in the public config. Editing it changes only the secrets you fill in.
 
 | Field | Where | Meaning |
 | --- | --- | --- |

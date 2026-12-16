@@ -2,6 +2,7 @@
 
 import { ApiError } from "@/features/settings-admin/data/json-client";
 import {
+  ALERCE_TMS_PROVIDER,
   AUTH0_M2M_PROVIDER,
   GOOGLE_MAPS_PROVIDER,
   MAPBOX_PROVIDER,
@@ -9,6 +10,7 @@ import {
   RESEND_PROVIDER,
   WHATSAPP_PROVIDER,
   buildAuth0TokenUrl,
+  type AlerceTmsFormData,
   type Auth0M2MFormData,
   type AzureEntraFormData,
   type BasicAuthFormData,
@@ -104,6 +106,7 @@ async function sendJson<T>(
 function toApiCredentialType(typeId: CredentialTypeId): CredentialTypeId {
   if (typeId === "AUTH0_M2M") return "OAUTH2_CLIENT_CREDENTIALS";
   if (TAGGED_BEARER_TYPES.has(typeId)) return "BEARER_TOKEN";
+  if (typeId === "ALERCE_TMS") return "BASIC_AUTH";
   return typeId;
 }
 
@@ -124,6 +127,12 @@ function fromApiCredentialType(
     response.publicConfig?.provider === AUTH0_M2M_PROVIDER
   ) {
     return "AUTH0_M2M";
+  }
+  if (
+    response.credentialType === "BASIC_AUTH" &&
+    response.publicConfig?.provider === ALERCE_TMS_PROVIDER
+  ) {
+    return "ALERCE_TMS";
   }
   if (response.credentialType === "BEARER_TOKEN") {
     for (const [typeId, provider] of TAGGED_BEARER_TYPES) {
@@ -199,6 +208,10 @@ function isGoogleForm(
   return "clientEmail" in form;
 }
 
+function isAlerceTmsForm(form: CredentialFormData): form is AlerceTmsFormData {
+  return "orderUsername" in form;
+}
+
 function isBasicForm(form: CredentialFormData): form is BasicAuthFormData {
   return "username" in form;
 }
@@ -232,6 +245,14 @@ function toSecretConfig(
 ): Record<string, string> | undefined {
   if (isBearerForm(form)) {
     return bearerSecret(form);
+  }
+  if (isAlerceTmsForm(form)) {
+    // Only the secrets that were filled in: the API keeps the others.
+    const secret: Record<string, string> = {};
+    if (form.password) secret.password = form.password;
+    if (form.orderPassword) secret.orderPassword = form.orderPassword;
+    if (form.orderSeed) secret.orderSeed = form.orderSeed;
+    return Object.keys(secret).length > 0 ? secret : undefined;
   }
   if (isBasicForm(form)) {
     // Sent as typed: spaces can be part of a password.
@@ -279,6 +300,13 @@ function toPublicConfig(form: CredentialFormData): Record<string, string> {
   // A bearer credential is all secret; a Resend key keeps only its tag.
   if (isBearerForm(form)) {
     return form.provider ? { provider: form.provider } : {};
+  }
+  if (isAlerceTmsForm(form)) {
+    return {
+      provider: ALERCE_TMS_PROVIDER,
+      username: form.username.trim(),
+      orderUsername: form.orderUsername.trim(),
+    };
   }
   if (isBasicForm(form)) {
     return { username: form.username.trim() };
@@ -339,7 +367,9 @@ export function createCredential(
   return sendJson<CredentialProfileResponse>("POST", base(orgSlug), {
     displayName: form.name,
     credentialType: toApiCredentialType(typeId),
-    ...(typeId === "BASIC_AUTH" ? { authType: "BASIC" } : {}),
+    ...(typeId === "BASIC_AUTH" || typeId === "ALERCE_TMS"
+      ? { authType: "BASIC" }
+      : {}),
     environment: form.environment,
     publicConfig: toPublicConfig(form),
     secretConfig: toSecretConfig(form) ?? {},

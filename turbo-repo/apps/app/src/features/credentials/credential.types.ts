@@ -28,7 +28,8 @@ export type CredentialTypeId =
   | "MAPBOX"
   | "GOOGLE_MAPS"
   | "TELNYX"
-  | "BASIC_AUTH";
+  | "BASIC_AUTH"
+  | "ALERCE_TMS";
 
 /** Where a credential is referenced from — the "configure once, reuse" payoff. */
 export type CredentialUsageKind =
@@ -93,6 +94,7 @@ export interface CredentialListItem {
     | Auth0M2MConfig
     | GoogleServiceAccountConfig
     | BasicAuthConfig
+    | AlerceTmsConfig
     | Record<string, string>;
 }
 
@@ -112,6 +114,13 @@ export interface GoogleServiceAccountConfig {
 /** Non-secret half of an HTTP basic credential; the password is the secret. */
 export interface BasicAuthConfig {
   readonly username: string;
+}
+
+/** Non-secret half of an Alerce TMS credential: the two basic-auth users. */
+export interface AlerceTmsConfig {
+  readonly username: string;
+  readonly orderUsername: string;
+  readonly provider?: string;
 }
 
 /** Non-secret half of an Azure Entra client-credentials credential. */
@@ -325,6 +334,15 @@ export const CREDENTIAL_TYPES: readonly CredentialTypeDescriptor[] = [
     id: "BASIC_AUTH",
     nameKey: "types.basic.name",
     descriptionKey: "types.basic.description",
+    available: true,
+    supportsTest: false,
+  },
+  {
+    // A basic credential tagged with ALERCE_TMS_PROVIDER: the TMS login, the Diana
+    // enviaOrden user and the enviaOrden token seed, read by the Alerce jobs.
+    id: "ALERCE_TMS",
+    nameKey: "types.alerceTms.name",
+    descriptionKey: "types.alerceTms.description",
     available: true,
     supportsTest: false,
   },
@@ -666,6 +684,27 @@ export const BasicAuthCredentialEditSchema = BasicAuthCredentialSchema.extend({
 
 export type BasicAuthFormData = z.infer<typeof BasicAuthCredentialSchema>;
 
+/** Marks a basic credential as an Alerce TMS one, like {@link RESEND_PROVIDER}. */
+export const ALERCE_TMS_PROVIDER = "alerce_tms";
+
+const requiredSecret = (message: string) =>
+  z.string().refine((value) => value.trim().length > 0, message);
+
+export const AlerceTmsCredentialSchema = BasicAuthCredentialSchema.extend({
+  orderUsername: z.string().trim().min(1, "validation.orderUsernameRequired"),
+  orderPassword: requiredSecret("validation.orderPasswordRequired"),
+  orderSeed: requiredSecret("validation.orderSeedRequired"),
+});
+
+/** On edit each secret may be left blank to keep the stored one. */
+export const AlerceTmsCredentialEditSchema = AlerceTmsCredentialSchema.extend({
+  password: BasicAuthCredentialEditSchema.shape.password,
+  orderPassword: z.string().optional(),
+  orderSeed: z.string().optional(),
+});
+
+export type AlerceTmsFormData = z.infer<typeof AlerceTmsCredentialSchema>;
+
 /**
  * Any credential form's data. The list/create/update paths are type-agnostic —
  * they carry the payload to the API and let the per-type `toPublicConfig`
@@ -677,7 +716,8 @@ export type CredentialFormData =
   | Auth0M2MFormData
   | GoogleServiceAccountFormData
   | BearerTokenFormData
-  | BasicAuthFormData;
+  | BasicAuthFormData
+  | AlerceTmsFormData;
 
 export interface CredentialTestResult {
   readonly success: boolean;

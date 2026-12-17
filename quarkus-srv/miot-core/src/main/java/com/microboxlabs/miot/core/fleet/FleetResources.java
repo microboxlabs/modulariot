@@ -1,9 +1,12 @@
 package com.microboxlabs.miot.core.fleet;
 
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -17,7 +20,11 @@ public interface FleetResources {
     }
 
     /** {@code phone} is the mobile phone when there is one. */
-    record Driver(String rut, String fullName, String phone) {
+    record Driver(String rut, String fullName, String phone, UUID carrierId) {
+
+        public Driver(String rut, String fullName, String phone) {
+            this(rut, fullName, phone, null);
+        }
     }
 
     record Carrier(UUID id, String legalName, String phone, String rut) {
@@ -105,11 +112,52 @@ public interface FleetResources {
     }
 
     /**
-     * Sets the driver's mobile phone to {@code mobilePhone}, unless its phone already has those digits. Joins the
-     * caller's transaction. Returns whether the driver changed.
+     * Sets the driver's full name, mobile phone and carrier. A null, implausible or equal value ({@link #sameName},
+     * {@link #samePhone}) keeps the current one. Joins the caller's transaction. Returns whether the driver changed.
      */
-    default boolean updateDriverPhone(String tenantCode, String actor, UUID driverId, String mobilePhone) {
+    default boolean updateDriver(String tenantCode, String actor, UUID driverId, String fullName, String mobilePhone,
+            UUID carrierId) {
         throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /**
+     * Moves the truck or trailer ({@code resourceType}) to {@code carrierId}; null keeps it. Joins the caller's
+     * transaction. Returns whether it changed.
+     */
+    default boolean updateVehicleCarrier(String tenantCode, String actor, String resourceType, UUID id,
+            UUID carrierId) {
+        throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /** Equal ignoring case and spaces: {@code Juan  PEREZ} and {@code juan perez} match. */
+    static boolean sameName(String a, String b) {
+        return spaced(a).equalsIgnoreCase(spaced(b));
+    }
+
+    /**
+     * At most 255 characters with three or more letters, and not a placeholder such as {@code -}, {@code N/A} or
+     * {@code sin dato}.
+     */
+    static boolean plausibleName(String name) {
+        String t = spaced(name);
+        String letters = Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("[^\\p{IsAlphabetic}]", "")
+                .toUpperCase(Locale.ROOT);
+        return t.length() <= 255 && letters.length() >= 3 && !Set.of("SINDATO", "SINDATOS", "SINNOMBRE",
+                "SININFORMACION", "NOINFORMADO", "NOAPLICA", "DESCONOCIDO", "NULL", "NONE", "UNKNOWN")
+                .contains(letters);
+    }
+
+    /** 7 to 15 digits, with dots, dashes or a check letter: a tax id, not a placeholder such as {@code 0}. */
+    static boolean plausibleTaxId(String taxId) {
+        if (taxId == null || taxId.trim().length() > 32) {
+            return false;
+        }
+        int digits = taxId.replaceAll("\\D", "").length();
+        return digits >= 7 && digits <= 15;
+    }
+
+    private static String spaced(String s) {
+        return s == null ? "" : s.trim().replaceAll("\\s+", " ");
     }
 
     /**

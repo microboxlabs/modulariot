@@ -15,6 +15,7 @@ import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -137,16 +138,42 @@ public class PgTripLiveStore implements TripLiveStore {
     }
 
     @Override
-    public void updateDriverPhone(String tenantCode, String driverRut, String phone) {
+    public void updateResources(String tenantCode, List<DriverFields> drivers, List<CarrierFields> carriers) {
+        if (drivers.isEmpty() && carriers.isEmpty()) {
+            return;
+        }
+        List<UUID> tripIds = new ArrayList<>();
         query(pool.get(), """
-                UPDATE miot_trips.trip_live
-                SET driver_contact_phone = CASE WHEN driver_id = $2 THEN $3 ELSE driver_contact_phone END,
-                    second_driver_contact_phone = CASE WHEN second_driver_id = $2 THEN $3
-                                                       ELSE second_driver_contact_phone END,
-                    updated_at = now()
-                WHERE tenant_code = $1 AND (driver_id = $2 OR second_driver_id = $2)
-                RETURNING trip_id""", Tuple.of(tenantCode, driverRut, phone))
-                .forEach(r -> TripLiveChannel.changed(pool.get(), tenantCode, r.getValue("trip_id").toString()));
+                SELECT trip_id FROM miot_trips.trip_live
+                WHERE tenant_code = $1 AND (driver_id = ANY($2) OR second_driver_id = ANY($2) OR asset_id = ANY($3))
+                ORDER BY trip_id FOR UPDATE""", Tuple.tuple().addString(tenantCode)
+                .addArrayOfString(drivers.stream().map(DriverFields::rut).toArray(String[]::new))
+                .addArrayOfString(carriers.stream().map(CarrierFields::truckPlate).toArray(String[]::new)))
+                .forEach(r -> tripIds.add(r.getUUID("trip_id")));
+        if (tripIds.isEmpty()) {
+            return;
+        }
+        UUID[] locked = tripIds.toArray(UUID[]::new);
+        for (DriverFields d : drivers) {
+            query(pool.get(), """
+                    UPDATE miot_trips.trip_live
+                    SET driver_name = CASE WHEN driver_id = $2 THEN $3 ELSE driver_name END,
+                        driver_contact_phone = CASE WHEN driver_id = $2 THEN $4 ELSE driver_contact_phone END,
+                        second_driver_name = CASE WHEN second_driver_id = $2 THEN $3 ELSE second_driver_name END,
+                        second_driver_contact_phone = CASE WHEN second_driver_id = $2 THEN $4
+                                                           ELSE second_driver_contact_phone END,
+                        updated_at = now()
+                    WHERE tenant_code = $1 AND trip_id = ANY($5) AND (driver_id = $2 OR second_driver_id = $2)""",
+                    Tuple.of(tenantCode, d.rut(), d.name(), d.phone(), locked));
+        }
+        for (CarrierFields c : carriers) {
+            query(pool.get(), """
+                    UPDATE miot_trips.trip_live
+                    SET carrier_id = $3, carrier_name = $4, carrier_contact_phone = $5, updated_at = now()
+                    WHERE tenant_code = $1 AND trip_id = ANY($6) AND asset_id = $2""",
+                    Tuple.of(tenantCode, c.truckPlate(), c.carrierId(), c.name(), c.phone(), locked));
+        }
+        tripIds.forEach(id -> TripLiveChannel.changed(pool.get(), tenantCode, id.toString()));
     }
 
     @Override

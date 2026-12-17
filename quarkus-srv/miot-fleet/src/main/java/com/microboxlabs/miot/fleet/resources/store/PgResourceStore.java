@@ -369,9 +369,10 @@ public class PgResourceStore implements ResourceStore {
 
     @Override
     public Optional<FleetResources.Driver> driverSummary(String tenantCode, UUID id) {
-        return first(query(pool.get(), select("rut, full_name, COALESCE(mobile_phone, phone) AS phone", DRIVER)
-                + BY_ID, Tuple.of(tenantCode, id)),
-                r -> new FleetResources.Driver(r.getString(RUT), r.getString(FULL_NAME), r.getString(PHONE)));
+        return first(query(pool.get(), select("rut, full_name, COALESCE(mobile_phone, phone) AS phone, carrier_id",
+                DRIVER) + BY_ID, Tuple.of(tenantCode, id)),
+                r -> new FleetResources.Driver(r.getString(RUT), r.getString(FULL_NAME), r.getString(PHONE),
+                        r.getUUID(CARRIER_ID)));
     }
 
     @Override

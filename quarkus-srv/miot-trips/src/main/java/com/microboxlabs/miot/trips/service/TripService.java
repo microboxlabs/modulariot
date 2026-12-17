@@ -23,6 +23,7 @@ import jakarta.inject.Inject;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -244,9 +245,9 @@ public class TripService {
         });
     }
 
-    /** Writes a driver's new phone on the live rows of the driver's open trips. */
-    public void driverPhoneChanged(String tenantCode, String driverRut, String phone) {
-        live.driverPhoneChanged(tenantCode, driverRut, phone);
+    /** Writes the current details of these drivers and trucks on the live rows of their open trips. */
+    public void resourcesChanged(String tenantCode, Collection<UUID> driverIds, Collection<UUID> truckIds) {
+        live.resourcesChanged(tenantCode, driverIds, truckIds);
     }
 
     /** Unlinks; refused while cargo of that mandate rides on the trip. */

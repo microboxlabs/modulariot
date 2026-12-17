@@ -187,12 +187,41 @@ class PgTripDriversTest {
         assertNull(renamed.phoneChangedAt(), "a new name is not a phone change");
         assertEquals(List.of(), renamed.previousPhones());
 
-        assertTrue(fleet.updateDriverPhone(tenant, ACTOR, id, "9 2253 8237"));
+        assertTrue(fleet.updateDriver(tenant, ACTOR, id, null, "9 2253 8237", null));
         DriverDetails moved = fleet.drivers(tenant, List.of(id)).get(0);
         assertEquals("9 2253 8237", moved.phone());
         assertEquals(List.of("982587276"), moved.previousPhones());
         assertTrue(moved.phoneChangedAt().isAfter(renamed.updatedAt().minusNanos(1)), moved.toString());
-        assertFalse(fleet.updateDriverPhone(tenant, ACTOR, id, "+56922538237"), "the same digits change nothing");
-        assertFalse(fleet.updateDriverPhone(tenant, ACTOR, id, "sin dato"), "a placeholder is not a phone");
+        assertFalse(fleet.updateDriver(tenant, ACTOR, id, null, "+56922538237", null), "the same digits change nothing");
+        assertFalse(fleet.updateDriver(tenant, ACTOR, id, null, "sin dato", null), "a placeholder is not a phone");
+    }
+
+    @Test
+    void aNewNameReplacesTheNamePartsAndACarrierMovesTheDriverOrVehicle() {
+        String tenant = tenant();
+        Carrier before = carrier(tenant, "76111222-3", "Transportes Uno");
+        Carrier after = carrier(tenant, "76333444-5", "Transportes Dos");
+        Driver d = driver(tenant, before.id(), "11111111-1", "Uno", "982587276", null, Carrier.ACTIVE);
+        UUID id = UUID.fromString(d.id());
+        UUID moved = UUID.fromString(after.id());
+
+        assertFalse(fleet.updateDriver(tenant, ACTOR, id, " uno ", null, UUID.fromString(before.id())),
+                "the same name and carrier change nothing");
+        assertFalse(fleet.updateDriver(tenant, ACTOR, id, "-", null, null), "a placeholder is not a name");
+        assertFalse(fleet.updateDriver(tenant, ACTOR, id, "Sin Dato", null, null), "nor is sin dato");
+        assertEquals("Primero", resources.findDriver(tenant, id).orElseThrow().firstName());
+        assertTrue(fleet.updateDriver(tenant, ACTOR, id, "Uno  Nuevo", null, moved));
+        Driver now = resources.findDriver(tenant, id).orElseThrow();
+        assertEquals("Uno Nuevo", now.fullName());
+        assertNull(now.firstName(), "the old name parts would contradict the new name");
+        assertNull(now.lastName());
+        assertEquals(after.id(), now.carrierId());
+        assertEquals("982587276", now.phone());
+
+        UUID truck = fleet.registerVehicle(tenant, ACTOR, "truck", "TST-101", UUID.fromString(before.id()));
+        assertTrue(fleet.updateVehicleCarrier(tenant, ACTOR, "truck", truck, moved));
+        assertFalse(fleet.updateVehicleCarrier(tenant, ACTOR, "truck", truck, moved), "already there");
+        assertFalse(fleet.updateVehicleCarrier(tenant, ACTOR, "truck", truck, null), "no carrier keeps it");
+        assertEquals(moved, fleet.vehicle(tenant, "truck", truck).orElseThrow().carrierId());
     }
 }

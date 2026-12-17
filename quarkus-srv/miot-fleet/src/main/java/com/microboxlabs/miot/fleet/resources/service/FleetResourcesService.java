@@ -152,16 +152,43 @@ public class FleetResourcesService implements FleetResources {
     }
 
     @Override
-    public boolean updateDriverPhone(String tenantCode, String actor, UUID driverId, String mobilePhone) {
-        if (!FleetResources.plausiblePhone(mobilePhone)) {
+    public boolean updateDriver(String tenantCode, String actor, UUID driverId, String fullName, String mobilePhone,
+            UUID carrierId) {
+        Optional<Driver> found = store.driverSummary(tenantCode, driverId);
+        if (found.isEmpty()) {
             return false;
         }
-        Optional<Driver> current = store.driverSummary(tenantCode, driverId);
-        if (current.isEmpty() || FleetResources.samePhone(mobilePhone, current.get().phone())) {
+        Driver current = found.get();
+        String name = FleetResources.plausibleName(fullName) && !FleetResources.sameName(fullName, current.fullName())
+                ? fullName.trim().replaceAll("\\s+", " ") : null;
+        String phone = FleetResources.plausiblePhone(mobilePhone)
+                && !FleetResources.samePhone(mobilePhone, current.phone()) ? mobilePhone.trim() : null;
+        UUID carrier = carrierId == null || carrierId.equals(current.carrierId()) ? null : carrierId;
+        if (name == null && phone == null && carrier == null) {
             return false;
         }
-        resources.updateDriver(tenantCode, actor, driverId, new DriverRequest(null, null, null, null, null, null,
-                null, mobilePhone.trim(), null, null, null, null, null));
+        // a new full name clears first and last name, which would contradict it
+        resources.updateDriver(tenantCode, actor, driverId, new DriverRequest(
+                carrier == null ? null : carrier.toString(), null, null, name == null ? null : "",
+                name == null ? null : "", name, null, phone, null, null, null, null, null));
+        return true;
+    }
+
+    @Override
+    public boolean updateVehicleCarrier(String tenantCode, String actor, String resourceType, UUID id,
+            UUID carrierId) {
+        String type = Check.oneOf(resourceType, RESOURCE_TYPE, TRUCK, TRAILER);
+        Optional<Vehicle> current = store.vehicle(tenantCode, type, id);
+        if (carrierId == null || current.isEmpty() || carrierId.equals(current.get().carrierId())) {
+            return false;
+        }
+        if (TRUCK.equals(type)) {
+            resources.updateTruck(tenantCode, actor, id, new TruckRequest(carrierId.toString(), null, null, null,
+                    null, null, null, null, null, null));
+        } else {
+            resources.updateTrailer(tenantCode, actor, id, new TrailerRequest(carrierId.toString(), null, null, null,
+                    null, null, null, null, null));
+        }
         return true;
     }
 

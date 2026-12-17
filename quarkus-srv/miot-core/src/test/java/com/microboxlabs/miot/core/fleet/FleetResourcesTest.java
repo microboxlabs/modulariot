@@ -41,4 +41,34 @@ class FleetResourcesTest {
         assertFalse(FleetResources.plausiblePhone("1234567890123456"));
         assertFalse(FleetResources.plausiblePhone("912345678 " + "x".repeat(60)));
     }
+
+    @Test
+    void namesMatchIgnoringCaseAndSpacing() {
+        assertTrue(FleetResources.sameName(" Juan  PEREZ ", "juan perez"));
+        assertFalse(FleetResources.sameName("Juan Perez", "Juan Pérez"));
+        assertFalse(FleetResources.sameName("Juan Perez", null));
+    }
+
+    @Test
+    void aPlaceholderIsNotAName() {
+        assertTrue(FleetResources.plausibleName("Ana Rojas"));
+        assertFalse(FleetResources.plausibleName("-"));
+        assertFalse(FleetResources.plausibleName("  "));
+        assertFalse(FleetResources.plausibleName("12345"));
+        assertFalse(FleetResources.plausibleName("N/A"));
+        assertFalse(FleetResources.plausibleName("Sin Dato"));
+        assertFalse(FleetResources.plausibleName("no informado"));
+        assertFalse(FleetResources.plausibleName("Sin Información"));
+        assertTrue(FleetResources.plausibleName("Ñuñez Peña"));
+        assertFalse(FleetResources.plausibleName("a".repeat(256)));
+    }
+
+    @Test
+    void aPlaceholderIsNotATaxId() {
+        assertTrue(FleetResources.plausibleTaxId("76.123.456-7"));
+        assertTrue(FleetResources.plausibleTaxId("20-99999999-1"));
+        assertFalse(FleetResources.plausibleTaxId("0"));
+        assertFalse(FleetResources.plausibleTaxId("SINDATO"));
+        assertFalse(FleetResources.plausibleTaxId(null));
+    }
 }

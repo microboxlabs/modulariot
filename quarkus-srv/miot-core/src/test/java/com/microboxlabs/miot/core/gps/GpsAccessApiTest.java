@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.core.gps;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -98,7 +99,8 @@ class GpsAccessApiTest {
         given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL)).contentType("application/json")
                 .body("{\"slug\":\"gps-new\",\"name\":\"New Provider\"}")
                 .when().post(PLATFORM_ORGS)
-                .then().statusCode(502);
+                .then().statusCode(502)
+                .body("error", containsString(FakeAuth0Api.GRANT_REFUSAL));
 
         assertEquals(1, api.clientCount());
         assertEquals(null, scalar("SELECT slug FROM miot_core.organizations WHERE slug = 'gps-new'"));

@@ -3,6 +3,7 @@ package com.microboxlabs.miot.core.auth0;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.quarkus.rest.client.reactive.ClientExceptionMapper;
 import io.smallrye.mutiny.Uni;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
@@ -13,7 +14,9 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
 
@@ -55,6 +58,31 @@ public interface Auth0ManagementApi {
     @POST
     @Path("/api/v2/client-grants")
     Uni<Map<String, Object>> createGrant(@HeaderParam(AUTHORIZATION) String authorization, ClientGrant grant);
+
+    /** A refusal with Auth0's own reason in the message, such as "HTTP 403: <message>"; the status is kept. */
+    @ClientExceptionMapper
+    static WebApplicationException refusal(Response response) {
+        int status = response.getStatus();
+        String reason = reason(response);
+        return reason == null
+                ? new WebApplicationException(status)
+                : new WebApplicationException("HTTP " + status + ": " + reason, status);
+    }
+
+    /** The Management API's {@code message}, or the token endpoint's {@code error_description}. */
+    private static String reason(Response response) {
+        Map<?, ?> body;
+        try {
+            body = response.readEntity(Map.class);
+        } catch (RuntimeException notJson) {
+            return null;
+        }
+        if (body == null) {
+            return null;
+        }
+        Object reason = body.get("message") != null ? body.get("message") : body.get("error_description");
+        return reason instanceof String text && !text.isBlank() ? text : null;
+    }
 
     record TokenRequest(@JsonProperty("client_id") String clientId,
             @JsonProperty("client_secret") String clientSecret,

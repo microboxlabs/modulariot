@@ -32,10 +32,13 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.jboss.logging.Logger;
 
 /**
  * Platform owners create top-level organizations and assign their roles. This is how an organization gets its
@@ -47,6 +50,8 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 @Tag(name = "Platform Organizations")
 @SecurityRequirement(name = "oidc")
 public class PlatformOrganizationsResource {
+
+    private static final Logger LOG = Logger.getLogger(PlatformOrganizationsResource.class);
 
     /** One organization in the platform-wide list. {@code parentSlug} is null for a top-level organization. */
     public record PlatformOrganizationView(String slug, String name, String displayName, String tenantClientId,
@@ -101,13 +106,21 @@ public class PlatformOrganizationsResource {
                     "tenantClientId is required: Auth0 management or the GPS audience is not configured"));
         }
         return auth0.createM2mClient(organization.slug, organization.name)
-                .onFailure().transform(e -> new WebApplicationException(e.getMessage(), e,
-                        Response.Status.BAD_GATEWAY))
+                .onFailure().transform(e -> auth0Refused(organization.slug, e))
                 .flatMap(client -> {
                     organization.tenantClientId = client.clientId();
                     return save(organization).onFailure().call(e -> auth0.deleteClient(client.clientId())
                             .onFailure().recoverWithNull());
                 });
+    }
+
+    private static WebApplicationException auth0Refused(String slug, Throwable e) {
+        String message = Objects.requireNonNullElse(e.getMessage(), "Auth0 refused the request");
+        LOG.warnf(e, "Auth0 application for organization %s could not be created", slug);
+        return new WebApplicationException(message, e, Response.status(Response.Status.BAD_GATEWAY)
+                .type(MediaType.APPLICATION_JSON)
+                .entity(Map.of("error", message))
+                .build());
     }
 
     @SuppressWarnings("java:S1612") // PanacheEntityBase::persist is ambiguous with Reactive Panache overloads.

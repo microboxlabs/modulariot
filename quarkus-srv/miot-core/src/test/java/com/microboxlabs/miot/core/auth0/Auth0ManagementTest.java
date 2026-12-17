@@ -51,7 +51,8 @@ class Auth0ManagementTest {
         api.failGrants = true;
 
         Uni<?> call1 = auth0.createM2mClient("acme", "Acme");
-        assertThrows(IllegalStateException.class, () -> await(call1));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> await(call1));
+        assertEquals("Auth0 refused the request (" + FakeAuth0Api.GRANT_REFUSAL + ")", refused.getMessage());
         assertTrue(api.clients.isEmpty());
     }
 

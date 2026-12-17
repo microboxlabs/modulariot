@@ -235,7 +235,7 @@ public class Auth0Management {
         if (status == 404) {
             return new NoSuchElementException("Auth0 application not found");
         }
-        return new IllegalStateException("Auth0 refused the request (HTTP " + status + ")", e);
+        return new IllegalStateException("Auth0 refused the request (" + e.getMessage() + ")", e);
     }
 
     private synchronized Auth0ManagementApi api() {

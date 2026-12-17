@@ -76,6 +76,7 @@ services and gives each expedition its own dedupe key; the dispatch job sends wh
 | Operation | `POST` to the `enviaOrden` path |
 | Credential | **Alerce Diana Token** (`ALERCE_DIANA_TOKEN`) |
 | Binding fields | `delegacion`, `repartidor`, `datos.expedicion.*`; signer and delegation as literals |
+| Blank fields | `latitud`, `longitud`, `incidencia`, `incidencia_texto`, `temperatura`, `num_documentos_entrega`: map to an unset path with default `""`; the ECM sends them blank |
 | Binding `responseConditions` | `{"success": {"response.resultados.correcto": true}}` |
 
 The Alerce Diana Token credential holds `username` and `organization` (public config) and `password` and

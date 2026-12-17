@@ -259,12 +259,20 @@ class IntegrationEventBindingServiceTest {
     }
 
     @Test
-    void rejectsABlankDefault() {
-        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
-                () -> service().upsert(TENANT, CHILD_ORG,
-                        requestWith(Map.of("guidMultimedia", "  "), Map.of()), ACTOR));
+    void acceptsAnEmptyDefaultAsAnExplicitBlank() {
+        var stored = service().upsert(TENANT, CHILD_ORG,
+                requestWith(Map.of("guidMultimedia", ""), Map.of()), ACTOR);
 
-        assertTrue(failure.getMessage().contains("empty"), failure.getMessage());
+        assertEquals("", stored.fieldDefaults().get("guidMultimedia"));
+    }
+
+    @Test
+    void rejectsAWhitespaceDefault() {
+        var request = requestWith(Map.of("guidMultimedia", "  "), Map.of());
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> service().upsert(TENANT, CHILD_ORG, request, ACTOR));
+
+        assertTrue(failure.getMessage().contains("whitespace"), failure.getMessage());
     }
 
     @Test

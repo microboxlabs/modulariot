@@ -14,6 +14,8 @@ import java.util.function.Supplier;
 public class FakeAuth0Api implements Auth0ManagementApi {
 
     static final String TOKEN = "mgmt-token-";
+    /** What {@link Auth0ManagementApi#refusal} makes of Auth0's answer to a refused grant. */
+    public static final String GRANT_REFUSAL = "HTTP 403: Insufficient scope";
 
     final Map<String, Client> clients = new LinkedHashMap<>();
     final List<ClientGrant> grants = new ArrayList<>();
@@ -114,7 +116,7 @@ public class FakeAuth0Api implements Auth0ManagementApi {
     @Override
     public synchronized Uni<Map<String, Object>> createGrant(String authorization, ClientGrant grant) {
         if (failGrants) {
-            return Uni.createFrom().failure(new WebApplicationException(403));
+            return Uni.createFrom().failure(new WebApplicationException(GRANT_REFUSAL, 403));
         }
         return authorized(authorization, () -> {
             grants.add(grant);

@@ -10,7 +10,8 @@ import {
 } from "@/features/integration-config/components/integration-row";
 import { RowMenu } from "./product-row-menu";
 import { toast } from "sonner";
-import CatalogTable from "@/features/common/components/catalog-table";
+import BaseTable from "@/features/common/components/base-table/base-table";
+import { useProductDictionary } from "./product-dictionary";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -205,6 +206,7 @@ function CouponsList({
   dict: I18nRecord;
   lang: string;
 }>) {
+  const rootDict = useProductDictionary();
   const { decimals } = useAmountFormat(lang);
   const value = (coupon: Coupon) => {
     if (coupon.type === "COURTESY") return tr("courtesyValue", dict);
@@ -248,48 +250,83 @@ function CouponsList({
 
   if (layout === "list") {
     return (
-      <CatalogTable
+      <BaseTable
+        dense
+        dictionary={rootDict}
+        label={tr(
+          "pages.userSettings.products.sections.promotions.label",
+          rootDict
+        )}
+        rows={coupons}
+        rowKey={(coupon) => String(coupon.id)}
         columns={[
-          tr("columns.name", dict),
-          tr("columns.type", dict),
-          tr("columns.value", dict),
-          tr("columns.months", dict),
-          tr("columns.offers", dict),
-          tr("columns.validity", dict),
-          tr("columns.uses", dict),
-          tr("columns.state", dict),
-          "",
-        ]}
-      >
-        {coupons.map((coupon) => (
-          <tr
-            key={coupon.id}
-            className="border-t border-gray-200 dark:border-gray-700"
-          >
-            <td className="px-4 py-2 font-medium text-gray-900 dark:text-white">
-              {coupon.name}
-            </td>
-            <td className="px-4 py-2">
-              {trDynamic(`types.${coupon.type}`, dict)}
-            </td>
-            <td className="px-4 py-2">{value(coupon)}</td>
-            <td className="px-4 py-2">{coupon.months}</td>
-            <td className="px-4 py-2">
+          {
+            key: "name",
+            label: tr("columns.name", dict),
+            value: (coupon) => coupon.name,
+            render: (coupon) => (
+              <div className="font-medium text-gray-900 dark:text-white">
+                {coupon.name}
+              </div>
+            ),
+          },
+          {
+            key: "type",
+            label: tr("columns.type", dict),
+            value: (coupon) => trDynamic(`types.${coupon.type}`, dict),
+          },
+          {
+            key: "value",
+            label: tr("columns.value", dict),
+            value: (coupon) => value(coupon),
+            sortable: false,
+          },
+          {
+            key: "months",
+            label: tr("columns.months", dict),
+            value: (coupon) => coupon.months,
+          },
+          {
+            key: "offers",
+            label: tr("columns.offers", dict),
+            value: (coupon) => coupon.offers.join(", "),
+            render: (coupon) => (
               <span className="flex flex-col gap-0.5">
                 {coupon.offers.map((code) => (
                   <PlanLabel key={code} name={offerName(code)} code={code} />
                 ))}
               </span>
-            </td>
-            <td className="px-4 py-2">{validity(coupon, lang)}</td>
-            <td className="px-4 py-2">
-              {usesText(coupon.redemptions, coupon.maxRedemptions)}
-            </td>
-            <td className="px-4 py-2">{state(coupon)}</td>
-            <td className="px-4 py-2">{buttons(coupon)}</td>
-          </tr>
-        ))}
-      </CatalogTable>
+            ),
+          },
+          {
+            key: "validity",
+            label: tr("columns.validity", dict),
+            value: (coupon) => coupon.validFrom,
+            sortable: false,
+            render: (coupon) => validity(coupon, lang),
+          },
+          {
+            key: "uses",
+            label: tr("columns.uses", dict),
+            value: (coupon) => coupon.redemptions,
+            render: (coupon) =>
+              usesText(coupon.redemptions, coupon.maxRedemptions),
+          },
+          {
+            key: "state",
+            label: tr("columns.state", dict),
+            value: (coupon) => Number(coupon.active),
+            render: state,
+          },
+          {
+            key: "actions",
+            label: "",
+            value: () => null,
+            sortable: false,
+            render: buttons,
+          },
+        ]}
+      />
     );
   }
 

@@ -27,6 +27,7 @@ import {
   ProductStatusSwitch,
   ProductTitle,
 } from "./product-header";
+import { ProductDictionary } from "./product-dictionary";
 import PlansTab from "./plans-tab";
 import PromotionsTab from "./promotions-tab";
 import SubscribersTab from "./subscribers-tab";
@@ -428,7 +429,9 @@ export default function ProductDetailContent({
             />
             <div className="-m-1 flex min-h-0 flex-col gap-4 p-1 md:overflow-y-auto">
               <div hidden={section !== "definitions"}>{panels.definitions}</div>
-              {section !== "definitions" && panels[section]}
+              <ProductDictionary value={rootDict}>
+                {section !== "definitions" && panels[section]}
+              </ProductDictionary>
             </div>
           </div>
         )}

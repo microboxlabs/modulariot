@@ -8,7 +8,8 @@ import {
   CARD,
   CARD_BUTTON,
 } from "@/features/integration-config/components/integration-row";
-import CatalogTable from "@/features/common/components/catalog-table";
+import BaseTable from "@/features/common/components/base-table/base-table";
+import { useProductDictionary } from "./product-dictionary";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
@@ -195,6 +196,7 @@ function SubscribersList({
   dict: I18nRecord;
   lang: string;
 }>) {
+  const rootDict = useProductDictionary();
   const { format } = useAmountFormat(lang);
   const planBadge = (subscriber: Subscriber) => (
     <Badge
@@ -217,55 +219,88 @@ function SubscribersList({
 
   if (layout === "list") {
     return (
-      <CatalogTable
+      <BaseTable
+        dense
+        dictionary={rootDict}
+        label={tr(
+          "pages.userSettings.products.sections.subscribers.label",
+          rootDict
+        )}
+        rows={subscribers}
+        rowKey={(subscriber) => subscriber.organization.slug}
         columns={[
-          tr("columns.organization", dict),
-          tr("columns.members", dict),
-          tr("columns.plan", dict),
-          tr("columns.subscription", dict),
-          tr("columns.amount", dict),
-          tr("columns.paidUntil", dict),
-          tr("columns.lastCharge", dict),
-        ]}
-      >
-        {subscribers.map((subscriber) => (
-          <tr
-            key={subscriber.organization.slug}
-            className="border-t border-gray-200 dark:border-gray-700"
-          >
-            <td className="px-4 py-2">
-              <button
-                type="button"
-                onClick={() => onOpen(subscriber)}
-                className="text-left font-medium text-gray-900 hover:underline dark:text-white"
-              >
-                {subscriber.organization.name}
-              </button>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {subscriber.organization.slug}
-              </p>
-            </td>
-            <td className="px-4 py-2">{subscriber.members}</td>
-            <td className="px-4 py-2">
+          {
+            key: "organization",
+            label: tr("columns.organization", dict),
+            value: (subscriber) => subscriber.organization.name,
+            sortable: false,
+            render: (subscriber) => (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpen(subscriber)}
+                  className="text-left font-medium text-gray-900 hover:underline dark:text-white"
+                >
+                  {subscriber.organization.name}
+                </button>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {subscriber.organization.slug}
+                </p>
+              </>
+            ),
+          },
+          {
+            key: "members",
+            label: tr("columns.members", dict),
+            value: (subscriber) => subscriber.members,
+            sortable: false,
+          },
+          {
+            key: "plan",
+            label: tr("columns.plan", dict),
+            value: (subscriber) => subscriber.plan.status,
+            sortable: false,
+            render: (subscriber) => (
               <div className="flex flex-col gap-1">
                 <span>{planOf(subscriber)}</span>
                 {planBadge(subscriber)}
               </div>
-            </td>
-            <td className="px-4 py-2">{subscriptionText(subscriber)}</td>
-            <td className="px-4 py-2">{amountText(subscriber, format)}</td>
-            <td className="px-4 py-2">
-              {formatDate(subscriber.subscription?.paidUntil ?? null, lang)}
-            </td>
-            <td className="px-4 py-2">
-              {formatDateTime(
+            ),
+          },
+          {
+            key: "subscription",
+            label: tr("columns.subscription", dict),
+            value: (subscriber) => subscriptionText(subscriber),
+            sortable: false,
+          },
+          {
+            key: "amount",
+            label: tr("columns.amount", dict),
+            value: (subscriber) => subscriber.subscription?.amount,
+            sortable: false,
+            render: (subscriber) => amountText(subscriber, format),
+          },
+          {
+            key: "paidUntil",
+            label: tr("columns.paidUntil", dict),
+            value: (subscriber) => subscriber.subscription?.paidUntil,
+            sortable: false,
+            render: (subscriber) =>
+              formatDate(subscriber.subscription?.paidUntil ?? null, lang),
+          },
+          {
+            key: "lastCharge",
+            label: tr("columns.lastCharge", dict),
+            value: (subscriber) => subscriber.subscription?.lastChargeAt,
+            sortable: false,
+            render: (subscriber) =>
+              formatDateTime(
                 subscriber.subscription?.lastChargeAt ?? null,
                 lang
-              )}
-            </td>
-          </tr>
-        ))}
-      </CatalogTable>
+              ),
+          },
+        ]}
+      />
     );
   }
 

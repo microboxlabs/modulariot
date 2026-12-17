@@ -1,5 +1,6 @@
 "use client";
 
+import BaseTable from "@/features/common/components/base-table/base-table";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { twMerge } from "tailwind-merge";
@@ -96,8 +97,10 @@ function Revenue({
   );
 }
 
-function useEditors({ product, onSave, dict, lang }: ProductItemProps) {
-  const router = useRouter();
+function editorsFor(
+  { product, onSave, dict, lang }: ProductItemProps,
+  router: ReturnType<typeof useRouter>
+) {
   const open = () => router.push(productHref(lang, product.code));
   const common = {
     errorText: tr("inline.saveError", dict),
@@ -129,7 +132,7 @@ function useEditors({ product, onSave, dict, lang }: ProductItemProps) {
 /** A product as a card: the whole card opens it, its name and description are edited in place. */
 export function ProductCard(props: ProductItemProps) {
   const { product, format, dict, lang } = props;
-  const editors = useEditors(props);
+  const editors = editorsFor(props, useRouter());
   const archived = product.status === "ARCHIVED";
   const stats = [
     { key: "plans", value: product.stats.offers },
@@ -194,56 +197,102 @@ export function ProductCard(props: ProductItemProps) {
   );
 }
 
-/** A product as a table row, with the same in-place editing as the card. */
-export function ProductRow(props: ProductItemProps) {
-  const { product, format, dict, lang } = props;
-  const editors = useEditors(props);
-  const archived = product.status === "ARCHIVED";
-  const cell = "px-4 py-2.5 tabular-nums";
-
+export function ProductsTable({
+  products,
+  rootDict,
+  ...props
+}: Omit<ProductItemProps, "product"> & {
+  readonly products: readonly Product[];
+  readonly rootDict: I18nRecord;
+}) {
+  const { dict, lang, format } = props;
+  const router = useRouter();
+  const editors = (product: Product) =>
+    editorsFor({ ...props, product }, router);
   return (
-    <tr className="relative border-t border-gray-100 has-[a:focus-visible]:bg-blue-50/50 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40">
-      <td className="max-w-72 px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <Link
-            href={productHref(lang, product.code)}
-            aria-label={tr("card.open", dict, { name: product.name })}
-            className="after:absolute after:inset-0 focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-blue-600"
-          >
-            <ProductMark
-              name={product.name}
-              archived={archived}
-              size="h-8 w-8 text-xs"
-            />
-          </Link>
-          <div className="min-w-0 flex-1">
-            <InlineText
-              {...editors.name}
-              textClassName="truncate text-sm font-medium leading-5 text-gray-900 dark:text-white"
-            />
-            <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400">
-              {product.code}
-            </p>
-          </div>
-        </div>
-      </td>
-      <td className="min-w-56 max-w-md px-4 py-2.5">
-        <InlineText
-          {...editors.description}
-          textClassName="line-clamp-2 text-xs leading-5 text-gray-600 dark:text-gray-300"
-        />
-      </td>
-      <td className={cell}>{formatCount(product.stats.offers, lang)}</td>
-      <td className={cell}>{formatCount(product.stats.organizations, lang)}</td>
-      <td className={cell}>
-        {formatCount(product.stats.activeSubscriptions, lang)}
-      </td>
-      <td className={`${cell} text-right`}>
-        <Revenue product={product} format={format} dict={dict} />
-      </td>
-      <td className="px-4 py-2.5">
-        <StatusBadge product={product} dict={dict} />
-      </td>
-    </tr>
+    <BaseTable
+      dense
+      rows={products}
+      dictionary={rootDict}
+      label={tr("title", dict)}
+      rowKey={(product) => product.code}
+      rowLink={(product) => ({
+        href: productHref(lang, product.code),
+        target: "_self",
+        label: tr("card.open", dict, { name: product.name }),
+      })}
+      columns={[
+        {
+          key: "name",
+          label: tr("columns.name", dict),
+          value: (product) => product.name,
+          render: (product) => (
+            <div className="flex max-w-72 items-center gap-3">
+              <ProductMark
+                name={product.name}
+                archived={product.status === "ARCHIVED"}
+                size="h-8 w-8 text-xs"
+              />
+              <div className="min-w-0 flex-1">
+                <InlineText
+                  {...editors(product).name}
+                  textClassName="truncate text-sm font-medium leading-5 text-gray-900 dark:text-white"
+                />
+                <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400">
+                  {product.code}
+                </p>
+              </div>
+            </div>
+          ),
+        },
+        {
+          key: "description",
+          label: tr("columns.description", dict),
+          value: (product) => product.description,
+          render: (product) => (
+            <div className="min-w-56 max-w-md">
+              <InlineText
+                {...editors(product).description}
+                textClassName="line-clamp-2 text-xs leading-5 text-gray-600 dark:text-gray-300"
+              />
+            </div>
+          ),
+        },
+        {
+          key: "plans",
+          label: tr("columns.plans", dict),
+          value: (product) => product.stats.offers,
+          render: (product) => formatCount(product.stats.offers, lang),
+        },
+        {
+          key: "organizations",
+          label: tr("columns.organizations", dict),
+          value: (product) => product.stats.organizations,
+          render: (product) => formatCount(product.stats.organizations, lang),
+        },
+        {
+          key: "subscriptions",
+          label: tr("columns.subscriptions", dict),
+          value: (product) => product.stats.activeSubscriptions,
+          render: (product) =>
+            formatCount(product.stats.activeSubscriptions, lang),
+        },
+        {
+          key: "revenue",
+          label: tr("columns.revenue", dict),
+          sortable: false,
+          value: () => null,
+          render: (product) => (
+            <Revenue product={product} format={format} dict={dict} />
+          ),
+        },
+        {
+          key: "status",
+          label: tr("columns.status", dict),
+          value: (product) => trDynamic(`statuses.${product.status}`, dict),
+          render: (product) => <StatusBadge product={product} dict={dict} />,
+        },
+      ]}
+    />
   );
 }

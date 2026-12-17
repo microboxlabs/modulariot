@@ -17,7 +17,11 @@ public interface FleetResources {
     }
 
     /** {@code phone} is the mobile phone when there is one. */
-    record Driver(String rut, String fullName, String phone) {
+    record Driver(String rut, String fullName, String phone, UUID carrierId) {
+
+        public Driver(String rut, String fullName, String phone) {
+            this(rut, fullName, phone, null);
+        }
     }
 
     record Carrier(UUID id, String legalName, String phone, String rut) {
@@ -105,11 +109,36 @@ public interface FleetResources {
     }
 
     /**
-     * Sets the driver's mobile phone to {@code mobilePhone}, unless its phone already has those digits. Joins the
-     * caller's transaction. Returns whether the driver changed.
+     * Sets the driver's full name, mobile phone and carrier. A null, implausible or equal value ({@link #sameName},
+     * {@link #samePhone}) keeps the current one. Joins the caller's transaction. Returns whether the driver changed.
      */
-    default boolean updateDriverPhone(String tenantCode, String actor, UUID driverId, String mobilePhone) {
+    default boolean updateDriver(String tenantCode, String actor, UUID driverId, String fullName, String mobilePhone,
+            UUID carrierId) {
         throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /**
+     * Moves the truck or trailer ({@code resourceType}) to {@code carrierId}; null keeps it. Joins the caller's
+     * transaction. Returns whether it changed.
+     */
+    default boolean updateVehicleCarrier(String tenantCode, String actor, String resourceType, UUID id,
+            UUID carrierId) {
+        throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /** Equal ignoring case and spaces: {@code Juan  PEREZ} and {@code juan perez} match. */
+    static boolean sameName(String a, String b) {
+        return spaced(a).equalsIgnoreCase(spaced(b));
+    }
+
+    /** 2 to 255 characters with a letter: a name, not a placeholder such as {@code -}. */
+    static boolean plausibleName(String name) {
+        String t = spaced(name);
+        return t.length() >= 2 && t.length() <= 255 && t.codePoints().anyMatch(Character::isLetter);
+    }
+
+    private static String spaced(String s) {
+        return s == null ? "" : s.trim().replaceAll("\\s+", " ");
     }
 
     /**

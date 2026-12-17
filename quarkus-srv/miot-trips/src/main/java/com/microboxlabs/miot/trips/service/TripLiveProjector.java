@@ -105,9 +105,24 @@ public class TripLiveProjector {
                 t.actualStart(), t.actualEnd(), eta(plan), typeLoad(tenantCode, tripId)));
     }
 
-    /** Writes the phone on the live rows where the driver is first or second, without locking their trips. */
-    public void driverPhoneChanged(String tenantCode, String driverRut, String phone) {
-        live.updateDriverPhone(tenantCode, driverRut, phone == null ? null : phone.trim());
+    /**
+     * Writes the current name and phone of {@code driverIds} and the current carrier of the trucks {@code truckIds}
+     * on the live rows that show them, without locking their trips.
+     */
+    public void resourcesChanged(String tenantCode, Collection<UUID> driverIds, Collection<UUID> truckIds) {
+        List<TripLiveStore.DriverFields> drivers = driverIds.stream().distinct()
+                .map(id -> fleet.driver(tenantCode, id)).flatMap(Optional::stream)
+                .map(d -> new TripLiveStore.DriverFields(d.rut(), d.fullName(), d.phone())).toList();
+        List<TripLiveStore.CarrierFields> carriers = truckIds.stream().distinct()
+                .map(id -> fleet.vehicle(tenantCode, Assignment.TRUCK, id)).flatMap(Optional::stream)
+                .map(v -> {
+                    Optional<FleetResources.Carrier> c = Optional.ofNullable(v.carrierId())
+                            .flatMap(id -> fleet.carrier(tenantCode, id));
+                    return new TripLiveStore.CarrierFields(v.licensePlate(), c.map(x -> x.id().toString()).orElse(null),
+                            c.map(FleetResources.Carrier::legalName).orElse(null),
+                            c.map(FleetResources.Carrier::phone).orElse(null));
+                }).toList();
+        live.updateResources(tenantCode, drivers, carriers);
     }
 
     /**

@@ -21,6 +21,7 @@ import com.microboxlabs.miot.fleet.resources.service.FleetResourcesService;
 import com.microboxlabs.miot.integrations.dto.AsyncJobSpec;
 import com.microboxlabs.miot.integrations.jobs.JobOutcome;
 import com.microboxlabs.miot.integrations.jobs.NonRetryableJobException;
+import com.microboxlabs.miot.trips.domain.TripLiveRow;
 import com.microboxlabs.miot.trips.domain.AuditEvent;
 import com.microboxlabs.miot.trips.domain.MonitorScope;
 import com.microboxlabs.miot.trips.domain.FeedProfile;
@@ -1469,6 +1470,54 @@ class PgFeedReconcilerTest {
                 .orElseThrow().driverContactPhone(), "a new trip is built with the driver's new phone");
         assertEquals("911112222", new PgTripLiveStore(() -> pool).find(tenant, UUID.fromString(created.tripId()))
                 .orElseThrow().driverContactPhone(), "the driver's other open trip shows it too");
+    }
+
+    @Test
+    void aFeedThatRegistersResourcesGivesKnownResourcesItsNameAndCarrier() {
+        registering();
+        FeedServiceRequest.Carrier first = new FeedServiceRequest.Carrier("20-99999999-1", "Transportes Nuevos SAC");
+        FeedResult created = send("S-063", registered(1, 6, "NEW-707", "NEW-808", first,
+                List.of(new FeedServiceRequest.Person("20000007", "Conductor Siete", "982587276")), "20000007"));
+        UUID driver = fleet.driverByDocument(tenant, "20000007").orElseThrow().id();
+        UUID truck = fleet.byPlate(tenant, "truck", "NEW-707").orElseThrow().id();
+        UUID trailer = fleet.byPlate(tenant, "trailer", "NEW-808").orElseThrow().id();
+
+        FeedServiceRequest.Carrier other = new FeedServiceRequest.Carrier("20-88888888-1", "Transportes Otros SAC");
+        FeedServiceRequest moved = registered(1, 6, "NEW-707", "NEW-808", other,
+                List.of(new FeedServiceRequest.Person("20000007", "Conductor Siete Rojas", "982587276")), "20000007");
+        FeedResult dry = reconciler.reconcile(tenant, ACTOR, FEED, "S-063", moved, true);
+        assertTrue(dry.operations().containsAll(List.of("find or register carrier Transportes Otros SAC",
+                "update truck NEW-707 carrier", "update trailer NEW-808 carrier",
+                "update driver 20000007 name, carrier", "show the changes on open trips")),
+                dry.operations().toString());
+
+        FeedResult updated = send("S-063", moved);
+        assertEquals(List.of(), updated.errors());
+        UUID otherId = fleet.carrierByTaxId(tenant, "20888888881").orElseThrow().id();
+        assertEquals(otherId, fleet.vehicle(tenant, "truck", truck).orElseThrow().carrierId());
+        assertEquals(otherId, fleet.vehicle(tenant, "trailer", trailer).orElseThrow().carrierId());
+        FleetResources.Driver now = fleet.driver(tenant, driver).orElseThrow();
+        assertEquals("Conductor Siete Rojas", now.fullName());
+        assertEquals(otherId, now.carrierId());
+        TripLiveRow row = new PgTripLiveStore(() -> pool).find(tenant, UUID.fromString(created.tripId()))
+                .orElseThrow();
+        assertEquals("Conductor Siete Rojas", row.driverName());
+        assertEquals(otherId.toString(), row.carrierId());
+        assertEquals("Transportes Otros SAC", row.carrierName());
+
+        FeedResult same = send("S-063", registered(1, 6, "NEW-707", "NEW-808", other,
+                List.of(new FeedServiceRequest.Person("20000007", "CONDUCTOR  siete rojas", "982587276")),
+                "20000007"));
+        FeedResult finished = send("S-064", withActuals(registered(-12, -5, "NEW-707", "NEW-808", first,
+                List.of(new FeedServiceRequest.Person("20000007", "Otro Nombre", "982587276")), "20000007"),
+                at(-11.5), at(-6), at(-5.5)));
+        assertEquals(FeedReconciler.REGULARIZE, finished.action(), finished.toString());
+        List<String> operations = new ArrayList<>(same.operations());
+        operations.addAll(finished.operations());
+        assertTrue(operations.stream().noneMatch(o -> o.startsWith("update ") || o.startsWith("find or register")),
+                "case and spacing, or a finished service: " + operations);
+        assertEquals("Conductor Siete Rojas", fleet.driver(tenant, driver).orElseThrow().fullName());
+        assertEquals(otherId, fleet.vehicle(tenant, "truck", truck).orElseThrow().carrierId());
     }
 
     @Test

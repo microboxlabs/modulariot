@@ -491,6 +491,8 @@ export default function MonitorList({
   const [creatingFeed, setCreatingFeed] = useState(false);
   const { activeOrg } = useOrgScopes();
   const state = useColumnFilterState();
+  const locationState = useColumnFilterState();
+  const reviewState = useColumnFilterState();
   const [layout, setLayout] = useState<CatalogLayout>("cards");
   const monitors = data ?? [];
   const ld = dict?.tripLocations as I18nRecord;
@@ -586,7 +588,7 @@ export default function MonitorList({
             />
           )}
           {section === "locations" && (
-            <LocationsPanel d={ld} rootDict={rootDict} />
+            <LocationsPanel state={locationState} d={ld} rootDict={rootDict} />
           )}
           {section === "feeds" && (
             <FeedsPanel
@@ -598,7 +600,7 @@ export default function MonitorList({
             />
           )}
           {section === "geocodingReview" && (
-            <ReviewQueue d={rd} rootDict={rootDict} />
+            <ReviewQueue state={reviewState} d={rd} rootDict={rootDict} />
           )}
           {section === "geocodingUsage" && (
             <GeocodingUsage

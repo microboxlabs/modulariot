@@ -14,6 +14,7 @@ import { HiSearch } from "react-icons/hi";
 import BaseTable, {
   type BaseTableColumn,
 } from "@/features/common/components/base-table/base-table";
+import type { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { useTripsPermission } from "../monitors/monitors-api";
@@ -194,11 +195,13 @@ function locationColumns({
 /** The organization's trip locations and the GPS geofence each one points at. */
 /** The locations matching `q`, only those without a geofence when `onlyMissing`; the page holds both filters. */
 export default function LocationsPanel({
+  state,
   q = "",
   onlyMissing = false,
   d,
   rootDict,
 }: Readonly<{
+  state?: ReturnType<typeof useColumnFilterState>;
   q?: string;
   onlyMissing?: boolean;
   d: I18nRecord;
@@ -240,6 +243,7 @@ export default function LocationsPanel({
       {(data !== undefined || isLoading) && (
         <div>
           <BaseTable
+            controlled={state}
             label={tr("title", d)}
             columns={locationColumns({ known, canEdit, d, onEdit: setEditing })}
             rows={shown}

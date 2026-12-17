@@ -6,6 +6,7 @@ import { HiOutlineCheckCircle } from "react-icons/hi";
 import BaseTable, {
   type BaseTableColumn,
 } from "@/features/common/components/base-table/base-table";
+import type { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { useTripsPermission } from "@/features/trips/monitors/monitors-api";
@@ -113,10 +114,12 @@ function reviewColumns({
 
 /** Locations the resolver could not place, with the reason, to place by hand or reject. */
 export default function ReviewQueue({
+  state,
   q = "",
   d,
   rootDict,
 }: Readonly<{
+  state?: ReturnType<typeof useColumnFilterState>;
   q?: string;
   d: I18nRecord;
   /** The whole dictionary, for the table's own words. */
@@ -172,6 +175,7 @@ export default function ReviewQueue({
       )}
       {data && data.length > 0 && (
         <BaseTable
+          controlled={state}
           label={tr("title", d)}
           columns={reviewColumns({ canEdit, d, onAction: setAction })}
           rows={shown}

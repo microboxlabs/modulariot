@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import MapButton from "./map-button";
 import Image from "next/image";
 import { IconType } from "react-icons";
@@ -28,6 +28,12 @@ export default function FilterComponent({
   onChange?: (updatedOptions: Option[]) => void;
 }) {
   const [expanded, set_expanded] = useState(false);
+  // la animación de cierre solo corresponde a cerrar un filtro abierto: al
+  // montar, el filtro nace ya cerrado, sin abrirse y cerrarse
+  const [animar, set_animar] = useState(false);
+  useEffect(() => {
+    if (expanded) set_animar(true);
+  }, [expanded]);
 
   const activatedCount = options.filter((option) => option.activated).length;
 
@@ -77,7 +83,13 @@ export default function FilterComponent({
         </div>
       </div>
       <div
-        className={`h-10 transition-all duration-300 ease-in-out !flex justify-center items-center flex-row gap-2 w-fit ${expanded ? "animate-show pointer-events-auto" : "animate-hide-width pointer-events-none"}  `}
+        className={`h-10 transition-all duration-300 ease-in-out !flex justify-center items-center flex-row gap-2 w-fit ${
+          expanded
+            ? "animate-show pointer-events-auto"
+            : animar
+              ? "animate-hide-width pointer-events-none"
+              : "pointer-events-none max-w-0 overflow-hidden opacity-0"
+        }  `}
       >
         {options.map((option, index) => (
           <div

@@ -39,6 +39,7 @@ import type {
   IntegrationTemplate,
   NativeProvider,
 } from "../integration-config.types";
+import { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import { ConnectionsList } from "./connections-list";
 import { TemplatesList } from "./templates-list";
 import { TemplateFormModal } from "./template-form-modal";
@@ -97,6 +98,7 @@ export function IntegrationConfigPageContent({
   const pathname = usePathname();
   const params = useSearchParams();
   const section = sectionOf(params);
+  const connectionState = useColumnFilterState();
   const sectionsDict = dict?.sections as I18nRecord;
   // The dashboard server lets organization owners save queries; admins read and run them.
   const canSaveQueries =
@@ -456,6 +458,7 @@ export function IntegrationConfigPageContent({
           )}
           {section === "connections" && !isLoading && (
             <ConnectionsList
+              controlled={connectionState}
               connections={visible}
               templates={templates}
               credentials={credentials}

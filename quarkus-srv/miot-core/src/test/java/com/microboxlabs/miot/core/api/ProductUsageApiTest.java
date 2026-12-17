@@ -3,6 +3,7 @@ package com.microboxlabs.miot.core.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microboxlabs.miot.core.auth.PlatformTestProfile;
@@ -83,6 +84,38 @@ class ProductUsageApiTest {
 
         assertEquals("{\"boards\": 1}", query("SELECT counters::text FROM miot_core.product_usage_report r "
                 + "JOIN miot_core.organizations o ON o.id = r.organization_id WHERE o.slug = '" + ORG + "'"));
+    }
+
+    @Test
+    void dataPreparationCountersAreKept() {
+        Map<String, Object> counters = new HashMap<>();
+        counters.put("prepSources", 2);
+        counters.put("prepSteps", 5);
+        counters.put("prepTables", 3);
+        counters.put("boardsReadingProject", 4);
+        counters.put("prepRuns", 6);
+        counters.put("prepRunSeconds", 120);
+        counters.put("prepRowsRead", 250000);
+        counters.put("prepReadMb", 48);
+        counters.put("prepStoredMb", 12);
+        counters.put("prepSecretCount", 9);
+        post(MEMBER, report("2026-12-01T10:00:00Z", counters)).then().statusCode(204);
+
+        String stored = "organizations.find { it.slug == '" + ORG + "' }.reports[0].counters";
+        given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL))
+                .when().get(PLATFORM_PATH)
+                .then().log().ifValidationFails().statusCode(200)
+                .body(stored + ".size()", is(9))
+                .body(stored + ".prepSources", is(2))
+                .body(stored + ".prepSteps", is(5))
+                .body(stored + ".prepTables", is(3))
+                .body(stored + ".boardsReadingProject", is(4))
+                .body(stored + ".prepRuns", is(6))
+                .body(stored + ".prepRunSeconds", is(120))
+                .body(stored + ".prepRowsRead", is(250000))
+                .body(stored + ".prepReadMb", is(48))
+                .body(stored + ".prepStoredMb", is(12))
+                .body(stored + ".prepSecretCount", nullValue());
     }
 
     @Test

@@ -291,7 +291,7 @@ export default function JobConsolePageContent({ dict, rootDict }: JobConsolePage
           </button>
           <button
             type="button"
-            onClick={refresh}
+            onClick={() => refresh()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             <HiOutlineRefresh className="h-3.5 w-3.5" />
@@ -336,7 +336,7 @@ export default function JobConsolePageContent({ dict, rootDict }: JobConsolePage
 
       {/* table + detail */}
       <div
-        className={`grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 ${selectedJobId || rulesOpen ? "xl:grid-cols-[minmax(0,1fr)_400px]" : ""}`}
+        className={`grid min-h-0 flex-1 grid-cols-1 gap-4 ${selectedJobId || rulesOpen ? "grid-rows-[minmax(20rem,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_400px] xl:grid-rows-[minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]"}`}
       >
         <div className="min-h-0">
           <BaseTable

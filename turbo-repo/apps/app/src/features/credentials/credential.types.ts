@@ -28,7 +28,8 @@ export type CredentialTypeId =
   | "MAPBOX"
   | "GOOGLE_MAPS"
   | "TELNYX"
-  | "BASIC_AUTH";
+  | "BASIC_AUTH"
+  | "ALERCE_DIANA_TOKEN";
 
 /** Where a credential is referenced from — the "configure once, reuse" payoff. */
 export type CredentialUsageKind =
@@ -93,6 +94,7 @@ export interface CredentialListItem {
     | Auth0M2MConfig
     | GoogleServiceAccountConfig
     | BasicAuthConfig
+    | AlerceDianaTokenConfig
     | Record<string, string>;
 }
 
@@ -112,6 +114,12 @@ export interface GoogleServiceAccountConfig {
 /** Non-secret half of an HTTP basic credential; the password is the secret. */
 export interface BasicAuthConfig {
   readonly username: string;
+}
+
+/** Non-secret half of an Alerce Diana Token credential; password and seed are the secret. */
+export interface AlerceDianaTokenConfig {
+  readonly username: string;
+  readonly organization: string;
 }
 
 /** Non-secret half of an Azure Entra client-credentials credential. */
@@ -327,6 +335,16 @@ export const CREDENTIAL_TYPES: readonly CredentialTypeDescriptor[] = [
     descriptionKey: "types.basic.description",
     available: true,
     supportsTest: false,
+  },
+  {
+    // Basic auth plus the organization and seed of the token in Diana Pocket's body.
+    id: "ALERCE_DIANA_TOKEN",
+    nameKey: "types.alerceDianaToken.name",
+    descriptionKey: "types.alerceDianaToken.description",
+    available: true,
+    supportsTest: false,
+    // The Alerce mark without its wordmark, which is black and would not read on dark.
+    logo: { default: "/credential-logos/alerce.svg" },
   },
 ];
 
@@ -666,6 +684,32 @@ export const BasicAuthCredentialEditSchema = BasicAuthCredentialSchema.extend({
 
 export type BasicAuthFormData = z.infer<typeof BasicAuthCredentialSchema>;
 
+/** Basic auth plus the organization and seed of the Diana Pocket token. */
+export const AlerceDianaTokenCredentialSchema =
+  BasicAuthCredentialSchema.extend({
+    organization: z.string().trim().min(1, "validation.organizationRequired"),
+    seed: z
+      .string()
+      .refine((value) => value.trim().length > 0, "validation.seedRequired"),
+  });
+
+/** On edit password and seed may be left blank to keep the stored ones. */
+export const AlerceDianaTokenCredentialEditSchema =
+  AlerceDianaTokenCredentialSchema.extend({
+    password: BasicAuthCredentialEditSchema.shape.password,
+    seed: z
+      .string()
+      .refine(
+        (value) => value === "" || value.trim().length > 0,
+        "validation.seedRequired",
+      )
+      .optional(),
+  });
+
+export type AlerceDianaTokenFormData = z.infer<
+  typeof AlerceDianaTokenCredentialSchema
+>;
+
 /**
  * Any credential form's data. The list/create/update paths are type-agnostic —
  * they carry the payload to the API and let the per-type `toPublicConfig`
@@ -677,7 +721,8 @@ export type CredentialFormData =
   | Auth0M2MFormData
   | GoogleServiceAccountFormData
   | BearerTokenFormData
-  | BasicAuthFormData;
+  | BasicAuthFormData
+  | AlerceDianaTokenFormData;
 
 export interface CredentialTestResult {
   readonly success: boolean;

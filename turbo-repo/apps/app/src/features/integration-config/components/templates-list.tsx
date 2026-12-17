@@ -4,12 +4,8 @@ import { useMemo } from "react";
 import { Code } from "flowbite-react-icons/outline";
 import { HiPencil, HiTrash } from "react-icons/hi";
 import { BrandLogo } from "@/features/common/components/brand-logo";
-import BaseTable, {
-  type BaseTableColumn,
-} from "@/features/common/components/base-table/base-table";
-import FilteredCards, {
-  useColumnFilterState,
-} from "@/features/common/components/base-table/filtered-cards";
+import type { BaseTableColumn } from "@/features/common/components/base-table/base-table";
+import { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -17,13 +13,8 @@ import {
   schemaLeafPaths,
   type IntegrationTemplate,
 } from "../integration-config.types";
-import {
-  CARD,
-  CARD_BUTTON,
-  EmptyRow,
-  RowMenu,
-  SUBLINE,
-} from "./integration-row";
+import { IntegrationList } from "./integration-list";
+import { CARD, CARD_BUTTON, RowMenu, SUBLINE } from "./integration-row";
 
 interface TemplatesListProps {
   readonly templates: readonly IntegrationTemplate[];
@@ -64,40 +55,20 @@ export function TemplatesList({
     onDelete: () => onDelete(template),
   }));
 
-  if (layout === "list") {
-    return (
-      <BaseTable
-        label={tr("sections.templates", dict)}
-        columns={columns}
-        rows={items}
-        rowKey={(item) => item.template.id}
-        dictionary={rootDict}
-        emptyLabel={emptyMessage}
-        controlled={state}
-      />
-    );
-  }
-
-  // The table keeps its columns with nothing to show; the cards say so alone.
-  if (items.length === 0) return <EmptyRow message={emptyMessage} />;
-
   return (
-    <FilteredCards
+    <IntegrationList
       label={tr("sections.templates", dict)}
       columns={columns}
       rows={items}
+      rowKey={(item) => item.template.id}
       dictionary={rootDict}
+      dict={dict}
+      emptyMessage={emptyMessage}
+      layout={layout}
       state={state}
-      noMatches={<EmptyRow message={tr("filters.noMatches", dict)} />}
     >
-      {(shown) => (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((item) => (
-            <TemplateCard key={item.template.id} item={item} dict={dict} />
-          ))}
-        </div>
-      )}
-    </FilteredCards>
+      {(item) => <TemplateCard item={item} dict={dict} />}
+    </IntegrationList>
   );
 }
 

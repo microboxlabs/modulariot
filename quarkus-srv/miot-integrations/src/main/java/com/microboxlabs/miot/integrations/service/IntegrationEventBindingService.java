@@ -15,6 +15,7 @@ import com.microboxlabs.miot.integrations.persistence.IntegrationEventBindingRep
 import com.microboxlabs.miot.integrations.persistence.IntegrationOperationRepository;
 import com.microboxlabs.miot.integrations.template.PayloadRenderException;
 import com.microboxlabs.miot.integrations.template.PayloadRenderer;
+import com.microboxlabs.miot.integrations.alerce.AlerceTms;
 import com.microboxlabs.miot.integrations.calendar.CalendarSyncFeature;
 import com.microboxlabs.miot.integrations.template.PayloadSchema;
 import com.microboxlabs.miot.integrations.template.PayloadTemplate;
@@ -140,6 +141,9 @@ public class IntegrationEventBindingService {
         if (CalendarSyncFeature.EVENT_RESOURCE_ASSIGNMENT.equals(normalized)
                 || CalendarSyncFeature.EVENT_RESOURCE_RELEASE.equals(normalized)) {
             return CalendarSyncFeature.ASSIGNMENT_TEMPLATE_ROOTS;
+        }
+        if (AlerceTms.EVENT_EXPEDITION_DELIVERED.equals(normalized)) {
+            return AlerceTms.EXPEDITION_DELIVERED_TEMPLATE_ROOTS;
         }
         return PayloadTemplate.DEFAULT_ROOTS;
     }

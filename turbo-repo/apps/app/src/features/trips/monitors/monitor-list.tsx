@@ -301,7 +301,8 @@ function monitorColumns({
       label: tr("monitor", d),
       filter: "search",
       // The name orders; the search also finds the key.
-      value: (m) => `${m.name} ${m.key}`,
+      value: (m) => m.name,
+      searchText: (m) => `${m.name} ${m.key}`,
       render: (m) => (
         <div className="min-w-0">
           <Link
@@ -356,17 +357,22 @@ function monitorColumns({
   ];
 }
 
-/** The versions a monitor has, as its badges read them. */
 function versionLabels(m: MonitorSummary, d: I18nRecord): string[] {
   return [
-    ...(m.publishedVersion === null ? [] : [`v${m.publishedVersion}`]),
+    ...(m.publishedVersion === null
+      ? []
+      : [tr("filterPublished", d), `v${m.publishedVersion}`]),
     ...(m.draftVersion === null
       ? []
-      : [tr("draftVersion", d, { version: String(m.draftVersion) })]),
+      : [
+          tr("filterDraft", d),
+          tr("draftVersion", d, { version: String(m.draftVersion) }),
+        ]),
   ];
 }
 
 function MonitorsSection({
+  state,
   monitors,
   loaded,
   error,
@@ -378,6 +384,7 @@ function MonitorsSection({
   rootDict,
   onOpen,
 }: Readonly<{
+  state: ReturnType<typeof useColumnFilterState>;
   monitors: MonitorSummary[];
   loaded: boolean;
   error: Error | undefined;
@@ -390,8 +397,6 @@ function MonitorsSection({
   rootDict: I18nRecord;
   onOpen: (key: string) => void;
 }>) {
-  // The cards and the table filter from the same headers, and share them.
-  const state = useColumnFilterState();
   const columns = monitorColumns({ scopeValues, lang, d });
   return (
     <>
@@ -485,6 +490,9 @@ export default function MonitorList({
   const [creating, setCreating] = useState(false);
   const [creatingFeed, setCreatingFeed] = useState(false);
   const { activeOrg } = useOrgScopes();
+  const state = useColumnFilterState();
+  const locationState = useColumnFilterState();
+  const reviewState = useColumnFilterState();
   const [layout, setLayout] = useState<CatalogLayout>("cards");
   const monitors = data ?? [];
   const ld = dict?.tripLocations as I18nRecord;
@@ -559,6 +567,7 @@ export default function MonitorList({
         <div className="-m-1 flex min-h-0 flex-col gap-4 p-1 md:overflow-y-auto">
           {section === "monitors" && (
             <MonitorsSection
+              state={state}
               monitors={monitors}
               loaded={!!data}
               error={error}
@@ -579,7 +588,7 @@ export default function MonitorList({
             />
           )}
           {section === "locations" && (
-            <LocationsPanel d={ld} rootDict={rootDict} />
+            <LocationsPanel state={locationState} d={ld} rootDict={rootDict} />
           )}
           {section === "feeds" && (
             <FeedsPanel
@@ -591,7 +600,7 @@ export default function MonitorList({
             />
           )}
           {section === "geocodingReview" && (
-            <ReviewQueue d={rd} rootDict={rootDict} />
+            <ReviewQueue state={reviewState} d={rd} rootDict={rootDict} />
           )}
           {section === "geocodingUsage" && (
             <GeocodingUsage

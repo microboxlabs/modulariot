@@ -246,6 +246,7 @@ describe("FeedsPanel", () => {
         target: { value: "preparation" },
       });
       expect(screen.getByText("create")).toBeDisabled();
+      expect(screen.queryByText("empty")).not.toBeInTheDocument();
       api.feeds = [];
       api.isLoading = false;
       api.error = undefined;

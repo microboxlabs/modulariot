@@ -665,6 +665,7 @@ export default function MetaTemplatesSection({
   layout,
   creating,
   onOpen,
+  columnState,
   rootDict,
 }: Readonly<{
   canWrite: boolean;
@@ -677,9 +678,11 @@ export default function MetaTemplatesSection({
   onOpen: (template: MetaTemplate | null) => void;
   /** The whole dictionary, for the table's own words. */
   rootDict: I18nRecord;
+  columnState?: ReturnType<typeof useColumnFilterState>;
 }>) {
   const { data: templates, error, isLoading } = useMetaTemplates();
-  const state = useColumnFilterState();
+  const localState = useColumnFilterState();
+  const state = columnState ?? localState;
   const shown =
     templates?.find((t) => metaTemplateLabel(t) === filters.template) ?? null;
 

@@ -1,5 +1,6 @@
 package com.microboxlabs.miot.integrations.jobs;
 
+import com.microboxlabs.miot.integrations.domain.AsyncJob;
 import java.util.Map;
 
 /**
@@ -49,4 +50,12 @@ public interface ModulithJobHandler {
      *        ledger, not the payload: a payload cannot claim another tenant.
      */
     JobOutcome handle(String tenantCode, Map<String, Object> payload);
+
+    /**
+     * Execute the claimed job. Override when the handler needs the job row itself (its id, correlation key or
+     * {@code enqueuedBy}); the default runs {@link #handle(String, Map)}.
+     */
+    default JobOutcome handle(AsyncJob job) {
+        return handle(job.tenantCode(), job.payload());
+    }
 }

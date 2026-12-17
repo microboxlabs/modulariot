@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
+import { twMerge } from "tailwind-merge";
 import {
   Modal,
   ModalBody,
@@ -41,6 +42,8 @@ export type ConfirmationModalProps = Readonly<{
   showIcon?: boolean;
   /** Frost the backdrop instead of the plain flowbite dim (same technique as ImageViewer). */
   blurBackdrop?: boolean;
+  /** Render above a settings drawer (z-[800]) */
+  aboveDrawer?: boolean;
 }>;
 
 const variantConfig: Record<
@@ -95,6 +98,7 @@ export default function ConfirmationModal({
   size = "md",
   showIcon = true,
   blurBackdrop = false,
+  aboveDrawer = false,
 }: ConfirmationModalProps) {
   const config = variantConfig[variant];
   const IconComponent = config.icon;
@@ -109,7 +113,12 @@ export default function ConfirmationModal({
       show={isOpen}
       onClose={onClose}
       size={size}
-      className={blurBackdrop ? "backdrop-blur-[10px]" : undefined}
+      className={
+        twMerge(
+          blurBackdrop && "backdrop-blur-[10px]",
+          aboveDrawer && "z-[900]"
+        ) || undefined
+      }
     >
       <ModalHeader className="border-none">
         <div className="flex items-center gap-3">

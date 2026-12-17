@@ -31,11 +31,17 @@ export default function Historic({
 
   // Only what already ended; the response isn't always a list.
   const rows = useMemo(
-    () => (Array.isArray(data) ? data.filter((item) => item.endTime) : []),
+    () =>
+      (Array.isArray(data) ? data : [])
+        .filter((item) => item.endTime)
+        .map((item, index) => ({
+          ...item,
+          rowId: historyKey(item, index),
+        })),
     [data]
   );
 
-  const columns = useMemo<BaseTableColumn<TaskHistory>[]>(
+  const columns = useMemo<BaseTableColumn<TaskHistory & { rowId: string }>[]>(
     () => [
       {
         key: "task",
@@ -79,7 +85,7 @@ export default function Historic({
       label={tr("kanban_movements", kanban)}
       columns={columns}
       rows={rows}
-      rowKey={historyKey}
+      rowKey={(row) => row.rowId}
       dictionary={dictionary}
       emptyLabel={tr("noMovements", kanban)}
       loading={isLoading}

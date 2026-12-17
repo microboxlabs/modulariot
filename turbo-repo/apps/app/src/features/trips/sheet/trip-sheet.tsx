@@ -70,10 +70,11 @@ function Bento({
         </div>
 
         <div className="col-span-1 grid grid-cols-1 gap-2 lg:col-span-5 lg:grid-cols-6">
-          <div className="col-span-1 min-h-[300px] overflow-hidden rounded-lg bg-white lg:col-span-4 lg:max-h-[520px] dark:bg-gray-800">
+          <div className="col-span-1 min-h-[300px] min-w-0 lg:col-span-4 lg:max-h-[520px]">
             <SheetTables
               sheet={sheet}
               d={d}
+              general={general}
               lang={lang}
               onMilestone={setOpen}
             />

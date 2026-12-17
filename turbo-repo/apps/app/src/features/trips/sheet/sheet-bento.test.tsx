@@ -142,6 +142,7 @@ describe("trip bento", () => {
       <SheetTables
         sheet={sheet(milestones({ departure: "confirmed" }))}
         d={{}}
+        general={{}}
         lang="en"
         onMilestone={onOpen}
       />
@@ -176,7 +177,15 @@ describe("trip bento", () => {
         },
       ],
     };
-    render(<SheetTables sheet={data} d={{}} lang="en" onMilestone={vi.fn()} />);
+    render(
+      <SheetTables
+        sheet={data}
+        d={{}}
+        general={{}}
+        lang="en"
+        onMilestone={vi.fn()}
+      />
+    );
     fireEvent.click(screen.getByRole("tab", { name: "sheet.tabs.cargo" }));
     expect(screen.getByText("S-1 · REF-9")).toBeInTheDocument();
     expect(screen.getByText("Pallet A")).toBeInTheDocument();

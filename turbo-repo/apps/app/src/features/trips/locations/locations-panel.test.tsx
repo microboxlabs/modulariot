@@ -22,6 +22,7 @@ const location: TripLocation = {
   createdAt: null,
   updatedAt: null,
 };
+vi.mock("next/navigation", () => ({ useParams: () => ({ lang: "en" }) }));
 vi.mock("@/features/i18n/tr.service", () => ({
   tr: (key: string) => key,
   trDynamic: (key: string) => key,
@@ -53,7 +54,7 @@ describe("location geofence editor", () => {
           complete = () => resolve({ ...location, geofenceId: 42 });
         })
     );
-    render(<LocationsPanel d={{}} />);
+    render(<LocationsPanel d={{}} rootDict={{}} />);
     fireEvent.click(screen.getByRole("button", { name: "assign" }));
     fireEvent.click(screen.getByRole("button", { name: /Test geofence/ }));
     expect(screen.getByRole("button", { name: "cancel" })).toBeDisabled();
@@ -68,7 +69,7 @@ describe("location geofence editor", () => {
   it("shows search failures and clears previous save errors when reopened", async () => {
     api.searchError = new Error("Test directory unavailable");
     api.link.mockRejectedValue(new Error("Test save failed"));
-    render(<LocationsPanel d={{}} />);
+    render(<LocationsPanel d={{}} rootDict={{}} />);
     fireEvent.click(screen.getByRole("button", { name: "assign" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Test directory unavailable"

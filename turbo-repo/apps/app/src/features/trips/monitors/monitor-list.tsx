@@ -23,13 +23,16 @@ import {
   HiOutlineMap,
   HiPlus,
 } from "react-icons/hi";
-import CatalogTable from "@/features/common/components/catalog-table";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import LayoutToggle, {
   type CatalogLayout,
 } from "@/features/common/components/layout-toggle";
-import FilterSearch from "@/features/common/components/filter-search";
+import FilteredCards, {
+  useColumnFilterState,
+} from "@/features/common/components/base-table/filtered-cards";
 import SettingsPageShell from "@/features/common/components/settings-page-shell";
-import { FilterChip } from "@/features/symptoms/maintainer/ui/filter-chip";
 import SectionMenu, {
   type SectionMenuEntry,
 } from "@/features/common/components/section-menu";
@@ -282,9 +285,95 @@ const SECTION_ICONS: Record<
   geocodingUsage: HiOutlineChartBar,
 };
 
+/** The monitors' columns, each filtered from its header. */
+function monitorColumns({
+  scopeValues,
+  lang,
+  d,
+}: Readonly<{
+  scopeValues: ScopeValues | undefined;
+  lang: string;
+  d: I18nRecord;
+}>): BaseTableColumn<MonitorSummary>[] {
+  return [
+    {
+      key: "monitor",
+      label: tr("monitor", d),
+      filter: "search",
+      // The name orders; the search also finds the key.
+      value: (m) => m.name,
+      searchText: (m) => `${m.name} ${m.key}`,
+      render: (m) => (
+        <div className="min-w-0">
+          <Link
+            href={`/${lang}/users/settings/trips/monitors/${encodeURIComponent(m.key)}`}
+            className="text-sm font-medium text-gray-900 hover:underline dark:text-white"
+          >
+            {m.name}
+          </Link>
+          <div className="font-mono text-gray-400">{m.key}</div>
+        </div>
+      ),
+    },
+    {
+      key: "scope",
+      label: tr("scope.title", d),
+      filter: "search",
+      value: (m) => scopeSummary(m.scope, scopeValues, d),
+    },
+    {
+      key: "version",
+      label: tr("version", d),
+      filter: "options",
+      sortable: false,
+      value: (m) => versionLabels(m, d).join(", "),
+      values: (m) => versionLabels(m, d),
+      render: (m) => <VersionBadges m={m} d={d} />,
+    },
+    {
+      key: "rules",
+      label: tr("rules", d),
+      filter: "options",
+      value: (m) => m.rules,
+    },
+    {
+      key: "updated",
+      label: tr("updated", d),
+      filter: "date",
+      value: (m) => m.updatedAt,
+      render: (m) =>
+        m.updatedAt && (
+          <span className="whitespace-nowrap">
+            {new Date(m.updatedAt).toLocaleDateString(lang)}
+          </span>
+        ),
+    },
+    {
+      key: "updated_by",
+      label: tr("updatedBy", d),
+      filter: "search",
+      value: (m) => m.updatedBy,
+    },
+  ];
+}
+
+function versionLabels(m: MonitorSummary, d: I18nRecord): string[] {
+  return [
+    ...(m.publishedVersion === null
+      ? []
+      : [tr("filterPublished", d), `v${m.publishedVersion}`]),
+    ...(m.draftVersion === null
+      ? []
+      : [
+          tr("filterDraft", d),
+          tr("draftVersion", d, { version: String(m.draftVersion) }),
+        ]),
+  ];
+}
+
 function MonitorsSection({
+  state,
   monitors,
-  shown,
   loaded,
   error,
   isLoading,
@@ -292,10 +381,11 @@ function MonitorsSection({
   scopeValues,
   lang,
   d,
+  rootDict,
   onOpen,
 }: Readonly<{
+  state: ReturnType<typeof useColumnFilterState>;
   monitors: MonitorSummary[];
-  shown: MonitorSummary[];
   loaded: boolean;
   error: Error | undefined;
   isLoading: boolean;
@@ -303,8 +393,11 @@ function MonitorsSection({
   scopeValues: ScopeValues | undefined;
   lang: string;
   d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
   onOpen: (key: string) => void;
 }>) {
+  const columns = monitorColumns({ scopeValues, lang, d });
   return (
     <>
       {error && (
@@ -317,62 +410,54 @@ function MonitorsSection({
           <Spinner aria-label={tr("loading", d)} />
         </div>
       )}
-      {loaded && shown.length === 0 && (
+      {loaded && monitors.length === 0 && layout === "cards" && (
         <div className="rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
-          {monitors.length === 0 ? tr("empty", d) : tr("noMatches", d)}
+          {tr("empty", d)}
         </div>
       )}
-      {shown.length > 0 && layout === "cards" && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((m) => (
-            <MonitorCard
-              key={m.key}
-              m={m}
-              lang={lang}
-              values={scopeValues}
-              d={d}
-              onOpen={() => onOpen(m.key)}
-            />
-          ))}
-        </div>
-      )}
-      {shown.length > 0 && layout === "list" && (
-        <CatalogTable
-          columns={[
-            tr("monitor", d),
-            tr("scope.title", d),
-            tr("version", d),
-            tr("rules", d),
-            tr("updated", d),
-          ]}
+      {monitors.length > 0 && layout === "cards" && (
+        <FilteredCards
+          label={tr("monitor", d)}
+          columns={columns}
+          rows={monitors}
+          dictionary={rootDict}
+          state={state}
+          noMatches={
+            <div className="rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+              {tr("noMatches", d)}
+            </div>
+          }
         >
-          {shown.map((m) => (
-            <tr
-              key={m.key}
-              className="cursor-pointer border-t border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50"
-            >
-              <td className="px-4 py-2.5">
-                <Link
-                  href={`/${lang}/users/settings/trips/monitors/${encodeURIComponent(m.key)}`}
-                  className="font-medium text-gray-900 hover:underline dark:text-white"
-                >
-                  {m.name}
-                </Link>
-                <div className="font-mono text-gray-400">{m.key}</div>
-              </td>
-              <td className="px-4 py-2.5">
-                {scopeSummary(m.scope, scopeValues, d)}
-              </td>
-              <td className="px-4 py-2.5">
-                <VersionBadges m={m} d={d} />
-              </td>
-              <td className="px-4 py-2.5">{m.rules}</td>
-              <td className="px-4 py-2.5 text-gray-400">
-                {updatedLine(m, lang)}
-              </td>
-            </tr>
-          ))}
-        </CatalogTable>
+          {(shown) => (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
+              {shown.map((m) => (
+                <MonitorCard
+                  key={m.key}
+                  m={m}
+                  lang={lang}
+                  values={scopeValues}
+                  d={d}
+                  onOpen={() => onOpen(m.key)}
+                />
+              ))}
+            </div>
+          )}
+        </FilteredCards>
+      )}
+      {loaded && layout === "list" && (
+        <BaseTable
+          label={tr("monitor", d)}
+          columns={columns}
+          rows={monitors}
+          rowKey={(m) => m.key}
+          dictionary={rootDict}
+          emptyLabel={
+            monitors.length === 0 ? tr("empty", d) : tr("noMatches", d)
+          }
+          striped
+          dense
+          controlled={state}
+        />
       )}
     </>
   );
@@ -385,8 +470,14 @@ function MonitorsSection({
  */
 export default function MonitorList({
   dict,
+  rootDict,
   lang,
-}: Readonly<{ dict: I18nRecord; lang: string }>) {
+}: Readonly<{
+  dict: I18nRecord;
+  /** The whole dictionary, for the tables' own words. */
+  rootDict: I18nRecord;
+  lang: string;
+}>) {
   const d = dict?.tripMonitors as I18nRecord;
   const router = useRouter();
   const pathname = usePathname();
@@ -398,28 +489,12 @@ export default function MonitorList({
   const { data: scopeValues } = useScopeValues();
   const [creating, setCreating] = useState(false);
   const [creatingFeed, setCreatingFeed] = useState(false);
-  const [q, setQ] = useState("");
-  const [state, setState] = useState("");
-  const [placeQ, setPlaceQ] = useState("");
-  const [geofence, setGeofence] = useState("");
-  const [reviewQ, setReviewQ] = useState("");
   const { activeOrg } = useOrgScopes();
+  const state = useColumnFilterState();
+  const locationState = useColumnFilterState();
+  const reviewState = useColumnFilterState();
   const [layout, setLayout] = useState<CatalogLayout>("cards");
   const monitors = data ?? [];
-  const needle = q.trim().toLowerCase();
-  const states = {
-    [tr("filterPublished", d)]: (m: MonitorSummary) =>
-      m.publishedVersion !== null,
-    [tr("filterDraft", d)]: (m: MonitorSummary) => m.draftVersion !== null,
-    [tr("filterNoScope", d)]: (m: MonitorSummary) => m.scope === null,
-  };
-  const shown = monitors.filter(
-    (m) =>
-      (!needle ||
-        m.name.toLowerCase().includes(needle) ||
-        m.key.toLowerCase().includes(needle)) &&
-      (!state || states[state]?.(m))
-  );
   const ld = dict?.tripLocations as I18nRecord;
   const gd = dict?.geocoding as I18nRecord;
   const rd = gd?.review as I18nRecord;
@@ -453,50 +528,6 @@ export default function MonitorList({
       icon={HiOutlineMap}
       title={tr("pageTitle", d)}
       description={tr("pageDescription", d)}
-      filters={
-        (section === "monitors" && (
-          <>
-            <FilterSearch
-              value={q}
-              onChange={setQ}
-              label={tr("search", d)}
-              placeholder={tr("search", d)}
-            />
-            <FilterChip
-              label={tr("filterState", d)}
-              value={state}
-              options={Object.keys(states)}
-              allLabel={tr("filterAll", d)}
-              onChange={setState}
-            />
-          </>
-        )) ||
-        (section === "locations" && (
-          <>
-            <FilterSearch
-              value={placeQ}
-              onChange={setPlaceQ}
-              label={tr("search", ld)}
-              placeholder={tr("search", ld)}
-            />
-            <FilterChip
-              label={tr("geofence", ld)}
-              value={geofence}
-              options={[tr("noGeofence", ld)]}
-              allLabel={tr("filterAll", d)}
-              onChange={setGeofence}
-            />
-          </>
-        )) ||
-        (section === "geocodingReview" && (
-          <FilterSearch
-            value={reviewQ}
-            onChange={setReviewQ}
-            label={tr("search", rd)}
-            placeholder={tr("search", rd)}
-          />
-        ))
-      }
       actions={
         <div className="flex shrink-0 items-center gap-2">
           {section === "monitors" && (
@@ -536,8 +567,8 @@ export default function MonitorList({
         <div className="-m-1 flex min-h-0 flex-col gap-4 p-1 md:overflow-y-auto">
           {section === "monitors" && (
             <MonitorsSection
+              state={state}
               monitors={monitors}
-              shown={shown}
               loaded={!!data}
               error={error}
               isLoading={isLoading}
@@ -545,14 +576,19 @@ export default function MonitorList({
               scopeValues={scopeValues}
               lang={lang}
               d={d}
+              rootDict={rootDict}
               onOpen={open}
             />
           )}
           {section === "pending" && (
-            <PendingPanel d={dict?.tripMilestones as I18nRecord} lang={lang} />
+            <PendingPanel
+              d={dict?.tripMilestones as I18nRecord}
+              lang={lang}
+              rootDict={rootDict}
+            />
           )}
           {section === "locations" && (
-            <LocationsPanel q={placeQ} onlyMissing={geofence !== ""} d={ld} />
+            <LocationsPanel state={locationState} d={ld} rootDict={rootDict} />
           )}
           {section === "feeds" && (
             <FeedsPanel
@@ -560,9 +596,12 @@ export default function MonitorList({
               onCreatingDone={() => setCreatingFeed(false)}
               d={dict?.tripFeeds as I18nRecord}
               md={d}
+              rootDict={rootDict}
             />
           )}
-          {section === "geocodingReview" && <ReviewQueue q={reviewQ} d={rd} />}
+          {section === "geocodingReview" && (
+            <ReviewQueue state={reviewState} d={rd} rootDict={rootDict} />
+          )}
           {section === "geocodingUsage" && (
             <GeocodingUsage
               orgSlug={activeOrg?.slug ?? null}

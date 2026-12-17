@@ -14,7 +14,9 @@ import {
   TextInput,
   ToggleSwitch,
 } from "flowbite-react";
-import { HiOutlineInboxIn } from "react-icons/hi";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { useTripsPermission } from "../monitors/monitors-api";
@@ -304,6 +306,111 @@ function FeedModal({
   );
 }
 
+function feedColumns({
+  canEdit,
+  d,
+  md,
+  onEdit,
+}: Readonly<{
+  canEdit: boolean;
+  d: I18nRecord;
+  md: I18nRecord;
+  onEdit: (feed: Feed) => void;
+}>): BaseTableColumn<Feed>[] {
+  const stageNames = (f: Feed) =>
+    f.stages.map((s) => tr(`stages.${s.stageType}`, md));
+  const resourceNames = (f: Feed) =>
+    f.requiredResources.map((r) => tr(`resources.${r}`, d));
+  const stateOf = (f: Feed) => (f.active ? tr("active", d) : tr("inactive", d));
+  const columns: BaseTableColumn<Feed>[] = [
+    {
+      key: "feed",
+      label: tr("feed", d),
+      filter: "search",
+      // The name orders; the search also finds the key.
+      value: (f) => f.name,
+      searchText: (f) => `${f.name} ${f.feedKey}`,
+      render: (f) => (
+        <div>
+          <div className="text-sm font-medium text-gray-900 dark:text-white">
+            {f.name}
+          </div>
+          <div className="font-mono text-gray-400">{f.feedKey}</div>
+        </div>
+      ),
+    },
+    {
+      key: "stages",
+      label: tr("stages", d),
+      filter: "options",
+      sortable: false,
+      value: (f) => stageNames(f).join(", "),
+      values: stageNames,
+      render: (f) => (
+        <div className="flex flex-wrap gap-1">
+          {f.stages.map((s) => (
+            <Badge
+              key={s.stageType}
+              color={s.stageType === f.arrivalStage ? "info" : "gray"}
+              title={
+                s.stageType === f.arrivalStage
+                  ? tr("arrivalStage", d)
+                  : undefined
+              }
+            >
+              {tr(`stages.${s.stageType}`, md)}
+            </Badge>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: "resources",
+      label: tr("requiredResources", d),
+      filter: "options",
+      value: (f) => resourceNames(f).join(", "),
+      values: resourceNames,
+      render: (f) =>
+        f.requiredResources.length === 0
+          ? tr("noResources", d)
+          : resourceNames(f).join(", "),
+    },
+    {
+      key: "openServices",
+      label: tr("openServices", d),
+      value: (f) => f.openServices,
+    },
+    {
+      key: "state",
+      label: tr("state", d),
+      filter: "options",
+      value: stateOf,
+      render: (f) => (
+        <Badge color={f.active ? "success" : "gray"} className="w-fit">
+          {stateOf(f)}
+        </Badge>
+      ),
+    },
+  ];
+  if (!canEdit) return columns;
+  return [
+    ...columns,
+    {
+      key: "actions",
+      label: "",
+      value: () => null,
+      sortable: false,
+      render: (f) => (
+        <div className="flex justify-end">
+          <Button size="xs" color="light" onClick={() => onEdit(f)}>
+            {tr("edit", d)}
+          </Button>
+        </div>
+      ),
+    },
+  ];
+}
+
 /**
  * The organization's feeds: the external sources that send its trips, each with the stages its
  * trips start with, the arrival stage, the resources a new trip needs, and whether it takes sends.
@@ -313,12 +420,15 @@ export default function FeedsPanel({
   onCreatingDone,
   d,
   md,
+  rootDict,
 }: Readonly<{
   creating: boolean;
   onCreatingDone: () => void;
   d: I18nRecord;
   /** The monitors' dictionary: stage names and the plan editor. */
   md: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
 }>) {
   const { data, error, isLoading } = useFeeds();
   const canEdit = useTripsPermission(FEED_ADMIN);
@@ -336,95 +446,24 @@ export default function FeedsPanel({
         </p>
       </div>
 
-      {isLoading && <p className="text-sm text-gray-500">{tr("loading", d)}</p>}
       {error && (
         <p className="text-sm text-red-600 dark:text-red-400">
           {error.message}
         </p>
       )}
-      {data && feeds.length === 0 && (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-gray-300 px-4 py-10 text-center dark:border-gray-700">
-          <HiOutlineInboxIn className="h-6 w-6 text-gray-400" />
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {tr("empty", d)}
-          </p>
-        </div>
-      )}
-
-      {feeds.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-          <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
-            <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-              <tr>
-                <th className="px-4 py-3">{tr("feed", d)}</th>
-                <th className="px-4 py-3">{tr("stages", d)}</th>
-                <th className="px-4 py-3">{tr("requiredResources", d)}</th>
-                <th className="px-4 py-3">{tr("openServices", d)}</th>
-                <th className="px-4 py-3">{tr("state", d)}</th>
-                {canEdit && <th className="px-4 py-3" />}
-              </tr>
-            </thead>
-            <tbody>
-              {feeds.map((f) => (
-                <tr
-                  key={f.feedKey}
-                  className="border-t border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900"
-                >
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-gray-900 dark:text-white">
-                      {f.name}
-                    </div>
-                    <div className="font-mono text-xs text-gray-400">
-                      {f.feedKey}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {f.stages.map((s) => (
-                        <Badge
-                          key={s.stageType}
-                          color={
-                            s.stageType === f.arrivalStage ? "info" : "gray"
-                          }
-                          title={
-                            s.stageType === f.arrivalStage
-                              ? tr("arrivalStage", d)
-                              : undefined
-                          }
-                        >
-                          {tr(`stages.${s.stageType}`, md)}
-                        </Badge>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    {f.requiredResources.length === 0
-                      ? tr("noResources", d)
-                      : f.requiredResources
-                          .map((r) => tr(`resources.${r}`, d))
-                          .join(", ")}
-                  </td>
-                  <td className="px-4 py-3">{f.openServices}</td>
-                  <td className="px-4 py-3">
-                    <Badge color={f.active ? "success" : "gray"}>
-                      {f.active ? tr("active", d) : tr("inactive", d)}
-                    </Badge>
-                  </td>
-                  {canEdit && (
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        size="xs"
-                        color="light"
-                        onClick={() => setEditing(f)}
-                      >
-                        {tr("edit", d)}
-                      </Button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {(data !== undefined || isLoading) && (
+        <div>
+          <BaseTable
+            label={tr("title", d)}
+            columns={feedColumns({ canEdit, d, md, onEdit: setEditing })}
+            rows={feeds}
+            rowKey={(f) => f.feedKey}
+            dictionary={rootDict}
+            loading={isLoading}
+            emptyLabel={tr("empty", d)}
+            striped
+            dense
+          />
         </div>
       )}
 

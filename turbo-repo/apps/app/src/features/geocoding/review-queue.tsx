@@ -162,7 +162,7 @@ export default function ReviewQueue({
           <Spinner aria-label={tr("loading", d)} />
         </div>
       )}
-      {data && data.length === 0 && (
+      {data?.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-gray-300 px-4 py-10 text-center dark:border-gray-700">
           <HiOutlineCheckCircle className="h-6 w-6 text-green-500" />
           <p className="text-sm text-gray-500 dark:text-gray-400">

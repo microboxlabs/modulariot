@@ -27,6 +27,12 @@ function taskPageKey(
   return `/app/api/task/mytasks?${columnQuery}&from=${index * TASK_PAGE_SIZE}&size=${TASK_PAGE_SIZE}&showFinished=${showFinished}&${params}`;
 }
 
+export function boardTasks(page: KanbanBoardTaskResponse, board: KanbanBoard) {
+  return [board.title, board.title2, board.title3].flatMap((key) =>
+    key ? (page.data[key]?.tasks ?? []) : []
+  );
+}
+
 /**
  * The pages' tasks as the table's rows, each under its board's stage, and
  * once: a task can move to another page between two requests.
@@ -39,13 +45,10 @@ export function taskRows(
   const rows: KanbanBoardTask[] = [];
   for (const page of pages) {
     for (const board of boards) {
-      const keys = [board.title, board.title2, board.title3];
-      for (const key of keys) {
-        for (const task of (key && page.data[key]?.tasks) || []) {
-          if (seen.has(task.id)) continue;
-          seen.add(task.id);
-          rows.push({ ...task, title: board.title });
-        }
+      for (const task of boardTasks(page, board)) {
+        if (seen.has(task.id)) continue;
+        seen.add(task.id);
+        rows.push({ ...task, title: board.title });
       }
     }
   }
@@ -61,19 +64,29 @@ export function useTaskPages(
   boards: readonly KanbanBoard[],
   enabled: boolean
 ) {
-  const { data, error, isLoading, size, setSize } = useSWRInfinite<
-    KanbanBoardTaskResponse,
-    FetcherError
-  >((index, previous: KanbanBoardTaskResponse | null) => {
-    if (!enabled) return null;
-    if (previous && index * TASK_PAGE_SIZE >= previous.total) return null;
-    return taskPageKey(query, index);
-  }, fetcher);
+  // SWR walks pages in order. Only the first page revalidates on append.
+  let firstTotal: number | undefined;
+  const { data, error, isLoading, isValidating, size, setSize } =
+    useSWRInfinite<KanbanBoardTaskResponse, FetcherError>(
+      (index, previous: KanbanBoardTaskResponse | null) => {
+        if (!enabled) return null;
+        if (index === 1) firstTotal = previous?.total;
+        if (
+          index > 0 &&
+          firstTotal !== undefined &&
+          index * TASK_PAGE_SIZE >= firstTotal
+        )
+          return null;
+        return taskPageKey(query, index);
+      },
+      fetcher
+    );
 
   const rows = useMemo(() => taskRows(data ?? [], boards), [data, boards]);
+  const total = data?.[0]?.total ?? 0;
+  const requested = Math.min(size, Math.ceil(total / TASK_PAGE_SIZE));
   const loadingMore =
-    !isLoading && !error && size > 0 && !!data && data[size - 1] === undefined;
-  const total = data?.at(-1)?.total ?? 0;
+    isValidating && !isLoading && !error && !!data && data.length < requested;
 
   return {
     rows,

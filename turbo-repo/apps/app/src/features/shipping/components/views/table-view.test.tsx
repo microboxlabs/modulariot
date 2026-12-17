@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { describe, expect, it, vi } from "vitest";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
@@ -43,6 +43,7 @@ describe("taskRows", () => {
 
 describe("shipping TableView", () => {
   const base = es.pages.shipping as unknown as I18nRecord;
+  const signIn = vi.fn();
   const show = (found?: KanbanBoardTask[]) =>
     render(
       <SWRConfig value={{ provider: () => new Map() }}>
@@ -50,6 +51,7 @@ describe("shipping TableView", () => {
           boards={boards}
           query={{ columns: ["a"], showFinished: false, params: "" }}
           found={found}
+          onUnauthorized={signIn}
           dict={base}
           rootDict={es as unknown as I18nRecord}
         />
@@ -68,5 +70,56 @@ describe("shipping TableView", () => {
     show([task("9")]);
     expect(screen.getByText("Servicio 9")).toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("redirects when a page returns 401", async () => {
+    fetcher.mockRejectedValueOnce({ status: 401 });
+    show();
+    await waitFor(() => expect(signIn).toHaveBeenCalledOnce());
+  });
+
+  it("appends the second page and stops at the total", async () => {
+    let reachEnd = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(
+          callback: (entries: { isIntersecting: boolean }[]) => void,
+          options?: IntersectionObserverInit
+        ) {
+          if (!options?.root) return;
+          reachEnd = () => callback([{ isIntersecting: true }]);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    try {
+      fetcher.mockClear();
+      fetcher.mockImplementation(async (url: string) => ({
+        ...page(
+          "a",
+          url.includes("from=50")
+            ? ["51"]
+            : Array.from({ length: 50 }, (_, i) => String(i + 1))
+        ),
+        total: 51,
+      }));
+      show();
+      await screen.findByText("Servicio 50");
+      await act(async () => reachEnd());
+      expect(await screen.findByText("Servicio 51")).toBeInTheDocument();
+      expect(screen.getByText("Servicio 1")).toBeInTheDocument();
+      await act(async () => reachEnd());
+      expect(fetcher.mock.calls.some(([url]) => url.includes("from=50&"))).toBe(
+        true
+      );
+      expect(
+        fetcher.mock.calls.some(([url]) => url.includes("from=100&"))
+      ).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

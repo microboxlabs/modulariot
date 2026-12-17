@@ -128,7 +128,11 @@ export default function SymptomsFilterPanel({
     {
       id: "trip",
       label: tr("symptoms.list.groups.trip", dict),
-      keys: [TERMS_KEY, ROUTE_KEY],
+      keys: [
+        ...["plate", "trip"].filter((key) => filters.search[key]),
+        TERMS_KEY,
+        ROUTE_KEY,
+      ],
     },
     {
       id: "people",

@@ -15,6 +15,7 @@ const mapState = vi.hoisted(() => ({
   flyTo: vi.fn(),
   fitBounds: vi.fn(),
 }));
+const useGeofences = vi.hoisted(() => vi.fn(() => ({ geofence_data: null })));
 
 // lo pesado (mapa, barra, panel, datos) queda fuera: se prueba el marco
 const signalNow = vi.hoisted(() => ({ value: null as unknown }));
@@ -52,7 +53,7 @@ vi.mock("../hooks/use-asset-signal", () => ({
   useAssetSignal: () => signalNow.value,
 }));
 vi.mock("@/features/common/providers/client-api.provider", () => ({
-  useGeofences: () => ({ geofence_data: null }),
+  useGeofences,
 }));
 vi.mock("../hooks/use-timelapse", () => ({
   useTimelapse: () => ({ timelapse: null }),
@@ -121,7 +122,11 @@ const dict = {
   },
 } as unknown as I18nRecord;
 
-function renderViaje(over: { isLoading?: boolean; positions?: [] | null }) {
+function renderViaje(over: {
+  isLoading?: boolean;
+  positions?: [] | null;
+  licensePlate?: string;
+}) {
   return render(
     <MapVisualizationTrip
       tripId="t1"
@@ -131,12 +136,18 @@ function renderViaje(over: { isLoading?: boolean; positions?: [] | null }) {
       filteredLocationData={null}
       dict={dict}
       selectedTreatmentIndex={null}
+      licensePlate={over.licensePlate}
     />
   );
 }
 
 describe("MapVisualizationTrip controls", () => {
   beforeEach(() => globalThis.localStorage.clear());
+
+  it("reads trip geofences for the truck shown on the map", () => {
+    renderViaje({ licensePlate: "AB12" });
+    expect(useGeofences).toHaveBeenLastCalledWith("t1", "AB12");
+  });
 
   it("shows loading or no data where the distance to origin goes", () => {
     const { rerender } = renderViaje({ positions: [] });

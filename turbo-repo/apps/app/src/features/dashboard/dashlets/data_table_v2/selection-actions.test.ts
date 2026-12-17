@@ -10,11 +10,18 @@ const rows = [
 describe("selectionLink", () => {
   it("joins a field of every selected row, by comma or a given separator", () => {
     expect(selectionLink('/report?ids={{join rows "id"}}', rows)).toBe(
-      "/report?ids=T1,T7,T9"
+      "/report?ids=T1%2CT7%2CT9"
     );
     expect(selectionLink('/p?plates={{join rows "plate" "|"}}', rows)).toBe(
-      "/p?plates=FL-1|FL-9"
+      "/p?plates=FL-1%7CFL-9"
     );
+  });
+
+  it("keeps reserved characters inside the selection parameter", () => {
+    const link = selectionLink('/r?ids={{join rows "id"}}&n={{count}}', [
+      { id: "A#B&C" },
+    ]);
+    expect(link).toBe("/r?ids=A%23B%26C&n=1");
   });
 
   it("gives how many rows there are", () => {

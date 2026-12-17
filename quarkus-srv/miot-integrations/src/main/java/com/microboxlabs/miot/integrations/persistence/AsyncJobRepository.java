@@ -207,6 +207,15 @@ public class AsyncJobRepository {
             + "FROM miot_integrations.async_jobs\n"
             + LIST_FILTERS;
 
+    // A SKIPPED attempt also sets the job state to SUCCEEDED.
+    private static final String FIND_SUCCESSFUL_SEND = """
+            SELECT id FROM miot_integrations.async_jobs
+            WHERE tenant_code = $1 AND job_type = $2 AND correlation_key = $3
+              AND id <> $4 AND state = 'SUCCEEDED'
+              AND attempt_history @> '[{"outcome":"SUCCEEDED"}]'::jsonb
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1""";
+
     /**
      * One pass over the tenant's ledger for everything the console's chrome
      * needs: per-state counts and the distinct job types and executor lanes.
@@ -321,6 +330,16 @@ public class AsyncJobRepository {
                 .execute(Tuple.of(UUID.fromString(jobId), tenantCode))
                 .await().indefinitely();
         return rows.iterator().hasNext() ? mapRow(rows.iterator().next()) : null;
+    }
+
+    public String findSuccessfulSend(String tenantCode, String jobType, String correlationKey, String excludedId) {
+        return client().preparedQuery(FIND_SUCCESSFUL_SEND)
+                .execute(Tuple.of(tenantCode, jobType, correlationKey, UUID.fromString(excludedId)))
+                .await().indefinitely()
+                .stream()
+                .findFirst()
+                .map(row -> row.getUUID("id").toString())
+                .orElse(null);
     }
 
     /** One page of the tenant's jobs, newest first. */

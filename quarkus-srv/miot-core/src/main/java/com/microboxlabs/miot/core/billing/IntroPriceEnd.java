@@ -56,19 +56,23 @@ public class IntroPriceEnd {
     }
 
     private Uni<Boolean> change(ProductSubscription row) {
-        return provider.changeAmount(row.externalId, row.listAmount, row.currency)
-                .flatMap(v -> Panache.withTransaction(() -> ProductSubscription.lockById(row.id).flatMap(sub -> {
-                    if (sub == null || sub.currentAmount == sub.listAmount) {
-                        return Uni.createFrom().item(false);
-                    }
-                    Map<String, Object> detail = new LinkedHashMap<>();
-                    detail.put("product", sub.product);
-                    detail.put("from", sub.currentAmount);
-                    detail.put("to", sub.listAmount);
-                    sub.currentAmount = sub.listAmount;
-                    sub.updatedAt = Instant.now();
-                    return IamAuditEvent.of(sub.organizationId, BillingNotices.ACTOR, AUDIT_ACTION,
-                            sub.id.toString(), detail).persist().replaceWith(true);
-                })));
+        return Panache.withTransaction(() -> ProductSubscription.lockById(row.id).flatMap(sub -> {
+            if (sub == null || sub.currentAmount == sub.listAmount || sub.scheduledOffer != null) {
+                return Uni.createFrom().item(false);
+            }
+            return provider.changeAmount(sub.externalId, sub.listAmount, sub.currency)
+                    .flatMap(v -> recordListAmount(sub));
+        }));
+    }
+
+    private static Uni<Boolean> recordListAmount(ProductSubscription sub) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("product", sub.product);
+        detail.put("from", sub.currentAmount);
+        detail.put("to", sub.listAmount);
+        sub.currentAmount = sub.listAmount;
+        sub.updatedAt = Instant.now();
+        return IamAuditEvent.of(sub.organizationId, BillingNotices.ACTOR, AUDIT_ACTION, sub.id.toString(), detail)
+                .persist().replaceWith(true);
     }
 }

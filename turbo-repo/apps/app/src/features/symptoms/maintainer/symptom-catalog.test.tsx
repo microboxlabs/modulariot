@@ -12,6 +12,16 @@ import {
 } from "./symptom-scope";
 
 const state = vi.hoisted(() => ({
+  data: [] as {
+    definition: {
+      id: string;
+      name: string;
+      family: string;
+      state: string;
+      updatedAt: string;
+    };
+  }[],
+  error: undefined as Error | undefined,
   params: new URLSearchParams(),
   replace: vi.fn(),
   push: vi.fn(),
@@ -20,14 +30,15 @@ const state = vi.hoisted(() => ({
   platformOwner: false,
 }));
 vi.mock("next/navigation", () => ({
+  useParams: () => ({ lang: "es" }),
   useRouter: () => ({ replace: state.replace, push: state.push }),
   usePathname: () => "/es/users/settings/symptoms",
   useSearchParams: () => state.params,
 }));
 vi.mock("./maintainer-api", () => ({
   useSymptomDefinitions: () => ({
-    data: [],
-    error: undefined,
+    data: state.data,
+    error: state.error,
     isLoading: false,
   }),
   useSymptomStats: () => ({ data: undefined }),
@@ -51,6 +62,7 @@ vi.mock(
 vi.mock("@/features/common/components/Breadcrumb/Breadcrumb", () => ({
   Breadcrumb: () => null,
 }));
+vi.mock("../components/symtom-icon", () => ({ default: () => null }));
 vi.mock("./catalog-stats", () => ({ default: () => <p>Catalog stats</p> }));
 vi.mock("./create-symptom-modal", () => ({ default: () => null }));
 vi.mock("./team-settings", () => ({
@@ -104,10 +116,52 @@ describe("Ajustes › Síntomas menu", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     state.params = new URLSearchParams();
+    state.data = [];
+    state.error = undefined;
     state.replace.mockReset();
     state.permissions = ALL;
     state.role = "OWNER";
     state.platformOwner = false;
+  });
+
+  it("shares family search between cards and list and sorts by name", () => {
+    state.data = ["Fuga grave", "Fuga"].map((name, i) => ({
+      definition: {
+        id: name,
+        name,
+        family: i ? "Presión" : "Agua",
+        state: "ACTIVE",
+        updatedAt: "2026-01-01",
+      },
+    }));
+    renderCatalog();
+    const search = (value: string) =>
+      fireEvent.change(screen.getByLabelText("Buscar por síntoma"), {
+        target: { value },
+      });
+    search("presion");
+    expect(screen.queryByText("Fuga grave")).toBeNull();
+    fireEvent.click(screen.getByText("Lista"));
+    expect(screen.getByText("Fuga")).toBeInTheDocument();
+    expect(screen.queryByText("Fuga grave")).toBeNull();
+    search("");
+    fireEvent.click(screen.getByLabelText("Ordenar por síntoma"));
+    expect(screen.getAllByText(/^Fuga/).map((el) => el.textContent)).toEqual([
+      "Fuga",
+      "Fuga grave",
+    ]);
+    fireEvent.click(screen.getByText("Tarjetas"));
+    expect(screen.getAllByText(/^Fuga/)).toHaveLength(2);
+  });
+
+  it("shows only the load error for a failed initial list request", () => {
+    state.error = new Error("offline");
+    renderCatalog();
+    fireEvent.click(screen.getByText("Lista"));
+    expect(
+      screen.getByText(settings.symptomCatalog.loadFailed)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(settings.symptomCatalog.empty)).toBeNull();
   });
 
   it("groups Síntomas under Catálogo and Equipo, Telefonía and Uso under Torre de Control", () => {

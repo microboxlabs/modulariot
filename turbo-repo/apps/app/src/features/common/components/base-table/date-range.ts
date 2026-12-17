@@ -4,6 +4,13 @@ export interface DateRange {
   to: string;
 }
 
+/** The picker includes the entire last second of the selected day. */
+export function withinDateRange(time: number, range: DateRange): boolean {
+  const from = Date.parse(range.from.replace(" ", "T"));
+  const to = Date.parse(range.to.replace(" ", "T"));
+  return time >= from && time < to + 1000;
+}
+
 /**
  * A date filter's range, as its capsule shows it: "Nov 1 – 20"
  * this year, with the year otherwise, one date when it is a single day.

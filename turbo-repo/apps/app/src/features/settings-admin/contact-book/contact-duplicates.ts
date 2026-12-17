@@ -22,11 +22,12 @@ export function maskRut(typed: string): string {
 }
 
 /** "11111111" → "11.111.111". */
-function groupThousands(digits: string): string {
+export function groupThousands(digits: string): string {
   if (!/^\d+$/.test(digits)) return digits;
-  const groups: string[] = [];
-  for (let end = digits.length; end > 0; end -= 3) {
-    groups.unshift(digits.slice(Math.max(0, end - 3), end));
+  const firstGroupLength = digits.length % 3 || 3;
+  const groups = [digits.slice(0, firstGroupLength)];
+  for (let start = firstGroupLength; start < digits.length; start += 3) {
+    groups.push(digits.slice(start, start + 3));
   }
   return groups.join(".");
 }

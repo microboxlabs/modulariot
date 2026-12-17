@@ -229,7 +229,8 @@ function credentialColumns(
       label: tr("list.colCredential", dict),
       filter: "search",
       // The name orders; the search also finds the masked identifier.
-      value: (credential) =>
+      value: (credential) => credential.name,
+      searchText: (credential) =>
         `${credential.name} ${maskIdentifier(credential.summary)}`,
       render: (credential) => {
         const descriptor = findCredentialType(credential.typeId);
@@ -291,6 +292,14 @@ function credentialColumns(
           <UsageLinks credential={credential} dict={dict} />
         </div>
       ),
+    },
+    {
+      key: "created",
+      label: tr("list.colCreated", dict),
+      filter: "date",
+      value: (credential) => credential.createdAt,
+      render: (credential) =>
+        new Date(credential.createdAt).toLocaleDateString(),
     },
     {
       key: "updated",

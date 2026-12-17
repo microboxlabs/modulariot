@@ -19,6 +19,8 @@ public enum CredentialType {
     API_KEY(AuthType.API_KEY_HEADER),
     BEARER_TOKEN(AuthType.BEARER_TOKEN),
     BASIC_AUTH(AuthType.BASIC),
+    /** Basic auth plus the organization and seed of Alerce Diana Pocket's body token. */
+    ALERCE_DIANA_TOKEN(AuthType.BASIC),
     GOOGLE_SERVICE_ACCOUNT(AuthType.GOOGLE_SERVICE_ACCOUNT);
 
     private final AuthType defaultAuthType;

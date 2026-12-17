@@ -99,6 +99,28 @@ describe("RunsTable", () => {
 });
 
 describe("ActivityTab", () => {
+  it("keeps cached runs after an error and distinguishes a header filter from an empty history", () => {
+    api.useConversationRules.mockReturnValue({ data: [] });
+    api.useConversationRuns.mockReturnValue({
+      data: [RUN],
+      error: new Error(),
+    });
+    render(
+      <ActivityTab
+        lang="es"
+        filters={{ rule: "", status: "" }}
+        d={d}
+        rootDict={root}
+      />
+    );
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText(RUN.ruleName)).toBeTruthy();
+    fireEvent.change(screen.getAllByRole("searchbox")[0], {
+      target: { value: "missing" },
+    });
+    expect(screen.getByText(es.common.table.noMatches)).toBeTruthy();
+  });
+
   it("filters the runs by the rule and status the filter bar names", () => {
     api.useConversationRules.mockReturnValue({
       data: [{ id: "r1", name: "Botón de pánico" }],

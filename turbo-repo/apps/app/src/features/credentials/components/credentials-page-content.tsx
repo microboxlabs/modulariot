@@ -22,6 +22,7 @@ import {
   type CredentialTypeId,
 } from "../credential.types";
 import { useCredentials } from "../use-credentials";
+import { AlerceDianaTokenCredentialModal } from "./alerce-diana-token-credential-modal";
 import { Auth0M2MCredentialModal } from "./auth0-m2m-credential-modal";
 import { AzureEntraCredentialModal } from "./azure-entra-credential-modal";
 import { BasicAuthCredentialModal } from "./basic-auth-credential-modal";
@@ -50,6 +51,7 @@ const MAPBOX = "MAPBOX" as const;
 const GOOGLE_MAPS = "GOOGLE_MAPS" as const;
 const TELNYX = "TELNYX" as const;
 const BASIC = "BASIC_AUTH" as const;
+const ALERCE_DIANA_TOKEN = "ALERCE_DIANA_TOKEN" as const;
 
 interface CredentialsPageContentProps {
   /** `pages.userSettings` subtree. */
@@ -315,6 +317,10 @@ export default function CredentialsPageContent({
       <GoogleMapsCredentialModal show={shown(GOOGLE_MAPS)} {...formProps} />
       <TelnyxCredentialModal show={shown(TELNYX)} {...formProps} />
       <BasicAuthCredentialModal show={shown(BASIC)} {...formProps} />
+      <AlerceDianaTokenCredentialModal
+        show={shown(ALERCE_DIANA_TOKEN)}
+        {...formProps}
+      />
 
       <CredentialDeleteDialog
         credential={deleting}

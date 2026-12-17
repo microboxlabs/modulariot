@@ -166,7 +166,8 @@ function templateColumns({
       label: tr("colTemplate", d),
       filter: "search",
       // The name orders; the search also finds the key and whose it is.
-      value: (t) => `${t.name} ${t.key} ${ownerText(t, d)}`,
+      value: (t) => t.name,
+      searchText: (t) => `${t.name} ${t.key} ${ownerText(t, d)}`,
       render: (t) => (
         <div className="min-w-0">
           {readOnly ? (
@@ -248,6 +249,7 @@ export default function MessageTemplatesPanel({
   layout,
   lang,
   d,
+  columnState,
   rootDict,
 }: Readonly<{
   layout: CatalogLayout;
@@ -255,11 +257,13 @@ export default function MessageTemplatesPanel({
   d: I18nRecord;
   /** The whole dictionary, for the table's own words. */
   rootDict: I18nRecord;
+  columnState?: ReturnType<typeof useColumnFilterState>;
 }>) {
   // Every template opens its page; one the caller cannot change opens read-only there.
   const { data, error, isLoading } = useConversationTemplates();
   const all = data ?? [];
-  const state = useColumnFilterState();
+  const localState = useColumnFilterState();
+  const state = columnState ?? localState;
   const columns = templateColumns({ lang, d });
   return (
     <>

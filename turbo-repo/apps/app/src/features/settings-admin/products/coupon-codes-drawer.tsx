@@ -11,7 +11,8 @@ import {
   HiX,
 } from "react-icons/hi";
 import { toast } from "sonner";
-import CatalogTable from "@/features/common/components/catalog-table";
+import BaseTable from "@/features/common/components/base-table/base-table";
+import { useProductDictionary } from "./product-dictionary";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import FilterSearch from "@/features/common/components/filter-search";
 import LayoutToggle, {
@@ -415,6 +416,7 @@ function CodesList({
   dict: I18nRecord;
   lang: string;
 }>) {
+  const rootDict = useProductDictionary();
   const anyone = tr("anyone", dict);
   const usage = (code: PromotionCode) =>
     code.maxRedemptions === null && sharedLimit !== null
@@ -449,32 +451,60 @@ function CodesList({
 
   if (layout === "list") {
     return (
-      <CatalogTable
+      <BaseTable
+        dense
+        dictionary={rootDict}
+        label={tr("tabCodes", dict)}
+        rows={codes}
+        rowKey={(code) => String(code.id)}
         columns={[
-          tr("columns.code", dict),
-          tr("columns.uses", dict),
-          tr("columns.restriction", dict),
-          tr("columns.expires", dict),
-          tr("columns.state", dict),
-          "",
+          {
+            key: "code",
+            label: tr("columns.code", dict),
+            value: (code) => code.code,
+            sortable: false,
+            render: (code) => (
+              <div className="whitespace-nowrap font-mono text-gray-900 dark:text-white">
+                {code.code}
+              </div>
+            ),
+          },
+          {
+            key: "uses",
+            label: tr("columns.uses", dict),
+            value: (code) => code.redemptions,
+            sortable: false,
+            render: usage,
+          },
+          {
+            key: "restriction",
+            label: tr("columns.restriction", dict),
+            value: (code) => restrictionOf(code, anyone),
+            sortable: false,
+          },
+          {
+            key: "expires",
+            label: tr("columns.expires", dict),
+            value: (code) => code.expiresAt,
+            sortable: false,
+            render: (code) => formatDate(code.expiresAt, lang),
+          },
+          {
+            key: "state",
+            label: tr("columns.state", dict),
+            value: (code) => Number(code.active),
+            sortable: false,
+            render: state,
+          },
+          {
+            key: "actions",
+            label: "",
+            value: () => null,
+            sortable: false,
+            render: buttons,
+          },
         ]}
-      >
-        {codes.map((code) => (
-          <tr
-            key={code.id}
-            className="border-t border-gray-200 dark:border-gray-700"
-          >
-            <td className="whitespace-nowrap px-4 py-2 font-mono text-gray-900 dark:text-white">
-              {code.code}
-            </td>
-            <td className="px-4 py-2">{usage(code)}</td>
-            <td className="px-4 py-2">{restrictionOf(code, anyone)}</td>
-            <td className="px-4 py-2">{formatDate(code.expiresAt, lang)}</td>
-            <td className="px-4 py-2">{state(code)}</td>
-            <td className="px-4 py-2">{buttons(code)}</td>
-          </tr>
-        ))}
-      </CatalogTable>
+      />
     );
   }
 
@@ -539,6 +569,7 @@ function RedemptionsPanel({
   dict: I18nRecord;
   lang: string;
 }>) {
+  const rootDict = useProductDictionary();
   const redemptionsDict =
     ((dict?.codes as I18nRecord)?.redemptions as I18nRecord) ?? {};
   const offerName = useOfferNames(product);
@@ -573,50 +604,78 @@ function RedemptionsPanel({
         <EmptyCard>{tr("empty", redemptionsDict)}</EmptyCard>
       )}
       {items.length > 0 && (
-        <CatalogTable
+        <BaseTable
+          dense
+          dictionary={rootDict}
+          label={tr("codes.tabRedemptions", dict)}
+          rows={items}
+          rowKey={(redemption) => String(redemption.id)}
           columns={[
-            tr("columns.code", redemptionsDict),
-            tr("columns.organization", redemptionsDict),
-            tr("columns.offer", redemptionsDict),
-            tr("columns.result", redemptionsDict),
-            tr("columns.by", redemptionsDict),
-            tr("columns.at", redemptionsDict),
-          ]}
-        >
-          {items.map((redemption) => (
-            <tr
-              key={redemption.id}
-              className="border-t border-gray-200 dark:border-gray-700"
-            >
-              <td className="whitespace-nowrap px-4 py-2 font-mono">
-                {redemption.code}
-              </td>
-              <td className="px-4 py-2">
-                {redemption.organization.name}{" "}
-                <span className="text-xs text-gray-500">
-                  ({redemption.organization.slug})
-                </span>
-              </td>
-              <td className="px-4 py-2">
-                {redemption.offer ? (
+            {
+              key: "code",
+              label: tr("columns.code", redemptionsDict),
+              value: (redemption) => redemption.code,
+              sortable: false,
+              render: (redemption) => (
+                <div className="whitespace-nowrap font-mono">
+                  {redemption.code}
+                </div>
+              ),
+            },
+            {
+              key: "organization",
+              label: tr("columns.organization", redemptionsDict),
+              value: (redemption) => redemption.organization.name,
+              sortable: false,
+              render: (redemption) => (
+                <>
+                  {redemption.organization.name}{" "}
+                  <span className="text-xs text-gray-500">
+                    ({redemption.organization.slug})
+                  </span>
+                </>
+              ),
+            },
+            {
+              key: "offer",
+              label: tr("columns.offer", redemptionsDict),
+              value: (redemption) => redemption.offer,
+              sortable: false,
+              render: (redemption) =>
+                redemption.offer ? (
                   <PlanLabel
                     name={offerName(redemption.offer)}
                     code={redemption.offer}
                   />
                 ) : (
                   "—"
-                )}
-              </td>
-              <td className="px-4 py-2">
-                {redemptionResult(redemption, redemptionsDict, lang)}
-              </td>
-              <td className="px-4 py-2">{redemption.redeemedBy ?? "—"}</td>
-              <td className="px-4 py-2">
-                {formatDateTime(redemption.redeemedAt, lang)}
-              </td>
-            </tr>
-          ))}
-        </CatalogTable>
+                ),
+            },
+            {
+              key: "result",
+              label: tr("columns.result", redemptionsDict),
+              value: () => null,
+              sortable: false,
+              render: (redemption) =>
+                redemptionResult(redemption, redemptionsDict, lang),
+            },
+            {
+              key: "by",
+              label: tr("columns.by", redemptionsDict),
+              value: (redemption) => redemption.redeemedBy,
+              sortable: false,
+              render: (redemption) => redemption.redeemedBy ?? "—",
+            },
+            {
+              key: "at",
+              label: tr("columns.at", redemptionsDict),
+              value: (redemption) => redemption.redeemedAt,
+              sortable: false,
+              render: (redemption) =>
+                formatDateTime(redemption.redeemedAt, lang),
+            },
+          ]}
+        />
       )}
       {redemptions && (
         <Pager

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Alert, Button, Select } from "flowbite-react";
 import { HiOutlineOfficeBuilding, HiPencil, HiX } from "react-icons/hi";
-import CatalogTable from "@/features/common/components/catalog-table";
+import BaseTable from "@/features/common/components/base-table/base-table";
+import { useProductDictionary } from "./product-dictionary";
 import { SettingsDrawerShell } from "@/features/common/components/settings-drawer/settings-drawer-shell";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
@@ -259,6 +260,7 @@ function UsagePanel({
   dict: I18nRecord;
   lang: string;
 }>) {
+  const rootDict = useProductDictionary();
   const [range, setRange] = useState<Range>("30");
   const [now] = useState(() => new Date());
   const period = rangeOf(Number(range), now);
@@ -302,38 +304,66 @@ function UsagePanel({
         <EmptyCard>{tr("usageEmpty", dict)}</EmptyCard>
       )}
       {reports.length > 0 && (
-        <CatalogTable
+        <BaseTable
+          dense
+          dictionary={rootDict}
+          label={tr("usage", dict)}
+          rows={reports}
+          rowKey={(report) =>
+            `${report.reportDay}/${report.userId}/${report.installation}`
+          }
           columns={[
-            tr("usageColumns.day", dict),
-            tr("usageColumns.user", dict),
-            tr("usageColumns.installation", dict),
-            tr("usageColumns.app", dict),
-            tr("usageColumns.counters", dict),
-          ]}
-        >
-          {reports.map((report) => (
-            <tr
-              key={`${report.userId}/${report.installation}`}
-              className="border-t border-gray-200 align-top dark:border-gray-700"
-            >
-              <td className="whitespace-nowrap px-4 py-2">
-                {formatDate(`${report.reportDay}T00:00:00Z`, lang)}
-              </td>
-              <td className="max-w-40 truncate px-4 py-2" title={report.userId}>
-                {report.userId}
-              </td>
-              <td
-                className="max-w-32 truncate px-4 py-2 font-mono text-xs"
-                title={report.installation}
-              >
-                {report.installation}
-              </td>
-              <td className="whitespace-nowrap px-4 py-2">
-                {[report.appVersion, report.platform]
-                  .filter(Boolean)
-                  .join(" · ") || "—"}
-              </td>
-              <td className="px-4 py-2">
+            {
+              key: "day",
+              label: tr("usageColumns.day", dict),
+              value: (report) => report.reportDay,
+              render: (report) => (
+                <div className="whitespace-nowrap">
+                  {formatDate(`${report.reportDay}T00:00:00Z`, lang)}
+                </div>
+              ),
+            },
+            {
+              key: "user",
+              label: tr("usageColumns.user", dict),
+              value: (report) => report.userId,
+              render: (report) => (
+                <div className="max-w-40 truncate" title={report.userId}>
+                  {report.userId}
+                </div>
+              ),
+            },
+            {
+              key: "installation",
+              label: tr("usageColumns.installation", dict),
+              value: (report) => report.installation,
+              render: (report) => (
+                <div
+                  className="max-w-32 truncate font-mono text-xs"
+                  title={report.installation}
+                >
+                  {report.installation}
+                </div>
+              ),
+            },
+            {
+              key: "app",
+              label: tr("usageColumns.app", dict),
+              value: (report) => report.appVersion,
+              render: (report) => (
+                <div className="whitespace-nowrap">
+                  {[report.appVersion, report.platform]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </div>
+              ),
+            },
+            {
+              key: "counters",
+              label: tr("usageColumns.counters", dict),
+              value: () => null,
+              sortable: false,
+              render: (report) => (
                 <div className="flex flex-wrap gap-1">
                   {Object.entries(report.counters ?? {}).map(([key, value]) => (
                     <span
@@ -344,10 +374,10 @@ function UsagePanel({
                     </span>
                   ))}
                 </div>
-              </td>
-            </tr>
-          ))}
-        </CatalogTable>
+              ),
+            },
+          ]}
+        />
       )}
     </Panel>
   );

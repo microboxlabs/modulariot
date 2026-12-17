@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { Alert, Button } from "flowbite-react";
 import { HiOutlineCube, HiPlus } from "react-icons/hi";
-import CatalogTable from "@/features/common/components/catalog-table";
 import FilterSearch from "@/features/common/components/filter-search";
 import LayoutToggle, {
   type CatalogLayout,
@@ -12,7 +11,7 @@ import SettingsPageShell from "@/features/common/components/settings-page-shell"
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { useAmountFormat } from "./amount-format";
-import { ProductCard, ProductRow } from "./product-card";
+import { ProductCard, ProductsTable } from "./product-card";
 import ProductFormModal from "./product-form-modal";
 import { productUpdate, refusalText, useProducts } from "./products-api";
 import {
@@ -105,6 +104,7 @@ export default function ProductsPageContent({
     >
       <PlatformOwnerOnly dict={productsDict}>
         <ProductsCatalog
+          rootDict={rootDict}
           filters={filters}
           layout={layout}
           formOpen={formOpen}
@@ -119,6 +119,7 @@ export default function ProductsPageContent({
 }
 
 function ProductsCatalog({
+  rootDict,
   filters,
   layout,
   formOpen,
@@ -127,6 +128,7 @@ function ProductsCatalog({
   dict,
   lang,
 }: Readonly<{
+  rootDict: I18nRecord;
   filters: ProductFilters;
   layout: CatalogLayout;
   formOpen: boolean;
@@ -183,28 +185,14 @@ function ProductsCatalog({
         </div>
       )}
       {!isLoading && visible.length > 0 && layout === "list" && (
-        <CatalogTable
-          columns={[
-            tr("columns.name", dict),
-            tr("columns.description", dict),
-            tr("columns.plans", dict),
-            tr("columns.organizations", dict),
-            tr("columns.subscriptions", dict),
-            tr("columns.revenue", dict),
-            tr("columns.status", dict),
-          ]}
-        >
-          {visible.map((product) => (
-            <ProductRow
-              key={product.code}
-              product={product}
-              onSave={save}
-              format={format}
-              dict={dict}
-              lang={lang}
-            />
-          ))}
-        </CatalogTable>
+        <ProductsTable
+          products={visible}
+          rootDict={rootDict}
+          onSave={save}
+          format={format}
+          dict={dict}
+          lang={lang}
+        />
       )}
       <ProductFormModal
         show={formOpen}

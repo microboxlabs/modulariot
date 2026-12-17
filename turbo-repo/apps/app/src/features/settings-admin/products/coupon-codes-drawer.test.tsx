@@ -97,7 +97,8 @@ describe("CouponCodesDrawer", () => {
     renderDrawer();
 
     expect(screen.getByText("Codes of Launch")).toBeInTheDocument();
-    expect(screen.getByText("LAUNCH-ABC")).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Codes" });
+    expect(within(table).getByText("LAUNCH-ABC")).toBeInTheDocument();
     expect(screen.getByText("20 %")).toBeInTheDocument();
   });
 
@@ -113,7 +114,7 @@ describe("CouponCodesDrawer", () => {
     renderDrawer();
 
     fireEvent.click(screen.getByRole("button", { name: "New code" }));
-    fireEvent.change(screen.getByLabelText("Code"), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Code" }), {
       target: { value: "vip-one" },
     });
     fireEvent.click(screen.getByLabelText("One e-mail"));
@@ -216,7 +217,7 @@ describe("CouponCodesDrawer", () => {
     renderDrawer();
 
     fireEvent.click(screen.getByRole("button", { name: "New code" }));
-    fireEvent.change(screen.getByLabelText("Code"), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Code" }), {
       target: { value: "TAKEN" },
     });
     await act(async () => {

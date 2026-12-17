@@ -31,7 +31,7 @@ public interface TripLiveStore {
 
     /**
      * Writes the drivers' names and phones and the trucks' carriers on the rows that show them. Locks those rows in
-     * trip id order first, so two calls cannot deadlock.
+     * trip id order first, so two calls cannot deadlock, and writes only the rows it locked.
      */
     void updateResources(String tenantCode, List<DriverFields> drivers, List<CarrierFields> carriers);
 

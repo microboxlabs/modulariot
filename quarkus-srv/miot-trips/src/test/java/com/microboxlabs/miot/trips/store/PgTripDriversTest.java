@@ -208,6 +208,8 @@ class PgTripDriversTest {
         assertFalse(fleet.updateDriver(tenant, ACTOR, id, " uno ", null, UUID.fromString(before.id())),
                 "the same name and carrier change nothing");
         assertFalse(fleet.updateDriver(tenant, ACTOR, id, "-", null, null), "a placeholder is not a name");
+        assertFalse(fleet.updateDriver(tenant, ACTOR, id, "Sin Dato", null, null), "nor is sin dato");
+        assertEquals("Primero", resources.findDriver(tenant, id).orElseThrow().firstName());
         assertTrue(fleet.updateDriver(tenant, ACTOR, id, "Uno  Nuevo", null, moved));
         Driver now = resources.findDriver(tenant, id).orElseThrow();
         assertEquals("Uno Nuevo", now.fullName());

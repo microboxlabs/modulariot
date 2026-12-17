@@ -1,9 +1,12 @@
 package com.microboxlabs.miot.core.fleet;
 
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -131,10 +134,26 @@ public interface FleetResources {
         return spaced(a).equalsIgnoreCase(spaced(b));
     }
 
-    /** 2 to 255 characters with a letter: a name, not a placeholder such as {@code -}. */
+    /**
+     * At most 255 characters with three or more letters, and not a placeholder such as {@code -}, {@code N/A} or
+     * {@code sin dato}.
+     */
     static boolean plausibleName(String name) {
         String t = spaced(name);
-        return t.length() >= 2 && t.length() <= 255 && t.codePoints().anyMatch(Character::isLetter);
+        String letters = Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("[^\\p{IsAlphabetic}]", "")
+                .toUpperCase(Locale.ROOT);
+        return t.length() <= 255 && letters.length() >= 3 && !Set.of("SINDATO", "SINDATOS", "SINNOMBRE",
+                "SININFORMACION", "NOINFORMADO", "NOAPLICA", "DESCONOCIDO", "NULL", "NONE", "UNKNOWN")
+                .contains(letters);
+    }
+
+    /** 7 to 15 digits, with dots, dashes or a check letter: a tax id, not a placeholder such as {@code 0}. */
+    static boolean plausibleTaxId(String taxId) {
+        if (taxId == null || taxId.trim().length() > 32) {
+            return false;
+        }
+        int digits = taxId.replaceAll("\\D", "").length();
+        return digits >= 7 && digits <= 15;
     }
 
     private static String spaced(String s) {

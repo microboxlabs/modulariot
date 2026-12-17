@@ -55,6 +55,20 @@ class FleetResourcesTest {
         assertFalse(FleetResources.plausibleName("-"));
         assertFalse(FleetResources.plausibleName("  "));
         assertFalse(FleetResources.plausibleName("12345"));
+        assertFalse(FleetResources.plausibleName("N/A"));
+        assertFalse(FleetResources.plausibleName("Sin Dato"));
+        assertFalse(FleetResources.plausibleName("no informado"));
+        assertFalse(FleetResources.plausibleName("Sin Información"));
+        assertTrue(FleetResources.plausibleName("Ñuñez Peña"));
         assertFalse(FleetResources.plausibleName("a".repeat(256)));
+    }
+
+    @Test
+    void aPlaceholderIsNotATaxId() {
+        assertTrue(FleetResources.plausibleTaxId("76.123.456-7"));
+        assertTrue(FleetResources.plausibleTaxId("20-99999999-1"));
+        assertFalse(FleetResources.plausibleTaxId("0"));
+        assertFalse(FleetResources.plausibleTaxId("SINDATO"));
+        assertFalse(FleetResources.plausibleTaxId(null));
     }
 }

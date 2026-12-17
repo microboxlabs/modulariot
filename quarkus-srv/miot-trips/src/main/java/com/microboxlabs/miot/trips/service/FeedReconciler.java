@@ -510,39 +510,45 @@ public class FeedReconciler {
         }
     }
 
-    /** The changes of the truck, the trailer and the drivers by id: the order their fleet rows lock in. */
+    /**
+     * The changes of the truck, the trailer and the drivers by id: the order their fleet rows lock in. A placeholder
+     * tax id moves nothing to another carrier.
+     */
     private List<Change> changes(String tenantCode, ResolvedResources resources) {
-        FeedServiceRequest.Carrier carrier = resources.carrier();
-        UUID carrierId = carrier == null ? null
-                : fleet.carrierByTaxId(tenantCode, carrier.taxId()).map(FleetResources.Match::id).orElse(null);
+        FeedServiceRequest.Carrier carrier = resources.carrier() != null
+                && FleetResources.plausibleTaxId(resources.carrier().taxId()) ? resources.carrier() : null;
+        Optional<UUID> carrierId = carrier == null ? Optional.empty()
+                : fleet.carrierByTaxId(tenantCode, carrier.taxId()).map(FleetResources.Match::id);
         List<Change> out = new ArrayList<>();
-        for (Resource vehicle : Arrays.asList(resources.truck(), resources.trailer())) {
-            if (carrier != null && vehicle != null && vehicle.id != null) {
-                fleet.vehicle(tenantCode, vehicle.type(), vehicle.id)
-                        .filter(v -> carrierId == null || !carrierId.equals(v.carrierId()))
-                        .ifPresent(v -> out.add(new Change(vehicle, List.of(CARRIER))));
-            }
-        }
+        Arrays.asList(resources.truck(), resources.trailer()).stream()
+                .filter(v -> carrier != null && v != null && v.id != null)
+                .filter(v -> fleet.vehicle(tenantCode, v.type(), v.id)
+                        .filter(current -> !carrierId.equals(Optional.ofNullable(current.carrierId()))).isPresent())
+                .forEach(v -> out.add(new Change(v, List.of(CARRIER))));
         resources.drivers().stream().filter(d -> d.id != null).sorted(Comparator.comparing(Resource::id))
-                .forEach(driver -> fleet.driver(tenantCode, driver.id).ifPresent(current -> {
-                    FeedServiceRequest.Person who = driver.details;
-                    List<String> fields = new ArrayList<>();
-                    if (who != null && FleetResources.plausibleName(who.name())
-                            && !FleetResources.sameName(who.name(), current.fullName())) {
-                        fields.add("name");
-                    }
-                    if (who != null && FleetResources.plausiblePhone(who.phone())
-                            && !FleetResources.samePhone(who.phone(), current.phone())) {
-                        fields.add("phone");
-                    }
-                    if (carrier != null && (carrierId == null || !carrierId.equals(current.carrierId()))) {
-                        fields.add(CARRIER);
-                    }
-                    if (!fields.isEmpty()) {
-                        out.add(new Change(driver, fields));
-                    }
-                }));
+                .forEach(driver -> fleet.driver(tenantCode, driver.id)
+                        .map(current -> driverFields(driver.details, current, carrier != null, carrierId))
+                        .filter(fields -> !fields.isEmpty())
+                        .ifPresent(fields -> out.add(new Change(driver, fields))));
         return out;
+    }
+
+    /** The fields where the feed's driver differs from fleet's; {@code carrierId} empty: the carrier is new. */
+    private static List<String> driverFields(FeedServiceRequest.Person who, FleetResources.Driver current,
+            boolean hasCarrier, Optional<UUID> carrierId) {
+        List<String> fields = new ArrayList<>();
+        if (who != null && FleetResources.plausibleName(who.name())
+                && !FleetResources.sameName(who.name(), current.fullName())) {
+            fields.add("name");
+        }
+        if (who != null && FleetResources.plausiblePhone(who.phone())
+                && !FleetResources.samePhone(who.phone(), current.phone())) {
+            fields.add("phone");
+        }
+        if (hasCarrier && !carrierId.equals(Optional.ofNullable(current.carrierId()))) {
+            fields.add(CARRIER);
+        }
+        return fields;
     }
 
     /**
@@ -557,22 +563,33 @@ public class FeedReconciler {
         List<UUID> trucks = new ArrayList<>();
         for (Change change : changes) {
             Resource resource = change.resource();
-            UUID id = resource.id;
-            FeedServiceRequest.Person who = resource.details;
+            List<UUID> changed = switch (resource.type()) {
+                case DRIVER -> drivers;
+                case TRUCK -> trucks;
+                default -> new ArrayList<>();
+            };
             plan.step("update " + resource.type() + " " + resource.key() + " " + String.join(", ", change.fields()),
-                    () -> {
-                        if (DRIVER.equals(resource.type())) {
-                            if (fleet.updateDriver(tenantCode, actor, id, who == null ? null : who.name(),
-                                    who == null ? null : who.phone(), carrierId[0])) {
-                                drivers.add(id);
-                            }
-                        } else if (fleet.updateVehicleCarrier(tenantCode, actor, resource.type(), id, carrierId[0])
-                                && TRUCK.equals(resource.type())) {
-                            trucks.add(id);
-                        }
-                    });
+                    () -> update(tenantCode, actor, change, carrierId[0], changed));
         }
         plan.step("show the changes on open trips", () -> trips.resourcesChanged(tenantCode, drivers, trucks));
+    }
+
+    /**
+     * Updates in fleet the planned fields of the resource only, and adds its id to {@code changed} when fleet changed
+     * it.
+     */
+    private void update(String tenantCode, String actor, Change change, UUID carrierId, List<UUID> changed) {
+        Resource resource = change.resource();
+        FeedServiceRequest.Person who = resource.details;
+        UUID carrier = change.carrier() ? carrierId : null;
+        boolean updated = DRIVER.equals(resource.type())
+                ? fleet.updateDriver(tenantCode, actor, resource.id,
+                        who != null && change.fields().contains("name") ? who.name() : null,
+                        who != null && change.fields().contains("phone") ? who.phone() : null, carrier)
+                : fleet.updateVehicleCarrier(tenantCode, actor, resource.type(), resource.id, carrier);
+        if (updated) {
+            changed.add(resource.id);
+        }
     }
 
     private void planRegistration(Plan plan, String tenantCode, String actor, Resource resource, UUID[] carrierId) {

@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   HiOutlineBell,
-  HiOutlineChevronLeft,
-  HiOutlineChevronRight,
-  HiOutlineSearch,
   HiOutlineRefresh,
 } from "react-icons/hi";
 import { useDebounce } from "use-debounce";
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
+import { HeaderBreadcrumbAddon } from "@/features/layout/components/unified-header/header-page-actions-context";
+import BaseTable, { type BaseTableColumn } from "@/features/common/components/base-table/base-table";
 import { tr } from "@/features/i18n/tr.service";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { useOrgScopes } from "@/features/layout/components/secured-navbar/org-switcher/use-org-scopes";
@@ -26,7 +26,7 @@ import {
   type JobState,
 } from "../integration-job.types";
 import {
-  useIntegrationJobs,
+  useIntegrationJobPages,
   useIntegrationJobsCount,
   useIntegrationJobsOverview,
   useRevalidateJobs,
@@ -38,10 +38,10 @@ import NotificationRulesPanel from "./notification-rules-panel";
 
 interface JobConsolePageContentProps {
   readonly dict: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  readonly rootDict: I18nRecord;
 }
 
-const PAGE_SIZES = [25, 50, 100, 200];
-const DEFAULT_PAGE_SIZE = 50;
 /** Long enough that typing a correlation key is one request, not eight. */
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -53,7 +53,133 @@ const CONTEXT_TONE: Record<JobState, string> = {
   CANCELLED: "text-gray-500 dark:text-gray-400",
 };
 
-export default function JobConsolePageContent({ dict }: JobConsolePageContentProps) {
+/**
+ * The one value a header filter is set to: the server takes a single one, so
+ * ticking another takes the previous one's place.
+ */
+function picked(current: string, next: readonly string[] = []): string {
+  return next.find((value) => value !== current) ?? next[0] ?? "";
+}
+
+/**
+ * The ledger's columns. The server filters and orders it a page at a time, so
+ * only what it can filter has a filter, and nothing is ordered from here.
+ */
+function jobColumns({
+  jobTypes,
+  lanes,
+  nowMs,
+  dict,
+  onOpen,
+}: Readonly<{
+  jobTypes: readonly string[];
+  lanes: readonly string[];
+  nowMs: number;
+  dict: I18nRecord;
+  onOpen: (jobId: string) => void;
+}>): BaseTableColumn<AsyncJob>[] {
+  return [
+    {
+      key: "jobType",
+      label: tr("table.job", dict),
+      filter: "options",
+      sortable: false,
+      options: jobTypes.map((type) => ({
+        value: type,
+        label: jobTypeLabel(type),
+      })),
+      value: (job) => job.jobType,
+      render: (job) => (
+        // A button, for opening the detail from the keyboard; the row's click
+        // is the mouse's convenience.
+        <button type="button" onClick={() => onOpen(job.id)} className="block text-left">
+          <span className="block text-[13px] font-semibold text-gray-900 dark:text-white">
+            {jobLabel(job.jobType, readJobOp(job.payload))}
+          </span>
+          <span className="block font-mono text-[10px] text-gray-400 dark:text-gray-500">
+            {shortJobId(job.id)}
+            {job.chainKey ? ` · ${tr("table.chainStep", dict)} ${job.chainSequence}` : ""}
+          </span>
+        </button>
+      ),
+    },
+    {
+      key: "correlation",
+      label: tr("table.correlation", dict),
+      filter: "search",
+      sortable: false,
+      value: (job) => job.correlationKey,
+      render: (job) => <span className="font-mono">{job.correlationKey ?? "—"}</span>,
+    },
+    {
+      key: "lane",
+      label: tr("table.lane", dict),
+      filter: "options",
+      sortable: false,
+      options: lanes.map((lane) => ({ value: lane, label: lane })),
+      value: (job) => job.executor,
+      render: (job) => (
+        <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-300">
+          {job.executor}
+        </span>
+      ),
+    },
+    {
+      key: "state",
+      label: tr("table.state", dict),
+      filter: "options",
+      sortable: false,
+      options: JOB_STATES.map((state) => ({
+        value: state,
+        label: tr(`states.${state}`, dict),
+      })),
+      value: (job) => job.state,
+      render: (job) => <JobStateBadge state={job.state} label={tr(`states.${job.state}`, dict)} />,
+    },
+    {
+      key: "attempts",
+      label: tr("table.attempts", dict),
+      sortable: false,
+      value: (job) => job.attempts,
+      render: (job) => (
+        <span
+          className={`font-mono ${
+            job.attempts > 1 ? "text-amber-600 dark:text-amber-400" : "text-gray-500 dark:text-gray-400"
+          }`}
+        >
+          {job.attempts}/{job.maxAttempts}
+        </span>
+      ),
+    },
+    {
+      key: "detail",
+      label: tr("table.detail", dict),
+      sortable: false,
+      value: (job) => jobContextLine(job, nowMs),
+      render: (job) => (
+        <span className={`block max-w-[220px] truncate ${CONTEXT_TONE[job.state]}`}>
+          {jobContextLine(job, nowMs)}
+        </span>
+      ),
+    },
+    {
+      key: "age",
+      label: tr("table.age", dict),
+      sortable: false,
+      value: (job) => job.createdAt,
+      render: (job) => (
+        <span
+          className="whitespace-nowrap text-[11px] text-gray-400 dark:text-gray-500"
+          title={formatDateTime(job.createdAt)}
+        >
+          {relativeAge(job.createdAt, nowMs)}
+        </span>
+      ),
+    },
+  ];
+}
+
+export default function JobConsolePageContent({ dict, rootDict }: JobConsolePageContentProps) {
   const { activeOrg } = useOrgScopes();
   const orgSlug = activeOrg?.slug ?? null;
 
@@ -62,8 +188,6 @@ export default function JobConsolePageContent({ dict }: JobConsolePageContentPro
   const [laneFilter, setLaneFilter] = useState<string>("");
   const [searchInput, setSearchInput] = useState("");
   const [search] = useDebounce(searchInput, SEARCH_DEBOUNCE_MS);
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -95,21 +219,12 @@ export default function JobConsolePageContent({ dict }: JobConsolePageContentPro
     [stateFilter, typeFilter, laneFilter, search],
   );
 
-  // A filter change re-slices the ledger, so the first page is the only one we
-  // can know exists. Reset during render rather than in an effect: an effect
-  // would let one request go out at the previous filters' offset first.
-  const [pagedFilters, setPagedFilters] = useState(filters);
-  if (pagedFilters !== filters) {
-    setPagedFilters(filters);
-    setPage(0);
-  }
-
-  const { jobs, isLoading, error } = useIntegrationJobs(orgSlug, {
-    ...filters,
-    limit: pageSize,
-    offset: page * pageSize,
-  });
   const { total } = useIntegrationJobsCount(orgSlug, filters);
+  const { jobs, isLoading, loadingMore, error, loadMore } = useIntegrationJobPages(
+    orgSlug,
+    filters,
+    total,
+  );
   const { connected, liveConfigured } = useJobEvents(orgSlug);
 
   // Refresh has to revalidate the count and the overview too, not just the
@@ -133,17 +248,18 @@ export default function JobConsolePageContent({ dict }: JobConsolePageContentPro
   }, [overview?.executors, jobs, laneFilter]);
 
   const counts = overview?.counts;
-  const firstRow = jobs.length === 0 ? 0 : page * pageSize + 1;
-  const lastRow = page * pageSize + jobs.length;
-  // With no total (older backend), a full page is the only hint there is more.
-  const hasNextPage = total === null ? jobs.length === pageSize : lastRow < total;
 
   let liveDotClass = "bg-gray-400";
   if (connected) liveDotClass = "animate-pulse bg-green-500";
   else if (liveConfigured) liveDotClass = "bg-amber-500";
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 p-4">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-screen-2xl flex-col gap-4 p-4">
+      <HeaderBreadcrumbAddon>
+        <span className={headerCountClass}>
+          {tr("table.count", dict, { count: (total ?? jobs.length).toLocaleString() })}
+        </span>
+      </HeaderBreadcrumbAddon>
       {/* header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
@@ -175,7 +291,7 @@ export default function JobConsolePageContent({ dict }: JobConsolePageContentPro
           </button>
           <button
             type="button"
-            onClick={refresh}
+            onClick={() => refresh()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             <HiOutlineRefresh className="h-3.5 w-3.5" />
@@ -212,72 +328,6 @@ export default function JobConsolePageContent({ dict }: JobConsolePageContentPro
         })}
       </div>
 
-      {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setStateFilter(null)}
-            className={`rounded-full border px-3 py-1 text-xs ${
-              stateFilter === null
-                ? "border-gray-900 bg-gray-900 text-white dark:border-white dark:bg-white dark:text-gray-900"
-                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-            }`}
-          >
-            {tr("filters.all", dict)}
-          </button>
-          {JOB_STATES.map((state) => (
-            <button
-              key={state}
-              type="button"
-              onClick={() => setStateFilter(stateFilter === state ? null : state)}
-              className={`rounded-full border px-3 py-1 text-xs ${
-                stateFilter === state
-                  ? "border-gray-900 bg-gray-900 text-white dark:border-white dark:bg-white dark:text-gray-900"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-              }`}
-            >
-              {tr(`states.${state}`, dict)}
-            </button>
-          ))}
-        </div>
-        <span className="flex-1" />
-        <select
-          value={laneFilter}
-          onChange={(event) => setLaneFilter(event.target.value)}
-          className="h-8 rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
-        >
-          <option value="">{tr("filters.allLanes", dict)}</option>
-          {lanes.map((lane) => (
-            <option key={lane} value={lane}>
-              {lane}
-            </option>
-          ))}
-        </select>
-        <select
-          value={typeFilter}
-          onChange={(event) => setTypeFilter(event.target.value)}
-          className="h-8 rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
-        >
-          <option value="">{tr("filters.allTypes", dict)}</option>
-          {jobTypes.map((type) => (
-            <option key={type} value={type}>
-              {jobTypeLabel(type)}
-            </option>
-          ))}
-        </select>
-        <label className="relative">
-          <HiOutlineSearch className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-          <input
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder={tr("filters.searchPlaceholder", dict)}
-            title={tr("filters.searchHint", dict)}
-            className="h-8 w-56 rounded-lg border border-gray-300 bg-white pl-8 pr-2 text-xs text-gray-700 placeholder:text-gray-400 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
-          />
-        </label>
-      </div>
-
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-900/20 dark:text-red-300">
           {tr("loadError", dict)}
@@ -286,184 +336,64 @@ export default function JobConsolePageContent({ dict }: JobConsolePageContentPro
 
       {/* table + detail */}
       <div
-        className={`grid grid-cols-1 items-start gap-4 ${selectedJobId || rulesOpen ? "xl:grid-cols-[minmax(0,1fr)_400px]" : ""}`}
+        className={`grid min-h-0 flex-1 grid-cols-1 gap-4 ${selectedJobId || rulesOpen ? "grid-rows-[minmax(20rem,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_400px] xl:grid-rows-[minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]"}`}
       >
-        <div className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-          <div className="flex items-center border-b border-gray-100 px-4 py-3 dark:border-gray-700">
-            <span className="text-sm font-semibold text-gray-900 dark:text-white">
-              {tr("table.title", dict)} · {(total ?? jobs.length).toLocaleString()}
-            </span>
-            <span className="flex-1" />
-            <span className="font-mono text-[11px] text-gray-400 dark:text-gray-500">
-              async_jobs · miot_integrations
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-700 dark:text-gray-500">
-                  <th className="px-4 py-2 font-semibold">{tr("table.job", dict)}</th>
-                  <th className="px-2 py-2 font-semibold">{tr("table.correlation", dict)}</th>
-                  <th className="px-2 py-2 font-semibold">{tr("table.lane", dict)}</th>
-                  <th className="px-2 py-2 font-semibold">{tr("table.state", dict)}</th>
-                  <th className="px-2 py-2 font-semibold">{tr("table.attempts", dict)}</th>
-                  <th className="px-2 py-2 font-semibold">{tr("table.detail", dict)}</th>
-                  <th className="px-2 py-2 text-right font-semibold">{tr("table.age", dict)}</th>
-                  <th className="w-8 px-2 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading && jobs.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-400 dark:text-gray-500">
-                      {tr("table.loading", dict)}
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && jobs.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-400 dark:text-gray-500">
-                      {tr("table.empty", dict)}
-                    </td>
-                  </tr>
-                )}
-                {jobs.map((job: AsyncJob) => (
-                  <tr
-                    key={job.id}
-                    onClick={() => openJob(job.id)}
-                    className={`cursor-pointer border-b border-gray-50 last:border-0 dark:border-gray-700/50 ${
-                      selectedJobId === job.id
-                        ? "bg-gray-100 dark:bg-gray-700/60"
-                        : "hover:bg-gray-50 dark:hover:bg-gray-700/40"
-                    }`}
-                  >
-                    <td className="px-4 py-2.5">
-                      {/* Native button = the keyboard/AT path for opening the
-                          detail panel; the row onClick is mouse convenience. */}
-                      <button
-                        type="button"
-                        onClick={() => openJob(job.id)}
-                        className="block text-left"
-                      >
-                        <span className="block text-[13px] font-semibold text-gray-900 dark:text-white">
-                          {jobLabel(job.jobType, readJobOp(job.payload))}
-                        </span>
-                        <span className="block font-mono text-[10px] text-gray-400 dark:text-gray-500">
-                          {shortJobId(job.id)}
-                          {job.chainKey ? ` · ${tr("table.chainStep", dict)} ${job.chainSequence}` : ""}
-                        </span>
-                      </button>
-                    </td>
-                    <td className="px-2 py-2.5 font-mono text-xs text-gray-700 dark:text-gray-300">
-                      {job.correlationKey ?? "—"}
-                    </td>
-                    <td className="px-2 py-2.5">
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-300">
-                        {job.executor}
-                      </span>
-                    </td>
-                    <td className="px-2 py-2.5">
-                      <JobStateBadge state={job.state} label={tr(`states.${job.state}`, dict)} />
-                    </td>
-                    <td
-                      className={`px-2 py-2.5 font-mono text-xs ${
-                        job.attempts > 1 ? "text-amber-600 dark:text-amber-400" : "text-gray-500 dark:text-gray-400"
-                      }`}
-                    >
-                      {job.attempts}/{job.maxAttempts}
-                    </td>
-                    <td className={`max-w-[220px] truncate px-2 py-2.5 text-xs ${CONTEXT_TONE[job.state]}`}>
-                      {jobContextLine(job, nowMs)}
-                    </td>
-                    <td
-                      className="px-2 py-2.5 text-right text-[11px] text-gray-400 dark:text-gray-500"
-                      title={formatDateTime(job.createdAt)}
-                    >
-                      {relativeAge(job.createdAt, nowMs)}
-                    </td>
-                    <td className="px-2 py-2.5 text-gray-300 dark:text-gray-600">
-                      <HiOutlineChevronRight className="h-3.5 w-3.5" />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* pager — the table shows one window of a ledger that runs to tens
-              of thousands of rows, so the range and the controls are the only
-              way to reach anything but the newest jobs. */}
-          <div className="flex flex-wrap items-center gap-3 border-t border-gray-100 px-4 py-2.5 dark:border-gray-700">
-            <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">
-              {total === null
-                ? tr("pagination.rangeUnknown", dict, {
-                    from: firstRow.toLocaleString(),
-                    to: lastRow.toLocaleString(),
-                  })
-                : tr("pagination.range", dict, {
-                    from: firstRow.toLocaleString(),
-                    to: lastRow.toLocaleString(),
-                    total: total.toLocaleString(),
-                  })}
-            </span>
-            <span className="flex-1" />
-            <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-              <select
-                value={pageSize}
-                onChange={(event) => {
-                  setPageSize(Number(event.target.value));
-                  setPage(0);
-                }}
-                className="h-7 rounded-lg border border-gray-300 bg-white px-1.5 text-xs text-gray-700 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
-              >
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-              {tr("pagination.perPage", dict)}
-            </label>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                disabled={page === 0}
-                onClick={() => setPage((current) => Math.max(0, current - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-              >
-                <HiOutlineChevronLeft className="h-3.5 w-3.5" />
-                {tr("pagination.previous", dict)}
-              </button>
-              <button
-                type="button"
-                disabled={!hasNextPage}
-                onClick={() => setPage((current) => current + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-              >
-                {tr("pagination.next", dict)}
-                <HiOutlineChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+        <div className="min-h-0">
+          <BaseTable
+            label={tr("table.title", dict)}
+            columns={jobColumns({ jobTypes, lanes, nowMs, dict, onOpen: openJob })}
+            rows={jobs}
+            rowKey={(job) => job.id}
+            dictionary={rootDict}
+            loading={isLoading && jobs.length === 0}
+            loadingMore={loadingMore}
+            onEndReached={loadMore}
+            emptyLabel={tr("table.empty", dict)}
+            remote={{
+              filters: {
+                search: { correlation: searchInput },
+                options: {
+                  jobType: typeFilter ? [typeFilter] : [],
+                  lane: laneFilter ? [laneFilter] : [],
+                  state: stateFilter ? [stateFilter] : [],
+                },
+                dates: {},
+              },
+              onFiltersChange: ({ search: typed, options }) => {
+                setSearchInput(typed.correlation ?? "");
+                setTypeFilter(picked(typeFilter, options.jobType));
+                setLaneFilter(picked(laneFilter, options.lane));
+                setStateFilter((picked(stateFilter ?? "", options.state) || null) as JobState | null);
+              },
+            }}
+            onRowClick={(job) => openJob(job.id)}
+            rowClassName={(job) => (selectedJobId === job.id ? "!bg-gray-100 dark:!bg-gray-700/60" : undefined)}
+            striped
+            dense
+          />
         </div>
 
         {selectedJobId && orgSlug && (
-          <JobDetailPanel
-            orgSlug={orgSlug}
-            jobId={selectedJobId}
-            dict={dict}
-            nowMs={nowMs}
-            onClose={() => setSelectedJobId(null)}
-            onSelectJob={openJob}
-          />
+          <div className="min-h-0 overflow-y-auto">
+            <JobDetailPanel
+              orgSlug={orgSlug}
+              jobId={selectedJobId}
+              dict={dict}
+              nowMs={nowMs}
+              onClose={() => setSelectedJobId(null)}
+              onSelectJob={openJob}
+            />
+          </div>
         )}
         {rulesOpen && orgSlug && (
-          <NotificationRulesPanel
-            orgSlug={orgSlug}
-            jobTypes={jobTypes}
-            dict={dict}
-            onClose={() => setRulesOpen(false)}
-          />
+          <div className="min-h-0 overflow-y-auto">
+            <NotificationRulesPanel
+              orgSlug={orgSlug}
+              jobTypes={jobTypes}
+              dict={dict}
+              onClose={() => setRulesOpen(false)}
+            />
+          </div>
         )}
       </div>
     </div>

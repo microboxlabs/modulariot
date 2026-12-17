@@ -6014,6 +6014,7 @@
         "detail": "Detalle",
         "age": "Edad",
         "chainStep": "cadena",
+        "count": "{count} trabajos",
         "loading": "Cargando trabajos…",
         "empty": "Ningún trabajo coincide con los filtros actuales."
       },

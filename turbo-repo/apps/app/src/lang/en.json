@@ -6014,6 +6014,7 @@
         "detail": "Detail",
         "age": "Age",
         "chainStep": "chain",
+        "count": "{count} jobs",
         "loading": "Loading jobs…",
         "empty": "No jobs match the current filters."
       },

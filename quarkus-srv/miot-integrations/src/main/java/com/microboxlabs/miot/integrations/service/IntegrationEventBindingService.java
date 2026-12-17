@@ -232,7 +232,8 @@ public class IntegrationEventBindingService {
      *
      * <p>A JSON-null default is meaningful, not empty: it declares that an empty render
      * sends an explicit {@code null} — the clear signal a merge-on-missing partner needs
-     * to dissociate a value it already stores. Only blank strings are rejected.
+     * to dissociate a value it already stores. An empty-string default sends {@code ""}.
+     * Only whitespace-only strings are rejected.
      */
     private static List<String> fieldDefaultsProblems(
             Map<String, String> defaults, Map<String, String> fieldTemplates) {
@@ -247,9 +248,9 @@ public class IntegrationEventBindingService {
                 problems.add("default for '" + fieldId + "' has no mapping to fall back from"
                         + " — map the field, or make its mapping the literal itself");
             }
-            if (value != null && value.isBlank()) {
-                problems.add("default for '" + fieldId + "' is empty; remove it instead,"
-                        + " or use a JSON null to send an explicit null");
+            if (value != null && !value.isEmpty() && value.isBlank()) {
+                problems.add("default for '" + fieldId + "' is only whitespace; use \"\" to send"
+                        + " a blank, or a JSON null to send an explicit null");
             }
         });
         return problems;

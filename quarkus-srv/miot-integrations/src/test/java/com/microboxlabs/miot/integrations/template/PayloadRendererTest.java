@@ -269,6 +269,17 @@ class PayloadRendererTest {
     }
 
     @Test
+    void anEmptyDefaultSendsAnEmptyStringInsteadOfOmitting() {
+        Map<String, Object> payload = renderer.render(
+                Map.of("guidMultimedia", "{{content.mediaId}}", "aprobado", "{{review.verdict}}",
+                        "mensaje", "{{review.comment}}"),
+                Map.of("mensaje", ""),
+                schema(), CONTEXT);
+
+        assertEquals("", payload.get("mensaje"));
+    }
+
+    @Test
     void aNullDefaultSatisfiesARequiredField() {
         // Same principle as a literal default: null is a chosen value, not an omission.
         Map<String, String> defaults = new LinkedHashMap<>();

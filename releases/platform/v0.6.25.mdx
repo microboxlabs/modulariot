@@ -2,28 +2,52 @@
 
 ### Fecha: 17/12/2026
 
-**Objetivo**: Publicar la versión 0.6.25 de la plataforma, con alcance exclusivo al milestone OSS MIOT-0.6.25. El milestone no contiene issues, por lo que no se detallan evolutivos, integraciones ni correcciones específicas.
+**Objetivo**
+
+Esta versión facilita el seguimiento de viajes, la búsqueda en tablas y la gestión de productos.
+
+## 🚀 Evolutivos
+
+- **Navegación.** El encabezado reúne la ruta de la página, la búsqueda y las acciones disponibles. En pantallas estrechas, los controles se distribuyen en dos filas.
+- **Tablas.** Los encabezados permiten filtrar y ordenar. Las columnas conservan un ancho mínimo al ajustarlas. Los filtros también están disponibles en las vistas de tarjetas de los catálogos.
+- **Viajes y tareas.** En la hoja de viaje puedes consultar hitos, movimientos del monitor y cargas. Las tablas de tareas y del historial de cargas incorporan filtros en las columnas.
+- **Contactos y síntomas.** Puedes buscar contactos por nombre o RUT y filtrar por rol. El catálogo de síntomas conserva los filtros al cambiar de vista.
+- **Trabajos de integración.** La consola carga más filas al desplazarte. Selecciona un trabajo para consultar su detalle.
+- **Productos.** Los administradores de la plataforma pueden gestionar planes, precios, promociones y suscriptores desde Configuración. Los planes admiten una descripción.
+
+## 🔧 Integraciones
+
+- **Alerce.** La plataforma procesa los avisos de llegada y el envío de órdenes. La nueva credencial de Diana permite firmar las solicitudes.
+- **Suscripciones.** Se incorporan el pago con tarjeta, los cambios de plan y la conciliación del estado de las suscripciones con Mercado Pago.
+- **Trama.** El registro de uso incluye las ejecuciones de preparación de datos, su duración y las filas leídas.
+
+## 🐛 Correcciones
+
+- **Acceso.** Si el servicio de permisos no responde, la página permite reintentar la comprobación. Una denegación real conserva su mensaje.
+- **Mapa de tareas.** Cuando el viaje tiene una hora real de salida, el recorrido se muestra desde esa hora.
+- **Teléfonos de conductores.** La importación actualiza el número de un conductor existente cuando recibe uno distinto.
+- **Pagos.** Se corrige la cancelación de suscripciones y se identifica cuándo el importe está por debajo del mínimo del proveedor.
 
 ## 📊 Beneficios
 
-- Versiones identificadas para los componentes incluidos en el plan de release.
-- Referencias claras para consultar las versiones del stack y sus componentes.
-- Disponibilidad de información del build desde el diálogo correspondiente en la aplicación.
-- Consulta de los digests exactos de las imágenes desplegadas en `stack-manifest.json`.
+- Localiza una carga por su descripción desde la hoja de viaje.
+- Revisa los movimientos y los hitos sin salir del viaje.
+- Encuentra contactos por empresa o por rol.
+- Consulta el detalle de un trabajo manteniendo la lista a la vista.
 
 ## 🧾 Versiones del stack
 
-- Stack: `miot-stack@v0.6.25`
-- App: `app@v0.6.25` (actualizado)
-- Docs: `docs@v0.6.25` (actualizado)
-- Web: `web@v0.6.25` (actualizado)
-- Modulith: `modulith@v0.5.62` (actualizado)
-- Harness: `harness@v0.1.17` (actualizado)
+- Plataforma `miot-stack@v0.6.25`
+- Aplicación `app@v0.6.25`
+- Documentación `docs@v0.6.25`
+- Web `web@v0.6.25`
+- Servicios `modulith@v0.5.62`
+- Harness `harness@v0.1.17`
 
-Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información del build dentro de la aplicación y en el asset de release `stack-manifest.json`.
+Los identificadores exactos de las imágenes se pueden consultar en la información de compilación de la aplicación y en el archivo `stack-manifest.json` de la versión.
 
 ## 📌 Conclusión
 
-La versión 0.6.25 registra una actualización coordinada de los componentes indicados en el plan de release, dentro del alcance OSS especificado.
+Para revisar un viaje, abre su hoja y elige la tabla de hitos, movimientos o cargas. Usa los encabezados para acotar los resultados.
 
-Como el milestone no incluye issues, estas notas no atribuyen cambios funcionales concretos. Los tags y el manifiesto permiten identificar las versiones publicadas y consultar los artefactos asociados.
+Las opciones de administración de productos y suscripciones dependen de los permisos de tu cuenta.

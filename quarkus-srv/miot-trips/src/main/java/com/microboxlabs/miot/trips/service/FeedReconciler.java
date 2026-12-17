@@ -523,7 +523,7 @@ public class FeedReconciler {
         Arrays.asList(resources.truck(), resources.trailer()).stream()
                 .filter(v -> carrier != null && v != null && v.id != null)
                 .filter(v -> fleet.vehicle(tenantCode, v.type(), v.id)
-                        .filter(current -> !carrierId.equals(Optional.ofNullable(current.carrierId()))).isPresent())
+                        .filter(current -> moves(carrierId, current.carrierId())).isPresent())
                 .forEach(v -> out.add(new Change(v, List.of(CARRIER))));
         resources.drivers().stream().filter(d -> d.id != null).sorted(Comparator.comparing(Resource::id))
                 .forEach(driver -> fleet.driver(tenantCode, driver.id)
@@ -545,10 +545,15 @@ public class FeedReconciler {
                 && !FleetResources.samePhone(who.phone(), current.phone())) {
             fields.add("phone");
         }
-        if (hasCarrier && !carrierId.equals(Optional.ofNullable(current.carrierId()))) {
+        if (hasCarrier && moves(carrierId, current.carrierId())) {
             fields.add(CARRIER);
         }
         return fields;
+    }
+
+    /** Whether a resource of carrier {@code current} moves to the feed's: always when fleet lacks the feed's. */
+    private static boolean moves(Optional<UUID> feedCarrier, UUID current) {
+        return feedCarrier.isEmpty() || !feedCarrier.get().equals(current);
     }
 
     /**
@@ -582,11 +587,14 @@ public class FeedReconciler {
         Resource resource = change.resource();
         FeedServiceRequest.Person who = resource.details;
         UUID carrier = change.carrier() ? carrierId : null;
-        boolean updated = DRIVER.equals(resource.type())
-                ? fleet.updateDriver(tenantCode, actor, resource.id,
-                        who != null && change.fields().contains("name") ? who.name() : null,
-                        who != null && change.fields().contains("phone") ? who.phone() : null, carrier)
-                : fleet.updateVehicleCarrier(tenantCode, actor, resource.type(), resource.id, carrier);
+        boolean updated;
+        if (DRIVER.equals(resource.type())) {
+            String name = who != null && change.fields().contains("name") ? who.name() : null;
+            String phone = who != null && change.fields().contains("phone") ? who.phone() : null;
+            updated = fleet.updateDriver(tenantCode, actor, resource.id, name, phone, carrier);
+        } else {
+            updated = fleet.updateVehicleCarrier(tenantCode, actor, resource.type(), resource.id, carrier);
+        }
         if (updated) {
             changed.add(resource.id);
         }

@@ -1535,6 +1535,23 @@ class PgFeedReconcilerTest {
     }
 
     @Test
+    void aKnownDriverWithoutCarrierTakesTheFeedsNewCarrier() {
+        registering();
+        send("S-066", registered(1, 6, "ABC-123", null, null,
+                List.of(new FeedServiceRequest.Person("20000011", "Conductor Once", "911110011")), "20000011"));
+        UUID driver = fleet.driverByDocument(tenant, "20000011").orElseThrow().id();
+        assertNull(fleet.driver(tenant, driver).orElseThrow().carrierId());
+
+        FeedResult moved = send("S-066", registered(1, 6, "ABC-123", null,
+                new FeedServiceRequest.Carrier("20-77777777-1", "Transportes Siete SAC"),
+                List.of(new FeedServiceRequest.Person("20000011", "Conductor Once", "911110011")), "20000011"));
+        assertEquals(List.of(), moved.errors());
+        assertTrue(moved.operations().contains("update driver 20000011 carrier"), moved.operations().toString());
+        assertEquals(fleet.carrierByTaxId(tenant, "20777777771").orElseThrow().id(),
+                fleet.driver(tenant, driver).orElseThrow().carrierId());
+    }
+
+    @Test
     void aPlaceholderOrAFinishedServiceLeavesTheDriverPhoneAlone() {
         registering();
         FeedServiceRequest.Carrier carrier = new FeedServiceRequest.Carrier("20-99999999-1", "Transportes Nuevos SAC");

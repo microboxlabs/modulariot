@@ -104,3 +104,15 @@ it("refreshes the ledger after connecting and reconnecting without needing a new
   expect(state.revalidate).toHaveBeenCalledTimes(2);
   expect(result.current.events).toEqual([]);
 });
+
+it("refreshes the jobs changed during each debounce interval", () => {
+  renderHook(() => useJobEvents("org-a"));
+  act(() => FakeEventSource.current.onopen?.());
+  act(() => pushJobEventForTests(event("a")));
+  act(() => pushJobEventForTests(event("b")));
+  act(() => vi.advanceTimersByTime(400));
+  expect(state.revalidate).toHaveBeenLastCalledWith(["b", "a"]);
+  act(() => pushJobEventForTests(event("c")));
+  act(() => vi.advanceTimersByTime(400));
+  expect(state.revalidate).toHaveBeenLastCalledWith(["c"]);
+});

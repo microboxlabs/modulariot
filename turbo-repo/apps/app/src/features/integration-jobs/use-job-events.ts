@@ -47,15 +47,20 @@ export function useJobEvents(orgSlug: string | null): JobEventsSnapshot & {
     connectJobEvents(jobEventsUrl(orgSlug));
   }, [orgSlug, overview]);
 
-  const eventCount = snapshot.events.length;
-  const latestId = snapshot.events[0]?.id;
+  const previousEvent = useRef<string | undefined>(undefined);
   useEffect(() => {
     // Re-read the ledger after reconnect too: transitions can be missed while the stream is down.
     if (!snapshot.connected) return;
     if (debounceRef.current != null) window.clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(() => {
       debounceRef.current = null;
-      revalidate();
+      const ids: string[] = [];
+      for (const event of snapshot.events) {
+        if (event.id === previousEvent.current) break;
+        ids.push(event.payload.jobId);
+      }
+      previousEvent.current = snapshot.events[0]?.id;
+      revalidate(ids);
     }, 400);
     return () => {
       if (debounceRef.current != null) {
@@ -63,7 +68,7 @@ export function useJobEvents(orgSlug: string | null): JobEventsSnapshot & {
         debounceRef.current = null;
       }
     };
-  }, [snapshot.connected, eventCount, latestId, revalidate]);
+  }, [snapshot.connected, snapshot.events, revalidate]);
 
   return {
     ...snapshot,

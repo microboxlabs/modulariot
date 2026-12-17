@@ -7,6 +7,10 @@ import type {
   LogoKeyline,
 } from "@/features/common/components/brand-logo";
 import { channelLogo } from "@/features/conversations/channel-icon";
+import {
+  CREDENTIAL_TYPES,
+  type CredentialTypeId,
+} from "@/features/credentials/credential.types";
 import type {
   IntegrationConnection,
   IntegrationTemplate,
@@ -104,9 +108,15 @@ export function connectionTypeName(
   );
 }
 
+/**
+ * @param credentialType the type of the connection's credential; its brand mark
+ *                       stands in for a provider that has none, such as a template
+ *                       instance of CUSTOM_HTTP signed by an Alerce Diana token.
+ */
 export function connectionMark(
   connection: IntegrationConnection,
-  typeName: string
+  typeName: string,
+  credentialType?: CredentialTypeId
 ): ConnectionMark {
   const channel = CHANNEL_TEMPLATES[typeName];
   if (channel) return { icon: channelLogo(channel) };
@@ -116,7 +126,18 @@ export function connectionMark(
       keyline: "circle",
     };
   }
-  return PROVIDER_MARKS[connection.providerType] ?? { icon: Link };
+  return (
+    PROVIDER_MARKS[connection.providerType] ??
+    credentialMark(credentialType) ?? { icon: Link }
+  );
+}
+
+function credentialMark(
+  credentialType: CredentialTypeId | undefined
+): ConnectionMark | undefined {
+  const type = CREDENTIAL_TYPES.find(({ id }) => id === credentialType);
+  if (!type?.logo) return undefined;
+  return { logo: type.logo, keyline: type.keyline };
 }
 
 export type ConnectionState = "active" | "failed" | "draft";

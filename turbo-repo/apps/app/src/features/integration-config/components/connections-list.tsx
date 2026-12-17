@@ -15,7 +15,10 @@ import { useColumnFilterState } from "@/features/common/components/base-table/fi
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import type { CredentialListItem } from "@/features/credentials/credential.types";
+import type {
+  CredentialListItem,
+  CredentialTypeId,
+} from "@/features/credentials/credential.types";
 import {
   connectionMark,
   connectionState,
@@ -83,6 +86,10 @@ export function ConnectionsList({
   const localState = useColumnFilterState();
   const state = controlled ?? localState;
   const missing = tr("connections.noCredential", dict);
+  const credentialTypes = useMemo(
+    () => new Map(credentials.map(({ id, typeId }) => [id, typeId])),
+    [credentials]
+  );
   const labels = useMemo(
     () =>
       new Map(
@@ -107,6 +114,10 @@ export function ConnectionsList({
     return {
       connection,
       typeName: connectionTypeName(connection, templates),
+      credentialType:
+        connection.credentialProfileId === null
+          ? undefined
+          : credentialTypes.get(connection.credentialProfileId),
       credentialName:
         connection.credentialProfileId === null
           ? null
@@ -159,6 +170,7 @@ interface ConnectionActions {
 interface ConnectionItemProps {
   readonly connection: IntegrationConnection;
   readonly typeName: string;
+  readonly credentialType: CredentialTypeId | undefined;
   readonly credentialName: string | null;
   readonly actions: ConnectionActions;
   readonly testing: boolean;
@@ -168,6 +180,7 @@ interface ConnectionItemProps {
 function ConnectionCard({
   connection,
   typeName,
+  credentialType,
   credentialName,
   actions,
   testing,
@@ -176,7 +189,12 @@ function ConnectionCard({
   return (
     <div className={CARD}>
       <div className="flex items-start gap-3 px-4 pt-4">
-        <ConnectionLogo connection={connection} typeName={typeName} size={40} />
+        <ConnectionLogo
+          connection={connection}
+          typeName={typeName}
+          credentialType={credentialType}
+          size={40}
+        />
         <div className="min-w-0 flex-1">
           {actions.onOpen ? (
             <button
@@ -231,11 +249,12 @@ function connectionColumns(
       value: (item) => item.connection.name,
       searchText: (item) =>
         `${item.connection.name} ${item.connection.baseUrl}`,
-      render: ({ connection, typeName, actions }) => (
+      render: ({ connection, typeName, credentialType, actions }) => (
         <div className="flex max-w-96 items-center gap-3">
           <ConnectionLogo
             connection={connection}
             typeName={typeName}
+            credentialType={credentialType}
             size={24}
           />
           <div className="min-w-0">
@@ -311,15 +330,17 @@ function connectionColumns(
 function ConnectionLogo({
   connection,
   typeName,
+  credentialType,
   size,
 }: Readonly<{
   connection: IntegrationConnection;
   typeName: string;
+  credentialType: CredentialTypeId | undefined;
   size: number;
 }>) {
   return (
     <BrandLogo
-      {...connectionMark(connection, typeName)}
+      {...connectionMark(connection, typeName, credentialType)}
       alt={typeName}
       size={size}
     />

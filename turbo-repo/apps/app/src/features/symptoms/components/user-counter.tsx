@@ -199,7 +199,7 @@ export default function UserStateCounter({
         />
       </button>
       {open && (
-        <div className="absolute top-full right-0 z-40 mt-2 w-[26rem] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-600 dark:bg-gray-700">
+        <div className="absolute top-full right-0 z-40 mt-2 w-[26rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-600 dark:bg-gray-700">
           <p className="border-b border-gray-200 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:border-gray-600 dark:text-gray-300">
             {tr("symptoms.list.operators.title", dict)}
           </p>

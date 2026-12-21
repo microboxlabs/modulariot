@@ -153,6 +153,7 @@ function DestinationTable({
           l.channel === "WHATSAPP_TEMPLATE" ? "—" : l.billedMinutes,
           formatUsd(l.chargeUsd, lang),
         ],
+        values: [undefined, undefined, undefined, l.chargeUsd],
       }))}
       dictionary={rootDict}
     />

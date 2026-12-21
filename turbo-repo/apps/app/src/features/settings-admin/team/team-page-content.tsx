@@ -372,10 +372,7 @@ export default function TeamPageContent({
           selected={tab}
           onSelect={selectTab}
         />
-        {/* Roles fits the section: only its matrix scrolls. */}
-        <div
-          className={`-m-1 flex min-h-0 min-w-0 flex-col gap-4 p-1 pb-4 ${tab === "roles" ? "md:overflow-hidden" : "md:overflow-y-auto"}`}
-        >
+        <div className="-m-1 flex min-h-0 min-w-0 flex-col gap-4 p-1 pb-4 md:overflow-y-auto">
           {error && (
             <Alert color="gray" onDismiss={() => setError(null)}>
               {error}

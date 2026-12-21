@@ -95,7 +95,7 @@ export default function TaskList({
       key: "route",
       label: tr("my_tasks.route", dict),
       filter: "search",
-      value: (task) => `${task.origin}-${task.destination}`,
+      value: (task) => `${task.origin ?? ""}-${task.destination ?? ""}`,
     },
     {
       key: "client",

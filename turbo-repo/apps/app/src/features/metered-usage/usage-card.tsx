@@ -146,6 +146,8 @@ export interface BreakdownColumn {
 export interface BreakdownRow {
   key: string;
   cells: readonly ReactNode[];
+  /** What a cell sorts and filters by, where its content is formatted. */
+  values?: readonly (string | number | undefined)[];
 }
 
 /** What a cell reads for the filters and the order: its text or number. */
@@ -175,7 +177,7 @@ export function UsageBreakdownCard({
       key: String(index),
       label: column.label,
       filter: column.filter,
-      value: (row) => cellValue(row.cells[index]),
+      value: (row) => row.values?.[index] ?? cellValue(row.cells[index]),
       render: (row) => row.cells[index],
     })
   );

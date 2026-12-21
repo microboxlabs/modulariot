@@ -908,7 +908,7 @@ export default function BaseTable<T>({
     if (!isFiltering(next)) {
       setWidths(null);
     } else if (!widths) {
-      const headers = table.current?.querySelectorAll("th") ?? [];
+      const headers = headerRow.current?.cells ?? [];
       setWidths(Array.from(headers, (th) => th.offsetWidth));
     }
   };

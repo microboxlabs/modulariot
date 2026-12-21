@@ -111,7 +111,7 @@ export default function GpsValidationModal({
             ) : (
               <div className="w-full h-50 rounded-lg bg-gray-300 dark:bg-gray-700 animate-pulse" />
             )}
-            <div className="max-h-80 min-h-0">
+            <div className="flex max-h-80 min-h-0 flex-col">
               <BaseTable
                 label={title}
                 columns={columns}

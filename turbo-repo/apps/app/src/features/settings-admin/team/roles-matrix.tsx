@@ -39,6 +39,16 @@ function RoleHeader({
   );
 }
 
+function roleHeaderCell(
+  column: MatrixColumn,
+  caption: string,
+  customLabel: string
+) {
+  return (
+    <RoleHeader column={column} caption={caption} customLabel={customLabel} />
+  );
+}
+
 /**
  * What each role allows: the app's table, one row per permission in its
  * module's section and one column per role. The permission names stay on the
@@ -106,17 +116,14 @@ export function RolesMatrix({
           ) : (
             <span aria-hidden />
           ),
-        header: () => (
-          <RoleHeader
-            column={column}
-            caption={
-              column.module
-                ? moduleName(catalog, column.module, lang)
-                : tr("matrixBaseCaption", d)
-            }
-            customLabel={tr("customRoleBadge", d)}
-          />
-        ),
+        header: () =>
+          roleHeaderCell(
+            column,
+            column.module
+              ? moduleName(catalog, column.module, lang)
+              : tr("matrixBaseCaption", d),
+            tr("customRoleBadge", d)
+          ),
       })
     ),
   ];

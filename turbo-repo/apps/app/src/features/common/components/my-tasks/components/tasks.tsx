@@ -54,6 +54,8 @@ export default function TaskList({
     );
   };
 
+  const sortedTasks = [...tasks].sort(sortingTaskRelevance);
+
   const columns: BaseTableColumn<KanbanBoardTask>[] = [
     {
       key: "stage",
@@ -144,7 +146,7 @@ export default function TaskList({
   return (
     <div className="w-full h-fit relative">
       <div className="flex flex-col md:hidden w-full gap-2">
-        {[...tasks].sort(sortingTaskRelevance).map((task) => (
+        {sortedTasks.map((task) => (
           <TaskListElement
             key={task.id}
             task={task}
@@ -157,7 +159,7 @@ export default function TaskList({
         <BaseTable
           label={tr("my_tasks.table", dict)}
           columns={columns}
-          rows={tasks}
+          rows={sortedTasks}
           rowKey={(task) => task.id}
           dictionary={dict}
           loading={isLoading && tasks.length === 0}

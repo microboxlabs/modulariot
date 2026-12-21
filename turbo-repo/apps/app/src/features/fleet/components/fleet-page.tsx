@@ -385,7 +385,7 @@ function AssetTable({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="min-h-32 max-h-[70vh]">
+      <div className="flex min-h-32 max-h-[70vh] flex-col">
         <BaseTable
           label={tr("title", d)}
           columns={columns}

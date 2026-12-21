@@ -96,7 +96,7 @@ function handlerColumns(
 export function AdminLogConsole({
   className = "",
   dictionary,
-}: AdminLogConsoleProps) {
+}: Readonly<AdminLogConsoleProps>) {
   const [handlers, setHandlers] = useState<LogHandlerInfo[]>([]);
   const [tree, setTree] = useState<Record<string, LogHandlerTreeNode>>({});
   const [loading, setLoading] = useState(true);

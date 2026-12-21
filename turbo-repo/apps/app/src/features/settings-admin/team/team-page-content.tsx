@@ -191,12 +191,10 @@ export default function TeamPageContent({
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [tab, setTabState] = useState<Tab>(() =>
-    tabOf(searchParams.get("tab"))
-  );
+  const [tab, setTab] = useState<Tab>(() => tabOf(searchParams.get("tab")));
   // The section goes in the URL, as the links to it (?tab=keys) write it.
-  const setTab = (next: Tab) => {
-    setTabState(next);
+  const selectTab = (next: Tab) => {
+    setTab(next);
     const query = new URLSearchParams(searchParams.toString());
     if (next === "members") query.delete("tab");
     else query.set("tab", next);
@@ -372,7 +370,7 @@ export default function TeamPageContent({
           title={tr("menuTitle", d)}
           sections={sections}
           selected={tab}
-          onSelect={setTab}
+          onSelect={selectTab}
         />
         {/* Roles fits the section: only its matrix scrolls. */}
         <div

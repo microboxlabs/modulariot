@@ -372,6 +372,41 @@ const LAST_COLUMN_MIN = 80;
 /** The first cell with a selection box: the box where the header's is. */
 const SELECT_CELL_CLASS = "flex items-center gap-2.5";
 
+interface CellLayout {
+  readonly resizing: boolean;
+  readonly stickyFirstColumn: boolean;
+  readonly gridLines: boolean;
+  readonly columnCount: number;
+}
+
+function cellClass(
+  column: Pick<BaseTableColumn<unknown>, "align">,
+  columnIndex: number,
+  layout: CellLayout
+): string {
+  const first = columnIndex === 0;
+  const last = columnIndex === layout.columnCount - 1;
+  return twMerge(
+    "h-10 py-1.5 align-middle",
+    CELL_CLASS,
+    layout.resizing && "overflow-hidden",
+    layout.stickyFirstColumn && first && STICKY_CELL_CLASS,
+    layout.gridLines && ROW_LINE_CLASS,
+    layout.gridLines && !last && COLUMN_LINE_CLASS,
+    column.align === "center" && "text-center"
+  );
+}
+
+/** With a box, the value sits where the header's does, after the box. */
+function cellBoxClass(
+  column: Pick<BaseTableColumn<unknown>, "align" | "flush">,
+  selectable: boolean
+): string | undefined {
+  if (selectable) return SELECT_CELL_CLASS;
+  if (column.align === "center") return "flex justify-center";
+  return column.flush ? undefined : CELL_INSET_CLASS;
+}
+
 /** A cell's value; after a selection box, inset as the capsule's label is. */
 function CellValue({
   inset,
@@ -909,6 +944,12 @@ export default function BaseTable<T>({
   } else if (!loading && shown.length === 0) {
     message = noMatchesLabel ?? tr("common.table.noMatches", dictionary);
   }
+  const cellLayout: CellLayout = {
+    resizing: Boolean(resizing),
+    stickyFirstColumn,
+    gridLines,
+    columnCount: columns.length,
+  };
 
   return (
     <div
@@ -1112,32 +1153,13 @@ export default function BaseTable<T>({
                         <td
                           key={column.key}
                           style={width(columnIndex)}
-                          className={twMerge(
-                            "h-10 py-1.5 align-middle",
-                            CELL_CLASS,
-                            resizing && "overflow-hidden",
-                            stickyFirstColumn &&
-                              columnIndex === 0 &&
-                              STICKY_CELL_CLASS,
-                            gridLines && ROW_LINE_CLASS,
-                            gridLines &&
-                              columnIndex < columns.length - 1 &&
-                              COLUMN_LINE_CLASS,
-                            column.align === "center" && "text-center"
-                          )}
+                          className={cellClass(column, columnIndex, cellLayout)}
                         >
                           <div
-                            // With a box, it sits where the header's does,
-                            // and the value under the capsule's label after it.
-                            className={
-                              selection && columnIndex === 0
-                                ? SELECT_CELL_CLASS
-                                : column.align === "center"
-                                  ? "flex justify-center"
-                                  : column.flush
-                                    ? undefined
-                                    : CELL_INSET_CLASS
-                            }
+                            className={cellBoxClass(
+                              column,
+                              Boolean(selection) && columnIndex === 0
+                            )}
                           >
                             {selection && columnIndex === 0 && (
                               <SelectBox

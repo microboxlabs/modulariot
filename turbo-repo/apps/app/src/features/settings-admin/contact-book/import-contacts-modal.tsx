@@ -208,7 +208,7 @@ function RowsTable({
     })),
   ];
   return (
-    <div className="max-h-96 min-h-0">
+    <div className="flex max-h-96 min-h-0 flex-col">
       <BaseTable
         label={tr("importPreviewLabel", d)}
         columns={columns}

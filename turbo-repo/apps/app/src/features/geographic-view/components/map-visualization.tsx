@@ -103,7 +103,7 @@ export default function MapVisualization({
     placesMode && (places.modo === "lugar" || places.modo === "trayecto");
   const [vehiculosEnForm, setVehiculosEnForm] = useState(false);
   useEffect(() => {
-    if (editandoForm) setVehiculosEnForm(false);
+    if (!editandoForm) setVehiculosEnForm(false);
   }, [editandoForm]);
   const capasVisibles = editandoForm
     ? { ...capas, vehiculos: vehiculosEnForm }
@@ -137,11 +137,14 @@ export default function MapVisualization({
 
   useEffect(() => {
     if (editandoForm) setHoverInfo(undefined);
+  }, [editandoForm]);
+
+  useEffect(() => {
     if (mapPositions) {
       setPositions(mapPositions);
       setOriginalPositions(mapPositions);
     }
-  }, [editandoForm, mapPositions]);
+  }, [mapPositions]);
 
   useEffect(() => {
     setSearch(searchParams.get("licensePlate") || "");

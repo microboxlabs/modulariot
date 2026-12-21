@@ -171,12 +171,6 @@ interface BaseTableProps<T> {
     readonly sort: TableSort | null;
     readonly onSortChange: (next: TableSort | null) => void;
   };
-  /**
-   * The table grows to its rows and the page scrolls, instead of the table
-   * in a box of its own: its header goes with the rows and "more" is asked
-   * as the end comes into the page's view. Off by default.
-   */
-  readonly flow?: boolean;
   /** Called when the last row scrolls into view, to load the next ones. */
   readonly onEndReached?: () => void;
   /** More rows are on their way: placeholders show under the last one. */
@@ -611,7 +605,6 @@ export default function BaseTable<T>({
   dense = false,
   remote,
   controlled,
-  flow = false,
   onEndReached,
   loadingMore = false,
   rowClassName,
@@ -765,10 +758,8 @@ export default function BaseTable<T>({
   // The endless list: a line under the last row asks for more.
   const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLTableRowElement>(null);
-  // In a flow the page scrolls: the line is watched in the viewport.
-  const viewport = useRef<HTMLElement>(null);
   useEndReached(
-    flow ? viewport : box,
+    box,
     end,
     onEndReached,
     loading || loadingMore || Boolean(error),
@@ -872,7 +863,7 @@ export default function BaseTable<T>({
   return (
     <div
       ref={box}
-      className={`w-full ${flow ? "overflow-x-auto" : "h-full min-h-0 overflow-auto"} ${bare ? "" : TABLE_FRAME_CLASS}`}
+      className={`h-full min-h-0 w-full overflow-auto ${bare ? "" : TABLE_FRAME_CLASS}`}
     >
       <table
         ref={table}
@@ -898,12 +889,7 @@ export default function BaseTable<T>({
             {trailing && <col />}
           </colgroup>
         )}
-        <thead
-          className={twMerge(
-            "bg-white dark:bg-gray-800",
-            !flow && "sticky top-0 z-10"
-          )}
-        >
+        <thead className="sticky top-0 z-10 bg-white dark:bg-gray-800">
           <tr ref={headerRow}>
             {columns.map((column, index) => (
               <th

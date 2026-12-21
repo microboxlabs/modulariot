@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { twMerge } from "tailwind-merge";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import UserStateCounter from "./components/user-counter";
@@ -171,9 +171,42 @@ export default function SymptomsTable({
 
   const emptyLabel = emptyLabelOf(query, filters, dict);
 
+  // The table fills what the filters leave of the screen, so the page's
+  // title scrolls away and then the table, in its own box, takes over: its
+  // header and its sideways scroll are the box's, in every browser.
+  const page = useRef<HTMLDivElement>(null);
+  const stuck = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const top = stuck.current;
+    const body = page.current;
+    if (!top || !body) return;
+    let scroller: HTMLElement | null = body.parentElement;
+    while (
+      scroller &&
+      !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)
+    ) {
+      scroller = scroller.parentElement;
+    }
+    const measure = () => {
+      const sticky = getComputedStyle(top).position === "sticky";
+      body.style.setProperty(
+        "--table-sticky-top",
+        `${sticky ? top.offsetHeight : 0}px`
+      );
+      if (scroller) {
+        body.style.setProperty("--page-h", `${scroller.clientHeight}px`);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(top);
+    if (scroller) observer.observe(scroller);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     // The cards scroll with the page, their filters stuck to its top.
-    <div className="flex w-full flex-col gap-2 px-5 pb-4">
+    <div ref={page} className="flex w-full flex-col gap-2 px-5 pb-4">
       {/* Live or not, in the main header beside the page's name. */}
       <HeaderBreadcrumbAddon>
         <div className="flex items-center gap-2">
@@ -208,7 +241,10 @@ export default function SymptomsTable({
       </div>
       {/* Over the cases as they scroll by, the page's colour around it. Not
           on a phone, where it would cover half the screen. */}
-      <div className="z-20 -mx-1 flex flex-col gap-2 bg-white px-1 py-2 dark:bg-gray-900 md:sticky md:top-0">
+      <div
+        ref={stuck}
+        className="z-20 -mx-1 flex flex-col gap-2 bg-white px-1 py-2 dark:bg-gray-900 md:sticky md:top-0"
+      >
         <SymptomsFilterPanel
           dict={dict}
           onlyWithoutColumn={view === "table"}
@@ -240,21 +276,29 @@ export default function SymptomsTable({
         />
       </div>
       {view === "table" ? (
-        // The table grows with its rows: the page scrolls, not the table.
-        <SymptomsListTable
-          flow
-          dict={dict}
-          rows={rows}
-          loading={loading}
-          loadingMore={list.loadingMore}
-          error={list.error?.message}
-          onEndReached={list.loadMore}
-          filters={columnFilters(filters)}
-          onFiltersChange={onFiltersChange}
-          symptomNames={symptomNames}
-          icuCode={query.icu_code}
-          emptyLabel={emptyLabel}
-        />
+        // Under the filters, to the bottom of the screen: the table scrolls in
+        // its box, both ways, and loads more as it does.
+        <div
+          className="min-h-80"
+          style={{
+            height:
+              "calc(var(--page-h, 100vh) - var(--table-sticky-top, 0px) - 1.5rem)",
+          }}
+        >
+          <SymptomsListTable
+            dict={dict}
+            rows={rows}
+            loading={loading}
+            loadingMore={list.loadingMore}
+            error={list.error?.message}
+            onEndReached={list.loadMore}
+            filters={columnFilters(filters)}
+            onFiltersChange={onFiltersChange}
+            symptomNames={symptomNames}
+            icuCode={query.icu_code}
+            emptyLabel={emptyLabel}
+          />
+        </div>
       ) : (
         <SymptomsCardList
           dict={dict}

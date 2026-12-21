@@ -285,7 +285,6 @@ export default function SymptomsListTable({
   symptomNames,
   icuCode,
   emptyLabel,
-  flow = false,
 }: Readonly<{
   /** The whole dictionary. */
   dict: I18nRecord;
@@ -301,8 +300,6 @@ export default function SymptomsListTable({
   /** The condition filter in effect. */
   icuCode: string;
   emptyLabel: string;
-  /** The page scrolls, not the table: it grows with its rows. */
-  flow?: boolean;
 }>) {
   const columns = useMemo(
     () => symptomTableColumns(dict, symptomNames, icuCode),
@@ -319,7 +316,6 @@ export default function SymptomsListTable({
       loading={loading}
       loadingMore={loadingMore}
       error={error}
-      flow={flow}
       onEndReached={onEndReached}
       remote={{ filters, onFiltersChange }}
       rowClassName={conditionRowClass}

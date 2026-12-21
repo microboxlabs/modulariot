@@ -16,7 +16,11 @@ import MapTooltip from "./map-tooltip";
 import PinTooltip from "./tooltips/pin-tooltip";
 import { pinWithSignal } from "../utils/signal-tooltip";
 import MapStyleSelector from "./map-style-selector";
-import MapLayersCard, { capasDeVista, useCapasMapa } from "./map-layers-card";
+import MapLayersCard, {
+  capasDeVista,
+  useCapasMapa,
+  type CapaMapa,
+} from "./map-layers-card";
 import {
   PlaceBadgeTooltip,
   PlacesEditorOverlays,
@@ -93,6 +97,22 @@ export default function MapVisualization({
   });
   const places = lugares.ws;
 
+  // el formulario de un lugar o trayecto: ahí los camiones se ocultan, pero la
+  // capa "Vehículos" sigue en la barra para volver a encenderlos
+  const editandoForm =
+    placesMode && (places.modo === "lugar" || places.modo === "trayecto");
+  const [vehiculosEnForm, setVehiculosEnForm] = useState(false);
+  useEffect(() => {
+    if (!editandoForm) setVehiculosEnForm(false);
+  }, [editandoForm]);
+  const capasVisibles = editandoForm
+    ? { ...capas, vehiculos: vehiculosEnForm }
+    : capas;
+  const cambiarCapa = (capa: CapaMapa, ver: boolean) => {
+    if (capa === "vehiculos" && editandoForm) setVehiculosEnForm(ver);
+    else setCapa(capa, ver);
+  };
+
   // tras recargar con un lugar o trayecto a medio editar: volver a Lugares
   // (el editor retoma el borrador al abrirse)
   const borradorRevisado = useRef<string | null>(null);
@@ -116,17 +136,15 @@ export default function MapVisualization({
   ]);
 
   useEffect(() => {
-    if (placesMode) {
-      setPositions([]);
-      setOriginalPositions([]);
-      setHoverInfo(undefined);
-      return;
-    }
+    if (editandoForm) setHoverInfo(undefined);
+  }, [editandoForm]);
+
+  useEffect(() => {
     if (mapPositions) {
       setPositions(mapPositions);
       setOriginalPositions(mapPositions);
     }
-  }, [placesMode, mapPositions]);
+  }, [mapPositions]);
 
   useEffect(() => {
     setSearch(searchParams.get("licensePlate") || "");
@@ -205,7 +223,7 @@ export default function MapVisualization({
 
   // los badges van primero: los camiones, encima
   const capasGeocercas = placesMode || geocercasEnGeneral ? capasNombres : [];
-  const verVehiculos = !placesMode && capas.vehiculos && positions.length > 0;
+  const verVehiculos = capasVisibles.vehiculos && positions.length > 0;
   const layers = [
     ...capasGeocercas,
     ...(verVehiculos
@@ -219,7 +237,7 @@ export default function MapVisualization({
             updateTriggers: {
               data: positions,
             },
-            pickable: true,
+            pickable: !editandoForm,
           }),
         ]
       : []),
@@ -265,8 +283,12 @@ export default function MapVisualization({
           {/* todos los controles a 20 px del borde; con Lugares abierto, a su lado */}
           <MapControlsFrame
             topLeft={
-              // filtros de camiones: se van al abrir Lugares (no hay camiones)
-              <SlidePanel show={!placesMode} from="left">
+              // filtros de camiones: con los camiones apagados no hay qué filtrar
+              <SlidePanel
+                show={capasVisibles.vehiculos}
+                from="left"
+                keepMounted
+              >
                 <Filters
                   dict={dict}
                   originalPositions={originalPositions}
@@ -282,9 +304,9 @@ export default function MapVisualization({
                 {/* capas, justo bajo los botones de vistas */}
                 <MapLayersCard
                   dict={dict}
-                  capas={capas}
+                  capas={capasVisibles}
                   disponibles={capasDeVista(activeView, verLugares)}
-                  onCambiar={setCapa}
+                  onCambiar={cambiarCapa}
                 />
               </>
             }
@@ -310,7 +332,7 @@ export default function MapVisualization({
               y={places.tooltipBadge.y}
             />
           )}
-          {hoverInfo && !placesMode && (
+          {hoverInfo && !editandoForm && (
             <MapTooltip
               left={hoverInfo.x}
               top={hoverInfo.y}

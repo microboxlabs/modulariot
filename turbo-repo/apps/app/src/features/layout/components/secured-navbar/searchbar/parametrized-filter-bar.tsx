@@ -190,8 +190,14 @@ export default function ParametrizedFilterBar({
           );
         }
         if (f.type === "date_range") {
+          const fecha = navegation_params.find(
+            (p) => p.param.key === f.key
+          )?.fecha;
           return (
             <DateFilterBadge
+              conHora={fecha?.conHora}
+              rangos={fecha?.rangos}
+              maxDias={fecha?.maxDias}
               key={f.key}
               filter={f}
               from={searchParams.get(`${f.key}_from`) ?? undefined}

@@ -7933,7 +7933,10 @@
       "filterByPlaceholder": "Filtrar por {label}…",
       "clearFilters": "Limpiar",
       "applyFilters": "Aplicar filtros",
-      "dateRangeLabel": "Rango de fechas"
+      "dateRangeLabel": "Rango de fechas",
+      "maxRange": "Hasta {days} días",
+      "last24Hours": "Últimas 24 horas",
+      "last3Days": "Últimos 3 días"
     },
     "dashlets": {
       "chart_v2": {
@@ -9201,7 +9204,8 @@
     },
     "notch": {
       "label": "Vistas del mapa",
-      "places": "Lugares de interés"
+      "places": "Lugares de interés",
+      "historic": "Histórico"
     },
     "places": {
       "title": "Lugares de interés",
@@ -9243,7 +9247,42 @@
       "vehiculos": "Vehículos",
       "geocercas": "Geocercas",
       "trayectos": "Trayectos"
-    }
+    },
+    "historic": {
+      "title": "Histórico del vehículo",
+      "signals": "señales",
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "playback_speed": "Velocidad de reproducción",
+      "no_signal": "Sin señal",
+      "symptoms": "Síntomas",
+      "layout": "Ubicación de la línea de tiempo",
+      "layout_flotante": "Flotante",
+      "layout_ancho": "A todo el ancho sobre el mapa",
+      "layout_acoplada": "Debajo del mapa",
+      "filter_hint": "Filtra por patente y rango de tiempo en la barra de filtros para buscar",
+      "moving": "En movimiento",
+      "stopped": "Detenido",
+      "state": "Estado",
+      "at_cursor": "Bajo el cursor",
+      "at_playhead": "Reproducción",
+      "follow_truck": "Seguir camión",
+      "condition": "Condición",
+      "case_start": "Inicio",
+      "case_end": "Fin",
+      "case_open": "Sigue abierto",
+      "case_duration": "Duración",
+      "driver": "Conductor",
+      "case_treated": "Tratado",
+      "cases": "casos",
+      "yes": "Sí",
+      "no": "No",
+      "follow_paused": "En pausa porque moviste el mapa; dale play para volver a seguirlo",
+      "breadcrumb": "Histórico de señales"
+    },
+    "load_in_historic": "Cargar en histórico",
+    "copy_plate": "Copiar patente",
+    "plate_copied": "Patente copiada"
   },
   "release": {
     "other_versions": "Otras versiones",

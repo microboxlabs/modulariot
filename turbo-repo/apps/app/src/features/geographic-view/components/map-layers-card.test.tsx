@@ -68,6 +68,7 @@ describe("map layers card", () => {
   it("offers only the layers each view draws", () => {
     expect(capasDeVista(null)).toEqual(["vehiculos", "geocercas"]);
     expect(capasDeVista("places")).toEqual(["geocercas", "trayectos"]);
+    expect(capasDeVista("historic")).toEqual(["geocercas"]);
     // sin places:view no hay geocercas que apagar
     expect(capasDeVista(null, false)).toEqual(["vehiculos"]);
   });

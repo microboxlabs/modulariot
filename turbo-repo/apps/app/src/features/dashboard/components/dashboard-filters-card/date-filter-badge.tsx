@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { HiCalendar, HiChevronDown, HiXMark } from "react-icons/hi2";
-import TimeRangePicker from "../dashboard-filter-bar/time-range-picker";
+import TimeRangePicker, {
+  type QuickRangeDef,
+} from "../dashboard-filter-bar/time-range-picker";
 import type { DashboardFilterParam } from "../../types/dashboard.types";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { BADGE_ACTIVE, BADGE_IDLE } from "./badge-styles";
@@ -15,9 +17,25 @@ interface DateFilterBadgeProps {
   onChange: (from: string, to: string) => void;
   onClear: () => void;
   dictionary: I18nRecord;
+  /** Con hora: elige y muestra fecha y hora, no solo días. */
+  conHora?: boolean;
+  /** Rangos rápidos propios en vez de los de días. */
+  rangos?: QuickRangeDef[];
+  /** El rango más largo que se puede elegir, en días. */
+  maxDias?: number;
 }
 
-export function DateFilterBadge({ filter, from, to, onChange, onClear, dictionary }: Readonly<DateFilterBadgeProps>) {
+export function DateFilterBadge({
+  filter,
+  from,
+  to,
+  onChange,
+  onClear,
+  dictionary,
+  conHora = false,
+  rangos,
+  maxDias,
+}: Readonly<DateFilterBadgeProps>) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [localFrom, setLocalFrom] = useState(from);
   const [localTo, setLocalTo] = useState(to);
@@ -32,7 +50,7 @@ export function DateFilterBadge({ filter, from, to, onChange, onClear, dictionar
   const displayText = hasValue
     ? [localFrom, localTo]
         .filter((v): v is string => Boolean(v))
-        .map(dayPart)
+        .map((v) => (conHora ? v.slice(0, 16) : dayPart(v)))
         .join(" – ")
     : null;
 
@@ -75,8 +93,9 @@ export function DateFilterBadge({ filter, from, to, onChange, onClear, dictionar
       >
         <TimeRangePicker
           dictionary={dictionary}
-          mode="date"
-          ranges="date"
+          mode={conHora ? "datetime" : "date"}
+          ranges={rangos ?? "date"}
+          maxRangeDays={maxDias}
           fullWidth
           from={localFrom}
           to={localTo}

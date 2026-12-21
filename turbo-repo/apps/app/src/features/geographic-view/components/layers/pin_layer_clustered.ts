@@ -20,7 +20,7 @@ import {
 
 // This is for defining what is more important and what should be shown when clustered
 // The highest the index, the more important the condition is
-const icon_definition = {
+export const icon_definition = {
   remission: {
     x: 0,
     y: 0,
@@ -102,6 +102,24 @@ interface ClusterFeature {
     coordinates: [number, number];
   };
 }
+
+/** El ícono de la condición de un síntoma en el atlas ("" sin síntoma). */
+export function conditionAtlasIcon(condition: number | undefined): string {
+  switch (condition) {
+    case 1:
+      return "observation";
+    case 2:
+      return "compromissed";
+    case 3:
+      return "critical_condition";
+    case 4:
+      return "code_black";
+    default:
+      return "";
+  }
+}
+
+export { conditions_atlas };
 
 export class PinLayer extends CompositeLayer<any> {
   static readonly layerName = "ClusteredPinLayer";
@@ -301,20 +319,8 @@ export class PinLayer extends CompositeLayer<any> {
       new IconLayer({
         id: "IconLayer-pin",
         data: clusters,
-        getIcon: (d: ClusterFeature) => {
-          switch (d.properties.symptoms_condition) {
-            case 1:
-              return "observation";
-            case 2:
-              return "compromissed";
-            case 3:
-              return "critical_condition";
-            case 4:
-              return "code_black";
-            default:
-              return "";
-          }
-        },
+        getIcon: (d: ClusterFeature) =>
+          conditionAtlasIcon(d.properties.symptoms_condition),
         getPosition: (d: ClusterFeature) => d.geometry.coordinates,
         getPixelOffset: (d: ClusterFeature, info: { index: number }) => {
           const size = getIconSize(

@@ -330,6 +330,7 @@ export default function SymptomsCardList({
   error,
   onEndReached,
   emptyLabel,
+  emptyContent,
 }: Readonly<{
   dict: I18nRecord;
   rows: readonly TableItemType[];
@@ -338,6 +339,8 @@ export default function SymptomsCardList({
   error?: string | null;
   onEndReached: () => void;
   emptyLabel: string;
+  /** What shows instead of the label when the fleet is quiet. */
+  emptyContent?: ReactNode;
 }>) {
   // The page scrolls, not the list: the line is watched in the viewport.
   const viewport = useRef<HTMLElement>(null);
@@ -350,13 +353,16 @@ export default function SymptomsCardList({
     rows.length
   );
 
-  let message: string | null = null;
+  let message: ReactNode = null;
   if (error) message = tr("common.table.error", dict, { message: error });
-  else if (!loading && rows.length === 0) message = emptyLabel;
+  else if (!loading && rows.length === 0) message = emptyContent ?? emptyLabel;
 
   return (
-    <div className="flex flex-col">
-      {message ? (
+    <div className="flex flex-1 flex-col">
+      {message && typeof message !== "string" ? (
+        // An illustration fills the space left, and centers in it.
+        message
+      ) : message ? (
         <p
           role={error ? "alert" : undefined}
           className={twMerge(

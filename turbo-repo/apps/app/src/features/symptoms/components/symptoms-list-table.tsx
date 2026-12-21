@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { Badge } from "flowbite-react";
 import { FaChevronRight } from "react-icons/fa6";
@@ -274,6 +274,7 @@ export default function SymptomsListTable({
   symptomNames,
   icuCode,
   emptyLabel,
+  emptyContent,
 }: Readonly<{
   /** The whole dictionary. */
   dict: I18nRecord;
@@ -289,6 +290,8 @@ export default function SymptomsListTable({
   /** The condition filter in effect. */
   icuCode: string;
   emptyLabel: string;
+  /** What shows instead of the label when the fleet is quiet. */
+  emptyContent?: ReactNode;
 }>) {
   const columns = useMemo(
     () => symptomTableColumns(dict, symptomNames, icuCode),
@@ -302,6 +305,7 @@ export default function SymptomsListTable({
       rowKey={(row) => row.id}
       dictionary={dict}
       emptyLabel={emptyLabel}
+      emptyContent={emptyContent}
       loading={loading}
       loadingMore={loadingMore}
       error={error}

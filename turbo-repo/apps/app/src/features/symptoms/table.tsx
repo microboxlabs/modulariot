@@ -39,8 +39,15 @@ import { HeaderBreadcrumbAddon } from "@/features/layout/components/unified-head
 import { slaBadge } from "./components/table-item";
 import { byCondition } from "./model/symptom-order";
 import { FleetTripCount } from "./cards";
+import EmptyTable from "./components/empty-table";
 import ConditionPills from "./components/condition-pills";
 import { useSymptomCounts } from "@/features/common/providers/client-api.provider";
+
+/** Whether the filters narrow the list; the operator's always has a choice. */
+function isFiltered(filters: TableFilters): boolean {
+  const options = { ...filters.options, operator: [] };
+  return isFiltering({ ...filters, options });
+}
 
 /** Why the list has no cases: what the filters explain, or a quiet fleet. */
 function emptyLabelOf(
@@ -53,10 +60,7 @@ function emptyLabelOf(
     return tr("symptoms.treated_needs_dates", dict);
   }
   // The operator filter always has a choice, so it explains nothing.
-  const options = { ...filters.options, operator: [] };
-  if (isFiltering({ ...filters, options })) {
-    return tr("common.table.noMatches", dict);
-  }
+  if (isFiltered(filters)) return tr("common.table.noMatches", dict);
   return `${tr("symptoms.no_active_conditions", dict)}. ${tr("symptoms.normal_operation", dict)}`;
 }
 
@@ -172,6 +176,11 @@ export default function SymptomsTable({
   const historic = Boolean(date_from && date_to);
 
   const emptyLabel = emptyLabelOf(query, filters, dict);
+  // A quiet fleet, with nothing filtered, gets the page's animation.
+  const quiet =
+    !isFiltered(filters) &&
+    !(query.treatment === "treated" && !query.date_range.from);
+  const emptyContent = quiet ? <EmptyTable dict={dict} /> : undefined;
 
   if (view === "table") {
     return (
@@ -190,6 +199,7 @@ export default function SymptomsTable({
             symptomNames={symptomNames}
             icuCode={query.icu_code}
             emptyLabel={emptyLabel}
+            emptyContent={emptyContent}
           />
         </div>
       </div>
@@ -198,7 +208,7 @@ export default function SymptomsTable({
 
   return (
     // The cards scroll with the page, their filters stuck to its top.
-    <div className="flex w-full flex-col gap-2 px-5 pb-4">
+    <div className="flex w-full flex-1 flex-col gap-2 px-5 pb-4">
       {/* Live or not, in the main header beside the page's name. */}
       <HeaderBreadcrumbAddon>
         <div className="flex items-center gap-2">
@@ -267,6 +277,7 @@ export default function SymptomsTable({
         error={list.error?.message}
         onEndReached={list.loadMore}
         emptyLabel={emptyLabel}
+        emptyContent={emptyContent}
       />
     </div>
   );

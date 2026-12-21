@@ -48,7 +48,7 @@ export default function ClientSymptoms({
     <PastList dict={dict} />
   ) : (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-screen-2xl flex-col">
+      <div className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col">
         <SymptomsTitle dict={dict} />
         <SymptomsTable dict={dict} view="cards" />
       </div>

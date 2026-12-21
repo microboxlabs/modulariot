@@ -2,10 +2,7 @@
 
 import type { SymptomsView } from "./model/symptoms-version";
 import { HiOutlineClipboardDocumentList } from "react-icons/hi2";
-import { useState } from "react";
-import SymptomsCards from "./cards";
 import SymptomsTable from "./table";
-import PastHeading from "./past-list";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import HeaderIconTile from "@/features/common/components/header-icon-tile";
@@ -32,42 +29,20 @@ function SymptomsTitle({ dict }: Readonly<{ dict: I18nRecord }>) {
 
 /**
  * The symptoms page, in the deployment's view (`SYMPTOMS_PAST_LIST`): the
- * table is the page as it was, its cards and its paged list; anything else is
- * the cards, which scroll the whole page from the edge of the screen.
+ * cases in a table, or as cards. Both are one page: the title over the
+ * filters, which stay on top as the whole page scrolls from the edge of the
+ * screen.
  */
 export default function ClientSymptoms({
   dict,
   view,
 }: Readonly<{ dict: I18nRecord; view: SymptomsView }>) {
-  return view === "table" ? (
-    <PastList dict={dict} />
-  ) : (
+  return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-screen-2xl flex-col">
         <SymptomsTitle dict={dict} />
-        <SymptomsTable dict={dict} view="cards" />
+        <SymptomsTable dict={dict} view={view} />
       </div>
-    </div>
-  );
-}
-
-/** The page as it was: the cards, which the list's button folds away. */
-function PastList({ dict }: Readonly<{ dict: I18nRecord }>) {
-  const [showCards, setShowCards] = useState(true);
-  return (
-    <div className="mx-auto flex h-full w-full max-w-screen-2xl flex-col gap-0 overflow-visible">
-      <SymptomsCards showCards={showCards} dict={dict} withTitle />
-      <SymptomsTable
-        dict={dict}
-        view="table"
-        heading={
-          <PastHeading
-            setShowCards={setShowCards}
-            showCards={showCards}
-            dict={dict}
-          />
-        }
-      />
     </div>
   );
 }

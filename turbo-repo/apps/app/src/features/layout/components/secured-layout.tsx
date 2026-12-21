@@ -17,7 +17,6 @@ import { KioskShell } from "./kiosk-shell";
 import { NoOrganizationGate } from "@/features/settings-admin/team/no-organization-gate";
 import { getDomainBranding } from "@/features/branding/domain-branding.service";
 import { isEcmConfigured } from "@/features/common/providers/alfresco-api/ecm-config";
-import { symptomsView } from "@/features/symptoms/model/symptoms-version";
 import { SectionFilterBar } from "./secured-navbar/section-filter-bar-controller";
 import { ScopedCallSessionProvider } from "@/features/symptoms/components/map-view/prototype/call-center/call-session";
 import IncomingWhatsAppCalls from "@/features/symptoms/components/map-view/prototype/call-center/incoming-whatsapp-calls";
@@ -81,10 +80,7 @@ export default async function SecuredLayout({
                 />
                 <div className="flex flex-col w-full h-full min-h-0 min-w-0">
                   <div className="bg-white dark:bg-gray-800/50">
-                    <SectionFilterBar
-                      dict={dictionary}
-                      symptomsHavePanel={symptomsView() === "cards"}
-                    />
+                    <SectionFilterBar dict={dictionary} symptomsHavePanel />
                   </div>
                   <LayoutContent dict={dictionary as I18nRecord}>
                     {/* With Alfresco, users outside every organization still use

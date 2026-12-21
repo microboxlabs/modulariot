@@ -1,0 +1,42 @@
+# 🔔 Release Notes v1.32.26 — ModularIoT
+
+### Fecha: 21/12/2026
+
+**Objetivo**: Esta versión extiende el alcance de Coordinador con una integración de expediciones hacia el Modulith y prepara una corrección en el acceso de activos de Alerce. El alcance combina el milestone privado Release 1.32.26 con el milestone OSS MIOT-0.6.26.
+
+## 🔧 Integraciones
+
+- **🔌 Integración del evento 5.11 con el Modulith**
+  - **Scope**: Cuando `alerce.executor=modulith`, el proceso 5.11 se encola como `delivery.expedition_delivered`, con un `integration_event_dispatch` por expedición en la posición de `alerce_delivery` dentro de la cadena.
+  - **Conexión**: Un binding del Modulith transforma el evento al payload requerido por `enviaOrden`, reemplazando el job `alerce_delivery`.
+
+## 🐛 Correcciones
+
+- **🐛 Exclusión de camiones suspendidos por sincronización**
+  - **Impacto**: Los camiones suspendidos operacionalmente en Alerce podían desactivarse en `public.asset_client_map` y dejar de estar disponibles para el cliente, aunque siguieran transmitiendo.
+  - **Solución**: La migración V1.69.0 de `ams.fn_sync_rd_trucks` cambia la evaluación de actividad a `status <> 'DEACTIVATED'`; así, solo el estado de baja desactiva el mapeo del cliente. Este cambio está preparado dentro del alcance de la integración OSS MIOT-0.6.26.
+
+## 📊 Beneficios
+
+- Mantiene activos operativos disponibles aunque estén suspendidos temporalmente en Alerce.
+- Evita desactivar el vínculo entre el cliente y camiones que continúan transmitiendo.
+- Desacopla el despacho 5.11 del job `alerce_delivery` mediante eventos por expedición.
+- Permite que el Modulith genere el payload requerido por `enviaOrden`.
+- Conserva la cadena pendiente cuando `fn_status_alerce` no responde, para su tratamiento por el reconciliador.
+- Evita envíos adicionales cuando el servicio ya está informado como liquidado.
+
+## 🧾 Versiones del stack
+
+- Stack: `miot-stack@v0.6.26`
+- Aplicación: `app@v0.6.26` — actualizado
+- Documentación: `docs@v0.6.25` — sin cambios
+- Web: `web@v0.6.25` — sin cambios
+- Modulith: `modulith@v0.5.63` — actualizado
+- Harness: `harness@v0.1.17` — sin cambios
+- Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el asset de release `stack-manifest.json`.
+
+## 📌 Conclusión
+
+La versión 1.32.26 incorpora una integración más directa entre Coordinador y el Modulith para las expediciones y mejora el tratamiento de los estados operativos de Alerce.
+
+En conjunto, estos cambios refuerzan la coherencia de los despachos y la continuidad de los activos visibles, con una preparación OSS alineada al milestone MIOT-0.6.26.

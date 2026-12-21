@@ -14,6 +14,12 @@ export type Option = {
   activated: boolean;
 };
 
+function optionsAnimationClass(expanded: boolean, animar: boolean): string {
+  if (expanded) return "animate-show pointer-events-auto";
+  if (animar) return "animate-hide-width pointer-events-none";
+  return "pointer-events-none max-w-0 overflow-hidden opacity-0";
+}
+
 export default function FilterComponent({
   icon,
   options,
@@ -30,9 +36,9 @@ export default function FilterComponent({
   const [expanded, set_expanded] = useState(false);
   // la animación de cierre solo corresponde a cerrar un filtro abierto: al
   // montar, el filtro nace ya cerrado, sin abrirse y cerrarse
-  const [animar, set_animar] = useState(false);
+  const [animar, setAnimar] = useState(false);
   useEffect(() => {
-    if (expanded) set_animar(true);
+    if (expanded) setAnimar(true);
   }, [expanded]);
 
   const activatedCount = options.filter((option) => option.activated).length;
@@ -83,13 +89,10 @@ export default function FilterComponent({
         </div>
       </div>
       <div
-        className={`h-10 transition-all duration-300 ease-in-out !flex justify-center items-center flex-row gap-2 w-fit ${
-          expanded
-            ? "animate-show pointer-events-auto"
-            : animar
-              ? "animate-hide-width pointer-events-none"
-              : "pointer-events-none max-w-0 overflow-hidden opacity-0"
-        }  `}
+        className={`h-10 transition-all duration-300 ease-in-out !flex justify-center items-center flex-row gap-2 w-fit ${optionsAnimationClass(
+          expanded,
+          animar
+        )}  `}
       >
         {options.map((option, index) => (
           <div

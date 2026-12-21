@@ -252,12 +252,14 @@ export default function PlatformPageContent({
         onAssignDone={assignMinutesDone}
       />
     ),
-    sharing: <DataSharingSection dict={sharingDict} lang={lang} />,
+    sharing: (
+      <DataSharingSection dict={sharingDict} rootDict={rootDict} lang={lang} />
+    ),
     templates: (
       <MailTemplateEditor scope="platform" dict={templatesDict} lang={lang} />
     ),
     plan: <HarnessPlanSection dict={planDict} />,
-    usage: <ModelUsageCard dict={usageDict} lang={lang} />,
+    usage: <ModelUsageCard dict={usageDict} rootDict={rootDict} lang={lang} />,
   };
 
   return (

@@ -166,7 +166,7 @@ function HeaderMenu({
           // own box, which would cut off a menu taller than its rows.
           <div
             ref={menu}
-            className="pointer-events-none fixed z-50"
+            className="pointer-events-none fixed z-[900]"
             style={place.over}
           >
             <div

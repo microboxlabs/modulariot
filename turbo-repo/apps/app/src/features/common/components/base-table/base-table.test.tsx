@@ -508,3 +508,36 @@ describe("BaseTable without its box", () => {
     expect(container.firstElementChild?.className).not.toContain("border");
   });
 });
+
+describe("BaseTable sections", () => {
+  const sectioned = (stickyFirstColumn = false) =>
+    render(
+      <BaseTable
+        label="Cargas"
+        columns={columns}
+        rows={cargo}
+        rowKey={(c) => c.id}
+        dictionary={es as never}
+        groups={{ of: (c) => c.status, label: (status) => `— ${status}` }}
+        stickyFirstColumn={stickyFirstColumn}
+      />
+    );
+
+  it("opens each run of rows with its section's heading, once", () => {
+    sectioned();
+    expect(screen.getAllByText("— Pendiente")).toHaveLength(1);
+    expect(screen.getAllByText("— Entregada")).toHaveLength(1);
+    const headings = screen.getAllByRole("rowheader");
+    expect(headings.map((h) => h.textContent)).toEqual([
+      "— Pendiente",
+      "— Entregada",
+    ]);
+  });
+
+  it("holds the first column on the left, with a line after it", () => {
+    sectioned(true);
+    const header = screen.getByRole("columnheader", { name: "Nombre" });
+    expect(header.className).toContain("sticky");
+    expect(header.className).toContain("border-r");
+  });
+});

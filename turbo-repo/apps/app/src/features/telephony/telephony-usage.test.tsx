@@ -71,7 +71,7 @@ beforeEach(() => {
 
 describe("telephony month's usage", () => {
   it("shows minutes against the plan's quota, calls, charge and destinations", () => {
-    render(<TelephonyUsage orgSlug="org" lang="es" d={d} />);
+    render(<TelephonyUsage orgSlug="org" lang="es" d={d} rootDict={{}} />);
     expect(screen.getByText("/ 100 minutos")).toBeInTheDocument();
     expect(screen.getByText(/minutos del plan/)).toBeInTheDocument();
     expect(screen.getAllByText("20")).toHaveLength(2);
@@ -82,14 +82,14 @@ describe("telephony month's usage", () => {
   });
 
   it("warns when the minutes are used up this month under an applied plan", () => {
-    render(<TelephonyUsage orgSlug="org" lang="es" d={d} />);
+    render(<TelephonyUsage orgSlug="org" lang="es" d={d} rootDict={{}} />);
     expect(screen.getByText(d.quotaExhausted)).toBeInTheDocument();
     expect(screen.queryByText(d.notEnforced)).not.toBeInTheDocument();
   });
 
   it("says the minutes are not applied when the plan is off", () => {
     state.data!.plan.enforced = false;
-    render(<TelephonyUsage orgSlug="org" lang="es" d={d} />);
+    render(<TelephonyUsage orgSlug="org" lang="es" d={d} rootDict={{}} />);
     expect(screen.getByText(d.notEnforced)).toBeInTheDocument();
     expect(screen.queryByText(d.quotaExhausted)).not.toBeInTheDocument();
   });
@@ -97,13 +97,13 @@ describe("telephony month's usage", () => {
   it("tells a non-owner they cannot see it", () => {
     state.data = null;
     state.error = { status: 403 };
-    render(<TelephonyUsage orgSlug="org" lang="es" d={d} />);
+    render(<TelephonyUsage orgSlug="org" lang="es" d={d} rootDict={{}} />);
     expect(screen.getByText(d.forbidden)).toBeInTheDocument();
   });
 
   it.each([403, 500])("hides cached usage after a %s error", (status) => {
     state.error = { status };
-    render(<TelephonyUsage orgSlug="org" lang="es" d={d} />);
+    render(<TelephonyUsage orgSlug="org" lang="es" d={d} rootDict={{}} />);
     expect(
       screen.getByText(status === 403 ? d.forbidden : d.loadError)
     ).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("telephony month's usage", () => {
 
   it("hides the previous month's cached usage while the selected month loads", () => {
     state.isLoading = true;
-    render(<TelephonyUsage orgSlug="org" lang="es" d={d} />);
+    render(<TelephonyUsage orgSlug="org" lang="es" d={d} rootDict={{}} />);
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.queryByText("/ 100 minutos")).not.toBeInTheDocument();
   });
@@ -127,14 +127,20 @@ describe("telephony month's usage", () => {
 
   it("says Microsoft bills the organization's Teams Phone calls", () => {
     render(
-      <TelephonyUsage orgSlug="org" lang="es" d={d} ownLine="TEAMS_PHONE" />
+      <TelephonyUsage
+        orgSlug="org"
+        lang="es"
+        d={d}
+        rootDict={{}}
+        ownLine="TEAMS_PHONE"
+      />
     );
     expect(screen.getByText(d.ownTeams)).toBeInTheDocument();
     expect(screen.queryByText(d.ownTelnyx)).not.toBeInTheDocument();
   });
 
   it("has no own-line notice on the platform line", () => {
-    render(<TelephonyUsage orgSlug="org" lang="es" d={d} />);
+    render(<TelephonyUsage orgSlug="org" lang="es" d={d} rootDict={{}} />);
     expect(screen.queryByText(d.ownTeams)).not.toBeInTheDocument();
     expect(screen.queryByText(d.ownTelnyx)).not.toBeInTheDocument();
   });

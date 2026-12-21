@@ -2,18 +2,24 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Alert, Button, Spinner } from "flowbite-react";
 import {
+  HiOutlineKey,
+  HiOutlineMail,
+  HiOutlineShieldCheck,
   HiOutlineTemplate,
   HiOutlineUserGroup,
+  HiOutlineUsers,
   HiUserAdd,
 } from "react-icons/hi";
 import SettingsPageShell from "@/features/common/components/settings-page-shell";
 import ConfirmationModal from "@/features/common/components/confirmation-modal/confirmation-modal";
 import FormModal from "@/features/common/components/form-modal/form-modal";
-import { TabButtons } from "@/features/common/components/tab-buttons/tab-buttons";
+import SectionMenu, {
+  type SectionMenuEntry,
+} from "@/features/common/components/section-menu";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { InviteLinks, type InviteLink } from "./invite-links";
@@ -183,7 +189,54 @@ export default function TeamPageContent({
   const roles = rolesCatalog?.roles ?? NO_ROLES;
 
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [tab, setTab] = useState<Tab>(() => tabOf(searchParams.get("tab")));
+  // The section goes in the URL, as the links to it (?tab=keys) write it.
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    const query = new URLSearchParams(searchParams.toString());
+    if (next === "members") query.delete("tab");
+    else query.set("tab", next);
+    const qs = query.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  const sections: SectionMenuEntry<Tab>[] = [
+    {
+      id: "members",
+      label: tr("tabMembers", d),
+      description: tr("tabMembersHelp", d),
+      icon: HiOutlineUsers,
+    },
+    {
+      id: "invitations",
+      label: tr("tabInvitations", d),
+      description: tr("tabInvitationsHelp", d),
+      icon: HiOutlineMail,
+    },
+    {
+      id: "teams",
+      label: tr("tabTeams", d),
+      description: tr("tabTeamsHelp", d),
+      icon: HiOutlineUserGroup,
+    },
+    ...(canManageKeys
+      ? [
+          {
+            id: "keys" as const,
+            label: tr("tabKeys", d),
+            description: tr("tabKeysHelp", d),
+            icon: HiOutlineKey,
+          },
+        ]
+      : []),
+    {
+      id: "roles",
+      label: tr("tabRoles", d),
+      description: tr("tabRolesHelp", d),
+      icon: HiOutlineShieldCheck,
+    },
+  ];
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -311,93 +364,86 @@ export default function TeamPageContent({
         </div>
       }
     >
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pb-4">
-        <TabButtons<Tab>
-          pill
-          className="max-w-2xl"
-          activeTab={tab}
-          onTabChange={setTab}
-          tabs={[
-            { id: "members", label: tr("tabMembers", d) },
-            { id: "invitations", label: tr("tabInvitations", d) },
-            { id: "teams", label: tr("tabTeams", d) },
-            ...(canManageKeys
-              ? [{ id: "keys" as const, label: tr("tabKeys", d) }]
-              : []),
-            { id: "roles", label: tr("tabRoles", d) },
-          ]}
+      {/* Below md the menu and the section stack and scroll together; from md only the section scrolls. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 max-md:overflow-y-auto md:grid-cols-[320px_1fr]">
+        <SectionMenu
+          title={tr("menuTitle", d)}
+          sections={sections}
+          selected={tab}
+          onSelect={selectTab}
         />
+        <div className="-m-1 flex min-h-0 min-w-0 flex-col gap-4 p-1 pb-4 md:overflow-y-auto">
+          {error && (
+            <Alert color="gray" onDismiss={() => setError(null)}>
+              {error}
+            </Alert>
+          )}
+          {(team.error || catalogError || accessError) && (
+            <Alert color="gray">{tr("loadFailed", d)}</Alert>
+          )}
+          {(team.isLoading || accessLoading) && !accessError && (
+            <Spinner className="mx-auto" />
+          )}
 
-        {error && (
-          <Alert color="gray" onDismiss={() => setError(null)}>
-            {error}
-          </Alert>
-        )}
-        {(team.error || catalogError || accessError) && (
-          <Alert color="gray">{tr("loadFailed", d)}</Alert>
-        )}
-        {(team.isLoading || accessLoading) && !accessError && (
-          <Spinner className="mx-auto" />
-        )}
-
-        {tab === "members" && team.data && (
-          <TeamMembersTab
-            members={shownMembers}
-            total={members.length}
-            roles={roles}
-            me={session?.user?.email ?? undefined}
-            allowed={allowed}
-            lang={lang}
-            d={d}
-            onBaseRole={onBaseRole}
-            onRemove={(member) => setConfirm({ kind: "remove", member })}
-            rootDict={rootDict}
-          />
-        )}
-        {tab === "invitations" && (
-          <TeamInvitationsTab
-            invitations={invitationList}
-            roles={roles}
-            canInvite={canInvite}
-            lang={lang}
-            d={d}
-            onResend={onResend}
-            onRevoke={(invitation) =>
-              setConfirm({ kind: "revoke", invitation })
-            }
-            rootDict={rootDict}
-          />
-        )}
-        {tab === "teams" && (
-          <TeamTeamsTab
-            members={members}
-            roles={roles}
-            allowed={teamsAllowed}
-            lang={lang}
-            d={d}
-            rootDict={rootDict}
-          />
-        )}
-        {tab === "keys" && canManageKeys && (
-          <TeamKeysTab roles={roles} lang={lang} d={d} rootDict={rootDict} />
-        )}
-        {tab === "roles" && rolesCatalog && (
-          <TeamRolesTab
-            catalog={rolesCatalog}
-            query={permissionQuery}
-            canManageRoles={
-              !!catalog &&
-              !accessError &&
-              !accessLoading &&
-              canManageCustomRoles(access) &&
-              roleManagement?.canManage === true
-            }
-            can={can}
-            lang={lang}
-            d={d}
-            rootDict={rootDict}
-          />
-        )}
+          {tab === "members" && team.data && (
+            <TeamMembersTab
+              members={shownMembers}
+              total={members.length}
+              roles={roles}
+              me={session?.user?.email ?? undefined}
+              allowed={allowed}
+              lang={lang}
+              d={d}
+              onBaseRole={onBaseRole}
+              onRemove={(member) => setConfirm({ kind: "remove", member })}
+              rootDict={rootDict}
+            />
+          )}
+          {tab === "invitations" && (
+            <TeamInvitationsTab
+              invitations={invitationList}
+              roles={roles}
+              canInvite={canInvite}
+              lang={lang}
+              d={d}
+              onResend={onResend}
+              onRevoke={(invitation) =>
+                setConfirm({ kind: "revoke", invitation })
+              }
+              rootDict={rootDict}
+            />
+          )}
+          {tab === "teams" && (
+            <TeamTeamsTab
+              members={members}
+              roles={roles}
+              allowed={teamsAllowed}
+              lang={lang}
+              d={d}
+              rootDict={rootDict}
+            />
+          )}
+          {tab === "keys" && canManageKeys && (
+            <TeamKeysTab roles={roles} lang={lang} d={d} rootDict={rootDict} />
+          )}
+          {tab === "roles" && rolesCatalog && (
+            <TeamRolesTab
+              catalog={rolesCatalog}
+              query={permissionQuery}
+              canManageRoles={
+                !!catalog &&
+                !accessError &&
+                !accessLoading &&
+                canManageCustomRoles(access) &&
+                roleManagement?.canManage === true
+              }
+              can={can}
+              lang={lang}
+              d={d}
+              rootDict={rootDict}
+            />
+          )}
+        </div>
       </div>
 
       <FormModal

@@ -464,6 +464,7 @@ export default function SymptomDetail({
                     findings={draftView?.findings}
                     readOnly={readOnly}
                     d={d}
+                    rootDict={rootDict}
                     onChange={update}
                     onConfigureResponse={setResponseIcu}
                   />

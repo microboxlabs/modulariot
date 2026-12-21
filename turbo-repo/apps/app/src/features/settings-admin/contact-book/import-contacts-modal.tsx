@@ -161,6 +161,7 @@ function DropZone({
 
 /** One row of the table: what the file says, and what the import makes of it. */
 interface PreviewRow {
+  readonly line: number;
   readonly values: ImportRow["values"];
   readonly status?: ImportRowStatus;
 }
@@ -212,7 +213,7 @@ function RowsTable({
         label={tr("importPreviewLabel", d)}
         columns={columns}
         rows={rows}
-        rowKey={(row, index) => `${row.values.name ?? ""}-${index}`}
+        rowKey={(row) => String(row.line)}
         dictionary={rootDict}
         dense
       />
@@ -329,7 +330,10 @@ export default function ImportContactsModal({
               <RowsTable rows={rows} filterable d={d} rootDict={rootDict} />
             ) : (
               <RowsTable
-                rows={EXAMPLE_ROWS.map((values) => ({ values }))}
+                rows={EXAMPLE_ROWS.map((values, index) => ({
+                  line: index + 1,
+                  values,
+                }))}
                 d={d}
                 rootDict={rootDict}
               />

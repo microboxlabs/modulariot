@@ -122,6 +122,16 @@ const SummaryTooltip = memo(function SummaryTooltip({
 
   const hasPulseSelected = selectedPulse !== null;
   const sourceCounts = countPulseSources(selectedData);
+  const rowKeys = useMemo(
+    () =>
+      new Map(
+        selectedData.map((signal, index) => [
+          signal,
+          `${signal.timestamp}-${index}`,
+        ])
+      ),
+    [selectedData]
+  );
 
   return (
     <MapTooltip
@@ -160,7 +170,7 @@ const SummaryTooltip = memo(function SummaryTooltip({
               label={tr("signal_historic.selected_signals", dict)}
               columns={columns}
               rows={selectedData}
-              rowKey={(signal, index) => `${signal.timestamp}-${index}`}
+              rowKey={(signal) => rowKeys.get(signal) ?? signal.timestamp}
               dictionary={dict}
               dense
             />

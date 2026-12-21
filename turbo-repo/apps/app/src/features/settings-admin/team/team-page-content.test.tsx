@@ -119,6 +119,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useParams: () => ({ lang: "en" }),
+  usePathname: () => "/en/users/settings/team",
 }));
 vi.mock("@/features/common/components/Breadcrumb/Breadcrumb", () => ({
   Breadcrumb: () => null,
@@ -199,6 +200,10 @@ beforeEach(() => {
 const memberSearch = () =>
   screen.getByRole("searchbox", { name: "Search by member" });
 
+/** A section of the side menu: its button reads its name, then what it holds. */
+const section = (name: string) =>
+  screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
 describe("TeamPageContent members filters", () => {
   it("reports a root-access failure and hides management actions", () => {
     data.accessError = new Error("root access unavailable");
@@ -214,7 +219,7 @@ describe("TeamPageContent members filters", () => {
   it("keeps the read-only module matrix and reports a custom-role loading failure", async () => {
     data.catalogError = new Error("custom roles unavailable");
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Roles" }));
+    await userEvent.click(section("Roles"));
     expect(
       screen.getByText(en.pages.userSettings.team.loadFailed)
     ).toBeInTheDocument();
@@ -287,8 +292,8 @@ describe("TeamPageContent members filters", () => {
   it("keeps the bar's filters when switching tabs", async () => {
     renderPage();
     await pick("Team", "Night shift");
-    await userEvent.click(screen.getByRole("button", { name: "Teams" }));
-    await userEvent.click(screen.getByRole("button", { name: "Members" }));
+    await userEvent.click(section("Teams"));
+    await userEvent.click(section("Members"));
     expect(shownNames()).toEqual(["Member Alpha", "Member Gamma"]);
   });
 });
@@ -315,7 +320,7 @@ describe("TeamPageContent other tab searches", () => {
     "searches the %s tab from its headers alone",
     async (tab) => {
       renderPage();
-      await userEvent.click(screen.getByRole("button", { name: tab }));
+      await userEvent.click(section(tab));
       const boxes = screen.queryAllByRole("searchbox");
       expect(boxes.length).toBeGreaterThan(0);
       expect(boxes.some((box) => box.id.startsWith("team-"))).toBe(false);
@@ -324,7 +329,7 @@ describe("TeamPageContent other tab searches", () => {
 
   it("searches the Roles tab's permissions from the bar", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Roles" }));
+    await userEvent.click(section("Roles"));
     const box = screen
       .getAllByRole("searchbox")
       .find((element) => element.id === "team-permission-search");

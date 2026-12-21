@@ -3,7 +3,6 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
-import UserStateCounter from "./components/user-counter";
 import { useSearchParams, useRouter } from "next/navigation";
 import { tr, trDynamic } from "../i18n/tr.service";
 import {
@@ -222,13 +221,9 @@ export default function SymptomsTable({
           <FleetOnTrip dict={dict} />
         </div>
       </HeaderBreadcrumbAddon>
-      {/* Who of the operators is in, and who is treating a case. */}
-      <div className="flex justify-end">
-        <UserStateCounter dict={dict} />
-      </div>
       {/* Over the cases as they scroll by, the page's colour around it. Not
           on a phone, where it would cover half the screen. */}
-      <div className="z-20 -mx-1 flex flex-col gap-2 bg-white px-1 py-2 dark:bg-gray-900 md:sticky md:top-0">
+      <div className="z-20 -mx-1 flex flex-col gap-2 bg-white px-1 dark:bg-gray-900 md:sticky md:top-0">
         <SymptomsFilterPanel
           dict={dict}
           rows={rows}

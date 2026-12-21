@@ -51,17 +51,18 @@ describe("shared usage cards", () => {
     expect(screen.queryByText("never")).not.toBeInTheDocument();
   });
 
-  it("aligns number columns right and shows the empty text without rows", () => {
+  it("lists the rows and shows the empty text without rows", () => {
     const { rerender } = render(
       <UsageBreakdownCard
         icon={HiOutlinePhone}
         title="Por destino"
         empty="Nada"
-        columns={[{ label: "Destino" }, { label: "Minutos", align: "right" }]}
+        columns={[{ label: "Destino" }, { label: "Minutos" }]}
         rows={[{ key: "m", cells: ["Móvil", 12] }]}
+        dictionary={{}}
       />
     );
-    expect(screen.getByText("12")).toHaveClass("text-right");
+    expect(screen.getByText("12")).toBeInTheDocument();
     rerender(
       <UsageBreakdownCard
         icon={HiOutlinePhone}
@@ -69,6 +70,7 @@ describe("shared usage cards", () => {
         empty="Nada"
         columns={[{ label: "Destino" }]}
         rows={[]}
+        dictionary={{}}
       />
     );
     expect(screen.getByText("Nada")).toBeInTheDocument();

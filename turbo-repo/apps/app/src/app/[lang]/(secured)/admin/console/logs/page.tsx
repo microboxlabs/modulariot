@@ -49,7 +49,7 @@ export default async function LogManagementPage({ params }: ParamsWithLang) {
         </div>
         <div className="h-screen w-full overflow-auto max-w-screen-2xl mx-auto">
           <Suspense fallback={<LoadingConsole />}>
-            <AdminLogConsole />
+            <AdminLogConsole dictionary={dictionary as unknown as I18nRecord} />
           </Suspense>
 
           <div className="mt-8 p-4 bg-gray-50 rounded-lg text-sm text-gray-700">

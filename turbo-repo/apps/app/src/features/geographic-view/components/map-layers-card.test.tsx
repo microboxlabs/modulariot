@@ -67,7 +67,11 @@ describe("map layers card", () => {
 
   it("offers only the layers each view draws", () => {
     expect(capasDeVista(null)).toEqual(["vehiculos", "geocercas"]);
-    expect(capasDeVista("places")).toEqual(["geocercas", "trayectos"]);
+    expect(capasDeVista("places")).toEqual([
+      "vehiculos",
+      "geocercas",
+      "trayectos",
+    ]);
     // sin places:view no hay geocercas que apagar
     expect(capasDeVista(null, false)).toEqual(["vehiculos"]);
   });
@@ -136,9 +140,10 @@ describe("map layers card", () => {
       geocercasAntes
     );
     // no fade and no wait: the new pair is there on the same render
-    expect(botones()).toEqual(["geocercas", "trayectos"]);
+    expect(botones()).toEqual(["vehiculos", "geocercas", "trayectos"]);
     const boton = (name: string) => screen.getByRole("button", { name });
-    expect(boton("Geocercas")).toHaveClass("rounded-t-full");
+    expect(boton("Vehículos")).toHaveClass("rounded-t-full");
+    expect(boton("Geocercas")).toHaveClass("rounded-none");
     expect(boton("Trayectos")).toHaveClass("rounded-b-full");
   });
 });

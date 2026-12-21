@@ -3,6 +3,7 @@
 import type { SymptomsView } from "./model/symptoms-version";
 import { HiOutlineClipboardDocumentList } from "react-icons/hi2";
 import SymptomsTable from "./table";
+import UserStateCounter from "./components/user-counter";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import HeaderIconTile from "@/features/common/components/header-icon-tile";
@@ -15,13 +16,17 @@ function SymptomsTitle({ dict }: Readonly<{ dict: I18nRecord }>) {
   return (
     <div className="flex min-w-0 items-center gap-4 px-5 pt-4 pb-3">
       <HeaderIconTile icon={HiOutlineClipboardDocumentList} />
-      <div>
+      <div className="min-w-0 flex-1">
         <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
           {tr("symptoms.symptoms", dict)}
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">
           {tr("symptoms.list.description", dict)}
         </p>
+      </div>
+      {/* Who of the operators is in, and who is treating a case. */}
+      <div className="ml-auto shrink-0">
+        <UserStateCounter dict={dict} />
       </div>
     </div>
   );

@@ -2,6 +2,11 @@
 
 import { useState, useEffect, JSX } from "react";
 import { LogLevel, LogHandlerInfo } from "@/lib/logger";
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
+import type { I18nRecord } from "@/features/i18n/i18n.service.types";
+import { tr } from "@/features/i18n/tr.service";
 
 interface LogHandlerTreeNode {
   id: string;
@@ -12,6 +17,8 @@ interface LogHandlerTreeNode {
 
 interface AdminLogConsoleProps {
   className?: string;
+  /** The whole dictionary, for the handlers table's words. */
+  dictionary: I18nRecord;
 }
 
 const LOG_LEVELS: LogLevel[] = [
@@ -32,7 +39,64 @@ const LOG_LEVEL_COLORS = {
   fatal: "text-red-800 font-bold",
 };
 
-export function AdminLogConsole({ className = "" }: AdminLogConsoleProps) {
+/** The flat view's columns: every handler with its level, parent and children. */
+function handlerColumns(
+  dictionary: I18nRecord
+): BaseTableColumn<LogHandlerInfo>[] {
+  const word = (key: string) =>
+    tr(`pages.admin.logConsole.table.${key}`, dictionary);
+  return [
+    {
+      key: "id",
+      label: word("id"),
+      filter: "search",
+      value: (handler) => handler.id,
+      render: (handler) => <span className="font-mono">{handler.id}</span>,
+    },
+    {
+      key: "name",
+      label: word("name"),
+      filter: "search",
+      value: (handler) => handler.name,
+    },
+    {
+      key: "level",
+      label: word("level"),
+      filter: "options",
+      value: (handler) => handler.level.toUpperCase(),
+      render: (handler) => (
+        <span className={`font-mono ${LOG_LEVEL_COLORS[handler.level]}`}>
+          {handler.level.toUpperCase()}
+        </span>
+      ),
+    },
+    {
+      key: "parent",
+      label: word("parent"),
+      filter: "options",
+      value: (handler) => handler.parent || "-",
+    },
+    {
+      key: "children",
+      label: word("children"),
+      filter: "search",
+      value: (handler) =>
+        handler.children.length > 0 ? handler.children.join(", ") : "-",
+    },
+    {
+      key: "created",
+      label: word("created"),
+      filter: "date",
+      value: (handler) => new Date(handler.created).toISOString(),
+      render: (handler) => new Date(handler.created).toLocaleString(),
+    },
+  ];
+}
+
+export function AdminLogConsole({
+  className = "",
+  dictionary,
+}: Readonly<AdminLogConsoleProps>) {
   const [handlers, setHandlers] = useState<LogHandlerInfo[]>([]);
   const [tree, setTree] = useState<Record<string, LogHandlerTreeNode>>({});
   const [loading, setLoading] = useState(true);
@@ -245,62 +309,14 @@ export function AdminLogConsole({ className = "" }: AdminLogConsoleProps) {
           <h3 className="text-lg font-medium text-gray-900 mb-4">
             All Handlers (Flat View)
           </h3>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse border border-gray-200">
-              <thead>
-                <tr className="bg-gray-50">
-                  <th className="border border-gray-200 px-4 py-2 text-left">
-                    ID
-                  </th>
-                  <th className="border border-gray-200 px-4 py-2 text-left">
-                    Name
-                  </th>
-                  <th className="border border-gray-200 px-4 py-2 text-left">
-                    Level
-                  </th>
-                  <th className="border border-gray-200 px-4 py-2 text-left">
-                    Parent
-                  </th>
-                  <th className="border border-gray-200 px-4 py-2 text-left">
-                    Children
-                  </th>
-                  <th className="border border-gray-200 px-4 py-2 text-left">
-                    Created
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {handlers.map((handler) => (
-                  <tr key={handler.id} className="hover:bg-gray-50">
-                    <td className="border border-gray-200 px-4 py-2 font-mono text-sm">
-                      {handler.id}
-                    </td>
-                    <td className="border border-gray-200 px-4 py-2">
-                      {handler.name}
-                    </td>
-                    <td className="border border-gray-200 px-4 py-2">
-                      <span
-                        className={`font-mono text-sm ${LOG_LEVEL_COLORS[handler.level]}`}
-                      >
-                        {handler.level.toUpperCase()}
-                      </span>
-                    </td>
-                    <td className="border border-gray-200 px-4 py-2 text-sm text-gray-600">
-                      {handler.parent || "-"}
-                    </td>
-                    <td className="border border-gray-200 px-4 py-2 text-sm text-gray-600">
-                      {handler.children.length > 0
-                        ? handler.children.join(", ")
-                        : "-"}
-                    </td>
-                    <td className="border border-gray-200 px-4 py-2 text-sm text-gray-600">
-                      {new Date(handler.created).toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <BaseTable
+            label={tr("pages.admin.logConsole.table.label", dictionary)}
+            columns={handlerColumns(dictionary)}
+            rows={handlers}
+            rowKey={(handler) => handler.id}
+            dictionary={dictionary}
+            emptyLabel={tr("pages.admin.logConsole.table.empty", dictionary)}
+          />
         </div>
       </div>
     </div>

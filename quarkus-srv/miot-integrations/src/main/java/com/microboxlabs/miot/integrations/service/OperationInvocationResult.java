@@ -7,7 +7,11 @@ package com.microboxlabs.miot.integrations.service;
  * part (a validation list, a business rejection, a rate-limit notice) and only the caller
  * knows whether they mean "give up" or "try later".
  */
-public record OperationInvocationResult(int status, String body) {
+public record OperationInvocationResult(int status, String body, String loggableBody) {
+
+    public OperationInvocationResult(int status, String body) {
+        this(status, body, body);
+    }
 
     public boolean successful() {
         return status >= 200 && status < 300;
@@ -25,9 +29,12 @@ public record OperationInvocationResult(int status, String body) {
         return status >= 500 || status == 408 || status == 429;
     }
 
-    /** A short, log-safe description. The body is capped — it can be a whole HTML page. */
+    /**
+     * A short, log-safe description, from the body with the request's secrets masked. The body is capped — it can
+     * be a whole HTML page.
+     */
     public String summary() {
-        String text = body == null ? "" : body.strip();
+        String text = loggableBody == null ? "" : loggableBody.strip();
         if (text.isEmpty()) {
             return "HTTP " + status;
         }

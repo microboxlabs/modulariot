@@ -1,7 +1,7 @@
 "use client";
 
 import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   useMyTasks,
   useSearchTasks,
@@ -30,10 +30,24 @@ import {
 import { useViewPreference } from "../hooks/use-view-preference";
 import { useCompactViewPreference } from "../hooks/use-compact-view-preference";
 import { TableView } from "./views/table-view";
-import { transformBoardsToTableData } from "../utils/transform-data";
+import { boardTasks, taskRows } from "../hooks/use-task-pages";
 import { configureLocale } from "@/features/common/services/days.service";
 import { CompactKanbanViewSwitcher } from "@/features/common/components/view-switcher/compact-kanban-view-switcher";
 import ModalTooltip from "./modal-tooltip";
+
+function workflowColumns(workflow?: string): string[] {
+  if (!workflow) return [...SHIPPING_FINISHED_COORDINATOR_PROCESS_TASKS];
+  switch (workflow) {
+    case "shipping":
+      return [...SHIPPING_COORDINATOR_PROCESS_TASKS_V2];
+    case "delivery":
+      return [...DELIVERY_COORDINATOR_PROCESS_TASKS];
+    case "planning":
+      return [...PLANNING_COORDINATOR_PROCESS_TASKS];
+    default:
+      return [];
+  }
+}
 
 export default function PageContent({
   showFinishedTasks,
@@ -72,27 +86,11 @@ export default function PageContent({
   const pageSize = 100;
 
   configureLocale(lang);
-  let columns: string[] = [];
-  if (showWorkflowTasks) {
-    switch (showWorkflowTasks) {
-      case "shipping":
-        columns = [...SHIPPING_COORDINATOR_PROCESS_TASKS_V2];
-        break;
-      case "delivery":
-        columns = [...DELIVERY_COORDINATOR_PROCESS_TASKS];
-        break;
-      case "planning":
-        columns = [...PLANNING_COORDINATOR_PROCESS_TASKS];
-        break;
-    }
-  } else {
-    columns = [...SHIPPING_FINISHED_COORDINATOR_PROCESS_TASKS];
-  }
+  const columns = workflowColumns(showWorkflowTasks);
 
   const {
     data: myTasksData,
     error: myTasksError,
-    isLoading: _1,
   } = useMyTasks(
     [...columns],
     showFinishedTasks,
@@ -101,50 +99,34 @@ export default function PageContent({
     searchParams.toString()
   );
 
+  const search = showFinishedTasks ? null : searchParams.get("search");
   const {
     data: searchTasksData,
     error: searchTasksError,
-    isLoading: _2,
-  } = useSearchTasks(showFinishedTasks ? null : searchParams.get("search"));
+    isLoading: searching,
+  } = useSearchTasks(search);
+  const searchPages = searchTasksData ? [searchTasksData] : [];
 
   useEffect(() => {
-    if (searchTasksData) {
-      const newBoards = list.map((board) => ({
+    const response = search ? searchTasksData : myTasksData;
+    if (!response) return;
+    setList((current) =>
+      current.map((board) => ({
         ...board,
-        tasks: board.title2
-          ? [
-              ...(searchTasksData.data[board.title]?.tasks ?? []),
-              ...(searchTasksData.data[board.title2]?.tasks ?? []),
-              ...(board.title3
-                ? (searchTasksData.data[board.title3]?.tasks ?? [])
-                : []),
-            ]
-          : (searchTasksData.data[board.title]?.tasks ?? []),
-      }));
-      setList(newBoards);
-    } else if (myTasksData) {
-      const newBoards = list.map((board) => ({
-        ...board,
-        tasks: [
-          ...(myTasksData.data[board.title]?.tasks ?? []),
-          ...(board.title2
-            ? (myTasksData.data[board.title2]?.tasks ?? [])
-            : []),
-          ...(board.title3
-            ? (myTasksData.data[board.title3]?.tasks ?? [])
-            : []),
-        ],
-      }));
+        tasks: boardTasks(response, board),
+      }))
+    );
+  }, [search, searchTasksData, myTasksData]);
 
-      setList(newBoards);
-    }
-  }, [searchTasksData, myTasksData, searchParams.get("search")]);
+  const signIn = useCallback(() => {
+    router.replace(`/${lang}/sign-in`);
+  }, [lang, router]);
 
   useEffect(() => {
     if (myTasksError?.status === 401 || searchTasksError?.status === 401) {
-      router.replace(`/${lang}/sign-in`);
+      signIn();
     }
-  }, [myTasksError?.status, searchTasksError?.status, lang, router]);
+  }, [myTasksError?.status, searchTasksError?.status, signIn]);
 
   const isUnauthorized =
     myTasksError?.status === 401 || searchTasksError?.status === 401;
@@ -268,10 +250,10 @@ export default function PageContent({
                   showFinished: showFinishedTasks,
                   params: searchParams.toString(),
                 }}
-                found={
-                  searchTasksData ? transformBoardsToTableData(list) : undefined
-                }
+                found={search ? taskRows(searchPages, list) : undefined}
                 dict={dictionary.base}
+                searching={searching}
+                onUnauthorized={signIn}
                 rootDict={dictionary.general}
               />
             </div>

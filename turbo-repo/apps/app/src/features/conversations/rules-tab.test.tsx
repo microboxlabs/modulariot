@@ -57,6 +57,17 @@ describe("RulesTab", () => {
     expect(screen.queryByText("Cierre de caso")).toBeNull();
   });
 
+  it("filters cards by the visible event label", () => {
+    render(<RulesTab lang="es" layout="cards" d={d} rootDict={root} />);
+    const filters = screen.getByRole("search", { name: d.tabRules });
+    fireEvent.change(
+      within(filters).getByRole("searchbox", { name: /cuándo/i }),
+      { target: { value: "Condición abierta" } }
+    );
+    expect(screen.getByText("Botón de pánico")).toBeInTheDocument();
+    expect(screen.queryByText("Cierre de caso")).not.toBeInTheDocument();
+  });
+
   it("says so when no rule passes", () => {
     render(<RulesTab lang="es" layout="cards" d={d} rootDict={root} />);
     const filters = screen.getByRole("search", { name: d.tabRules });

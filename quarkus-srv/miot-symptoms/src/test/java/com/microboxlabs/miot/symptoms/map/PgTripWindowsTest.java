@@ -107,6 +107,45 @@ class PgTripWindowsTest {
                     ('00000000-0000-0000-0000-000000000008', 'org-a', 'trip', 'preparation', '2026-10-26T08:00:00Z',
                      null)
                 """);
+        // service codes of org-c: C1 names 21 (feed, departed 10:00), 22 (mandate, departed 12:00, other truck)
+        // and 23 (live mandate code, not departed); C2 names 24 and 25, neither departed
+        run("CREATE TEMP TABLE feed_service (tenant_code text, external_code text, trip_id uuid)");
+        run("CREATE TEMP TABLE mandate (id uuid, tenant_code text, external_code text, version_of uuid, "
+                + "is_active boolean DEFAULT true)");
+        run("CREATE TEMP TABLE trip_mandate (trip_id uuid, mandate_id uuid, tenant_code text, version_of uuid, "
+                + "is_active boolean DEFAULT true)");
+        run("CREATE TEMP TABLE trip_live (tenant_code text, trip_id uuid, mandate_codes jsonb)");
+        run("""
+                INSERT INTO pg_temp.trip (id, tenant_code, planned_start) VALUES
+                    ('00000000-0000-0000-0000-000000000021', 'org-c', '2026-10-27T08:00:00Z'),
+                    ('00000000-0000-0000-0000-000000000022', 'org-c', '2026-10-27T08:00:00Z'),
+                    ('00000000-0000-0000-0000-000000000023', 'org-c', '2026-10-28T08:00:00Z'),
+                    ('00000000-0000-0000-0000-000000000024', 'org-c', '2026-10-27T08:00:00Z'),
+                    ('00000000-0000-0000-0000-000000000025', 'org-c', '2026-10-27T09:00:00Z');
+                INSERT INTO pg_temp.truck VALUES
+                    ('00000000-0000-0000-0000-000000000011', 'org-c', 'AB12', null),
+                    ('00000000-0000-0000-0000-000000000012', 'org-c', 'CD34', null);
+                INSERT INTO pg_temp.trip_resource_assignment (trip_id, tenant_code, resource_id, resource_type)
+                SELECT id, tenant_code, CASE WHEN id = '00000000-0000-0000-0000-000000000022'
+                    THEN '00000000-0000-0000-0000-000000000012' ELSE '00000000-0000-0000-0000-000000000011' END,
+                    'truck' FROM pg_temp.trip WHERE tenant_code = 'org-c';
+                INSERT INTO pg_temp.trip_milestone VALUES
+                    ('00000000-0000-0000-0000-000000000021', 'org-c', 'departure', 'confirmed', '2026-10-26T10:00:00Z'),
+                    ('00000000-0000-0000-0000-000000000022', 'org-c', 'departure', 'confirmed', '2026-10-26T12:00:00Z');
+                INSERT INTO pg_temp.feed_service VALUES
+                    ('org-c', 'C1', '00000000-0000-0000-0000-000000000021'),
+                    ('org-c', 'C2', '00000000-0000-0000-0000-000000000024'),
+                    ('org-d', 'C3', '00000000-0000-0000-0000-000000000021');
+                INSERT INTO pg_temp.mandate (id, tenant_code, external_code) VALUES
+                    ('00000000-0000-0000-0000-000000000031', 'org-c', 'C1'),
+                    ('00000000-0000-0000-0000-000000000032', 'org-c', 'C2');
+                INSERT INTO pg_temp.trip_mandate (trip_id, mandate_id, tenant_code) VALUES
+                    ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000031', 'org-c'),
+                    ('00000000-0000-0000-0000-000000000025', '00000000-0000-0000-0000-000000000032', 'org-c');
+                INSERT INTO pg_temp.trip_live VALUES
+                    ('org-c', '00000000-0000-0000-0000-000000000023', '[{"code": " C1 "}]'),
+                    ('org-c', '00000000-0000-0000-0000-000000000021', '[{"code": " C4 "}]')
+                """);
     }
 
     @AfterAll
@@ -128,6 +167,43 @@ class PgTripWindowsTest {
         var rows = connection.preparedQuery(sql).execute(Tuple.of(tenant, trip, asset))
                 .await().atMost(WAIT).iterator();
         return rows.hasNext() ? Optional.of(rows.next()) : Optional.empty();
+    }
+
+    private static Optional<Row> findCode(String tenant, String code, String asset) {
+        String sql = TripWindows.TRIP_OF_CODE.replace("miot_trips.", "pg_temp.").replace("miot_fleet.", "pg_temp.");
+        var rows = connection.preparedQuery(sql).execute(Tuple.of(tenant, code, asset))
+                .await().atMost(WAIT).iterator();
+        return rows.hasNext() ? Optional.of(rows.next()) : Optional.empty();
+    }
+
+    private static Optional<UUID> tripOfCode(String tenant, String code, String asset) {
+        return findCode(tenant, code, asset).map(row -> row.getUUID("id"));
+    }
+
+    @Test
+    void aServiceCodeNamesItsLatestDepartedTripOnTheTruck() {
+        var trip = findCode("org-c", "C1", "AB12").orElseThrow();
+        assertEquals(new UUID(0, 0x21), trip.getUUID("id"));
+        assertEquals(Instant.parse("2026-10-26T10:00:00Z"), trip.getOffsetDateTime("departed_at").toInstant());
+        assertEquals(Optional.of(new UUID(0, 0x22)), tripOfCode("org-c", "C1", null));
+        assertEquals(Optional.of(new UUID(0, 0x22)), tripOfCode("org-c", "C1", "CD34"));
+    }
+
+    @Test
+    void aCodeFoundOnlyInTheLiveTripResolvesTheTrip() {
+        assertEquals(Optional.of(new UUID(0, 0x21)), tripOfCode("org-c", "C4", "AB12"));
+    }
+
+    @Test
+    void withoutADepartedTripAServiceCodeNamesTheLatestPlanned() {
+        assertEquals(Optional.of(new UUID(0, 0x25)), tripOfCode("org-c", "C2", "AB12"));
+    }
+
+    @Test
+    void anUnknownCodeAnotherTenantsCodeOrAnotherTruckNamesNoTrip() {
+        assertTrue(tripOfCode("org-c", "C9", "AB12").isEmpty());
+        assertTrue(tripOfCode("org-c", "C3", null).isEmpty());
+        assertTrue(tripOfCode("org-c", "C2", "ZZ99").isEmpty());
     }
 
     @Test

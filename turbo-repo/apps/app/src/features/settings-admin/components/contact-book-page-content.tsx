@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Spinner } from "flowbite-react";
 import { HiOutlineBookOpen, HiOutlineUpload, HiPlus } from "react-icons/hi";
+import { isFiltering } from "@/features/common/components/base-table/visible-rows";
 import FilteredCards, {
   useColumnFilterState,
 } from "@/features/common/components/base-table/filtered-cards";
@@ -129,7 +130,17 @@ export default function ContactBookPageContent({
     renameTag,
     deleteTag,
   } = useContactBookPages(query);
-  const sentinelRef = useLoadMore(loadMore, hasMore && !loadingMore);
+  const filtering = isFiltering(columnFilters.filters);
+  const sentinelRef = useLoadMore(
+    loadMore,
+    !filtering && hasMore && !loadingMore
+  );
+  // Multiple roles and partial RUTs cannot be expressed in the API query.
+  useEffect(() => {
+    if (filtering && hasMore && !loadingMore) loadMore();
+  }, [filtering, hasMore, loadingMore, loadMore]);
+  let noMatches = hasMore ? tr("loadingMore", d) : tr("emptyFiltered", d);
+  if (error) noMatches = tr("loadError", d);
   const { badges } = useContactBadges();
   const { data: reach } = useContactReach();
   const organizations = useMemo(() => bookCompanies(facets), [facets]);
@@ -202,6 +213,7 @@ export default function ContactBookPageContent({
   };
 
   const roles = facets?.roles ?? NO_VALUES;
+  const filterRoles = facets?.roles ?? contacts.map((contact) => contact.role);
   const labels = contactTableLabels(d);
   const badgesById = new Map(badges.map((b) => [b.id, b]));
   const emptyBook = facets?.total === 0;
@@ -260,13 +272,14 @@ export default function ContactBookPageContent({
               onEdit: openEdit,
               onRemove: removeContact,
               badgesById,
+              roles: filterRoles,
             })}
             rows={contacts}
             dictionary={rootDict}
             state={columnFilters}
             noMatches={
               <p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                {tr("emptyFiltered", d)}
+                {noMatches}
               </p>
             }
           >
@@ -291,12 +304,14 @@ export default function ContactBookPageContent({
         {contacts.length > 0 && layout === "list" && (
           <ContactTable
             contacts={contacts}
+            roles={filterRoles}
             badges={badges}
             labels={labels}
             onEdit={openEdit}
             onRemove={removeContact}
             dictionary={rootDict}
             label={tr("title", d)}
+            noMatchesLabel={noMatches}
             controlled={columnFilters}
           />
         )}

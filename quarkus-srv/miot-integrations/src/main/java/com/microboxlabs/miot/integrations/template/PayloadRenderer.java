@@ -30,6 +30,8 @@ import java.util.Set;
  *       merge-on-missing partner an absent key means "no statement" and keeps whatever it
  *       stored; a null default is the operator declaring that an empty render must clear
  *       the slot out loud. Like any default, it satisfies requiredness.
+ *   <li><b>A field default of {@code ""} sends {@code ""}.</b> For partners that reject a
+ *       request missing a key they expect blank.
  *   <li><b>A template that is exactly one variable keeps the context value's own type.</b>
  *       {@code {{review.verdict}}} over a real boolean sends JSON {@code false}, not
  *       {@code "false"}, without depending on a string round-trip.
@@ -298,7 +300,7 @@ public class PayloadRenderer {
             // The operator's declared stand-in for this exact case. It satisfies
             // requiredness: a default is a chosen value, not an omission.
             String fallback = defaults.get(templateKey);
-            if (fallback != null && !fallback.isBlank()) {
+            if (fallback != null && (fallback.isEmpty() || !fallback.isBlank())) {
                 rendered = fallback;
             } else if (fallback == null && defaults.containsKey(templateKey)) {
                 // A JSON-null default is the explicit clear: a merge-on-missing partner

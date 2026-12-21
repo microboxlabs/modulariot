@@ -21,6 +21,12 @@ const REFRESH_MS = 30_000;
 /** The list's filters, without the page. */
 export type SymptomListQuery = Omit<SymptomTableQuery, "page" | "pageSize">;
 
+export function isHistoryQuery(query: SymptomListQuery): boolean {
+  return Boolean(
+    query.date_range.from || query.date_range.to || query.trip_id.trim()
+  );
+}
+
 /** The request for one page of the symptoms list. */
 export function symptomListKey(
   query: SymptomListQuery,
@@ -56,38 +62,37 @@ export function symptomListKey(
  * the first page. Nothing is asked for without `enabled`.
  */
 export function useSymptomList(query: SymptomListQuery, enabled = true) {
-  const { data, error, isLoading, size, setSize, mutate } = useSWRInfinite<
-    SymptomTableResponse,
-    FetcherError
-  >(
-    (index, previous: SymptomTableResponse | null) =>
-      !enabled || (previous && previous.data.length < SYMPTOM_PAGE_SIZE)
-        ? null
-        : symptomListKey(query, index + 1),
-    fetcher,
-    {
-      revalidateOnFocus: true,
-      revalidateOnReconnect: true,
-      // The timer below keeps it fresh: the next page alone, when scrolling.
-      revalidateFirstPage: false,
-    }
-  );
+  const { data, error, isLoading, isValidating, size, setSize, mutate } =
+    useSWRInfinite<SymptomTableResponse, FetcherError>(
+      (index, previous: SymptomTableResponse | null) =>
+        !enabled || (previous && previous.data.length < SYMPTOM_PAGE_SIZE)
+          ? null
+          : symptomListKey(query, index + 1),
+      fetcher,
+      {
+        revalidateOnFocus: true,
+        revalidateOnReconnect: true,
+        // The timer below keeps it fresh: the next page alone, when scrolling.
+        revalidateFirstPage: false,
+      }
+    );
 
-  // A live list: every loaded page refreshes, not only the first, which is
-  // what `mutate()` does. On a timer rather than SWR's `refreshInterval`
-  // with `revalidateAll`, which would also fetch every page again each time
-  // the list asks for the next one. SWR's filtered mutate skips paged lists,
-  // so a case that changed on this tab says so.
+  const historic = isHistoryQuery(query);
+  // A case change refreshes every loaded page, including history.
   useEffect(() => {
     if (!enabled) return;
     const refresh = () => void mutate();
-    const timer = setInterval(refresh, REFRESH_MS);
+    const timer = historic
+      ? undefined
+      : setInterval(() => {
+          if (!document.hidden) refresh();
+        }, REFRESH_MS);
     globalThis.addEventListener(SYMPTOMS_CHANGED_EVENT, refresh);
     return () => {
       clearInterval(timer);
       globalThis.removeEventListener(SYMPTOMS_CHANGED_EVENT, refresh);
     };
-  }, [mutate, enabled]);
+  }, [mutate, enabled, historic]);
 
   // A case can move to another page between two requests: shown once.
   const rows = useMemo(() => {
@@ -106,6 +111,7 @@ export function useSymptomList(query: SymptomListQuery, enabled = true) {
   const total = data?.[0]?.pagination.total_rows ?? 0;
   const last = data?.at(-1);
   const loadingMore =
+    isValidating &&
     !isLoading &&
     size > 0 &&
     data !== undefined &&
@@ -116,8 +122,8 @@ export function useSymptomList(query: SymptomListQuery, enabled = true) {
     rows.length < total;
 
   const loadMore = useCallback(() => {
-    if (hasMore && !loadingMore) void setSize(size + 1);
-  }, [hasMore, loadingMore, setSize, size]);
+    if (hasMore && !loadingMore && !error) void setSize(size + 1);
+  }, [hasMore, loadingMore, error, setSize, size]);
 
   return {
     rows,

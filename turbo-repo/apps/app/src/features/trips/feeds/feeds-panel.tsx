@@ -328,7 +328,8 @@ function feedColumns({
       label: tr("feed", d),
       filter: "search",
       // The name orders; the search also finds the key.
-      value: (f) => `${f.name} ${f.feedKey}`,
+      value: (f) => f.name,
+      searchText: (f) => `${f.name} ${f.feedKey}`,
       render: (f) => (
         <div>
           <div className="text-sm font-medium text-gray-900 dark:text-white">
@@ -450,19 +451,21 @@ export default function FeedsPanel({
           {error.message}
         </p>
       )}
-      <div>
-        <BaseTable
-          label={tr("title", d)}
-          columns={feedColumns({ canEdit, d, md, onEdit: setEditing })}
-          rows={feeds}
-          rowKey={(f) => f.feedKey}
-          dictionary={rootDict}
-          loading={isLoading}
-          emptyLabel={tr("empty", d)}
-          striped
-          dense
-        />
-      </div>
+      {(data !== undefined || isLoading) && (
+        <div>
+          <BaseTable
+            label={tr("title", d)}
+            columns={feedColumns({ canEdit, d, md, onEdit: setEditing })}
+            rows={feeds}
+            rowKey={(f) => f.feedKey}
+            dictionary={rootDict}
+            loading={isLoading}
+            emptyLabel={tr("empty", d)}
+            striped
+            dense
+          />
+        </div>
+      )}
 
       <FeedModal
         open={creating || editing !== null}

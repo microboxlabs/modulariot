@@ -106,6 +106,26 @@ public class TripLiveProjector {
     }
 
     /**
+     * Writes the current name and phone of {@code driverIds} and the current carrier of the trucks {@code truckIds}
+     * on the live rows that show them, without locking their trips.
+     */
+    public void resourcesChanged(String tenantCode, Collection<UUID> driverIds, Collection<UUID> truckIds) {
+        List<TripLiveStore.DriverFields> drivers = driverIds.stream().distinct()
+                .map(id -> fleet.driver(tenantCode, id)).flatMap(Optional::stream)
+                .map(d -> new TripLiveStore.DriverFields(d.rut(), d.fullName(), d.phone())).toList();
+        List<TripLiveStore.CarrierFields> carriers = truckIds.stream().distinct()
+                .map(id -> fleet.vehicle(tenantCode, Assignment.TRUCK, id)).flatMap(Optional::stream)
+                .map(v -> {
+                    Optional<FleetResources.Carrier> c = Optional.ofNullable(v.carrierId())
+                            .flatMap(id -> fleet.carrier(tenantCode, id));
+                    return new TripLiveStore.CarrierFields(v.licensePlate(), c.map(x -> x.id().toString()).orElse(null),
+                            c.map(FleetResources.Carrier::legalName).orElse(null),
+                            c.map(FleetResources.Carrier::phone).orElse(null));
+                }).toList();
+        live.updateResources(tenantCode, drivers, carriers);
+    }
+
+    /**
      * Refreshes several trips in id order, the order trips lock in, so two such calls cannot deadlock. The order is
      * the uuid text, as Postgres sorts them ({@code UUID.compareTo} compares signed longs).
      */

@@ -13,6 +13,7 @@ import type {
   DashletLayoutDefaults,
 } from "@/features/dashboard/dashlets/types";
 import type {
+  DataType,
   TableColumn,
   SortConfig,
 } from "@/features/dashboard/dashlets/common/column-types";
@@ -29,9 +30,9 @@ import {
 import { SelectionBar } from "./selection-bar";
 import {
   TableColumnFilter,
+  type TableColumnFilterProps,
   ClearFiltersButton,
 } from "@/features/dashboard/dashlets/common/table-column-filter";
-import { isSafeActionUrl } from "@/features/dashboard/dashlets/common/action-helpers";
 import { useDashletData } from "@/features/dashboard/dashlets/common/use-dashlet-data";
 import { useEffectiveRefreshInterval } from "../../hooks/use-effective-refresh-interval";
 import { useCompiledColumns } from "@/features/dashboard/dashlets/common/use-compiled-columns";
@@ -72,8 +73,8 @@ import type {
   ActionsConfig,
   RowAction,
 } from "@/features/dashboard/dashlets/common/action-types";
-import type { DataType } from "@/features/dashboard/dashlets/common/column-types";
 import {
+  isSafeActionUrl,
   normalizeActionsConfig,
   normalizeRowActions,
 } from "@/features/dashboard/dashlets/common/action-helpers";
@@ -357,6 +358,24 @@ function MarkdownTooltip({
 
 type Row = Record<string, string>;
 
+function renderFilterHeader(
+  {
+    leading,
+    isLast,
+  }: Parameters<NonNullable<BaseTableColumn<Row>["header"]>>[0],
+  reset: number,
+  props: TableColumnFilterProps
+) {
+  return (
+    <TableColumnFilter
+      key={reset}
+      {...props}
+      leading={leading}
+      align={isLast ? "right" : "left"}
+    />
+  );
+}
+
 interface ResolvedRowAction {
   readonly action: RowAction;
   readonly href: string;
@@ -389,6 +408,7 @@ export function rowTint(color: string | null | undefined) {
 
 /** "47,400 km" → 47400, for the order; text that is no number stays text. */
 function numberValue(text: string): number | string {
+  if (text.trim() && Number.isFinite(Number(text))) return Number(text);
   const parsed = Number.parseFloat(text.replaceAll(/[^\d.-]/g, ""));
   return Number.isFinite(parsed) ? parsed : text;
 }
@@ -531,6 +551,7 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
     [resolveValue, positions, allRows.length]
   );
 
+  const [filterReset, setFilterReset] = useState(0);
   const tableColumns = useMemo<BaseTableColumn<Row>[]>(
     () =>
       columns.map((column) => {
@@ -566,19 +587,16 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
               )}
             </span>
           ),
-          header: ({ leading, isLast }) => (
-            <TableColumnFilter
-              columnKey={column.key}
-              label={label}
-              dataType={dataType}
-              currentFilter={columnFilters[column.key]}
-              enumValues={enumValues[column.key] ?? []}
-              onFilterChange={setColumnFilter}
-              dictionary={dictionary}
-              leading={leading}
-              align={isLast ? "right" : "left"}
-            />
-          ),
+          header: (slot) =>
+            renderFilterHeader(slot, filterReset, {
+              columnKey: column.key,
+              label,
+              dataType,
+              currentFilter: columnFilters[column.key],
+              enumValues: enumValues[column.key] ?? [],
+              onFilterChange: setColumnFilter,
+              dictionary,
+            }),
           sortable: sort.enabled && sort.columns.includes(column.key),
           description:
             column.descriptionEnabled && column.description ? (
@@ -593,6 +611,7 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
       }),
     [
       columns,
+      filterReset,
       resolvedDataTypes,
       columnFilters,
       enumValues,
@@ -666,22 +685,36 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
     [config.selectionActions]
   );
   const multiSelect = selectionActions.enabled;
-  // A row's key: its id, or its place among all the rows, so a sort or a
-  // filter does not move the selection to other rows.
-  const rowKey = useCallback(
-    (row: Row) => row.id ?? row._id ?? `#${positions.get(row) ?? 0}`,
-    [positions]
-  );
+  const rowKey = useMemo(() => {
+    const counts = new Map<string, number>();
+    const identity = (row: Row) => String(row.id || row._id || "");
+    for (const row of allRows) {
+      const id = identity(row);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return (row: Row) => {
+      const id = identity(row);
+      return id.trim() && counts.get(id) === 1
+        ? `id:${id}`
+        : `index:${positions.get(row)}`;
+    };
+  }, [allRows, positions]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  // New data keeps the rows still there selected, and drops the rest.
-  useEffect(() => {
-    setSelected((current) => {
-      if (current.size === 0) return current;
+  const [previousRows, setPreviousRows] = useState(allRows);
+  // Positional keys only identify rows within one data snapshot.
+  if (previousRows !== allRows) {
+    setPreviousRows(allRows);
+    if (selected.size) {
       const present = new Set(allRows.map(rowKey));
-      const kept = [...current].filter((key) => present.has(key));
-      return kept.length === current.size ? current : new Set(kept);
-    });
-  }, [allRows, rowKey]);
+      setSelected(
+        new Set(
+          [...selected].filter(
+            (key) => key.startsWith("id:") && present.has(key)
+          )
+        )
+      );
+    }
+  }
   // The selection's actions, as the rows': the first is its main one (a
   // button beside the title), the rest its secondary ones (⋮, right click).
   const selectionLinks = useCallback(
@@ -693,25 +726,23 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
       })),
     [selectionActions.items]
   );
-  const selectionMenuItems = useCallback(
-    (rows: readonly Row[]) =>
-      linkMenuItems(selectionLinks(rows).slice(1), "selection"),
-    [selectionLinks]
-  );
   const selectedRows = useMemo(
     () => allRows.filter((row) => selected.has(rowKey(row))),
     [allRows, selected, rowKey]
   );
-  const selectionPrimary = useMemo(() => {
-    const first = selectionLinks(selectedRows)[0];
-    return first && usableLink(first) ? first : undefined;
-  }, [selectionLinks, selectedRows]);
+  const [first, ...secondary] = useMemo(
+    () => selectionLinks(selectedRows),
+    [selectionLinks, selectedRows]
+  );
+  const selectionPrimary = first && usableLink(first) ? first : undefined;
+  const selectionMenuItems = linkMenuItems(secondary, "selection");
 
   const contextMenuItems = useCallback(
-    (rows: readonly Row[], row: Row): ContextMenuItem[] => {
-      const onSelection = multiSelect ? selectionMenuItems(rows) : [];
+    (_rows: readonly Row[], row: Row): ContextMenuItem[] => {
+      const isSelected = multiSelect && selected.has(rowKey(row));
+      const onSelection = isSelected ? selectionMenuItems : [];
       // On several rows, only what applies to all of them.
-      if (rows.length > 1) return onSelection;
+      if (isSelected && selectedRows.length > 1) return onSelection;
       // The main action stays on the click alone; the menu has the others,
       // the older "Acciones" list and, on a selected row, the selection's.
       const asLink = (item: ResolvedRowAction) => ({
@@ -722,12 +753,13 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
       return menuGroups([
         linkMenuItems(menuItems(row).map(asLink), "row"),
         linkMenuItems(legacyLinks(row), "legacy"),
-        selected.has(rowKey(row)) ? onSelection : [],
+        onSelection,
       ]);
     },
     [
       multiSelect,
       selectionMenuItems,
+      selectedRows,
       menuItems,
       legacyLinks,
       selected,
@@ -742,7 +774,7 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
     showExport,
     columns,
     displayRows,
-    resolveValue,
+    resolveValue: cell,
     resolveLabel,
     dictionary,
   });
@@ -776,7 +808,7 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
             {multiSelect && selectedRows.length > 0 && (
               <SelectionBar
                 primary={selectionPrimary}
-                menuItems={selectionMenuItems(selectedRows)}
+                menuItems={selectionMenuItems}
                 menuLabel={tr("common.table.selectedRows", dictionary, {
                   count: String(selectedRows.length),
                 })}
@@ -785,7 +817,10 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
             )}
             {activeFilterCount > 0 && (
               <ClearFiltersButton
-                onClear={clearAllColumnFilters}
+                onClear={() => {
+                  setFilterReset((version) => version + 1);
+                  clearAllColumnFilters();
+                }}
                 dictionary={dictionary}
               />
             )}
@@ -793,8 +828,13 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
         }
       />
 
-
-      <div className="min-h-0 flex-1">
+      <div
+        className={
+          (config.showColumnDividers ?? true)
+            ? "min-h-0 flex-1 [&_tr>*+*]:border-l [&_tr>*+*]:border-gray-200 dark:[&_tr>*+*]:border-gray-700"
+            : "min-h-0 flex-1"
+        }
+      >
         <BaseTable
           label={title}
           columns={tableColumns}
@@ -828,10 +868,10 @@ export function Dashlet({ widget }: Readonly<DashletComponentProps>) {
           contextMenu={
             hasMenus || multiSelect
               ? {
-                  label: (rows) =>
-                    rows.length > 1
+                  label: ([row]) =>
+                    row && selected.has(rowKey(row)) && selectedRows.length > 1
                       ? tr("common.table.selectedRows", dictionary, {
-                          count: String(rows.length),
+                          count: String(selectedRows.length),
                         })
                       : title,
                   items: contextMenuItems,

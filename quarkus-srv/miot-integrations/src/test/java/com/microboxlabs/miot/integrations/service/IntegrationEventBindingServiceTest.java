@@ -153,6 +153,21 @@ class IntegrationEventBindingServiceTest {
                 bindings.saved.get(0).fieldTemplates().get("guidMultimedia"));
     }
 
+    @Test
+    void expeditionDeliveredBindingsMayReadTheDeliveryContextRoots() {
+        var delivery = new UpsertIntegrationEventBindingRequest(
+                "delivery.expedition_delivered", null, null, CONNECTION_ID, OPERATION_ID,
+                Map.of(),
+                Map.of("guidMultimedia", "{{truck.licensePlate}}",
+                        "aprobado", "{{delivery.at}}"),
+                Map.of(), null, null, true);
+
+        service().upsert(TENANT, CHILD_ORG, delivery, ACTOR);
+
+        assertEquals("{{truck.licensePlate}}",
+                bindings.saved.get(0).fieldTemplates().get("guidMultimedia"));
+    }
+
     /** A review binding still cannot read job-payload roots — the roots are per event. */
     @Test
     void reviewBindingsStillCannotReadJobPayloadRoots() {
@@ -244,12 +259,20 @@ class IntegrationEventBindingServiceTest {
     }
 
     @Test
-    void rejectsABlankDefault() {
-        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
-                () -> service().upsert(TENANT, CHILD_ORG,
-                        requestWith(Map.of("guidMultimedia", "  "), Map.of()), ACTOR));
+    void acceptsAnEmptyDefaultAsAnExplicitBlank() {
+        var stored = service().upsert(TENANT, CHILD_ORG,
+                requestWith(Map.of("guidMultimedia", ""), Map.of()), ACTOR);
 
-        assertTrue(failure.getMessage().contains("empty"), failure.getMessage());
+        assertEquals("", stored.fieldDefaults().get("guidMultimedia"));
+    }
+
+    @Test
+    void rejectsAWhitespaceDefault() {
+        var request = requestWith(Map.of("guidMultimedia", "  "), Map.of());
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> service().upsert(TENANT, CHILD_ORG, request, ACTOR));
+
+        assertTrue(failure.getMessage().contains("whitespace"), failure.getMessage());
     }
 
     @Test

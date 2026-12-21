@@ -10,16 +10,15 @@ import {
   HiTrash,
 } from "react-icons/hi";
 import { BrandLogo } from "@/features/common/components/brand-logo";
-import BaseTable, {
-  type BaseTableColumn,
-} from "@/features/common/components/base-table/base-table";
-import FilteredCards, {
-  useColumnFilterState,
-} from "@/features/common/components/base-table/filtered-cards";
+import type { BaseTableColumn } from "@/features/common/components/base-table/base-table";
+import { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import type { CatalogLayout } from "@/features/common/components/layout-toggle";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
-import type { CredentialListItem } from "@/features/credentials/credential.types";
+import type {
+  CredentialListItem,
+  CredentialTypeId,
+} from "@/features/credentials/credential.types";
 import {
   connectionMark,
   connectionState,
@@ -30,16 +29,12 @@ import type {
   IntegrationConnection,
   IntegrationTemplate,
 } from "../integration-config.types";
-import {
-  CARD,
-  CARD_BUTTON,
-  EmptyRow,
-  RowMenu,
-  SUBLINE,
-} from "./integration-row";
+import { IntegrationList } from "./integration-list";
+import { CARD, CARD_BUTTON, RowMenu, SUBLINE } from "./integration-row";
 import { isBigQueryConnection } from "../bigquery-query";
 
 interface ConnectionsListProps {
+  readonly controlled?: ReturnType<typeof useColumnFilterState>;
   readonly connections: readonly IntegrationConnection[];
   /** Resolve each connection's type name and credential label. */
   readonly templates: readonly IntegrationTemplate[];
@@ -69,6 +64,7 @@ interface ConnectionsListProps {
  * connection opens it; the kebab tests, edits or deletes it without opening.
  */
 export function ConnectionsList({
+  controlled,
   connections,
   templates,
   credentials,
@@ -87,18 +83,46 @@ export function ConnectionsList({
 }: Readonly<ConnectionsListProps>) {
   // The filters and the order are the same in both views: the table has them
   // in its header, the cards in a card of capsules over them.
-  const state = useColumnFilterState();
-  const columns = useMemo(() => connectionColumns(dict), [dict]);
+  const localState = useColumnFilterState();
+  const state = controlled ?? localState;
+  const missing = tr("connections.noCredential", dict);
+  const credentialTypes = useMemo(
+    () => new Map(credentials.map(({ id, typeId }) => [id, typeId])),
+    [credentials]
+  );
+  const labels = useMemo(
+    () =>
+      new Map(
+        credentials.map(({ id, name }) => [
+          id,
+          name === missing ? `«${name}»` : name,
+        ])
+      ),
+    [credentials, missing]
+  );
+  const columns = useMemo(() => {
+    const ids = new Set(connections.map((row) => row.credentialProfileId));
+    const options = Array.from(ids, (id) => ({
+      value: id ?? "",
+      label: id === null ? missing : (labels.get(id) ?? id),
+    })).sort((a, b) => a.label.localeCompare(b.label));
+    return connectionColumns(dict, options);
+  }, [dict, labels, connections, missing]);
 
   const items = connections.map((connection) => {
     const managed = isPlatformManaged(connection);
     return {
       connection,
       typeName: connectionTypeName(connection, templates),
+      credentialType:
+        connection.credentialProfileId === null
+          ? undefined
+          : credentialTypes.get(connection.credentialProfileId),
       credentialName:
-        credentials.find(
-          (credential) => credential.id === connection.credentialProfileId
-        )?.name ?? null,
+        connection.credentialProfileId === null
+          ? null
+          : (labels.get(connection.credentialProfileId) ??
+            connection.credentialProfileId),
       actions: {
         onOpen: managed ? onOpenManaged : () => onOpen(connection),
         // A managed connection is tested through the platform's provider, so it stays read-only.
@@ -117,40 +141,20 @@ export function ConnectionsList({
     };
   });
 
-  if (layout === "list") {
-    return (
-      <BaseTable
-        label={tr("sections.connections", dict)}
-        columns={columns}
-        rows={items}
-        rowKey={(item) => item.connection.id}
-        dictionary={rootDict}
-        emptyLabel={emptyMessage}
-        controlled={state}
-      />
-    );
-  }
-
-  // The table keeps its columns with nothing to show; the cards say so alone.
-  if (items.length === 0) return <EmptyRow message={emptyMessage} />;
-
   return (
-    <FilteredCards
+    <IntegrationList
       label={tr("sections.connections", dict)}
       columns={columns}
       rows={items}
+      rowKey={(item) => item.connection.id}
       dictionary={rootDict}
+      dict={dict}
+      emptyMessage={emptyMessage}
+      layout={layout}
       state={state}
-      noMatches={<EmptyRow message={tr("filters.noMatches", dict)} />}
     >
-      {(shown) => (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((item) => (
-            <ConnectionCard key={item.connection.id} {...item} dict={dict} />
-          ))}
-        </div>
-      )}
-    </FilteredCards>
+      {(item) => <ConnectionCard {...item} dict={dict} />}
+    </IntegrationList>
   );
 }
 
@@ -166,6 +170,7 @@ interface ConnectionActions {
 interface ConnectionItemProps {
   readonly connection: IntegrationConnection;
   readonly typeName: string;
+  readonly credentialType: CredentialTypeId | undefined;
   readonly credentialName: string | null;
   readonly actions: ConnectionActions;
   readonly testing: boolean;
@@ -175,6 +180,7 @@ interface ConnectionItemProps {
 function ConnectionCard({
   connection,
   typeName,
+  credentialType,
   credentialName,
   actions,
   testing,
@@ -183,7 +189,12 @@ function ConnectionCard({
   return (
     <div className={CARD}>
       <div className="flex items-start gap-3 px-4 pt-4">
-        <ConnectionLogo connection={connection} typeName={typeName} size={40} />
+        <ConnectionLogo
+          connection={connection}
+          typeName={typeName}
+          credentialType={credentialType}
+          size={40}
+        />
         <div className="min-w-0 flex-1">
           {actions.onOpen ? (
             <button
@@ -227,20 +238,23 @@ type ConnectionItem = Omit<ConnectionItemProps, "dict">;
  * same filters in a card over them.
  */
 function connectionColumns(
-  dict: I18nRecord
+  dict: I18nRecord,
+  options: { value: string; label: string }[]
 ): BaseTableColumn<ConnectionItem>[] {
   return [
     {
       key: "name",
       label: tr("list.colConnection", dict),
       filter: "search",
-      // The name orders; the search also finds the URL.
-      value: (item) => `${item.connection.name} ${item.connection.baseUrl}`,
-      render: ({ connection, typeName, actions }) => (
+      value: (item) => item.connection.name,
+      searchText: (item) =>
+        `${item.connection.name} ${item.connection.baseUrl}`,
+      render: ({ connection, typeName, credentialType, actions }) => (
         <div className="flex max-w-96 items-center gap-3">
           <ConnectionLogo
             connection={connection}
             typeName={typeName}
+            credentialType={credentialType}
             size={24}
           />
           <div className="min-w-0">
@@ -275,14 +289,20 @@ function connectionColumns(
       value: (item) =>
         trDynamic(`status.${connectionState(item.connection)}`, dict),
       render: ({ connection }) => (
-        <div>
-          <StatusBadge connection={connection} dict={dict} />
-          <div className={`${SUBLINE} mt-1`}>{testLine(connection, dict)}</div>
-        </div>
+        <StatusBadge connection={connection} dict={dict} />
       ),
     },
     {
+      key: "tested",
+      label: tr("list.colTested", dict),
+      filter: "date",
+      value: (item) => item.connection.lastTestedAt,
+      render: ({ connection }) => testLine(connection, dict),
+    },
+    {
       key: "credential",
+      options,
+      values: (item) => [item.connection.credentialProfileId ?? ""],
       label: tr("list.colCredential", dict),
       filter: "options",
       value: (item) =>
@@ -310,15 +330,17 @@ function connectionColumns(
 function ConnectionLogo({
   connection,
   typeName,
+  credentialType,
   size,
 }: Readonly<{
   connection: IntegrationConnection;
   typeName: string;
+  credentialType: CredentialTypeId | undefined;
   size: number;
 }>) {
   return (
     <BrandLogo
-      {...connectionMark(connection, typeName)}
+      {...connectionMark(connection, typeName, credentialType)}
       alt={typeName}
       size={size}
     />

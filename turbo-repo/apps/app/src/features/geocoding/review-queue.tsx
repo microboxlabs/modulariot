@@ -6,6 +6,7 @@ import { HiOutlineCheckCircle } from "react-icons/hi";
 import BaseTable, {
   type BaseTableColumn,
 } from "@/features/common/components/base-table/base-table";
+import type { useColumnFilterState } from "@/features/common/components/base-table/filtered-cards";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import { useTripsPermission } from "@/features/trips/monitors/monitors-api";
@@ -42,7 +43,8 @@ function reviewColumns({
       label: tr("location", d),
       filter: "search",
       // The name orders; the search also finds the external code.
-      value: (l) => `${l.name} ${l.externalCode}`,
+      value: (l) => l.name,
+      searchText: (l) => `${l.name} ${l.externalCode ?? ""}`,
       render: (l) => (
         <div>
           <div className="text-sm font-medium text-gray-900 dark:text-white">
@@ -56,7 +58,8 @@ function reviewColumns({
       key: "address",
       label: tr("address", d),
       filter: "search",
-      value: (l) => [l.address, districtLine(l)].filter(Boolean).join(" "),
+      value: (l) => l.address,
+      searchText: (l) => [l.address, districtLine(l)].filter(Boolean).join(" "),
       render: (l) => (
         <div>
           <div>{l.address ?? "—"}</div>
@@ -111,10 +114,12 @@ function reviewColumns({
 
 /** Locations the resolver could not place, with the reason, to place by hand or reject. */
 export default function ReviewQueue({
+  state,
   q = "",
   d,
   rootDict,
 }: Readonly<{
+  state?: ReturnType<typeof useColumnFilterState>;
   q?: string;
   d: I18nRecord;
   /** The whole dictionary, for the table's own words. */
@@ -160,7 +165,7 @@ export default function ReviewQueue({
           <Spinner aria-label={tr("loading", d)} />
         </div>
       )}
-      {data && data.length === 0 && (
+      {data?.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-gray-300 px-4 py-10 text-center dark:border-gray-700">
           <HiOutlineCheckCircle className="h-6 w-6 text-green-500" />
           <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -170,6 +175,7 @@ export default function ReviewQueue({
       )}
       {data && data.length > 0 && (
         <BaseTable
+          controlled={state}
           label={tr("title", d)}
           columns={reviewColumns({ canEdit, d, onAction: setAction })}
           rows={shown}

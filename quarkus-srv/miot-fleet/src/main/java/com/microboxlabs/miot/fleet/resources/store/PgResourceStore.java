@@ -78,7 +78,20 @@ public class PgResourceStore implements ResourceStore {
                             NULLIF(trim(concat_ws(' ', d.first_name, d.last_name)), '')) AS full_name,
                    COALESCE(NULLIF(trim(d.mobile_phone), ''), NULLIF(trim(d.phone), '')) AS phone,
                    d.is_active AND COALESCE(d.status, 'active') <> 'inactive' AS usable,
-                   c.legal_name, c.rut AS carrier_rut, d.updated_at
+                   c.legal_name, c.rut AS carrier_rut, d.updated_at,
+                   (SELECT max(v.version_to) FROM miot_fleet.driver v
+                    WHERE v.version_of = d.id
+                      AND COALESCE(NULLIF(trim(v.mobile_phone), ''), NULLIF(trim(v.phone), ''))
+                          IS DISTINCT FROM
+                          COALESCE(NULLIF(trim(d.mobile_phone), ''), NULLIF(trim(d.phone), ''))) AS phone_changed_at,
+                   ARRAY(SELECT DISTINCT COALESCE(NULLIF(trim(v.mobile_phone), ''), NULLIF(trim(v.phone), ''))
+                         FROM miot_fleet.driver v
+                         WHERE v.version_of = d.id
+                           AND COALESCE(NULLIF(trim(v.mobile_phone), ''), NULLIF(trim(v.phone), '')) IS NOT NULL
+                           AND COALESCE(NULLIF(trim(v.mobile_phone), ''), NULLIF(trim(v.phone), ''))
+                               IS DISTINCT FROM
+                               COALESCE(NULLIF(trim(d.mobile_phone), ''), NULLIF(trim(d.phone), '')))
+                       AS previous_phones
             FROM miot_fleet.driver d
             LEFT JOIN miot_fleet.carrier c
                    ON c.id = d.carrier_id AND c.tenant_code = d.tenant_code AND c.version_of IS NULL
@@ -356,9 +369,10 @@ public class PgResourceStore implements ResourceStore {
 
     @Override
     public Optional<FleetResources.Driver> driverSummary(String tenantCode, UUID id) {
-        return first(query(pool.get(), select("rut, full_name, COALESCE(mobile_phone, phone) AS phone", DRIVER)
-                + BY_ID, Tuple.of(tenantCode, id)),
-                r -> new FleetResources.Driver(r.getString(RUT), r.getString(FULL_NAME), r.getString(PHONE)));
+        return first(query(pool.get(), select("rut, full_name, COALESCE(mobile_phone, phone) AS phone, carrier_id",
+                DRIVER) + BY_ID, Tuple.of(tenantCode, id)),
+                r -> new FleetResources.Driver(r.getString(RUT), r.getString(FULL_NAME), r.getString(PHONE),
+                        r.getUUID(CARRIER_ID)));
     }
 
     @Override
@@ -394,7 +408,8 @@ public class PgResourceStore implements ResourceStore {
     private static FleetResources.DriverDetails details(Row r) {
         return new FleetResources.DriverDetails(r.getUUID(ID), r.getString(RUT), r.getString(FULL_NAME),
                 r.getString(PHONE), r.getBoolean("usable"), r.getString(LEGAL_NAME), r.getString("carrier_rut"),
-                time(r, UPDATED_AT));
+                time(r, UPDATED_AT), time(r, "phone_changed_at"),
+                java.util.Arrays.asList(r.getArrayOfStrings("previous_phones")));
     }
 
     @Override

@@ -65,6 +65,22 @@ describe("connectionMark", () => {
     );
     expect(connectionMark(connection({}), "Partner API").icon).toBe(Link);
   });
+
+  it("falls back to the brand of the connection's credential type", () => {
+    expect(
+      connectionMark(connection({}), "Alerce Diana", "ALERCE_DIANA_TOKEN").logo
+    ).toEqual({ default: "/credential-logos/alerce.svg" });
+    expect(
+      connectionMark(connection({}), "Partner API", "BASIC_AUTH").icon
+    ).toBe(Link);
+    expect(
+      connectionMark(
+        connection({ providerType: "POSTGREST" }),
+        "PostgREST",
+        "ALERCE_DIANA_TOKEN"
+      ).logo
+    ).toEqual(POSTGREST_LOGO);
+  });
 });
 
 describe("connectionState", () => {

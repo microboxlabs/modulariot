@@ -1,0 +1,856 @@
+{
+  "stack_version": "0.6.25",
+  "stack_tag": "miot-stack@v0.6.25",
+  "milestone": "MIOT-0.6.25",
+  "pull_requests": [
+    {
+      "number": 2793,
+      "title": "feat(app): one header and one breadcrumb for every page",
+      "source_issues": [
+        {
+          "number": 2835,
+          "title": "feat(app): one header and one breadcrumb for every page"
+        }
+      ]
+    },
+    {
+      "number": 2794,
+      "title": "feat(app): platform admin for Trama discount codes and organization plans",
+      "source_issues": [
+        {
+          "number": 2860,
+          "title": "feat(app): administrar descuentos y planes de Trama"
+        }
+      ]
+    },
+    {
+      "number": 2795,
+      "title": "feat(core): products, prices, coupons and promotion codes",
+      "source_issues": [
+        {
+          "number": 2861,
+          "title": "feat(core): gestionar productos, precios y cupones"
+        }
+      ]
+    },
+    {
+      "number": 2796,
+      "title": "feat(app): Settings › Productos for platform owners",
+      "source_issues": [
+        {
+          "number": 2862,
+          "title": "feat(app): administrar productos desde Configuración"
+        }
+      ]
+    },
+    {
+      "number": 2797,
+      "title": "feat: product plan definitions, plan editor and Productos redesign",
+      "source_issues": [
+        {
+          "number": 2798,
+          "title": "feat: product plan definitions, plan editor and Productos redesign"
+        }
+      ]
+    },
+    {
+      "number": 2799,
+      "title": "feat: optional plan description",
+      "source_issues": [
+        {
+          "number": 2800,
+          "title": "feat: optional plan description"
+        }
+      ]
+    },
+    {
+      "number": 2801,
+      "title": "fix(core): cancel a Mercado Pago preapproval with status cancelled",
+      "source_issues": [
+        {
+          "number": 2802,
+          "title": "fix(core): cancel a Mercado Pago preapproval with status cancelled"
+        }
+      ]
+    },
+    {
+      "number": 2803,
+      "title": "feat(core): card checkout sessions replace the redirect checkout",
+      "source_issues": [
+        {
+          "number": 2804,
+          "title": "feat(core): card checkout sessions replace the redirect checkout"
+        }
+      ]
+    },
+    {
+      "number": 2805,
+      "title": "fix(core): log why Mercado Pago does not authorize a card subscription",
+      "source_issues": [
+        {
+          "number": 2806,
+          "title": "fix(core): log why Mercado Pago does not authorize a card subscription"
+        }
+      ]
+    },
+    {
+      "number": 2807,
+      "title": "feat(core): CORS for the account page's authenticated endpoints",
+      "source_issues": [
+        {
+          "number": 2808,
+          "title": "feat(core): CORS for the account page's authenticated endpoints"
+        }
+      ]
+    },
+    {
+      "number": 2809,
+      "title": "fix(core): refuse charges below the provider's minimum and stop blaming the card",
+      "source_issues": [
+        {
+          "number": 2810,
+          "title": "fix(core): refuse charges below the provider's minimum and stop blaming the card"
+        }
+      ]
+    },
+    {
+      "number": 2811,
+      "title": "feat(core): change of plan for product subscriptions",
+      "source_issues": [
+        {
+          "number": 2812,
+          "title": "feat(core): change of plan for product subscriptions"
+        }
+      ]
+    },
+    {
+      "number": 2814,
+      "title": "fix(symptoms): mapa de la tarea desde la salida real del viaje",
+      "source_issues": [
+        {
+          "number": 2813,
+          "title": "bug: el mapa de la tarea empieza en la salida planificada, no en la salida real del viaje"
+        }
+      ]
+    },
+    {
+      "number": 2816,
+      "title": "feat(billing): re-read subscriptions from the provider and log rejected notices",
+      "source_issues": [
+        {
+          "number": 2817,
+          "title": "feat(billing): re-read subscriptions from the provider and log rejected notices"
+        }
+      ]
+    },
+    {
+      "number": 2818,
+      "title": "feat(usage): keep Trama data preparation counters",
+      "source_issues": [
+        {
+          "number": 2863,
+          "title": "feat(usage): registrar el uso de preparación de datos de Trama"
+        }
+      ]
+    },
+    {
+      "number": 2820,
+      "title": "feat(integrations): run Alerce arrival and enviaOrden jobs in the modulith",
+      "source_issues": [
+        {
+          "number": 2819,
+          "title": "feat: run Alerce arrival and enviaOrden async jobs on the modulith lane"
+        }
+      ]
+    },
+    {
+      "number": 2821,
+      "title": "fix(app): let the page shrink beside the sidebar",
+      "source_issues": [
+        {
+          "number": 2836,
+          "title": "fix(app): let the page shrink beside the sidebar"
+        }
+      ]
+    },
+    {
+      "number": 2822,
+      "title": "fix(app): an unavailable backend is not a denial",
+      "source_issues": [
+        {
+          "number": 2840,
+          "title": "fix(app): an unavailable backend is not a denial"
+        }
+      ]
+    },
+    {
+      "number": 2823,
+      "title": "feat(dashboard-ui): a minimum width per table column",
+      "source_issues": [
+        {
+          "number": 2837,
+          "title": "feat(dashboard-ui): a minimum width per table column"
+        }
+      ]
+    },
+    {
+      "number": 2824,
+      "title": "feat(app): the app's base table, after the dashboards' list",
+      "source_issues": [
+        {
+          "number": 2841,
+          "title": "feat(app): the app's base table, after the dashboards' list"
+        }
+      ]
+    },
+    {
+      "number": 2825,
+      "title": "feat(dashboard): the data table dashlet on the base table",
+      "source_issues": [
+        {
+          "number": 2847,
+          "title": "feat(dashboard): the data table dashlet on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2826,
+      "title": "feat(app): settings team, platform and harness on the base table",
+      "source_issues": [
+        {
+          "number": 2848,
+          "title": "feat(app): settings team, platform and harness on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2827,
+      "title": "feat(app): connections, templates and credentials on the base table",
+      "source_issues": [
+        {
+          "number": 2849,
+          "title": "feat(app): connections, templates and credentials on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2828,
+      "title": "feat(app): communications and the contact book on the base table",
+      "source_issues": [
+        {
+          "number": 2850,
+          "title": "feat(app): communications and the contact book on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2829,
+      "title": "feat(app): the symptom catalog on the base table",
+      "source_issues": [
+        {
+          "number": 2852,
+          "title": "feat(app): the symptom catalog on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2830,
+      "title": "feat(app): the symptoms list on the base table",
+      "source_issues": [
+        {
+          "number": 2855,
+          "title": "feat(app): the symptoms list on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2831,
+      "title": "feat(app): shipping loads and the task tables on the base table",
+      "source_issues": [
+        {
+          "number": 2856,
+          "title": "feat(app): shipping loads and the task tables on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2832,
+      "title": "feat(app): trip settings and the trip sheet on the base table",
+      "source_issues": [
+        {
+          "number": 2857,
+          "title": "feat(app): trip settings and the trip sheet on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2833,
+      "title": "feat(app): the integration job console on the base table",
+      "source_issues": [
+        {
+          "number": 2858,
+          "title": "feat(app): the integration job console on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2834,
+      "title": "chore(app): remove CatalogTable",
+      "source_issues": [
+        {
+          "number": 2859,
+          "title": "chore(app): remove CatalogTable"
+        }
+      ]
+    },
+    {
+      "number": 2839,
+      "title": "fix(trips): the feed updates the phone of drivers fleet already has",
+      "source_issues": [
+        {
+          "number": 2838,
+          "title": "bug(trips): the feed never updates the phone of a driver fleet already has"
+        }
+      ]
+    },
+    {
+      "number": 2851,
+      "title": "ci: skip PostgreSQL in Dashboard Server Tests for UI-only PRs",
+      "source_issues": [
+        {
+          "number": 2864,
+          "title": "ci: seleccionar las pruebas de PostgreSQL según el cambio"
+        }
+      ]
+    },
+    {
+      "number": 2854,
+      "title": "feat(integrations): Alerce Diana Token credential that signs the request body",
+      "source_issues": [
+        {
+          "number": 2853,
+          "title": "feat: Alerce Diana Token credential that signs the request body"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    ".github/workflows/app-preview.yml",
+    ".github/workflows/ci.yaml",
+    "miot-harness/src/miot_harness/context_skills/defaults/skills/miot-search/SKILL.md",
+    "quarkus-srv/miot-core/docs/product-plans.md",
+    "quarkus-srv/miot-core/docs/product-usage.md",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/BillingWebhookResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/CheckoutCors.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/CheckoutSessionsResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/OrgBillingResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/PlatformOrganizationsResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/PlatformProductBillingResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/ProductOffersResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingCharge.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingNotice.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingNotices.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingProvider.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/BillingProviderException.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/CheckoutSession.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/CheckoutSessions.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/Coupon.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/Coupons.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/Discount.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/IntroPriceEnd.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/MinimumCharges.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/NoticeRejectedException.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/Page.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/PlanChanges.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/PromoCodes.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/PromotionCode.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/PromotionCodes.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/PromotionRedemption.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/Subscribers.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/Subscriptions.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/mercadopago/MercadoPagoApi.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/billing/mercadopago/MercadoPagoProvider.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/fleet/FleetResources.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/model/PgConstraints.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/Currencies.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/Product.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductDefinitions.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductOffer.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductOffers.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductPlans.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductPrice.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductStats.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductSubscription.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/ProductTrials.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/product/Products.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/usage/ProductUsage.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/usage/ProductUsageReport.java",
+    "quarkus-srv/miot-core/src/main/resources/application.properties",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.26__create_product_catalog_and_coupons.sql",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.27__product_definitions_and_archived_offers.sql",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.28__add_product_offer_description.sql",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.29__create_checkout_session.sql",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.30__add_subscription_plan_change.sql",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.31__add_billing_notice_reconcile.sql",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/api/ProductUsageApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/BillingTestProfile.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/CardCheckout.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/CouponMigrationTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/DiscountTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/PlatformSubscribersApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/ProductBillingApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/ProductCatalogApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/ProductContractPinTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/PromotionCodesApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/fleet/FleetResourcesTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/product/ProductPlanApiTest.java",
+    "quarkus-srv/miot-fleet/src/main/java/com/microboxlabs/miot/fleet/resources/service/FleetResourcesService.java",
+    "quarkus-srv/miot-fleet/src/main/java/com/microboxlabs/miot/fleet/resources/store/PgResourceStore.java",
+    "quarkus-srv/miot-integrations/docs/alerce-tms-jobs.md",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlerceArrivalHandler.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlerceCallException.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlerceDeliveryHandler.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlercePayload.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlerceTms.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlerceTmsClient.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlerceTmsConnections.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/AlerceTmsSettings.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/alerce/ConnectionFields.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/auth/CredentialBodySigner.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/auth/diana/DianaTokenBodySigner.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/auth/diana/DianaTokenCredential.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/domain/CredentialType.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/jobs/ModulithJobHandler.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/jobs/ModulithJobWorker.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/persistence/AsyncJobRepository.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/persistence/IntegrationConnectionRepository.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/service/AsyncJobService.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/service/CredentialProfileService.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/service/IntegrationEventBindingService.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/service/IntegrationOperationInvoker.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/service/OperationInvocationResult.java",
+    "quarkus-srv/miot-integrations/src/main/resources/db/migration/integrations/V0.6.43__alerce_diana_token_credential_type.sql",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/alerce/AlerceArrivalHandlerTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/alerce/AlerceDeliveryHandlerTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/alerce/AlerceFixtures.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/alerce/AlerceJobsThroughWorkerTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/alerce/AlerceTmsSettingsTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/auth/diana/DianaTokenBodySignerTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/auth/diana/DianaTokenCredentialTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/jobs/TestWorkers.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/persistence/AsyncJobCrossLaneChainClaimTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/service/CredentialProfileServiceTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/service/IntegrationEventBindingServiceTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/service/IntegrationOperationInvokerTest.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/api/OrgControlTowerMapResource.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/map/TripWindows.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/service/DriverContactSync.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/store/PgEngineCases.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/api/OrgControlTowerMapResourceTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/map/PgTripWindowsTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/service/DriverContactSyncTest.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/FeedReconciler.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/TripLiveProjector.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/TripService.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/PgTripLiveStore.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/TripLiveStore.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/InMemoryTripsWorld.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgFeedReconcilerTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgTripDriversTest.java",
+    "turbo-repo/apps/app/.env.example",
+    "turbo-repo/apps/app/public/credential-logos/alerce.svg",
+    "turbo-repo/apps/app/src/app/[lang]/(layout-task)/layout.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/admin/console/logs/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/calendar/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/error.test.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/error.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/fleet/[assetId]/edit/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/fleet/[assetId]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/fleet/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/geographic-view/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/home/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/integrations/jobs/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/invite/[token]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/live-streams/devices/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/mytasks/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/notifications/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/share/[token]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/start/page.test.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/start/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/storytelling/[id]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/storytelling/[id]/versions/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/storytelling/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/symptoms/map-view/[id]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/symptoms/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/symptoms/symptoms-list/[condition]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/symptoms/symptoms-list/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/task/edit/[taskId]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/communications/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/contact-book/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/harness/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/products/[product]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/products/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/team/service-accounts/[accountId]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/team/teams/[teamId]/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/trips/page.tsx",
+    "turbo-repo/apps/app/src/app/api/admin/platform/orgs/[slug]/products/[product]/plan/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/coupons/[id]/deactivate/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/coupons/[id]/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/coupons/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/offers/[code]/[action]/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/offers/[code]/prices/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/offers/[code]/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/offers/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/orgs/[slug]/usage/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/promo-codes/[code]/deactivate/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/promo-codes/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/promotion-codes/[code]/deactivate/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/promotion-codes/batch/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/promotion-codes/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/redemptions/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/subscribers/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/subscriptions/[id]/cancel/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/[product]/summary/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/catalog/currencies/route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/product-route.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/route.test.ts",
+    "turbo-repo/apps/app/src/app/api/admin/platform/products/route.ts",
+    "turbo-repo/apps/app/src/app/api/map/geofences/route.test.ts",
+    "turbo-repo/apps/app/src/app/api/map/geofences/route.ts",
+    "turbo-repo/apps/app/src/app/not-found.tsx",
+    "turbo-repo/apps/app/src/features/auth/access/access-control.ts",
+    "turbo-repo/apps/app/src/features/auth/access/server-access.test.ts",
+    "turbo-repo/apps/app/src/features/auth/access/server-access.ts",
+    "turbo-repo/apps/app/src/features/auth/config/carrier-matrix.ts",
+    "turbo-repo/apps/app/src/features/calendar/components/planning/planning-layout-client.tsx",
+    "turbo-repo/apps/app/src/features/collaborators-management/components/collaborator-detail/collaborator-detail-header.tsx",
+    "turbo-repo/apps/app/src/features/common/components/Breadcrumb/Breadcrumb.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/Breadcrumb/Breadcrumb.tsx",
+    "turbo-repo/apps/app/src/features/common/components/Breadcrumb/ClientBreadcrumb.tsx",
+    "turbo-repo/apps/app/src/features/common/components/Breadcrumb/settings-crumbs.test.ts",
+    "turbo-repo/apps/app/src/features/common/components/Breadcrumb/settings-crumbs.ts",
+    "turbo-repo/apps/app/src/features/common/components/admin-message-templates-console/admin-message-templates-console.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/base-table.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/base-table.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/column-filters-card.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/date-range.test.ts",
+    "turbo-repo/apps/app/src/features/common/components/base-table/date-range.ts",
+    "turbo-repo/apps/app/src/features/common/components/base-table/filter-panel.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/filter-panel.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/filtered-cards.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/header-filters.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/tabbed-tables.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/tabbed-tables.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/table-styles.ts",
+    "turbo-repo/apps/app/src/features/common/components/base-table/use-end-reached.ts",
+    "turbo-repo/apps/app/src/features/common/components/base-table/visible-rows.test.ts",
+    "turbo-repo/apps/app/src/features/common/components/base-table/visible-rows.ts",
+    "turbo-repo/apps/app/src/features/common/components/catalog-table.tsx",
+    "turbo-repo/apps/app/src/features/common/components/confirmation-modal/confirmation-modal.tsx",
+    "turbo-repo/apps/app/src/features/common/components/filter-strip.tsx",
+    "turbo-repo/apps/app/src/features/common/components/form-modal/form-modal.tsx",
+    "turbo-repo/apps/app/src/features/common/components/kebab-menu.tsx",
+    "turbo-repo/apps/app/src/features/common/components/settings-drawer/settings-drawer-shell.tsx",
+    "turbo-repo/apps/app/src/features/common/components/settings-page-shell.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/settings-page-shell.tsx",
+    "turbo-repo/apps/app/src/features/common/components/view-switcher/compact-kanban-view-switcher.tsx",
+    "turbo-repo/apps/app/src/features/common/components/view-switcher/view-switcher.tsx",
+    "turbo-repo/apps/app/src/features/common/hooks/use-dismiss.ts",
+    "turbo-repo/apps/app/src/features/common/platform-scope.ts",
+    "turbo-repo/apps/app/src/features/common/providers/client-api.provider.ts",
+    "turbo-repo/apps/app/src/features/conversations/activity-tab.test.tsx",
+    "turbo-repo/apps/app/src/features/conversations/activity-tab.tsx",
+    "turbo-repo/apps/app/src/features/conversations/communications-page.tsx",
+    "turbo-repo/apps/app/src/features/conversations/meta-templates-section.test.tsx",
+    "turbo-repo/apps/app/src/features/conversations/meta-templates-section.tsx",
+    "turbo-repo/apps/app/src/features/conversations/platform-template-page.tsx",
+    "turbo-repo/apps/app/src/features/conversations/platform-templates-catalog.test.tsx",
+    "turbo-repo/apps/app/src/features/conversations/platform-templates-catalog.tsx",
+    "turbo-repo/apps/app/src/features/conversations/rule-editor.tsx",
+    "turbo-repo/apps/app/src/features/conversations/rules-tab.test.tsx",
+    "turbo-repo/apps/app/src/features/conversations/rules-tab.tsx",
+    "turbo-repo/apps/app/src/features/credentials/components/alerce-diana-token-credential-modal.test.tsx",
+    "turbo-repo/apps/app/src/features/credentials/components/alerce-diana-token-credential-modal.tsx",
+    "turbo-repo/apps/app/src/features/credentials/components/credentials-list.test.tsx",
+    "turbo-repo/apps/app/src/features/credentials/components/credentials-list.tsx",
+    "turbo-repo/apps/app/src/features/credentials/components/credentials-page-content.test.tsx",
+    "turbo-repo/apps/app/src/features/credentials/components/credentials-page-content.tsx",
+    "turbo-repo/apps/app/src/features/credentials/components/credentials-toolbar.tsx",
+    "turbo-repo/apps/app/src/features/credentials/credential.types.ts",
+    "turbo-repo/apps/app/src/features/credentials/credentials-data-service.test.ts",
+    "turbo-repo/apps/app/src/features/credentials/credentials-data-service.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-breadcrumb.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-columns.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-created.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-created.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-new-menu.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-node.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-panel.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-tree.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-explorer/explorer-tree.ts",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-filters-card/dashboard-filters-card.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-skeleton.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/dashboard-view/dashboard-view.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/components/server-dashboards-page.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/column-filter-toolbar.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/dashlet-title-bar.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/common/table-column-filter.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_table_v2/dashlet.settings.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_table_v2/dashlet.test.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_table_v2/dashlet.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_table_v2/selection-actions.test.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_table_v2/selection-actions.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/data_table_v2/selection-bar.tsx",
+    "turbo-repo/apps/app/src/features/fleet/components/asset-edit-page.tsx",
+    "turbo-repo/apps/app/src/features/fleet/components/asset-page.tsx",
+    "turbo-repo/apps/app/src/features/fleet/components/fleet-page.tsx",
+    "turbo-repo/apps/app/src/features/fleet/components/fleet-ui.tsx",
+    "turbo-repo/apps/app/src/features/geocoding/review-queue.test.tsx",
+    "turbo-repo/apps/app/src/features/geocoding/review-queue.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/geographic-view-shell.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/map-visualization-trip.test.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/map-visualization-trip.tsx",
+    "turbo-repo/apps/app/src/features/harness-chat/harness-chat-toggle-button.tsx",
+    "turbo-repo/apps/app/src/features/harness-chat/harness-chat.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/connections-list.test.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/connections-list.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/connections-toolbar.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/integration-config-page-content.test.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/integration-config-page-content.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/integration-list.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/integration-row.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/components/templates-list.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/connection-catalog.ts",
+    "turbo-repo/apps/app/src/features/integration-jobs/components/job-console-page-content.tsx",
+    "turbo-repo/apps/app/src/features/integration-jobs/components/notification-bell.tsx",
+    "turbo-repo/apps/app/src/features/integration-jobs/use-integration-job-pages.test.tsx",
+    "turbo-repo/apps/app/src/features/integration-jobs/use-integration-jobs.ts",
+    "turbo-repo/apps/app/src/features/integration-jobs/use-job-events.test.ts",
+    "turbo-repo/apps/app/src/features/integration-jobs/use-job-events.ts",
+    "turbo-repo/apps/app/src/features/layout/components/kiosk-shell.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/layout-content.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/mobile-sidebar/mobile-sidebar.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secondary-panel/secondary-panel-header.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/section-header/section-header.test.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/section-header/section-header.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-layout.test.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-layout.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/org-switcher/org-switcher.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/resolve-section.test.ts",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/resolve-section.ts",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/searchbar/navegation_params.ts",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/searchbar/parametrized-filter-bar.test.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/section-filter-bar-controller.test.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/section-filter-bar-controller.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/secured-navbar.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/secured-navbar.types.ts",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/spotlight-search/spotlight-search.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-task-layout.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/simple-navbar/simple-navbar.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/header-actions.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/header-brand.test.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/header-brand.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/header-count.ts",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/header-icon-button.ts",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/header-page-actions-context.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/secured-header.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/system-actions.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/unified-header/unified-header.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/user-dropdown/user-dropdown.tsx",
+    "turbo-repo/apps/app/src/features/layout/hooks/use-viewport-below.ts",
+    "turbo-repo/apps/app/src/features/layout/models/pages-config.json",
+    "turbo-repo/apps/app/src/features/layout/models/pages.test.ts",
+    "turbo-repo/apps/app/src/features/layout/models/pages.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/components/contact-book-page-content.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/components/contact-book-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/components/harness-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/components/org-detail-panel.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/components/org-detail-panel.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/components/organizations-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/components/platform-org-detail-panel.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/contact-duplicates.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/contact-table.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/contact-table.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/store.test.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/store.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/data/json-client.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/mail-templates/invitation-email-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/geocoding-tenants-section.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/geocoding-tenants-section.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/geocoding-tenants-toolbar.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/model-providers-section.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/org-product-plan-card.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/org-product-plan-card.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/org-search-picker.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/platform-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/platform.types.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/product-billing-form.test.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/product-billing-form.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/product-billing.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/promo-code-form.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/promo-codes-section.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/promo-codes-section.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/telephony-tenants-section.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/telephony-tenants-section.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/telephony-tenants-toolbar.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/usage-tenants-table.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/usage-tenants-toolbar.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/amount-format.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/cancel-subscription-modal.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/cancel-subscription-modal.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/code-modals.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/coupon-codes-drawer.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/coupon-codes-drawer.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/coupon-form-modal.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/currency-picker.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/definitions-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/inline-text.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/inline-text.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/offer-form-modal.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/offer-form-modal.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/plan-card.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/plan-modal.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/plan-modal.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/plans-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/prices-modal.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/prices-modal.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/product-card.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/product-detail-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/product-dictionary.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/product-form-modal.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/product-header.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/product-row-menu.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/products-api.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/products-form.test.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/products-form.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/products-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/products-ui.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/products-view.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/products.types.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/promotions-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/subscriber-drawer.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/subscribers-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/summary-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/products/use-stored-layout.test.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/products/use-stored-layout.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/team/custom-roles-section.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/custom-roles-section.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/invite-members-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/member-access-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/module-access.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/service-account-create-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/service-account-keys.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/service-account-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-access-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-invitations-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-keys-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-members-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-page-content.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-roles-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-teams-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-toolbar.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/bento-tables.test.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/content.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/error-trip/error-trip-view.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/historic-loads.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/historic.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/loads.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/views/table-view.test.tsx",
+    "turbo-repo/apps/app/src/features/shipping/components/views/table-view.tsx",
+    "turbo-repo/apps/app/src/features/shipping/hooks/use-task-pages.ts",
+    "turbo-repo/apps/app/src/features/shipping/services/task-crumbs.test.ts",
+    "turbo-repo/apps/app/src/features/shipping/services/task-crumbs.ts",
+    "turbo-repo/apps/app/src/features/shipping/utils/transform-data.ts",
+    "turbo-repo/apps/app/src/features/storytelling/components/story-detail-page.test.tsx",
+    "turbo-repo/apps/app/src/features/storytelling/components/story-detail-page.tsx",
+    "turbo-repo/apps/app/src/features/storytelling/components/story-version-badge.tsx",
+    "turbo-repo/apps/app/src/features/storytelling/components/story-versions-page.tsx",
+    "turbo-repo/apps/app/src/features/storytelling/components/storytelling-page-content.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/cards.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/cards.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/client-symptoms.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/card/card-skeleton.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/case-handler.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/case-handler.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/condition-icon.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/condition-pills.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/condition-pills.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/ignored-hold-cell.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-card-list.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-filter-panel.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-list-table.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-panel-fields.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-panel-fields.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/table-item.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/treatment-state-cell.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/control-tower/control-tower-api.ts",
+    "turbo-repo/apps/app/src/features/symptoms/hooks/use-symptom-list.ts",
+    "turbo-repo/apps/app/src/features/symptoms/hooks/use-symptom-names.ts",
+    "turbo-repo/apps/app/src/features/symptoms/hooks/use-symptom-table-filters.test.ts",
+    "turbo-repo/apps/app/src/features/symptoms/hooks/use-symptom-table-filters.ts",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/catalog-card.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/symptom-catalog.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/symptom-catalog.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/symptom-detail.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/model/condition-filter.test.ts",
+    "turbo-repo/apps/app/src/features/symptoms/model/condition-filter.ts",
+    "turbo-repo/apps/app/src/features/symptoms/model/local-filters.test.ts",
+    "turbo-repo/apps/app/src/features/symptoms/model/local-filters.ts",
+    "turbo-repo/apps/app/src/features/symptoms/model/symptom-order.test.ts",
+    "turbo-repo/apps/app/src/features/symptoms/model/symptom-order.ts",
+    "turbo-repo/apps/app/src/features/symptoms/model/symptoms-version.ts",
+    "turbo-repo/apps/app/src/features/symptoms/past-list.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/table.tsx",
+    "turbo-repo/apps/app/src/features/task-forms/components/task-bento-form/bento.tsx",
+    "turbo-repo/apps/app/src/features/theme/components/CustomThemeToggle.tsx",
+    "turbo-repo/apps/app/src/features/trips/board/board-page.tsx",
+    "turbo-repo/apps/app/src/features/trips/feeds/feeds-panel.test.tsx",
+    "turbo-repo/apps/app/src/features/trips/feeds/feeds-panel.tsx",
+    "turbo-repo/apps/app/src/features/trips/locations/locations-panel.test.tsx",
+    "turbo-repo/apps/app/src/features/trips/locations/locations-panel.tsx",
+    "turbo-repo/apps/app/src/features/trips/milestones/pending-panel.test.tsx",
+    "turbo-repo/apps/app/src/features/trips/milestones/pending-panel.tsx",
+    "turbo-repo/apps/app/src/features/trips/monitors/monitor-list.test.tsx",
+    "turbo-repo/apps/app/src/features/trips/monitors/monitor-list.tsx",
+    "turbo-repo/apps/app/src/features/trips/sheet/sheet-bento.test.tsx",
+    "turbo-repo/apps/app/src/features/trips/sheet/sheet-tables.tsx",
+    "turbo-repo/apps/app/src/features/trips/sheet/trip-sheet.tsx",
+    "turbo-repo/apps/app/src/lang/en.json",
+    "turbo-repo/apps/app/src/lang/es.json",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/use-table-column-widths.test.tsx",
+    "turbo-repo/packages/miot-dashboard-ui/src/react/use-table-column-widths.ts"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.25",
+      "tag": "app@v0.6.25"
+    },
+    "docs": {
+      "changed": true,
+      "changed_since": "docs@v0.6.23",
+      "version": "0.6.25",
+      "tag": "docs@v0.6.25"
+    },
+    "web": {
+      "changed": true,
+      "changed_since": "web@v0.6.23",
+      "version": "0.6.25",
+      "tag": "web@v0.6.25"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.61",
+      "version": "0.5.62",
+      "tag": "modulith@v0.5.62"
+    },
+    "harness": {
+      "changed": true,
+      "changed_since": "harness@v0.1.16",
+      "version": "0.1.17",
+      "tag": "harness@v0.1.17"
+    }
+  }
+}

@@ -738,6 +738,33 @@ public class InMemoryTripsWorld {
         }
 
         @Override
+        public void updateResources(String tenantCode, List<DriverFields> drivers, List<CarrierFields> carriers) {
+            for (DriverFields d : drivers) {
+                live.replaceAll((id, p) -> p.tenantCode().equals(tenantCode) ? new TripLiveProjection(p.tripId(),
+                        p.tenantCode(), p.mandateCodes(), p.assetId(), p.tripType(), p.originGeofenceLabel(),
+                        p.destinationGeofenceLabel(), p.originGeofenceId(), p.destinationGeofenceId(),
+                        p.stopGeofenceIds(), p.status(), p.driverId(),
+                        d.rut().equals(p.driverId()) ? d.name() : p.driverName(),
+                        d.rut().equals(p.driverId()) ? d.phone() : p.driverContactPhone(), p.secondDriverId(),
+                        d.rut().equals(p.secondDriverId()) ? d.name() : p.secondDriverName(),
+                        d.rut().equals(p.secondDriverId()) ? d.phone() : p.secondDriverContactPhone(),
+                        p.carrierId(), p.carrierName(), p.carrierContactPhone(), p.ramplaPlate(), p.startTime(),
+                        p.endTime(), p.estimatedArrivalTime(), p.typeLoad()) : p);
+            }
+            for (CarrierFields c : carriers) {
+                live.replaceAll((id, p) -> p.tenantCode().equals(tenantCode) && c.truckPlate().equals(p.assetId())
+                        ? new TripLiveProjection(p.tripId(), p.tenantCode(), p.mandateCodes(), p.assetId(),
+                                p.tripType(), p.originGeofenceLabel(), p.destinationGeofenceLabel(),
+                                p.originGeofenceId(), p.destinationGeofenceId(), p.stopGeofenceIds(), p.status(),
+                                p.driverId(), p.driverName(), p.driverContactPhone(), p.secondDriverId(),
+                                p.secondDriverName(), p.secondDriverContactPhone(), c.carrierId(), c.name(),
+                                c.phone(), p.ramplaPlate(), p.startTime(), p.endTime(), p.estimatedArrivalTime(),
+                                p.typeLoad())
+                        : p);
+            }
+        }
+
+        @Override
         public List<TripLiveRow> watched() {
             return live.values().stream().filter(p -> p.assetId() != null
                     && (p.originGeofenceId() != null || p.destinationGeofenceId() != null))

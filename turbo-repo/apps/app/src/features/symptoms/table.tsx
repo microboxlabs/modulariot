@@ -18,7 +18,11 @@ import {
   useSymptomTableQuery,
   type SymptomTableQuery,
 } from "./hooks/use-symptom-names";
-import { SYMPTOM_PAGE_SIZE, useConditionLists } from "./hooks/use-symptom-list";
+import {
+  isHistoryQuery,
+  SYMPTOM_PAGE_SIZE,
+  useConditionLists,
+} from "./hooks/use-symptom-list";
 import {
   columnFilters,
   useSymptomTableFilters,
@@ -27,6 +31,7 @@ import { hasLocalFilters, locallyFiltered } from "./model/local-filters";
 import {
   CONDITION_PARAM,
   conditionRequests,
+  matchesCondition,
   parseConditions,
 } from "./model/condition-filter";
 import type { SymptomsView } from "./model/symptoms-version";
@@ -137,24 +142,25 @@ export default function SymptomsTable({
 
   // The filters the server does not take yet, over the rows loaded. While
   // they hide every row, the list goes on to the next page by itself.
-  const local = hasLocalFilters(searchParams) || requests.keep !== null;
+  const historyQuery = isHistoryQuery(query);
+  const local =
+    hasLocalFilters(searchParams) ||
+    requests.keep !== null ||
+    (historyQuery && !requests.held);
+
   const rows = useMemo(() => {
-    const { keep } = requests;
-    const ofCondition = keep
-      ? list.rows.filter(
-          (row) => row.ignored || keep.includes(String(row.icu_code))
-        )
-      : list.rows;
+    const matching = list.rows.filter((row) => matchesCondition(row, requests));
+    const ofCondition = view === "cards" ? byCondition(matching) : matching;
     return locallyFiltered(
       ofCondition,
       searchParams,
       (row) => slaBadge(row, dict)?.color
     );
-  }, [list.rows, requests, searchParams, dict]);
-  // The cards read the most pressing first: code black on top, the cases
-  // under treatment at the end.
-  const cardRows = useMemo(() => byCondition(rows), [rows]);
-  const searchingOn = local && rows.length === 0 && list.hasMore;
+  }, [list.rows, requests, searchParams, dict, view]);
+  const countRows = local || historyQuery;
+  const showTotal = !countRows || !list.hasMore;
+  const total = countRows ? rows.length : list.total;
+  const searchingOn = !list.error && local && rows.length === 0 && list.hasMore;
   const { loadMore, loadingMore } = list;
   useEffect(() => {
     if (searchingOn && !loadingMore) loadMore();
@@ -207,14 +213,14 @@ export default function SymptomsTable({
               router.push(`?${params.toString()}`);
             }}
           />
-          {!list.loading && !list.error && (
+          {showTotal && !list.loading && !list.error && (
             <span className="flex shrink-0 items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-800 dark:bg-gray-700 dark:text-gray-100">
               {trDynamic(
                 historic
                   ? "symptoms.list.total_count"
                   : "symptoms.list.active_count",
                 dict,
-                { count: String(list.total) }
+                { count: String(total) }
               )}
             </span>
           )}
@@ -255,7 +261,7 @@ export default function SymptomsTable({
       </div>
       <SymptomsCardList
         dict={dict}
-        rows={cardRows}
+        rows={rows}
         loading={loading}
         loadingMore={list.loadingMore}
         error={list.error?.message}

@@ -263,14 +263,16 @@ export default function TeamPageContent({
 
   const filterStrip = () => {
     // With nothing to pick, no bar at all: the table's headers filter.
-    if (tab === "members" && team.data && hasMemberBar(memberOptions)) {
+    if (
+      tab === "members" &&
+      team.data &&
+      hasMemberBar(memberOptions, memberFilters)
+    ) {
       return (
         <TeamMembersToolbar
           filters={memberFilters}
           onFiltersChange={setMemberFilters}
           options={memberOptions}
-          shown={shownMembers.length}
-          total={members.length}
           d={d}
           rootDict={rootDict}
         />

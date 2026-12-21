@@ -188,6 +188,7 @@ export default function SymptomCatalog({
   const all = useMemo(() => data ?? [], [data]);
   const family = (value: string | null) => familyLabel(value, families, lang);
   const shown = all.filter((s) => passes(s, filters, d, family));
+  const title = template ? tr("templatesTitle", d) : tr("title", d);
   const noneYet = template ? tr("templatesEmpty", d) : tr("empty", d);
   const weekOf = useMemo(() => {
     const byId = new Map(
@@ -297,7 +298,7 @@ export default function SymptomCatalog({
       lang={lang}
       path={["user", "settings", "symptomCatalog"]}
       icon={SymptomsIcon}
-      title={template ? tr("templatesTitle", d) : tr("title", d)}
+      title={title}
       description={
         template ? tr("templatesDescription", d) : tr("description", d)
       }
@@ -399,7 +400,7 @@ export default function SymptomCatalog({
 
               {layout === "cards" && all.length > 0 && (
                 <FilteredCards
-                  label={template ? tr("templatesTitle", d) : tr("title", d)}
+                  label={title}
                   columns={columns}
                   rows={shown}
                   dictionary={rootDict}
@@ -429,10 +430,10 @@ export default function SymptomCatalog({
                 </FilteredCards>
               )}
 
-              {layout === "list" && (
+              {layout === "list" && (!error || all.length > 0) && (
                 <div>
                   <BaseTable
-                    label={template ? tr("templatesTitle", d) : tr("title", d)}
+                    label={title}
                     columns={columns}
                     rows={shown}
                     rowKey={(s) => s.definition.id}

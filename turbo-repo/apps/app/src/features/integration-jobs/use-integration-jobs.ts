@@ -63,7 +63,7 @@ export function useIntegrationJobPages(
   filters: JobListFilters,
   total: number | null
 ) {
-  const { data, error, isLoading, size, setSize, mutate } = useSWRInfinite<
+  const { data, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<
     AsyncJob[],
     Error
   >(
@@ -90,7 +90,15 @@ export function useIntegrationJobPages(
   );
 
   useEffect(() => {
-    const refresh = () => void mutate();
+    const refresh = (event: Event) => {
+      const ids = new Set((event as CustomEvent<string[]>).detail);
+      void mutate((pages) => pages, {
+        revalidate: (page, key) =>
+          !page ||
+          (key as unknown[]).at(-1) === 0 ||
+          page.some((job) => ids.has(job.id)),
+      });
+    };
     window.addEventListener(JOBS_CHANGED_EVENT, refresh);
     return () => window.removeEventListener(JOBS_CHANGED_EVENT, refresh);
   }, [mutate]);
@@ -106,10 +114,10 @@ export function useIntegrationJobPages(
   }, [data]);
 
   const last = data?.at(-1);
-  const loadingMore = !isLoading && size > 0 && !!data && data[size - 1] === undefined;
+  const missingPage = !!data && data.length < size;
+  const loadingMore = !isLoading && isValidating && missingPage;
   const hasMore =
-    last !== undefined &&
-    (total === null ? last.length === JOBS_PAGE_SIZE : jobs.length < total);
+    last?.length === JOBS_PAGE_SIZE && (total === null || jobs.length < total);
 
   return {
     jobs,
@@ -117,7 +125,7 @@ export function useIntegrationJobPages(
     loadingMore,
     error,
     loadMore: () => {
-      if (hasMore && !loadingMore && !isLoading) void setSize(size + 1);
+      if (hasMore && !error && !isValidating) void setSize((data?.length ?? 0) + 1);
     },
   };
 }
@@ -175,6 +183,7 @@ export function useRetryJob(orgSlug: string | null) {
       setRetryError(null);
       try {
         const updated = await retryJob(orgSlug, jobId);
+        window.dispatchEvent(new CustomEvent(JOBS_CHANGED_EVENT, { detail: [jobId] }));
         await Promise.all([
           mutate(
             (key) =>
@@ -250,9 +259,9 @@ export function useSaveNotificationRule(orgSlug: string | null) {
 /** Revalidates every jobs-related SWR key for the org (used on live events). */
 export function useRevalidateJobs(orgSlug: string | null) {
   const { mutate } = useSWRConfig();
-  return useCallback(() => {
+  return useCallback((jobIds: string[] = []) => {
     if (!orgSlug) return;
-    window.dispatchEvent(new Event(JOBS_CHANGED_EVENT));
+    window.dispatchEvent(new CustomEvent(JOBS_CHANGED_EVENT, { detail: jobIds }));
     void mutate(
       (key) =>
         Array.isArray(key) &&

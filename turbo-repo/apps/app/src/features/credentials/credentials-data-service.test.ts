@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
+  AlerceDianaTokenFormData,
   Auth0M2MFormData,
   AzureEntraFormData,
   BasicAuthFormData,
@@ -395,5 +396,70 @@ describe("basic auth credentials", () => {
     const body = bodyOf(fetchMock);
     expect(body.publicConfig).toEqual({ username: "other-user" });
     expect(body).not.toHaveProperty("secretConfig");
+  });
+});
+
+describe("Alerce Diana Token credentials", () => {
+  const DIANA_FORM: AlerceDianaTokenFormData = {
+    name: "Alerce Diana",
+    environment: "DEVELOPMENT",
+    username: " diana-user ",
+    password: "diana-pass",
+    organization: " DEMO_ORG ",
+    seed: " seed ",
+  };
+
+  it("stores its own credential type and reads it back", async () => {
+    const fetchMock = stubFetch({
+      body: apiCredential({
+        credentialType: "ALERCE_DIANA_TOKEN",
+        publicConfig: { username: "diana-user", organization: "DEMO_ORG" },
+      }),
+    });
+
+    const created = await createCredential(
+      ORG,
+      "ALERCE_DIANA_TOKEN",
+      DIANA_FORM
+    );
+
+    expect(bodyOf(fetchMock)).toEqual({
+      displayName: "Alerce Diana",
+      credentialType: "ALERCE_DIANA_TOKEN",
+      authType: "BASIC",
+      environment: "DEVELOPMENT",
+      publicConfig: { username: "diana-user", organization: "DEMO_ORG" },
+      secretConfig: { password: "diana-pass", seed: " seed " },
+    });
+    expect(created.typeId).toBe("ALERCE_DIANA_TOKEN");
+    expect(created.summary).toBe("diana-user");
+  });
+
+  it("sends only the secrets the edit filled in", async () => {
+    const fetchMock = stubFetch({
+      body: apiCredential({ credentialType: "ALERCE_DIANA_TOKEN" }),
+    });
+
+    await updateCredential(ORG, "cred-1", {
+      ...DIANA_FORM,
+      password: "",
+      seed: "new-seed",
+    });
+
+    expect(bodyOf(fetchMock).secretConfig).toEqual({ seed: "new-seed" });
+  });
+
+  it("sends no secret when the edit leaves both blank", async () => {
+    const fetchMock = stubFetch({
+      body: apiCredential({ credentialType: "ALERCE_DIANA_TOKEN" }),
+    });
+
+    await updateCredential(ORG, "cred-1", {
+      ...DIANA_FORM,
+      password: "",
+      seed: "",
+    });
+
+    expect(bodyOf(fetchMock)).not.toHaveProperty("secretConfig");
   });
 });

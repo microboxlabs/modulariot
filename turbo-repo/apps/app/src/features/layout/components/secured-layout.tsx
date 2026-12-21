@@ -79,7 +79,7 @@ export default async function SecuredLayout({
                   isHarnessSettingsEnabled={isHarnessSettingsEnabled}
                   isDashboardServerEnabled={isDashboardServerEnabled}
                 />
-                <div className="flex flex-col w-full h-full min-h-0">
+                <div className="flex flex-col w-full h-full min-h-0 min-w-0">
                   <div className="bg-white dark:bg-gray-800/50">
                     <SectionFilterBar
                       dict={dictionary}

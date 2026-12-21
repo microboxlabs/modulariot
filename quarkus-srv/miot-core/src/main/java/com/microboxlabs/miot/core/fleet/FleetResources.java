@@ -1,9 +1,12 @@
 package com.microboxlabs.miot.core.fleet;
 
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -17,7 +20,11 @@ public interface FleetResources {
     }
 
     /** {@code phone} is the mobile phone when there is one. */
-    record Driver(String rut, String fullName, String phone) {
+    record Driver(String rut, String fullName, String phone, UUID carrierId) {
+
+        public Driver(String rut, String fullName, String phone) {
+            this(rut, fullName, phone, null);
+        }
     }
 
     record Carrier(UUID id, String legalName, String phone, String rut) {
@@ -29,10 +36,21 @@ public interface FleetResources {
 
     /**
      * A driver's current row with its carrier. {@code phone} is the mobile phone when there is one; {@code active} is
-     * false when the driver is deleted or switched off.
+     * false when the driver is deleted or switched off. {@code phoneChangedAt} is when {@code phone} took its value,
+     * null when the driver never had another phone; {@code previousPhones} are the other phones it had in fleet.
      */
     record DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
-            String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt) {
+            String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt, OffsetDateTime phoneChangedAt,
+            List<String> previousPhones) {
+
+        public DriverDetails {
+            previousPhones = previousPhones == null ? List.of() : List.copyOf(previousPhones);
+        }
+
+        public DriverDetails(UUID id, String document, String fullName, String phone, boolean active,
+                String carrierLegalName, String carrierTaxId, OffsetDateTime updatedAt) {
+            this(id, document, fullName, phone, active, carrierLegalName, carrierTaxId, updatedAt, null, List.of());
+        }
     }
 
     /** A resource found by its natural key; {@code active} is false when it is switched off. */
@@ -91,6 +109,91 @@ public interface FleetResources {
     default UUID registerDriver(String tenantCode, String actor, String document, String fullName,
             String mobilePhone, UUID carrierId) {
         throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /**
+     * Sets the driver's full name, mobile phone and carrier. A null, implausible or equal value ({@link #sameName},
+     * {@link #samePhone}) keeps the current one. Joins the caller's transaction. Returns whether the driver changed.
+     */
+    default boolean updateDriver(String tenantCode, String actor, UUID driverId, String fullName, String mobilePhone,
+            UUID carrierId) {
+        throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /**
+     * Moves the truck or trailer ({@code resourceType}) to {@code carrierId}; null keeps it. Joins the caller's
+     * transaction. Returns whether it changed.
+     */
+    default boolean updateVehicleCarrier(String tenantCode, String actor, String resourceType, UUID id,
+            UUID carrierId) {
+        throw new UnsupportedOperationException("fleet is not enabled");
+    }
+
+    /** Equal ignoring case and spaces: {@code Juan  PEREZ} and {@code juan perez} match. */
+    static boolean sameName(String a, String b) {
+        return spaced(a).equalsIgnoreCase(spaced(b));
+    }
+
+    /**
+     * At most 255 characters with three or more letters, and not a placeholder such as {@code -}, {@code N/A} or
+     * {@code sin dato}.
+     */
+    static boolean plausibleName(String name) {
+        String t = spaced(name);
+        String letters = Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("[^\\p{IsAlphabetic}]", "")
+                .toUpperCase(Locale.ROOT);
+        return t.length() <= 255 && letters.length() >= 3 && !Set.of("SINDATO", "SINDATOS", "SINNOMBRE",
+                "SININFORMACION", "NOINFORMADO", "NOAPLICA", "DESCONOCIDO", "NULL", "NONE", "UNKNOWN")
+                .contains(letters);
+    }
+
+    /** 7 to 15 digits, with dots, dashes or a check letter: a tax id, not a placeholder such as {@code 0}. */
+    static boolean plausibleTaxId(String taxId) {
+        if (taxId == null || taxId.trim().length() > 32) {
+            return false;
+        }
+        int digits = taxId.replaceAll("\\D", "").length();
+        return digits >= 7 && digits <= 15;
+    }
+
+    private static String spaced(String s) {
+        return s == null ? "" : s.trim().replaceAll("\\s+", " ");
+    }
+
+    /**
+     * The same digits, or one ends with the other's nine or more digits when at least one has no international prefix
+     * ({@code +} or {@code 00}): {@code +56 9 1234 5678} and {@code 912345678} match, {@code +351 912345678} and
+     * {@code +51 912345678} do not, nor do {@code 22538237} and {@code 922538237}.
+     */
+    static boolean samePhone(String a, String b) {
+        String x = digits(a);
+        String y = digits(b);
+        if (x.equals(y)) {
+            return true;
+        }
+        if (international(a) && international(b)) {
+            return false;
+        }
+        return Math.min(x.length(), y.length()) >= 9 && (x.endsWith(y) || y.endsWith(x));
+    }
+
+    /** At most 64 characters with 8 to 15 digits: a phone, not a placeholder such as {@code -} or {@code sin dato}. */
+    static boolean plausiblePhone(String phone) {
+        if (phone == null || phone.trim().length() > 64) {
+            return false;
+        }
+        int digits = phone.replaceAll("\\D", "").length();
+        return digits >= 8 && digits <= 15;
+    }
+
+    private static String digits(String phone) {
+        String d = phone == null ? "" : phone.replaceAll("\\D", "");
+        return international(phone) && d.startsWith("00") ? d.substring(2) : d;
+    }
+
+    private static boolean international(String phone) {
+        String t = phone == null ? "" : phone.trim();
+        return t.startsWith("+") || t.startsWith("00");
     }
 
     /** Whether the fleet module is in the build; without it the driver reads below find nothing. */

@@ -7,6 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.microboxlabs.miot.integrations.auth.CredentialAuthRegistry;
+import com.microboxlabs.miot.integrations.auth.basic.BasicAuthStrategy;
+import com.microboxlabs.miot.integrations.auth.basic.BasicCredentialAuthProvider;
+import com.microboxlabs.miot.integrations.auth.diana.DianaTokenBodySigner;
+import com.microboxlabs.miot.integrations.domain.AuthType;
+import com.microboxlabs.miot.integrations.domain.CredentialType;
 import com.microboxlabs.miot.integrations.domain.IntegrationOperation;
 import com.microboxlabs.miot.integrations.jobs.JobHttpTrace;
 import java.net.URI;
@@ -246,5 +252,63 @@ class IntegrationOperationInvokerTest {
         Map<String, Object> headers = (Map<String, Object>) entry.get("requestHeaders");
         assertEquals("application/json", headers.get("Content-Type"));
         assertEquals("application/json", headers.get("Accept"));
+    }
+
+    @Test
+    void aBodySigningCredentialSignsTheBodyAndTheTraceMasksTheSignature() {
+        IntegrationOperationInvoker invoker = new IntegrationOperationInvoker(
+                null, null, new CredentialAuthRegistry(List.of(new BasicCredentialAuthProvider(new BasicAuthStrategy()))),
+                List.of(new DianaTokenBodySigner()), HttpClient.newHttpClient(), new ObjectMapper(),
+                Duration.ofSeconds(2));
+        ResolvedConnection connection = new ResolvedConnection("c1", URI.create("http://127.0.0.1"), Map.of(),
+                Map.of("password", "order-pass", "seed", "s33d"), AuthType.BASIC, CredentialType.ALERCE_DIANA_TOKEN,
+                Map.of("username", "order-user", "organization", "SITRANS"));
+        IntegrationOperation operation = new IntegrationOperation(
+                "op1", "c1", "enviaOrden", "POST", "/diana/enviaOrden", Map.of(), Map.of(), false);
+
+        Map<String, Object> body = Map.of("delegacion", "000", "repartidor", "ABCD12");
+        JobHttpTrace.begin();
+        assertThrows(IllegalArgumentException.class, () -> invoker.execute(connection, operation, body));
+        Map<String, Object> entry = JobHttpTrace.end().get(0);
+
+        String recorded = (String) entry.get("requestBody");
+        assertTrue(recorded.contains("\"organizacion\":\"SITRANS\""), recorded);
+        assertTrue(recorded.contains("\"token\":\"<redacted>\""), recorded);
+        assertFalse(recorded.contains("6d6aef96083aab8230a81d6c0d8dc27c"), recorded);
+    }
+
+    @Test
+    void aBodySigningCredentialRefusesABodyThatIsNotAnObject() {
+        IntegrationOperationInvoker invoker = new IntegrationOperationInvoker(
+                null, null, new CredentialAuthRegistry(List.of(new BasicCredentialAuthProvider(new BasicAuthStrategy()))),
+                List.of(new DianaTokenBodySigner()), HttpClient.newHttpClient(), new ObjectMapper(),
+                Duration.ofSeconds(2));
+        ResolvedConnection connection = new ResolvedConnection("c1", URI.create("https://diana.example.com"),
+                Map.of(), Map.of("password", "order-pass", "seed", "s33d"), AuthType.BASIC,
+                CredentialType.ALERCE_DIANA_TOKEN, Map.of("username", "order-user", "organization", "SITRANS"));
+        IntegrationOperation operation = new IntegrationOperation(
+                "op1", "c1", "enviaOrden", "POST", "/diana/enviaOrden", Map.of(), Map.of(), false);
+
+        List<Map<String, String>> notAnObject = List.of(Map.of("repartidor", "ABCD12"));
+
+        assertThrows(OperationInvocationException.class,
+                () -> invoker.execute(connection, operation, notAnObject));
+    }
+
+    @Test
+    void theRecordedResponseHidesTheSignatureSecrets() {
+        assertEquals("{\"token\":\"<redacted>\",\"msg\":\"bad <redacted>\"}",
+                IntegrationOperationInvoker.redactValues("{\"token\":\"abc123\",\"msg\":\"bad s33d\"}",
+                        List.of("abc123", "s33d")));
+        assertNull(IntegrationOperationInvoker.redactValues(null, List.of("abc123")));
+        assertEquals("{\"echo\":\"<redacted>\"}",
+                IntegrationOperationInvoker.redactValues("{\"echo\":\"a\\\"b\"}", List.of("a\"b")));
+    }
+
+    @Test
+    void theSummaryOfAResultUsesTheMaskedBody() {
+        OperationInvocationResult result = new OperationInvocationResult(400, "bad abc123", "bad <redacted>");
+
+        assertEquals("HTTP 400: bad <redacted>", result.summary());
     }
 }

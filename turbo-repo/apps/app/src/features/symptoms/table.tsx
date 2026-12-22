@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo } from "react";
 import { twMerge } from "tailwind-merge";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -112,20 +112,17 @@ function FleetOnTrip({ dict }: Readonly<{ dict: I18nRecord }>) {
 
 /**
  * The symptoms list, as cards (their filters in a panel on top, the most
- * pressing first) or as the table (`SYMPTOMS_PAST_LIST`): the page's heading
- * over it, the filters in its headers and, for those a column does not have,
- * in the filter bar over the page. Both load more as they scroll.
+ * pressing first) or as the table (`SYMPTOMS_PAST_LIST`): the filters in its
+ * headers and, for those a column does not have, in the panel. Both load more
+ * as they scroll.
  */
 export default function SymptomsTable({
   dict,
   view,
-  heading,
 }: Readonly<{
   dict: I18nRecord;
   /** The deployment's view: the table or the cards. */
   view: SymptomsView;
-  /** The table's heading: its title, live button and counters. */
-  heading?: ReactNode;
 }>) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -182,30 +179,6 @@ export default function SymptomsTable({
     !(query.treatment === "treated" && !query.date_range.from);
   const emptyContent = quiet ? <EmptyTable dict={dict} /> : undefined;
 
-  if (view === "table") {
-    return (
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-2 px-5 pb-4">
-        {heading}
-        <div className="flex min-h-0 flex-1 flex-col">
-          <SymptomsListTable
-            dict={dict}
-            rows={rows}
-            loading={loading}
-            loadingMore={list.loadingMore}
-            error={list.error?.message}
-            onEndReached={list.loadMore}
-            filters={columnFilters(filters)}
-            onFiltersChange={onFiltersChange}
-            symptomNames={symptomNames}
-            icuCode={query.icu_code}
-            emptyLabel={emptyLabel}
-            emptyContent={emptyContent}
-          />
-        </div>
-      </div>
-    );
-  }
-
   return (
     // The cards scroll with the page, their filters stuck to its top.
     <div className="flex w-full flex-1 flex-col gap-2 px-5 pb-4">
@@ -237,11 +210,17 @@ export default function SymptomsTable({
           <FleetOnTrip dict={dict} />
         </div>
       </HeaderBreadcrumbAddon>
-      {/* Over the cases as they scroll by, the page's colour around it. Not
+      {/* Over the cards as they scroll by, the page's colour around it. Not
           on a phone, where it would cover half the screen. */}
-      <div className="z-20 -mx-1 flex flex-col gap-2 bg-white px-1 dark:bg-gray-900 md:sticky md:top-0">
+      <div
+        className={twMerge(
+          "z-20 -mx-1 flex flex-col gap-2 bg-white px-1 dark:bg-gray-900",
+          view === "cards" && "md:sticky md:top-0"
+        )}
+      >
         <SymptomsFilterPanel
           dict={dict}
+          onlyWithoutColumn={view === "table"}
           rows={rows}
           filters={filters}
           onFiltersChange={onFiltersChange}
@@ -269,16 +248,39 @@ export default function SymptomsTable({
           }
         />
       </div>
-      <SymptomsCardList
-        dict={dict}
-        rows={rows}
-        loading={loading}
-        loadingMore={list.loadingMore}
-        error={list.error?.message}
-        onEndReached={list.loadMore}
-        emptyLabel={emptyLabel}
-        emptyContent={emptyContent}
-      />
+      {view === "table" ? (
+        // What the title and the filters leave of the screen. The table is
+        // out of the flow so its rows do not stretch the box.
+        <div className="relative min-h-[70dvh] flex-1 md:min-h-80">
+          <div className="absolute inset-0">
+            <SymptomsListTable
+              dict={dict}
+              rows={rows}
+              loading={loading}
+              loadingMore={list.loadingMore}
+              error={list.error?.message}
+              onEndReached={list.loadMore}
+              filters={columnFilters(filters)}
+              onFiltersChange={onFiltersChange}
+              symptomNames={symptomNames}
+              icuCode={query.icu_code}
+              emptyLabel={emptyLabel}
+              emptyContent={emptyContent}
+            />
+          </div>
+        </div>
+      ) : (
+        <SymptomsCardList
+          dict={dict}
+          rows={rows}
+          loading={loading}
+          loadingMore={list.loadingMore}
+          error={list.error?.message}
+          onEndReached={list.loadMore}
+          emptyLabel={emptyLabel}
+          emptyContent={emptyContent}
+        />
+      )}
     </div>
   );
 }

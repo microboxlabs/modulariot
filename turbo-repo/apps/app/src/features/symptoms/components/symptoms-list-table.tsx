@@ -223,9 +223,9 @@ export function symptomColumns(
 }
 
 /**
- * What the table shows: the condition, the plate, then one column each for the
- * rest. Each filters from its header, so the filter bar over the page keeps
- * only the filters without a column.
+ * What the table shows: the plate, led by its condition's icon, then one
+ * column each for the rest. Each filters from its header, so the panel over
+ * the table keeps only the filters without a column.
  */
 export function symptomTableColumns(
   dict: I18nRecord,
@@ -243,9 +243,20 @@ export function symptomTableColumns(
     if (!column) throw new Error(`No symptoms column ${key}`);
     return column;
   };
+  // The condition has no column: its pills filter it, and its icon leads the
+  // plate, whose cell is then the case's way in.
+  const plate = of("plate");
+  const condition = of("condition");
   return [
-    of("condition"),
-    of("plate"),
+    {
+      ...plate,
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          {condition.render?.(row)}
+          {plate.render?.(row)}
+        </div>
+      ),
+    },
     of("symptom"),
     of("active_time"),
     of("sla"),

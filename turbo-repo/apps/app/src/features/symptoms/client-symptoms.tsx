@@ -34,9 +34,9 @@ function SymptomsTitle({ dict }: Readonly<{ dict: I18nRecord }>) {
 
 /**
  * The symptoms page, in the deployment's view (`SYMPTOMS_PAST_LIST`): the
- * cases in a table, or as cards. Both are one page: the title over the
- * filters, which stay on top as the whole page scrolls from the edge of the
- * screen.
+ * cases in a table, or as cards, with the title over the filters. The cards
+ * scroll the whole page from the edge of the screen, the filters stuck on
+ * top; the table scrolls in its own box.
  */
 export default function ClientSymptoms({
   dict,
@@ -44,7 +44,7 @@ export default function ClientSymptoms({
 }: Readonly<{ dict: I18nRecord; view: SymptomsView }>) {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-screen-2xl flex-col">
+      <div className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col">
         <SymptomsTitle dict={dict} />
         <SymptomsTable dict={dict} view={view} />
       </div>

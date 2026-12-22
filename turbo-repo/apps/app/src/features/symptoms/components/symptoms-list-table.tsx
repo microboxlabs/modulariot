@@ -224,8 +224,8 @@ export function symptomColumns(
 
 /**
  * What the table shows: the plate, led by its condition's icon, then one
- * column each for the rest. Each filters from its header, so the filter bar over the page keeps
- * only the filters without a column.
+ * column each for the rest. Each filters from its header, so the panel over
+ * the table keeps only the filters without a column.
  */
 export function symptomTableColumns(
   dict: I18nRecord,

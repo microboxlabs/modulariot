@@ -146,6 +146,9 @@ public class Auth0Management {
         return withToken(bearer -> api().createClient(bearer, request)
                 .flatMap(created -> api().createGrant(bearer,
                                 new ClientGrant(created.clientId(), audience.get(), scopes))
+                        // The GPS API is not in Auth0; failure() takes a 404 for a missing application.
+                        .onFailure(e -> hasStatus(e, 404))
+                        .transform(e -> new RefusedException((WebApplicationException) e))
                         .replaceWith(new M2mClient(created.clientId(), created.name()))
                         .onFailure().call(e -> deleteQuietly(bearer, created.clientId()))));
     }
@@ -222,13 +225,13 @@ public class Auth0Management {
     }
 
     private <T> Uni<T> forgetTokenOnUnauthorized(Uni<? extends T> call) {
-        return call.onFailure(Auth0Management::unauthorized).invoke(e -> token.set(null))
+        // A 401 is a cached token that is no longer valid: the next call gets a new one.
+        return call.onFailure(e -> hasStatus(e, 401)).invoke(e -> token.set(null))
                 .map(Function.<T>identity());
     }
 
-    /** A 401 from a Management API call: the cached token is no longer valid, so the next call gets a new one. */
-    private static boolean unauthorized(Throwable e) {
-        return e instanceof WebApplicationException w && w.getResponse().getStatus() == 401;
+    private static boolean hasStatus(Throwable e, int status) {
+        return e instanceof WebApplicationException w && w.getResponse().getStatus() == status;
     }
 
     private Uni<String> bearer() {

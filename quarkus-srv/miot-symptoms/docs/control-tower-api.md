@@ -298,8 +298,8 @@ propagate as errors instead of returning a successful empty page.
 |---|---|---|
 | `listOperators` | `GET /operators` | The organization's operators, by email |
 
-The operators are the active members with the role `CONTROL_TOWER_EXECUTIVE`, directly or through a team. Anyone else
-with `controltower:case.treat` is listed only while not `OFFLINE`.
+The operators are the active members with `controltower:case.treat`: Owners, Admins and whoever has a role with that
+permission, directly or through a team. A platform owner who is not a member is listed only while not `OFFLINE`.
 
 Each has `email`, `name` (null until known), `state`, `lastSeenAt` (null if never), `level` and `tripId` of the case
 being treated, and `startedAt` and `endedAt` of their last treatment that was not cancelled.

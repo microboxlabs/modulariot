@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.microboxlabs.miot.core.auth.OrganizationContext;
 import com.microboxlabs.miot.core.auth.TenantContext;
-import com.microboxlabs.miot.core.iam.RoleHolders;
+import com.microboxlabs.miot.core.iam.PermissionHolders;
 import com.microboxlabs.miot.symptoms.cases.InMemoryEngineCases;
 import com.microboxlabs.miot.symptoms.domain.OperatorActivity;
 import com.microboxlabs.miot.symptoms.service.OperatorService;
@@ -37,9 +37,9 @@ class OrgControlTowerOperatorsResourceTest {
                 return List.of(new OperatorActivity("op@" + tenantCode, null, OffsetDateTime.now(), null, null,
                         false, null, null));
             }
-        }, new InMemoryEngineCases(), new RoleHolders(null) {
+        }, new InMemoryEngineCases(), new PermissionHolders(null, null) {
             @Override
-            public List<Holder> of(String organizationSlug, String roleKey) {
+            public List<Holder> of(String organizationSlug, String permission) {
                 return List.of(new Holder("holder@" + organizationSlug, null));
             }
         });

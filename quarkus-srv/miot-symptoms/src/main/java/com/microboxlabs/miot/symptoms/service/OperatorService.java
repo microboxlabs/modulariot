@@ -1,8 +1,8 @@
 package com.microboxlabs.miot.symptoms.service;
 
-import com.microboxlabs.miot.core.iam.CoordinatorAccessCatalog;
-import com.microboxlabs.miot.core.iam.RoleHolders;
-import com.microboxlabs.miot.core.iam.RoleHolders.Holder;
+import com.microboxlabs.miot.core.iam.PermissionHolders;
+import com.microboxlabs.miot.core.iam.PermissionHolders.Holder;
+import com.microboxlabs.miot.symptoms.access.ControlTowerAccessCatalog;
 import com.microboxlabs.miot.symptoms.cases.EngineCase;
 import com.microboxlabs.miot.symptoms.cases.EngineCaseStore;
 import com.microboxlabs.miot.symptoms.domain.OperatorActivity;
@@ -23,7 +23,7 @@ import java.util.TreeMap;
 
 /**
  * An organization's operators, who of them is in the control tower and what they are treating. The operators are the
- * holders of {@link CoordinatorAccessCatalog#CONTROL_TOWER_EXECUTIVE}; anyone else who treats cases is listed only
+ * members who hold {@link ControlTowerAccessCatalog#CASE_TREAT}; a platform owner who is not a member is listed only
  * while connected.
  */
 @ApplicationScoped
@@ -37,7 +37,7 @@ public class OperatorService {
 
     private final OperatorStore store;
     private final EngineCaseStore cases;
-    private final RoleHolders holders;
+    private final PermissionHolders holders;
     private final Clock clock;
 
     /**
@@ -54,11 +54,11 @@ public class OperatorService {
     }
 
     @Inject
-    public OperatorService(OperatorStore store, EngineCaseStore cases, RoleHolders holders) {
+    public OperatorService(OperatorStore store, EngineCaseStore cases, PermissionHolders holders) {
         this(store, cases, holders, Clock.systemUTC());
     }
 
-    OperatorService(OperatorStore store, EngineCaseStore cases, RoleHolders holders, Clock clock) {
+    OperatorService(OperatorStore store, EngineCaseStore cases, PermissionHolders holders, Clock clock) {
         this.store = store;
         this.cases = cases;
         this.holders = holders;
@@ -72,7 +72,7 @@ public class OperatorService {
     public List<Operator> list(String organizationSlug, String tenantCode) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         Map<String, Operator> operators = new TreeMap<>();
-        for (Holder holder : holders.of(organizationSlug, CoordinatorAccessCatalog.CONTROL_TOWER_EXECUTIVE)) {
+        for (Holder holder : holders.of(organizationSlug, ControlTowerAccessCatalog.CASE_TREAT)) {
             operators.put(holder.email(), new Operator(holder.email(), holder.name(), OperatorState.OFFLINE, null,
                     null, null, null, null));
         }

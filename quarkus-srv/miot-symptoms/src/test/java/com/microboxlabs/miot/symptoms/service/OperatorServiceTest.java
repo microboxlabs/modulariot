@@ -3,8 +3,8 @@ package com.microboxlabs.miot.symptoms.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.microboxlabs.miot.core.iam.RoleHolders;
-import com.microboxlabs.miot.core.iam.RoleHolders.Holder;
+import com.microboxlabs.miot.core.iam.PermissionHolders;
+import com.microboxlabs.miot.core.iam.PermissionHolders.Holder;
 import com.microboxlabs.miot.symptoms.cases.EngineCase;
 import com.microboxlabs.miot.symptoms.cases.InMemoryEngineCases;
 import com.microboxlabs.miot.symptoms.domain.OperatorActivity;
@@ -38,10 +38,10 @@ class OperatorServiceTest {
             assertEquals(NOW.minusMinutes(30), treatingSince);
             return activity;
         }
-    }, cases, new RoleHolders(null) {
+    }, cases, new PermissionHolders(null, null) {
         @Override
-        public List<Holder> of(String organizationSlug, String roleKey) {
-            assertEquals("org-a CONTROL_TOWER_EXECUTIVE", organizationSlug + " " + roleKey);
+        public List<Holder> of(String organizationSlug, String permission) {
+            assertEquals("org-a controltower:case.treat", organizationSlug + " " + permission);
             return holders;
         }
     }, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));

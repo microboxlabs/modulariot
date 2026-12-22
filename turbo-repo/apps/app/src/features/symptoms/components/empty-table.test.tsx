@@ -23,6 +23,13 @@ describe("EmptyTable", () => {
     ).toBeTruthy();
   });
 
+  it("keeps the drawing out of the accessibility tree", () => {
+    const { container } = render(<EmptyTable dict={DICT} />);
+
+    expect(container.querySelectorAll("img").length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole("img")).toHaveLength(0);
+  });
+
   it("shows the hint instead of the normal-operation text", () => {
     render(<EmptyTable dict={DICT} hint="Elige un rango de fechas" />);
 

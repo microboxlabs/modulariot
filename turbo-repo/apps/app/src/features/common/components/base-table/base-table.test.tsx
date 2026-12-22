@@ -99,6 +99,20 @@ describe("BaseTable", () => {
     expect(screen.queryByText("Sin cargas")).toBeNull();
   });
 
+  it("shows the page's own content when it has no rows", () => {
+    show({ rows: [], emptyContent: <p>Todo en orden</p> });
+    expect(screen.getByText("Todo en orden")).toBeInTheDocument();
+    expect(screen.queryByText("Sin cargas")).not.toBeInTheDocument();
+  });
+
+  it.each([{ loading: true }, { error: "sin red" }])(
+    "leaves that content out with %o",
+    (state) => {
+      show({ rows: [], emptyContent: <p>Todo en orden</p>, ...state });
+      expect(screen.queryByText("Todo en orden")).not.toBeInTheDocument();
+    }
+  );
+
   it("searches in a column's own header, whatever the accents", () => {
     show();
     const search = screen.getByRole("searchbox", { name: "Buscar por nombre" });

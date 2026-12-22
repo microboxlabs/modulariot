@@ -39,8 +39,20 @@ import { HeaderBreadcrumbAddon } from "@/features/layout/components/unified-head
 import { slaBadge } from "./components/table-item";
 import { byCondition } from "./model/symptom-order";
 import { FleetTripCount } from "./cards";
+import EmptyTable from "./components/empty-table";
 import ConditionPills from "./components/condition-pills";
 import { useSymptomCounts } from "@/features/common/providers/client-api.provider";
+
+/** Whether the filters narrow the list. */
+function isFiltered(query: SymptomTableQuery, filters: TableFilters): boolean {
+  // The operator filter always has a choice; this one leaves out the
+  // operators' cases.
+  if (query.operator === "none") return true;
+  const options = { ...filters.options, operator: [] };
+  // A link can have one date only: the server takes it, `filters` do not.
+  const { from, to } = query.date_range;
+  return Boolean(from || to) || isFiltering({ ...filters, options });
+}
 
 /** Why the list has no cases: what the filters explain, or a quiet fleet. */
 function emptyLabelOf(
@@ -52,11 +64,7 @@ function emptyLabelOf(
   if (query.treatment === "treated" && !query.date_range.from) {
     return tr("symptoms.treated_needs_dates", dict);
   }
-  // The operator filter always has a choice, so it explains nothing.
-  const options = { ...filters.options, operator: [] };
-  if (isFiltering({ ...filters, options })) {
-    return tr("common.table.noMatches", dict);
-  }
+  if (isFiltered(query, filters)) return tr("common.table.noMatches", dict);
   return `${tr("symptoms.no_active_conditions", dict)}. ${tr("symptoms.normal_operation", dict)}`;
 }
 
@@ -169,6 +177,10 @@ export default function SymptomsTable({
   const historic = Boolean(date_from && date_to);
 
   const emptyLabel = emptyLabelOf(query, filters, dict);
+  // A quiet fleet, with nothing filtered, gets the page's animation.
+  const emptyContent = isFiltered(query, filters) ? undefined : (
+    <EmptyTable dict={dict} />
+  );
 
   return (
     // The cards scroll with the page, their filters stuck to its top.
@@ -256,6 +268,7 @@ export default function SymptomsTable({
               symptomNames={symptomNames}
               icuCode={query.icu_code}
               emptyLabel={emptyLabel}
+              emptyContent={emptyContent}
             />
           </div>
         </div>
@@ -268,6 +281,7 @@ export default function SymptomsTable({
           error={list.error?.message}
           onEndReached={list.loadMore}
           emptyLabel={emptyLabel}
+          emptyContent={emptyContent}
         />
       )}
     </div>

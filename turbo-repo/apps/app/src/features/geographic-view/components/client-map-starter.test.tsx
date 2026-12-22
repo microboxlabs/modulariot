@@ -5,6 +5,7 @@ import {
   useMapPositions,
   useMapPositionsResume,
 } from "@/features/common/providers/client-api.provider";
+import type { MapPosition } from "../types/map";
 import { GeographicProfileProvider } from "../profiles/geographic-profile-context";
 import { useGeographicProfile } from "../profiles/geographic-profile-context";
 import ClientMapStarter from "./client-map-starter";
@@ -25,7 +26,9 @@ vi.mock("@/features/settings-admin/team/team-api", () => ({
 }));
 
 vi.mock("./map-visualization", () => ({
-  default: () => <div>map-ready</div>,
+  default: ({ mapPositions }: { mapPositions: MapPosition[] }) => (
+    <div>map with {mapPositions.length} trucks</div>
+  ),
 }));
 
 const useMapPositionsMock = vi.mocked(useMapPositions);
@@ -46,16 +49,20 @@ function Harness() {
   );
 }
 
+function mockTrucks(positions: MapPosition[], isLoading = false) {
+  useMapPositionsMock.mockReturnValue({
+    positions,
+    isLoading,
+    isError: false,
+    error: undefined,
+    count: positions.length,
+    mutate: vi.fn(),
+  });
+}
+
 describe("ClientMapStarter", () => {
   beforeEach(() => {
-    useMapPositionsMock.mockReturnValue({
-      positions: [],
-      isLoading: false,
-      isError: false,
-      error: undefined,
-      count: 0,
-      mutate: vi.fn(),
-    });
+    mockTrucks([{ assetid: "MIOT-1" } as MapPosition]);
     useMapPositionsResumeMock.mockReturnValue({
       data: [],
       isLoading: false,
@@ -65,27 +72,31 @@ describe("ClientMapStarter", () => {
     });
   });
 
-  it("stops loading trucks in places mode and resumes on the normal map", () => {
+  function renderMap() {
     render(
       <GeographicProfileProvider>
         <Harness />
       </GeographicProfileProvider>
     );
+  }
 
-    expect(screen.getByText("map-ready")).toBeInTheDocument();
-    expect(useMapPositionsMock).toHaveBeenCalledWith({ enabled: true });
-    expect(useMapPositionsResumeMock).toHaveBeenCalledWith({ enabled: true });
+  it("keeps the trucks on the map when Places opens and closes", () => {
+    renderMap();
+    expect(screen.getByText("map with 1 trucks")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "open-places" }));
-    expect(useMapPositionsMock).toHaveBeenLastCalledWith({ enabled: false });
-    expect(useMapPositionsResumeMock).toHaveBeenLastCalledWith({
-      enabled: false,
-    });
+    expect(screen.getByText("map with 1 trucks")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "open-map" }));
-    expect(useMapPositionsMock).toHaveBeenLastCalledWith({ enabled: true });
-    expect(useMapPositionsResumeMock).toHaveBeenLastCalledWith({
-      enabled: true,
-    });
+    expect(screen.getByText("map with 1 trucks")).toBeInTheDocument();
+  });
+
+  it("opens Places while the trucks are still loading", () => {
+    mockTrucks([], true);
+    renderMap();
+    expect(screen.queryByText(/^map with/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "open-places" }));
+    expect(screen.getByText("map with 0 trucks")).toBeInTheDocument();
   });
 });

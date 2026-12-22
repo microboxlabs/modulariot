@@ -353,16 +353,18 @@ export default function SymptomsCardList({
     rows.length
   );
 
-  let message: ReactNode = null;
+  const empty = !error && !loading && rows.length === 0;
+  if (empty && emptyContent) {
+    // An illustration fills the space left, and centers in it.
+    return <div className="flex flex-1 flex-col">{emptyContent}</div>;
+  }
+  let message: string | null = null;
   if (error) message = tr("common.table.error", dict, { message: error });
-  else if (!loading && rows.length === 0) message = emptyContent ?? emptyLabel;
+  else if (empty) message = emptyLabel;
 
   return (
     <div className="flex flex-1 flex-col">
-      {message && typeof message !== "string" ? (
-        // An illustration fills the space left, and centers in it.
-        message
-      ) : message ? (
+      {message ? (
         <p
           role={error ? "alert" : undefined}
           className={twMerge(

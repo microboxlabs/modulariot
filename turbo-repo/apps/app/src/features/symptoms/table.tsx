@@ -44,9 +44,11 @@ import ConditionPills from "./components/condition-pills";
 import { useSymptomCounts } from "@/features/common/providers/client-api.provider";
 
 /** Whether the filters narrow the list; the operator's always has a choice. */
-function isFiltered(filters: TableFilters): boolean {
+function isFiltered(query: SymptomTableQuery, filters: TableFilters): boolean {
   const options = { ...filters.options, operator: [] };
-  return isFiltering({ ...filters, options });
+  // A link can have one date only: the server takes it, `filters` do not.
+  const { from, to } = query.date_range;
+  return Boolean(from || to) || isFiltering({ ...filters, options });
 }
 
 /** Why the list has no cases: what the filters explain, or a quiet fleet. */
@@ -60,7 +62,7 @@ function emptyLabelOf(
     return tr("symptoms.treated_needs_dates", dict);
   }
   // The operator filter always has a choice, so it explains nothing.
-  if (isFiltered(filters)) return tr("common.table.noMatches", dict);
+  if (isFiltered(query, filters)) return tr("common.table.noMatches", dict);
   return `${tr("symptoms.no_active_conditions", dict)}. ${tr("symptoms.normal_operation", dict)}`;
 }
 
@@ -174,10 +176,9 @@ export default function SymptomsTable({
 
   const emptyLabel = emptyLabelOf(query, filters, dict);
   // A quiet fleet, with nothing filtered, gets the page's animation.
-  const quiet =
-    !isFiltered(filters) &&
-    !(query.treatment === "treated" && !query.date_range.from);
-  const emptyContent = quiet ? <EmptyTable dict={dict} /> : undefined;
+  const emptyContent = isFiltered(query, filters) ? undefined : (
+    <EmptyTable dict={dict} />
+  );
 
   return (
     // The cards scroll with the page, their filters stuck to its top.

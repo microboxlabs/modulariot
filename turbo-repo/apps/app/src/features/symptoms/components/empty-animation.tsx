@@ -10,7 +10,10 @@ import "./style/orbitation.css";
 
 export default function EmptyAnimation() {
   return (
-    <div className="relative flex flex-col justify-center items-center">
+    <div
+      aria-hidden
+      className="relative flex flex-col justify-center items-center"
+    >
       <div className="border-2 border-gray-300 dark:border-gray-600 rounded-full h-[320px] w-[320px] flex justify-center items-center">
         <div className="border-2 border-gray-300 dark:border-gray-600 rounded-full h-[230px] w-[230px] flex justify-center items-center">
           <div className="border-2 border-gray-300 dark:border-gray-600 rounded-full h-[150px] w-[150px] flex justify-center items-center">

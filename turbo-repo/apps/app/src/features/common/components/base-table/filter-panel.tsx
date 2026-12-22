@@ -288,6 +288,7 @@ export function FilterPanel<T>({
   resting = {},
   showApplied = true,
   groupTitles = true,
+  spans,
   collapsible = true,
 }: Readonly<{
   columns: readonly BaseTableColumn<T>[];
@@ -325,6 +326,8 @@ export function FilterPanel<T>({
   showApplied?: boolean;
   /** Whether each group has its name over it; its screen-reader label stays. */
   groupTitles?: boolean;
+  /** Places of the grid a column's filter takes, by key; one when absent. */
+  spans?: Readonly<Record<string, number>>;
   /**
    * Whether the panel has a title that opens and closes it. Without one the
    * panel is always open, and its first line is only the quick filter.
@@ -460,7 +463,10 @@ export function FilterPanel<T>({
                 {
                   "--places": group.joined
                     ? (group.span ?? 1)
-                    : group.columns.length +
+                    : group.columns.reduce(
+                        (places, column) => places + (spans?.[column.key] ?? 1),
+                        0
+                      ) +
                       group.fields.reduce(
                         (places, field) => places + (field.span ?? 1),
                         0
@@ -524,7 +530,12 @@ export function FilterPanel<T>({
                 const field = fieldByKey.get(key);
                 if (column?.filter) {
                   return (
-                    <div key={key} data-focus-key={key} className="min-w-0">
+                    <div
+                      key={key}
+                      data-focus-key={key}
+                      className="min-w-0"
+                      style={{ gridColumn: `span ${spans?.[key] ?? 1}` }}
+                    >
                       <ColumnFilter
                         column={column}
                         on={isOn(column, filters, resting)}

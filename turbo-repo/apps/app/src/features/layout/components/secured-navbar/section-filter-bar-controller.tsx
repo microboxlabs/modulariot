@@ -11,7 +11,7 @@ export function SectionFilterBar({
   symptomsHavePanel = false,
 }: {
   readonly dict: I18nRecord;
-  /** The symptoms list has these filters in a panel of its own (as cards). */
+  /** The symptoms list has these filters in a panel of its own (as cards or as the table). */
   readonly symptomsHavePanel?: boolean;
 }) {
   const pathname = usePathname();
@@ -19,8 +19,8 @@ export function SectionFilterBar({
 
   const segments = segmentsOf(pathname);
   const finalPath = resolveSection(segments);
-  // The symptoms cards have these filters in a panel of its own; the page as
-  // it was (`SYMPTOMS_PAST_LIST`) keeps the bar.
+  // The symptoms page, as cards or as the table, has these filters in a panel
+  // of its own.
   if (finalPath === "symptoms" && symptomsHavePanel) {
     return null;
   }

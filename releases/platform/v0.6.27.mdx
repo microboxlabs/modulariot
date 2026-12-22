@@ -1,0 +1,34 @@
+# 🔔 Release Notes v0.6.27 — ModularIoT
+
+### Fecha: 22/12/2026
+
+**Objetivo**
+
+Esta versión muestra los operadores en la página de Síntomas, mantiene los vehículos en el mapa al abrir Lugares y deja todas las tablas sobre el mismo componente.
+
+## 🚀 Evolutivos
+
+- **Operadores en Síntomas.** A la derecha del título está el resumen de operadores: cuántos hay y cuántos están en línea. Al abrirlo se ve el estado de cada uno, desde cuándo y el caso que atiende. [#2878](https://github.com/microboxlabs/modulariot/issues/2878)
+- **Equipo.** En Ajustes › Equipo, los miembros, las invitaciones, los equipos, las claves API y los roles están en un menú lateral. La matriz de roles agrupa los permisos por módulo y mantiene fija la columna del permiso. [#2879](https://github.com/microboxlabs/modulariot/issues/2879)
+- **Tablas.** Fuentes de datos, Flota, Mis tareas, la consola de registros y las tablas que faltaban filtran y ordenan desde sus encabezados. En Flota, el estado, el transportista y la búsqueda son filtros de columna. [#2881](https://github.com/microboxlabs/modulariot/issues/2881)
+- **Síntomas en tabla.** Con `SYMPTOMS_PAST_LIST=true`, la tabla usa la misma página que las tarjetas: los filtros quedan arriba al desplazarse y los de cada columna están en su encabezado. [#2883](https://github.com/microboxlabs/modulariot/issues/2883)
+- **Componente de tabla.** La tabla base admite secciones (`groups`), primera columna fija (`stickyFirstColumn`) y líneas de cuadrícula (`gridLines`). [#2880](https://github.com/microboxlabs/modulariot/issues/2880) Se retiran `CustomTable` y `GridTable`. [#2877](https://github.com/microboxlabs/modulariot/issues/2877)
+
+## 🐛 Correcciones
+
+- **Vehículos en Lugares.** Al abrir Lugares de interés, los vehículos siguen en el mapa y la tarjeta de capas ofrece Vehículos. Se ocultan solo mientras se edita un lugar o una ruta. [#2882](https://github.com/microboxlabs/modulariot/issues/2882) [#2885](https://github.com/microboxlabs/modulariot/issues/2885)
+- **Síntomas sin casos.** Sin casos activos y sin filtros, la página vuelve a mostrar su animación. [#2886](https://github.com/microboxlabs/modulariot/issues/2886)
+- **Creación de organizaciones.** Si Auth0 rechaza la aplicación nueva, el aviso muestra el motivo. [#2870](https://github.com/microboxlabs/modulariot/issues/2870)
+
+## 🧾 Versiones del stack
+
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.27` |
+| App | `app@v0.6.27` |
+| Docs | `docs@v0.6.27` |
+| Web | `web@v0.6.27` |
+| Modulith | `modulith@v0.5.64` |
+| Harness | `harness@v0.1.17` (sin cambios) |
+
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

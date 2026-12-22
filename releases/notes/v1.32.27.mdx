@@ -2,35 +2,33 @@
 
 ### Fecha: 22/12/2026
 
-**Objetivo**: Mantener visibles a los clientes los activos que continúan operativos en Alerce, limitando la desactivación del mapeo a los camiones efectivamente dados de baja.
+**Objetivo**
+
+Esta versión muestra los operadores en la página de Síntomas, mantiene los camiones en el mapa al abrir Lugares y ordena los ajustes de equipo.
+
+## 🚀 Evolutivos
+
+- **Operadores en Síntomas.** A la derecha del título está el resumen de operadores: cuántos hay y cuántos están en línea. Al abrirlo se ve el estado de cada uno, desde cuándo y el caso que atiende. [#2878](https://github.com/microboxlabs/modulariot/issues/2878)
+- **Equipo.** En Ajustes › Equipo, los miembros, las invitaciones, los equipos, las claves API y los roles están en un menú lateral. La matriz de roles agrupa los permisos por módulo y mantiene fija la columna del permiso. [#2879](https://github.com/microboxlabs/modulariot/issues/2879)
+- **Tablas.** Fuentes de datos, Flota, Mis tareas, la consola de registros y las tablas que faltaban filtran y ordenan desde sus encabezados. En Flota, el estado, el transportista y la búsqueda son filtros de columna. [#2881](https://github.com/microboxlabs/modulariot/issues/2881)
+- **Síntomas en tabla.** Los ambientes con la vista de tabla usan la misma página que las tarjetas: los filtros quedan arriba al desplazarse y los de cada columna están en su encabezado. [#2883](https://github.com/microboxlabs/modulariot/issues/2883)
 
 ## 🐛 Correcciones
 
-- **🐛 Disponibilidad de camiones suspendidos**
-  - **Impacto**: Los camiones bloqueados operativamente en Alerce podían quedar desactivados en `public.asset_client_map` y desaparecer para el cliente, aun cuando seguían transmitiendo.
-  - **Solución**: La migración V1.69.0 actualiza `fn_sync_rd_trucks` para desactivar el mapeo únicamente cuando el estado del camión es `DEACTIVATED`; los estados suspendidos siguen disponibles para el cliente.
-
-## 📊 Beneficios
-
-- Mejora la continuidad de visualización de los activos que siguen transmitiendo.
-- Evita que el bloqueo operativo de un camión se interprete como una baja.
-- Mantiene alineada la información de los camiones entre Alerce y `public.asset_client_map`.
-- Reduce inconsistencias operativas en el Coordinador y las vistas de clientes.
-- Preserva la trazabilidad de activos suspendidos sin presentar los camiones dados de baja.
+- **Camiones en Lugares.** Al abrir Lugares de interés, los camiones siguen en el mapa y la tarjeta de capas ofrece Vehículos. Se ocultan solo mientras se edita un lugar o una ruta. [#2882](https://github.com/microboxlabs/modulariot/issues/2882) [#2885](https://github.com/microboxlabs/modulariot/issues/2885)
+- **Síntomas sin casos.** Sin casos activos y sin filtros, la página vuelve a mostrar su animación. [#2886](https://github.com/microboxlabs/modulariot/issues/2886)
+- **Creación de organizaciones.** Si Auth0 rechaza la aplicación nueva, el aviso muestra el motivo. [#2870](https://github.com/microboxlabs/modulariot/issues/2870)
+- **Camiones suspendidos.** Un camión suspendido en Alerce sigue visible para el cliente. Solo una baja lo retira.
 
 ## 🧾 Versiones del stack
 
-- **Stack**: `miot-stack@v0.6.27`
-- **App**: `app@v0.6.27`
-- **Documentación**: `docs@v0.6.27`
-- **Web**: `web@v0.6.27`
-- **Modulith**: `modulith@v0.5.64`
-- **Harness**: `harness@v0.1.17`
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.27` |
+| App | `app@v0.6.27` |
+| Docs | `docs@v0.6.27` |
+| Web | `web@v0.6.27` |
+| Modulith | `modulith@v0.5.64` |
+| Harness | `harness@v0.1.17` (sin cambios) |
 
-Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el activo de release `stack-manifest.json`.
-
-## 📌 Conclusión
-
-Esta versión corrige la regla de sincronización que determinaba la disponibilidad de los camiones en el mapeo de activos del cliente. La evolución distingue correctamente entre una suspensión operativa y una baja definitiva.
-
-El alcance privado de Coordinador correspondiente al milestone Release 1.32.27 incorpora esta corrección sin alterar la publicación de componentes no modificados.
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

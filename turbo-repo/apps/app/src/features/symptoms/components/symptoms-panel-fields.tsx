@@ -61,6 +61,36 @@ export function withDriverText(
   };
 }
 
+/** What the driver field shows, reads and writes. */
+interface DriverField {
+  readonly placeholder: string;
+  readonly label: string;
+  readonly text: (filters: TableFilters) => string;
+  readonly write: (filters: TableFilters, text: string) => TableFilters;
+}
+
+/** `byId`: any ID, and no names, beside a column that searches them. */
+function driverField(dict: I18nRecord, byId: boolean): DriverField {
+  if (!byId) {
+    return {
+      placeholder: tr("symptoms.driver", dict),
+      label: tr("symptoms.list.driver_filter", dict),
+      text: driverText,
+      write: withDriverText,
+    };
+  }
+  const label = trDynamic("driver_id", dict.searchbar as I18nRecord);
+  return {
+    placeholder: label,
+    label,
+    text: ({ search }) => search.driver_rut ?? "",
+    write: (filters, text) => ({
+      ...filters,
+      search: { ...filters.search, driver_rut: text },
+    }),
+  };
+}
+
 interface Half {
   readonly key: string;
   readonly icon: IconType;
@@ -176,15 +206,17 @@ function RouteInputs({
   );
 }
 
-/** The driver by ID or name, and the carrier. */
+/** The driver and the carrier. */
 function PeopleInputs({
   filters,
   onFiltersChange,
   dict,
+  driver,
 }: Readonly<{
   filters: TableFilters;
   onFiltersChange: (next: TableFilters) => void;
   dict: I18nRecord;
+  driver: DriverField;
 }>) {
   return (
     <SplitInputs
@@ -193,10 +225,10 @@ function PeopleInputs({
         {
           key: DRIVER_KEY,
           icon: HiOutlineIdentification,
-          value: driverText(filters),
-          placeholder: tr("symptoms.driver", dict),
-          label: tr("symptoms.list.driver_filter", dict),
-          onChange: (text) => onFiltersChange(withDriverText(filters, text)),
+          value: driver.text(filters),
+          placeholder: driver.placeholder,
+          label: driver.label,
+          onChange: (text) => onFiltersChange(driver.write(filters, text)),
         },
         {
           key: CARRIER_KEY,
@@ -326,11 +358,14 @@ function TermsInput({
 
 /**
  * The panel's fields of the symptoms list: origin and destination in one
- * element, and the driver by ID or name in one input.
+ * element, and the driver in one input, by ID or name unless `driverById`.
  */
-export function symptomPanelFields(dict: I18nRecord): PanelField[] {
+export function symptomPanelFields(
+  dict: I18nRecord,
+  { driverById = false }: Readonly<{ driverById?: boolean }> = {}
+): PanelField[] {
   const bar = (key: string) => trDynamic(key, dict.searchbar as I18nRecord);
-  const driverLabel = tr("symptoms.driver", dict);
+  const people = driverField(dict, driverById);
   const label = tr("symptoms.list.terms_filter", dict);
   const carrierLabel = tr("symptoms.list.carrier_short", dict);
   return [
@@ -366,14 +401,14 @@ export function symptomPanelFields(dict: I18nRecord): PanelField[] {
       key: DRIVER_KEY,
       span: 2,
       chips: (filters) => {
-        const driver = driverText(filters).trim();
+        const driver = people.text(filters).trim();
         const carrier = (filters.search.carrier ?? "").trim();
         return [
           ...(driver
             ? [
                 {
                   id: DRIVER_KEY,
-                  label: driverLabel,
+                  label: people.placeholder,
                   text: driver,
                   focus: DRIVER_KEY,
                 },
@@ -391,11 +426,13 @@ export function symptomPanelFields(dict: I18nRecord): PanelField[] {
             : []),
         ];
       },
-      clear: (filters) => ({
-        ...withDriverText(filters, ""),
-        search: { ...withDriverText(filters, "").search, carrier: "" },
-      }),
-      render: (props) => <PeopleInputs {...props} dict={dict} />,
+      clear: (filters) => {
+        const rest = people.write(filters, "");
+        return { ...rest, search: { ...rest.search, carrier: "" } };
+      },
+      render: (props) => (
+        <PeopleInputs {...props} dict={dict} driver={people} />
+      ),
     },
   ];
 }

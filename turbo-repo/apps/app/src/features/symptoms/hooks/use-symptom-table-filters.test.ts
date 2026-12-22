@@ -85,11 +85,14 @@ describe("the symptoms table's filters in the URL", () => {
   });
 
   it("leaves the filters a table has no column for as they are", () => {
-    const before = new URLSearchParams("operator=none&origin=Santiago");
+    const before = new URLSearchParams(
+      "operator=none&origin=Santiago&icu_code=4"
+    );
     const filters = filtersFromParams(before, "none");
     const shown = columnFilters(filters);
     expect(shown.search).not.toHaveProperty("origin");
     expect(shown.options).not.toHaveProperty("operator");
+    expect(shown.options).not.toHaveProperty("condition");
     const out = paramsWithFilters(
       before,
       { ...shown, search: { ...shown.search, plate: "AB" } },
@@ -97,6 +100,7 @@ describe("the symptoms table's filters in the URL", () => {
     );
     expect(out.get("origin")).toBe("Santiago");
     expect(out.get("operator")).toBe("none");
+    expect(out.get("icu_code")).toBe("4");
     expect(out.get("asset_id")).toBe("AB");
   });
 

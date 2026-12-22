@@ -85,11 +85,14 @@ describe("the symptoms table's filters in the URL", () => {
   });
 
   it("leaves the filters a table has no column for as they are", () => {
-    const before = new URLSearchParams("operator=none&origin=Santiago");
+    const before = new URLSearchParams(
+      "operator=none&origin=Santiago&icu_code=4"
+    );
     const filters = filtersFromParams(before, "none");
     const shown = columnFilters(filters);
     expect(shown.search).not.toHaveProperty("origin");
     expect(shown.options).not.toHaveProperty("operator");
+    expect(shown.options).not.toHaveProperty("condition");
     const out = paramsWithFilters(
       before,
       { ...shown, search: { ...shown.search, plate: "AB" } },
@@ -97,6 +100,7 @@ describe("the symptoms table's filters in the URL", () => {
     );
     expect(out.get("origin")).toBe("Santiago");
     expect(out.get("operator")).toBe("none");
+    expect(out.get("icu_code")).toBe("4");
     expect(out.get("asset_id")).toBe("AB");
   });
 
@@ -205,6 +209,35 @@ describe("useSymptomTableFilters", () => {
     );
     expect(nav.push).not.toHaveBeenCalled();
     expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps what is being typed in the panel when the table filters", () => {
+    const { result } = renderHook(() => useSymptomTableFilters());
+    const type = (key: string, text: string, inTable: boolean) => {
+      const { filters, onFiltersChange } = result.current;
+      const shown = inTable ? columnFilters(filters) : filters;
+      act(() =>
+        onFiltersChange({ ...shown, search: { ...shown.search, [key]: text } })
+      );
+    };
+    type("origin", "Santiago", false);
+    type("trip", "T-1", true);
+    expect(result.current.filters.search.origin).toBe("Santiago");
+
+    const shown = columnFilters(result.current.filters);
+    act(() =>
+      result.current.onFiltersChange({
+        ...shown,
+        options: { ...shown.options, sla: ["overdue"] },
+      })
+    );
+    const url = new URL(nav.push.mock.lastCall?.[0], "https://app.test");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      operator: "all",
+      origin: "Santiago",
+      trip_id: "T-1",
+      sla: "overdue",
+    });
   });
 
   it("clears everything at once, and keeps the operator choice", () => {

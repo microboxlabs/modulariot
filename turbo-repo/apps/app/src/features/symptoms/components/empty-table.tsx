@@ -10,7 +10,7 @@ export default function EmptyTable({
   hint?: string;
 }>) {
   return (
-    <div className="flex flex-col justify-center items-center w-full h-full">
+    <div className="flex flex-1 flex-col justify-center items-center w-full h-full">
       <EmptyAnimation />
       {hint ? (
         <p className="mt-2 text-sm text-gray-500 dark:text-gray-300">{hint}</p>

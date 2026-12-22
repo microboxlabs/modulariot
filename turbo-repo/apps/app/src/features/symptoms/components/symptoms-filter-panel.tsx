@@ -88,6 +88,7 @@ export default function SymptomsFilterPanel({
   symptomNames,
   query,
   conditions,
+  onlyWithoutColumn = false,
 }: Readonly<{
   /** The whole dictionary. */
   dict: I18nRecord;
@@ -100,6 +101,11 @@ export default function SymptomsFilterPanel({
   query: SymptomTableQuery;
   /** The conditions' own control, on the title's line. */
   conditions?: ReactNode;
+  /**
+   * Only the filters the table has no column for: the table's headers have
+   * the rest.
+   */
+  onlyWithoutColumn?: boolean;
 }>) {
   // The panel also has the filter bar's filters, which have no column.
   const columns = useMemo(
@@ -110,11 +116,18 @@ export default function SymptomsFilterPanel({
     [dict, symptomNames, query.icu_code]
   );
 
-  const fields = useMemo(() => symptomPanelFields(dict), [dict]);
+  // Without the table's filters, the four left share the line.
+  const fields = useMemo(
+    () =>
+      symptomPanelFields(dict, { driverById: onlyWithoutColumn }).map(
+        (field) => (onlyWithoutColumn ? { ...field, span: 2 } : field)
+      ),
+    [dict, onlyWithoutColumn]
+  );
 
   // Four places to a line: the case's three and the date, then the plate or
   // trip, the route and the people (two places).
-  const groups = [
+  const allGroups = [
     {
       id: "case",
       label: tr("symptoms.list.groups.case", dict),
@@ -141,6 +154,14 @@ export default function SymptomsFilterPanel({
     },
   ];
 
+  const groups = onlyWithoutColumn
+    ? [
+        { ...allGroups[0], keys: ["operator"] },
+        { ...allGroups[2], keys: [TERMS_KEY, ROUTE_KEY] },
+        allGroups[3],
+      ]
+    : allGroups;
+
   return (
     <FilterPanel
       label={tr("symptoms.list.filters_label", dict)}
@@ -156,6 +177,7 @@ export default function SymptomsFilterPanel({
       onFiltersChange={onFiltersChange}
       dictionary={dict}
       quick={conditions ? { control: conditions } : undefined}
+      spans={onlyWithoutColumn ? { operator: 2 } : undefined}
       showApplied={!conditions}
       groupTitles={false}
       collapsible={false}

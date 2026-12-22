@@ -29,8 +29,8 @@ import org.jboss.logging.Logger;
  * Management API credentials. The credentials need the scopes {@code create:clients}, {@code read:clients},
  * {@code read:client_keys}, {@code update:client_keys}, {@code delete:clients} and {@code create:client_grants}.
  *
- * <p>Failures: {@link IllegalStateException} when the credentials are not configured or Auth0 refuses the call,
- * {@link NoSuchElementException} when the application does not exist.
+ * <p>Failures: {@link IllegalStateException} when the credentials are not configured, {@link RefusedException}
+ * when Auth0 refuses the call, {@link NoSuchElementException} when the application does not exist.
  */
 @ApplicationScoped
 public class Auth0Management {
@@ -40,6 +40,22 @@ public class Auth0Management {
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 20;
     private static final Duration TOKEN_MARGIN = Duration.ofSeconds(60);
+
+    /** Auth0 answered with an error. Any organization's user can get the message, so it has only the status. */
+    public static final class RefusedException extends IllegalStateException {
+
+        private final String reason;
+
+        RefusedException(WebApplicationException answer) {
+            super("Auth0 refused the request (HTTP " + answer.getResponse().getStatus() + ")", answer);
+            this.reason = answer.getMessage();
+        }
+
+        /** The status and Auth0's own text, for the platform's owners only. */
+        public String reason() {
+            return reason;
+        }
+    }
 
     /** An M2M application: its client id and name. */
     public record M2mClient(String clientId, String name) {
@@ -130,6 +146,9 @@ public class Auth0Management {
         return withToken(bearer -> api().createClient(bearer, request)
                 .flatMap(created -> api().createGrant(bearer,
                                 new ClientGrant(created.clientId(), audience.get(), scopes))
+                        // The GPS API is not in Auth0; failure() takes a 404 for a missing application.
+                        .onFailure(e -> hasStatus(e, 404))
+                        .transform(e -> new RefusedException((WebApplicationException) e))
                         .replaceWith(new M2mClient(created.clientId(), created.name()))
                         .onFailure().call(e -> deleteQuietly(bearer, created.clientId()))));
     }
@@ -206,13 +225,13 @@ public class Auth0Management {
     }
 
     private <T> Uni<T> forgetTokenOnUnauthorized(Uni<? extends T> call) {
-        return call.onFailure(Auth0Management::unauthorized).invoke(e -> token.set(null))
+        // A 401 is a cached token that is no longer valid: the next call gets a new one.
+        return call.onFailure(e -> hasStatus(e, 401)).invoke(e -> token.set(null))
                 .map(Function.<T>identity());
     }
 
-    /** A 401 from a Management API call: the cached token is no longer valid, so the next call gets a new one. */
-    private static boolean unauthorized(Throwable e) {
-        return e instanceof WebApplicationException w && w.getResponse().getStatus() == 401;
+    private static boolean hasStatus(Throwable e, int status) {
+        return e instanceof WebApplicationException w && w.getResponse().getStatus() == status;
     }
 
     private Uni<String> bearer() {
@@ -235,7 +254,7 @@ public class Auth0Management {
         if (status == 404) {
             return new NoSuchElementException("Auth0 application not found");
         }
-        return new IllegalStateException("Auth0 refused the request (HTTP " + status + ")", e);
+        return new RefusedException((WebApplicationException) e);
     }
 
     private synchronized Auth0ManagementApi api() {

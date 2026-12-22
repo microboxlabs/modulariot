@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { Badge } from "flowbite-react";
 import { FaChevronRight } from "react-icons/fa6";
@@ -223,9 +223,9 @@ export function symptomColumns(
 }
 
 /**
- * What the table shows: the condition, the plate, then one column each for the
- * rest. Each filters from its header, so the filter bar over the page keeps
- * only the filters without a column.
+ * What the table shows: the plate, led by its condition's icon, then one
+ * column each for the rest. Each filters from its header, so the panel over
+ * the table keeps only the filters without a column.
  */
 export function symptomTableColumns(
   dict: I18nRecord,
@@ -243,9 +243,20 @@ export function symptomTableColumns(
     if (!column) throw new Error(`No symptoms column ${key}`);
     return column;
   };
+  // The condition has no column: its pills filter it, and its icon leads the
+  // plate, whose cell is then the case's way in.
+  const plate = of("plate");
+  const condition = of("condition");
   return [
-    of("condition"),
-    of("plate"),
+    {
+      ...plate,
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          {condition.render?.(row)}
+          {plate.render?.(row)}
+        </div>
+      ),
+    },
     of("symptom"),
     of("active_time"),
     of("sla"),
@@ -274,6 +285,7 @@ export default function SymptomsListTable({
   symptomNames,
   icuCode,
   emptyLabel,
+  emptyContent,
 }: Readonly<{
   /** The whole dictionary. */
   dict: I18nRecord;
@@ -289,6 +301,8 @@ export default function SymptomsListTable({
   /** The condition filter in effect. */
   icuCode: string;
   emptyLabel: string;
+  /** What shows instead of the label when the fleet is quiet. */
+  emptyContent?: ReactNode;
 }>) {
   const columns = useMemo(
     () => symptomTableColumns(dict, symptomNames, icuCode),
@@ -302,6 +316,7 @@ export default function SymptomsListTable({
       rowKey={(row) => row.id}
       dictionary={dict}
       emptyLabel={emptyLabel}
+      emptyContent={emptyContent}
       loading={loading}
       loadingMore={loadingMore}
       error={error}

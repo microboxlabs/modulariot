@@ -151,6 +151,11 @@ interface BaseTableProps<T> {
    * page knows why there are none, so it says so here.
    */
   readonly emptyLabel?: string;
+  /**
+   * Shown in place of `emptyLabel` when there are no rows, for a page whose
+   * empty list deserves more than a line (an illustration).
+   */
+  readonly emptyContent?: ReactNode;
   readonly noMatchesLabel?: string;
   readonly loading?: boolean;
   readonly error?: string | null;
@@ -680,6 +685,7 @@ export default function BaseTable<T>({
   rowKey,
   dictionary,
   emptyLabel,
+  emptyContent,
   noMatchesLabel,
   loading = false,
   error,
@@ -936,11 +942,12 @@ export default function BaseTable<T>({
       : undefined;
   };
 
-  let message: string | null = null;
+  let message: ReactNode = null;
   if (error) {
     message = tr("common.table.error", dictionary, { message: error });
   } else if (!loading && rows.length === 0) {
-    message = emptyLabel ?? tr("common.table.empty", dictionary);
+    message =
+      emptyContent ?? emptyLabel ?? tr("common.table.empty", dictionary);
   } else if (!loading && shown.length === 0) {
     message = noMatchesLabel ?? tr("common.table.noMatches", dictionary);
   }

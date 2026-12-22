@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microboxlabs.miot.core.auth0.Auth0Management.M2mClient;
+import com.microboxlabs.miot.core.auth0.Auth0Management.RefusedException;
 import com.microboxlabs.miot.core.auth0.Auth0ManagementApi.ClientGrant;
 import io.smallrye.mutiny.Uni;
 import java.util.List;
@@ -51,7 +52,9 @@ class Auth0ManagementTest {
         api.failGrants = true;
 
         Uni<?> call1 = auth0.createM2mClient("acme", "Acme");
-        assertThrows(IllegalStateException.class, () -> await(call1));
+        RefusedException refused = assertThrows(RefusedException.class, () -> await(call1));
+        assertEquals(FakeAuth0Api.GRANT_REFUSAL, refused.reason());
+        assertEquals("Auth0 refused the request (HTTP 403)", refused.getMessage());
         assertTrue(api.clients.isEmpty());
     }
 

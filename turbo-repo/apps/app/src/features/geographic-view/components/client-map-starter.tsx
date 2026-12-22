@@ -21,7 +21,9 @@ export default function ClientMapStarter({ dict }: { dict: I18nRecord }) {
   const { activeView, historico } = useGeographicProfile();
   // siguiendo un vehículo en Histórico: la flota no se pide ni se guarda
   const siguiendo = activeView === "historic" && historicoListo(historico);
-  const trucksEnabled = activeView !== "places" && !siguiendo;
+  // Lugares sí pide la flota (sigue en el mapa); solo el seguimiento de
+  // Histórico la suelta
+  const trucksEnabled = !siguiendo;
   const { cache } = useSWRConfig();
   useEffect(() => {
     if (!siguiendo) return;
@@ -38,7 +40,9 @@ export default function ClientMapStarter({ dict }: { dict: I18nRecord }) {
   });
 
   const mapShown = useRef(false);
-  const waitingForTrucks = trucksEnabled && isLoading && !mapShown.current;
+  // Places opens without waiting for the trucks; they join when they load.
+  const waitingForTrucks =
+    activeView !== "places" && isLoading && !mapShown.current;
 
   if (!waitingForTrucks) {
     mapShown.current = true;
@@ -68,9 +72,9 @@ export default function ClientMapStarter({ dict }: { dict: I18nRecord }) {
   return (
     <MapVisualization
       dict={dict}
-      mapPositions={trucksEnabled ? mapPositions : []}
+      mapPositions={mapPositions}
       mapPositionsResume={mapPositionsResume as MapPositionResume}
-      isLoading={trucksEnabled && isLoading}
+      isLoading={isLoading}
     />
   );
 }

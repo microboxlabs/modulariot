@@ -8586,6 +8586,7 @@
       "operators": {
         "title": "Operadores",
         "summary": "{count} operadores",
+        "summaryOne": "1 operador",
         "online": "{count} en línea",
         "free": "Conectado y libre",
         "treating": "Tratando un caso",

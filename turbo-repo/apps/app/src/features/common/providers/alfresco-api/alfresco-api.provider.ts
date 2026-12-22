@@ -23,7 +23,6 @@ import type {
   UpdateNodeContentResponse,
   UploadNodeRequest,
   UploadNodeResponse,
-  UserState,
   UserSite,
   ValidationsResponse,
   CreateTemplateRequest,
@@ -874,17 +873,6 @@ export async function getSympthomTemplate(
     headers,
   });
   return result as SympthomTemplateResponse;
-}
-
-export async function getUserStates(session: Session): Promise<UserState[]> {
-  const baseUrl = `${process.env.ECM_API_URL}/alfresco/s/mintral/tasks/operator-status`;
-  const { url, headers } = prepareAlfrescoAuth(baseUrl, session);
-
-  const result = await fetcher(url, {
-    method: "GET",
-    headers,
-  });
-  return result as UserState[];
 }
 
 export async function getTaskHistory(

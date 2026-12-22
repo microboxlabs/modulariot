@@ -2,54 +2,48 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HiChevronDown } from "react-icons/hi";
-import { useGetUserStates } from "@/features/common/providers/client-api.provider";
-import type { UserState } from "@/features/common/providers/alfresco-api/alfresco-api.types";
 import { pin_conditions } from "@/features/geographic-view/types/pin_conditions";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
+import {
+  useTowerOperators,
+  type TowerOperator,
+  type TowerOperatorState,
+} from "../control-tower/control-tower-api";
 import ConditionIcon from "./condition-icon";
 
-type OperatorState = "free" | "treating" | "inactive" | "offline";
-
-const ORDER: Record<OperatorState, number> = {
-  free: 0,
-  treating: 1,
-  inactive: 2,
-  offline: 3,
+const ORDER: Record<TowerOperatorState, number> = {
+  FREE: 0,
+  TREATING: 1,
+  INACTIVE: 2,
+  OFFLINE: 3,
 };
 
 /** Each state's colours, in day and in night. */
-const AVATAR: Record<OperatorState, string> = {
-  free: "bg-green-100 text-green-700 ring-green-500 dark:bg-green-950 dark:text-green-300 dark:ring-green-600",
-  treating:
+const AVATAR: Record<TowerOperatorState, string> = {
+  FREE: "bg-green-100 text-green-700 ring-green-500 dark:bg-green-950 dark:text-green-300 dark:ring-green-600",
+  TREATING:
     "bg-amber-100 text-amber-700 ring-amber-500 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-600",
-  inactive:
+  INACTIVE:
     "bg-red-100 text-red-700 ring-red-500 dark:bg-red-950 dark:text-red-300 dark:ring-red-600",
-  offline:
+  OFFLINE:
     "bg-gray-100 text-gray-500 ring-gray-400 dark:bg-gray-700 dark:text-gray-400 dark:ring-gray-500",
 };
-const DOT: Record<OperatorState, string> = {
-  free: "bg-green-500 dark:bg-green-400",
-  treating: "bg-amber-500 dark:bg-amber-400",
-  inactive: "bg-red-500 dark:bg-red-400",
-  offline: "bg-gray-400 dark:bg-gray-500",
+const DOT: Record<TowerOperatorState, string> = {
+  FREE: "bg-green-500 dark:bg-green-400",
+  TREATING: "bg-amber-500 dark:bg-amber-400",
+  INACTIVE: "bg-red-500 dark:bg-red-400",
+  OFFLINE: "bg-gray-400 dark:bg-gray-500",
 };
-const LABEL: Record<OperatorState, string> = {
-  free: "symptoms.list.operators.free",
-  treating: "symptoms.list.operators.treating",
-  inactive: "symptoms.list.operators.inactive",
-  offline: "symptoms.list.operators.offline",
+const LABEL: Record<TowerOperatorState, string> = {
+  FREE: "symptoms.list.operators.free",
+  TREATING: "symptoms.list.operators.treating",
+  INACTIVE: "symptoms.list.operators.inactive",
+  OFFLINE: "symptoms.list.operators.offline",
 };
-
-export function operatorState(user: UserState): OperatorState {
-  if (user.status === "offline") return "offline";
-  if (user.status === "online") return user.isTreating ? "treating" : "free";
-  return "inactive";
-}
 
 /** "1h 5m", "3m 20s": how long since a moment. */
 export function elapsed(timestamp: string, now = Date.now()): string {
-  if (!timestamp) return "0s";
   const ms = Math.max(0, now - new Date(timestamp).getTime());
   const hours = Math.floor(ms / 3_600_000);
   const minutes = Math.floor((ms % 3_600_000) / 60_000);
@@ -63,39 +57,50 @@ export function elapsed(timestamp: string, now = Date.now()): string {
   return parts.join(" ");
 }
 
-function initials(user: UserState) {
-  return `${user.firstName?.[0] ?? ""}${user.lastName?.[0] ?? ""}`;
+/** "AP" for "Ana Pérez", or for ana.perez@… when the name is not known. */
+export function initials({ name, email }: TowerOperator): string {
+  const words = (name?.trim() || email).split("@")[0].split(/[\s._-]+/);
+  return words
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
+}
+
+/** When the operator's state began, as far as it is known. */
+export function stateSince(operator: TowerOperator): string | null {
+  if (operator.state === "OFFLINE") return operator.lastSeenAt;
+  return operator.state === "TREATING" ? operator.startedAt : operator.endedAt;
 }
 
 function Avatar({
-  user,
+  operator,
   className = "",
-}: Readonly<{ user: UserState; className?: string }>) {
+}: Readonly<{ operator: TowerOperator; className?: string }>) {
   return (
     <span
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2 ${AVATAR[operatorState(user)]} ${className}`}
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2 ${AVATAR[operator.state]} ${className}`}
     >
-      {initials(user)}
+      {initials(operator)}
     </span>
   );
 }
 
 /** One operator in the list: who, their state, since when, and their case. */
 function OperatorRow({
-  user,
+  operator,
   dict,
-}: Readonly<{ user: UserState; dict: I18nRecord }>) {
-  const state = operatorState(user);
-  const since =
-    state === "treating" ? user.start_timestamp : user.end_timestamp;
+}: Readonly<{ operator: TowerOperator; dict: I18nRecord }>) {
+  const { state, level, tripId } = operator;
+  const since = stateSince(operator);
   const condition =
-    pin_conditions[user.icu_code as keyof typeof pin_conditions];
+    pin_conditions[String(level) as keyof typeof pin_conditions];
   return (
     <li className="flex items-center gap-3 px-3 py-2">
-      <Avatar user={user} />
+      <Avatar operator={operator} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm text-gray-900 dark:text-white">
-          {user.firstName} {user.lastName}
+          {operator.name || operator.email}
         </p>
         <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-light text-gray-500 dark:text-gray-400">
           <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[state]}`} />
@@ -106,7 +111,7 @@ function OperatorRow({
             })}`}
         </p>
       </div>
-      {state === "treating" && (
+      {state === "TREATING" && (
         // The case being treated: its condition and the trip it is on.
         <div className="flex shrink-0 items-center gap-2 text-xs font-light text-gray-600 dark:text-gray-300">
           {condition && (
@@ -120,7 +125,7 @@ function OperatorRow({
             <span className="text-[10px] uppercase tracking-wide text-gray-400">
               {tr("symptoms.trip", dict)}
             </span>
-            {user.trip_id || tr("symptoms.list.operators.noTrip", dict)}
+            {tripId || tr("symptoms.list.operators.noTrip", dict)}
           </span>
         </div>
       )}
@@ -137,8 +142,7 @@ export default function UserStateCounter({
 }: Readonly<{ dict: I18nRecord }>) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const { user_states, user_states_error, user_states_isLoading } =
-    useGetUserStates();
+  const { data } = useTowerOperators();
 
   // A click outside or Escape closes the card.
   useEffect(() => {
@@ -157,12 +161,9 @@ export default function UserStateCounter({
     };
   }, [open]);
 
-  if (user_states_isLoading || user_states_error) return null;
-  const users: UserState[] = [...(user_states?.userStates ?? [])].sort(
-    (a, b) => ORDER[operatorState(a)] - ORDER[operatorState(b)]
-  );
-  if (users.length === 0) return null;
-  const online = users.filter((u) => u.status === "online").length;
+  if (!data?.length) return null;
+  const operators = [...data].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
+  const online = operators.filter((o) => o.state !== "OFFLINE").length;
 
   return (
     <div ref={box} className="relative">
@@ -174,19 +175,21 @@ export default function UserStateCounter({
         className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white py-1.5 pr-2.5 pl-3 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
       >
         <span className="flex -space-x-2">
-          {users.slice(0, 3).map((user) => (
+          {operators.slice(0, 3).map((operator) => (
             <Avatar
-              key={user.username || user.email}
-              user={user}
+              key={operator.email}
+              operator={operator}
               className="ring-offset-2 ring-offset-white dark:ring-offset-gray-800"
             />
           ))}
         </span>
         <span className="text-left leading-tight">
           <span className="block text-sm font-medium text-gray-900 dark:text-white">
-            {tr("symptoms.list.operators.summary", dict, {
-              count: String(users.length),
-            })}
+            {operators.length === 1
+              ? tr("symptoms.list.operators.summaryOne", dict)
+              : tr("symptoms.list.operators.summary", dict, {
+                  count: String(operators.length),
+                })}
           </span>
           <span className="block text-xs font-light text-gray-500 dark:text-gray-400">
             {tr("symptoms.list.operators.online", dict, {
@@ -204,10 +207,10 @@ export default function UserStateCounter({
             {tr("symptoms.list.operators.title", dict)}
           </p>
           <ul className="max-h-80 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-600/60">
-            {users.map((user) => (
+            {operators.map((operator) => (
               <OperatorRow
-                key={user.username || user.email}
-                user={user}
+                key={operator.email}
+                operator={operator}
                 dict={dict}
               />
             ))}

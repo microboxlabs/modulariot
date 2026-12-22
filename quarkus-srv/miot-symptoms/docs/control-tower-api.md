@@ -292,6 +292,25 @@ The store applies this predicate before its 200-case limit.
 If the optional trip or fleet tables are absent, trip filters match no cases. Other database failures
 propagate as errors instead of returning a successful empty page.
 
+## Operators
+
+| Operation | Endpoint | Notes |
+|---|---|---|
+| `listOperators` | `GET /operators` | The organization's operators seen in the last 7 days, by email |
+
+Each has `email`, `name` (null until known), `state`, `lastSeenAt`, `level` and `tripId` of the case being treated,
+and `startedAt` and `endedAt` of their last treatment that was not cancelled.
+
+| `state` | Rule, first match |
+|---|---|
+| `TREATING` | An open treatment with activity in the last 30 minutes |
+| `OFFLINE` | No request in the last 5 minutes |
+| `INACTIVE` | Their last treatment ended over an hour ago |
+| `FREE` | Any other |
+
+Any request under `/control-tower` counts as activity, noted at most once a minute per organization. Only users with
+`controltower:case.treat` are noted.
+
 ## Selectables
 
 The option lists behind the forms are not part of this API. They are a core

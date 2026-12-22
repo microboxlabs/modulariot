@@ -420,6 +420,30 @@ export function useCaseContext(symptomId: number | null | undefined) {
   );
 }
 
+/* ---------- operators ---------- */
+
+export type TowerOperatorState = "FREE" | "TREATING" | "INACTIVE" | "OFFLINE";
+
+export interface TowerOperator {
+  email: string;
+  name: string | null;
+  state: TowerOperatorState;
+  lastSeenAt: string;
+  /** The level and trip of the case being treated. */
+  level: number | null;
+  tripId: string | null;
+  /** The operator's last treatment. */
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+/** The active organization's operators. Reading them also keeps the reader connected. */
+export function useTowerOperators() {
+  return useSWR<TowerOperator[]>(`${BASE}/operators`, fetcher, {
+    refreshInterval: 60_000,
+  });
+}
+
 /* ---------- treatments ---------- */
 
 export function useSymptomTreatments(

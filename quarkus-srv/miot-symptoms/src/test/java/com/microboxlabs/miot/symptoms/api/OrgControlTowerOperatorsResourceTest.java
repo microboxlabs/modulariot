@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.microboxlabs.miot.core.auth.OrganizationContext;
 import com.microboxlabs.miot.core.auth.TenantContext;
+import com.microboxlabs.miot.core.iam.RoleHolders;
 import com.microboxlabs.miot.symptoms.cases.InMemoryEngineCases;
 import com.microboxlabs.miot.symptoms.domain.OperatorActivity;
 import com.microboxlabs.miot.symptoms.service.OperatorService;
@@ -32,12 +33,16 @@ class OrgControlTowerOperatorsResourceTest {
             }
 
             @Override
-            public List<OperatorActivity> list(String tenantCode, OffsetDateTime seenSince,
-                    OffsetDateTime treatingSince) {
+            public List<OperatorActivity> list(String tenantCode, OffsetDateTime treatingSince) {
                 return List.of(new OperatorActivity("op@" + tenantCode, null, OffsetDateTime.now(), null, null,
                         false, null, null));
             }
-        }, new InMemoryEngineCases());
+        }, new InMemoryEngineCases(), new RoleHolders(null) {
+            @Override
+            public List<Holder> of(String organizationSlug, String roleKey) {
+                return List.of(new Holder("holder@" + organizationSlug, null));
+            }
+        });
         return new OrgControlTowerOperatorsResource(tenant, org, null, null, operators);
     }
 
@@ -45,7 +50,8 @@ class OrgControlTowerOperatorsResourceTest {
     void listsTheOperatorsOfTheSessionsOrganization() {
         Response response = resource().list("org-a").await().atMost(Duration.ofSeconds(5));
         assertEquals(200, response.getStatus());
-        assertEquals("op@tenant-a", ((Operator) ((List<?>) response.getEntity()).get(0)).email());
+        assertEquals(List.of("holder@org-a", "op@tenant-a"),
+                ((List<?>) response.getEntity()).stream().map(o -> ((Operator) o).email()).toList());
     }
 
     @Test

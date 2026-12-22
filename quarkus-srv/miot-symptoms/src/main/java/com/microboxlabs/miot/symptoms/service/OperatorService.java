@@ -1,5 +1,8 @@
 package com.microboxlabs.miot.symptoms.service;
 
+import com.microboxlabs.miot.core.iam.CoordinatorAccessCatalog;
+import com.microboxlabs.miot.core.iam.RoleHolders;
+import com.microboxlabs.miot.core.iam.RoleHolders.Holder;
 import com.microboxlabs.miot.symptoms.cases.EngineCase;
 import com.microboxlabs.miot.symptoms.cases.EngineCaseStore;
 import com.microboxlabs.miot.symptoms.domain.OperatorActivity;
@@ -12,15 +15,21 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.TreeMap;
 
-/** Who of an organization's operators is in the control tower and what they are treating. */
+/**
+ * An organization's operators, who of them is in the control tower and what they are treating. The operators are the
+ * holders of {@link CoordinatorAccessCatalog#CONTROL_TOWER_EXECUTIVE}; anyone else who treats cases is listed only
+ * while connected.
+ */
 @ApplicationScoped
 @IfBuildProperty(name = "miot.component.symptoms.enabled", stringValue = "true")
 public class OperatorService {
 
-    static final Duration LISTED = Duration.ofDays(7);
     static final Duration CONNECTED = Duration.ofMinutes(5);
     /** An open treatment nobody touched for this long was left behind. */
     static final Duration TREATING = Duration.ofMinutes(30);
@@ -28,11 +37,13 @@ public class OperatorService {
 
     private final OperatorStore store;
     private final EngineCaseStore cases;
+    private final RoleHolders holders;
     private final Clock clock;
 
     /**
      * An operator and their state.
      *
+     * @param lastSeenAt when they last used the control tower, or null if never
      * @param level     the level of the case being treated, or null
      * @param tripId    the trip of the case being treated, or null
      * @param startedAt when their last treatment started, or null
@@ -43,13 +54,14 @@ public class OperatorService {
     }
 
     @Inject
-    public OperatorService(OperatorStore store, EngineCaseStore cases) {
-        this(store, cases, Clock.systemUTC());
+    public OperatorService(OperatorStore store, EngineCaseStore cases, RoleHolders holders) {
+        this(store, cases, holders, Clock.systemUTC());
     }
 
-    OperatorService(OperatorStore store, EngineCaseStore cases, Clock clock) {
+    OperatorService(OperatorStore store, EngineCaseStore cases, RoleHolders holders, Clock clock) {
         this.store = store;
         this.cases = cases;
+        this.holders = holders;
         this.clock = clock;
     }
 
@@ -57,10 +69,26 @@ public class OperatorService {
         store.seen(tenantCode, email, name, OffsetDateTime.now(clock));
     }
 
-    public List<Operator> list(String tenantCode) {
+    public List<Operator> list(String organizationSlug, String tenantCode) {
         OffsetDateTime now = OffsetDateTime.now(clock);
-        return store.list(tenantCode, now.minus(LISTED), now.minus(TREATING)).stream()
-                .map(a -> operator(tenantCode, a, now)).toList();
+        Map<String, Operator> operators = new TreeMap<>();
+        for (Holder holder : holders.of(organizationSlug, CoordinatorAccessCatalog.CONTROL_TOWER_EXECUTIVE)) {
+            operators.put(holder.email(), new Operator(holder.email(), holder.name(), OperatorState.OFFLINE, null,
+                    null, null, null, null));
+        }
+        for (OperatorActivity activity : store.list(tenantCode, now.minus(TREATING))) {
+            Operator operator = operator(tenantCode, activity, now);
+            String key = activity.email().toLowerCase(Locale.ROOT);
+            if (operator.state() != OperatorState.OFFLINE || operators.containsKey(key)) {
+                operators.merge(key, operator, OperatorService::withKnownName);
+            }
+        }
+        return List.copyOf(operators.values());
+    }
+
+    private static Operator withKnownName(Operator holder, Operator seen) {
+        return seen.name() != null ? seen : new Operator(seen.email(), holder.name(), seen.state(),
+                seen.lastSeenAt(), seen.level(), seen.tripId(), seen.startedAt(), seen.endedAt());
     }
 
     private Operator operator(String tenantCode, OperatorActivity a, OffsetDateTime now) {

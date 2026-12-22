@@ -11,8 +11,8 @@ public interface OperatorStore {
     void seen(String tenantCode, String email, String name, OffsetDateTime at);
 
     /**
-     * The organization's operators seen since {@code seenSince}, by email. Each comes with the treatment they have
-     * open and touched since {@code treatingSince}, else the last one they opened and did not cancel.
+     * Everyone noted in the organization, by email. Each comes with the treatment they have open and touched since
+     * {@code treatingSince}, else the last one they opened and did not cancel.
      */
-    List<OperatorActivity> list(String tenantCode, OffsetDateTime seenSince, OffsetDateTime treatingSince);
+    List<OperatorActivity> list(String tenantCode, OffsetDateTime treatingSince);
 }

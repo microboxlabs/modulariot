@@ -17,7 +17,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerRequestFilter;
@@ -29,7 +28,6 @@ import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 public class OperatorPresenceFilter {
 
     private static final Logger LOG = Logger.getLogger(OperatorPresenceFilter.class);
-    private static final Pattern PATH = Pattern.compile(".*/orgs/[^/]+/control-tower(/.*)?");
     static final Duration EVERY = Duration.ofMinutes(1);
 
     private final OrganizationContext organizationContext;
@@ -60,7 +58,7 @@ public class OperatorPresenceFilter {
         String email = organizationContext.getUserEmail();
         String tenant = tenantContext.getTenantCode() != null
                 ? tenantContext.getTenantCode() : tenantContext.getClientId();
-        if (path == null || !PATH.matcher(path).matches() || slug == null || tenant == null
+        if (!isControlTower(path, slug) || tenant == null
                 || email == null || email.isBlank() || !operators.isResolvable()) {
             return Uni.createFrom().voidItem();
         }
@@ -78,6 +76,11 @@ public class OperatorPresenceFilter {
                 .onFailure().invoke(e -> failed(key, e))
                 .onFailure().recoverWithNull()
                 .replaceWithVoid();
+    }
+
+    private static boolean isControlTower(String path, String slug) {
+        String base = "/orgs/" + slug + "/control-tower";
+        return path != null && slug != null && (path.endsWith(base) || path.contains(base + "/"));
     }
 
     private boolean due(Key key, Instant now) {

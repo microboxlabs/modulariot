@@ -296,10 +296,13 @@ propagate as errors instead of returning a successful empty page.
 
 | Operation | Endpoint | Notes |
 |---|---|---|
-| `listOperators` | `GET /operators` | The organization's operators seen in the last 7 days, by email |
+| `listOperators` | `GET /operators` | The organization's operators, by email |
 
-Each has `email`, `name` (null until known), `state`, `lastSeenAt`, `level` and `tripId` of the case being treated,
-and `startedAt` and `endedAt` of their last treatment that was not cancelled.
+The operators are the active members with the role `CONTROL_TOWER_EXECUTIVE`, directly or through a team. Anyone else
+with `controltower:case.treat` is listed only while not `OFFLINE`.
+
+Each has `email`, `name` (null until known), `state`, `lastSeenAt` (null if never), `level` and `tripId` of the case
+being treated, and `startedAt` and `endedAt` of their last treatment that was not cancelled.
 
 | `state` | Rule, first match |
 |---|---|

@@ -142,7 +142,7 @@ export default function UserStateCounter({
 }: Readonly<{ dict: I18nRecord }>) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const { data } = useTowerOperators();
+  const { data, error } = useTowerOperators();
 
   // A click outside or Escape closes the card.
   useEffect(() => {
@@ -161,7 +161,7 @@ export default function UserStateCounter({
     };
   }, [open]);
 
-  if (!data?.length) return null;
+  if (error || !data?.length) return null;
   const operators = [...data].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
   const online = operators.filter((o) => o.state !== "OFFLINE").length;
 

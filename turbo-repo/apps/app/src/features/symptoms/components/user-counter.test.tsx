@@ -57,6 +57,9 @@ describe("stateSince", () => {
     expect(stateSince(operator({ state: "OFFLINE" }))).toBe(
       "2026-12-16T11:59:00Z"
     );
+    expect(
+      stateSince(operator({ state: "OFFLINE", lastSeenAt: null }))
+    ).toBeNull();
   });
 });
 
@@ -90,8 +93,9 @@ describe("UserStateCounter", () => {
     expect(rows[2]).toContain("Olga");
   });
 
-  it("shows nothing without operators or without an answer", () => {
-    for (const answer of [{ data: [] }, { error: new Error("503") }]) {
+  it("shows nothing without operators or when the last read failed", () => {
+    const error = new Error("503");
+    for (const answer of [{ data: [] }, { error, data: [operator({})] }]) {
       operatorsMock.mockReturnValue(answer);
       const { container } = render(<UserStateCounter dict={{}} />);
       expect(container.innerHTML).toBe("");

@@ -9,6 +9,7 @@
 import useSWR, { mutate } from "swr";
 import { z } from "zod/v3";
 import useSWRInfinite from "swr/infinite";
+import { useOrgScopes } from "@/features/layout/components/secured-navbar/org-switcher/use-org-scopes";
 
 export type TowerTreatmentType =
   | "CALL"
@@ -428,7 +429,8 @@ export interface TowerOperator {
   email: string;
   name: string | null;
   state: TowerOperatorState;
-  lastSeenAt: string;
+  /** Null when they never used the control tower. */
+  lastSeenAt: string | null;
   /** The level and trip of the case being treated. */
   level: number | null;
   tripId: string | null;
@@ -439,9 +441,12 @@ export interface TowerOperator {
 
 /** The active organization's operators. Reading them also keeps the reader connected. */
 export function useTowerOperators() {
-  return useSWR<TowerOperator[]>(`${BASE}/operators`, fetcher, {
-    refreshInterval: 60_000,
-  });
+  const organization = useOrgScopes().activeOrg?.slug;
+  return useSWR(
+    organization ? [`${BASE}/operators`, organization] : null,
+    ([path]) => fetcher<TowerOperator[]>(path),
+    { refreshInterval: 60_000 }
+  );
 }
 
 /* ---------- treatments ---------- */

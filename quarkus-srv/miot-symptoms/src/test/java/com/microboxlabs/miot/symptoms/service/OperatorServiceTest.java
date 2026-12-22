@@ -3,6 +3,8 @@ package com.microboxlabs.miot.symptoms.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.microboxlabs.miot.core.iam.RoleHolders;
+import com.microboxlabs.miot.core.iam.RoleHolders.Holder;
 import com.microboxlabs.miot.symptoms.cases.EngineCase;
 import com.microboxlabs.miot.symptoms.cases.InMemoryEngineCases;
 import com.microboxlabs.miot.symptoms.domain.OperatorActivity;
@@ -22,7 +24,7 @@ class OperatorServiceTest {
     private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 22, 12, 0, 0, 0, ZoneOffset.UTC);
 
     private final List<OperatorActivity> activity = new ArrayList<>();
-    private final List<OffsetDateTime> asked = new ArrayList<>();
+    private final List<Holder> holders = new ArrayList<>(List.of(new Holder("a@x.cl", "Ana P")));
     private final InMemoryEngineCases cases = new InMemoryEngineCases();
     private final OperatorService service = new OperatorService(new OperatorStore() {
         @Override
@@ -31,17 +33,27 @@ class OperatorServiceTest {
         }
 
         @Override
-        public List<OperatorActivity> list(String tenantCode, OffsetDateTime seenSince,
-                OffsetDateTime treatingSince) {
-            asked.addAll(List.of(seenSince, treatingSince));
+        public List<OperatorActivity> list(String tenantCode, OffsetDateTime treatingSince) {
+            assertEquals("tenant-a", tenantCode);
+            assertEquals(NOW.minusMinutes(30), treatingSince);
             return activity;
         }
-    }, cases, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+    }, cases, new RoleHolders(null) {
+        @Override
+        public List<Holder> of(String organizationSlug, String roleKey) {
+            assertEquals("org-a CONTROL_TOWER_EXECUTIVE", organizationSlug + " " + roleKey);
+            return holders;
+        }
+    }, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+
+    private List<Operator> list() {
+        return service.list("org-a", "tenant-a");
+    }
 
     private Operator only(OperatorActivity a) {
         activity.clear();
         activity.add(a);
-        return service.list("tenant-a").get(0);
+        return list().get(0);
     }
 
     private static OperatorActivity idle(int seenMinutesAgo, Integer endedMinutesAgo) {
@@ -56,7 +68,33 @@ class OperatorServiceTest {
         assertEquals(OperatorState.FREE, only(idle(5, 59)).state());
         assertEquals(OperatorState.INACTIVE, only(idle(1, 61)).state());
         assertEquals(OperatorState.OFFLINE, only(idle(6, 10)).state());
-        assertEquals(List.of(NOW.minusDays(7), NOW.minusMinutes(30)), asked.subList(0, 2));
+    }
+
+    @Test
+    void aHolderWhoNeverUsedTheTowerIsOffline() {
+        Operator operator = list().get(0);
+        assertEquals(OperatorState.OFFLINE, operator.state());
+        assertEquals("Ana P", operator.name());
+        assertNull(operator.lastSeenAt());
+    }
+
+    @Test
+    void anyoneElseIsListedOnlyWhileConnected() {
+        activity.add(seen("Z@x.cl", 1));
+        activity.add(seen("away@x.cl", 6));
+        assertEquals(List.of("a@x.cl", "Z@x.cl"), list().stream().map(Operator::email).toList());
+    }
+
+    @Test
+    void aHolderIsListedOnceWithTheNameThatIsKnown() {
+        activity.add(seen("A@x.cl", 1));
+        assertEquals(1, list().size());
+        assertEquals("Ana P", list().get(0).name());
+        assertEquals(OperatorState.FREE, list().get(0).state());
+    }
+
+    private static OperatorActivity seen(String email, int minutesAgo) {
+        return new OperatorActivity(email, null, NOW.minusMinutes(minutesAgo), null, null, false, null, null);
     }
 
     @Test

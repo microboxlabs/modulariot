@@ -46,12 +46,11 @@ public class OrgControlTowerOperatorsResource extends ControlTowerResourceSuppor
 
     @GET
     @Operation(operationId = "listOperators",
-            summary = "Operators who used the control tower in the last 7 days, with their state and the case they "
-                    + "are treating")
+            summary = "The control tower's operators, with their state and the case they are treating")
     @PermissionsAllowed(value = ControlTowerAccessCatalog.VIEW, permission = OrgPermission.class,
             params = "organizationId")
     public Uni<Response> list(@PathParam("organizationId") String organizationId) {
         String tenant = tenantCode(organizationId);
-        return work(() -> Response.ok(operators.list(tenant)).build());
+        return work(() -> Response.ok(operators.list(organizationId, tenant)).build());
     }
 }

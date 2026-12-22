@@ -65,11 +65,10 @@ class OperatorPresenceFilterTest {
             }
 
             @Override
-            public List<OperatorActivity> list(String tenantCode, OffsetDateTime seenSince,
-                    OffsetDateTime treatingSince) {
+            public List<OperatorActivity> list(String tenantCode, OffsetDateTime treatingSince) {
                 return List.of();
             }
-        }, null);
+        }, null, null);
         return (Instance<OperatorService>) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] {Instance.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "isResolvable" -> true;
@@ -102,10 +101,11 @@ class OperatorPresenceFilterTest {
         assertEquals("tenant-a ana@x.cl", nextSaved());
 
         enter("org-b", "tenant-b");
-        note(filter, PATH, NOW.plusSeconds(59));
+        String pathInB = PATH.replace("org-a", "org-b");
+        note(filter, pathInB, NOW.plusSeconds(59));
         assertEquals("tenant-b ana@x.cl", nextSaved());
 
-        note(filter, PATH, NOW.plusSeconds(119));
+        note(filter, pathInB, NOW.plusSeconds(119));
         assertEquals("tenant-b ana@x.cl", nextSaved());
         nothingElseSaved();
     }
@@ -122,6 +122,7 @@ class OperatorPresenceFilterTest {
     void otherPathsAreNotNoted() throws InterruptedException {
         OperatorPresenceFilter filter = filter(OperatorPresenceFilterTest::yes);
         note(filter, "/api/v1/orgs/org-a/control-tower-other", NOW);
+        note(filter, "/api/v1/orgs/org-b/control-tower/operators", NOW);
         note(filter, "/api/v1/orgs/org-a/trips", NOW);
         nothingElseSaved();
         note(filter, "/api/v1/orgs/org-a/control-tower/operators", NOW);

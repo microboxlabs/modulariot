@@ -31,13 +31,13 @@ public class PgOperatorStore implements OperatorStore {
                    COALESCE(t.treating, false) AS treating
             FROM miot_symptoms.operator_presence p
             LEFT JOIN LATERAL (
-                SELECT symptom_id, trip_id, opened_at, closed_at, status = 'OPEN' AND updated_at >= $3 AS treating
+                SELECT symptom_id, trip_id, opened_at, closed_at, status = 'OPEN' AND updated_at >= $2 AS treating
                 FROM miot_symptoms.treatment
                 WHERE tenant_code = p.tenant_code AND opened_by = p.email AND status <> 'CANCELLED'
-                ORDER BY status = 'OPEN' AND updated_at >= $3 DESC, opened_at DESC
+                ORDER BY status = 'OPEN' AND updated_at >= $2 DESC, opened_at DESC
                 LIMIT 1
             ) t ON true
-            WHERE p.tenant_code = $1 AND p.last_seen_at >= $2
+            WHERE p.tenant_code = $1
             ORDER BY p.email""";
 
     private final Supplier<Pool> pool;
@@ -57,9 +57,9 @@ public class PgOperatorStore implements OperatorStore {
     }
 
     @Override
-    public List<OperatorActivity> list(String tenantCode, OffsetDateTime seenSince, OffsetDateTime treatingSince) {
+    public List<OperatorActivity> list(String tenantCode, OffsetDateTime treatingSince) {
         List<OperatorActivity> operators = new ArrayList<>();
-        for (Row r : query(pool.get(), LIST, Tuple.of(tenantCode, seenSince, treatingSince))) {
+        for (Row r : query(pool.get(), LIST, Tuple.of(tenantCode, treatingSince))) {
             operators.add(new OperatorActivity(r.getString("email"), r.getString("name"),
                     r.getOffsetDateTime("last_seen_at"), r.getLong("symptom_id"), r.getString("trip_id"),
                     r.getBoolean("treating"), r.getOffsetDateTime("opened_at"), r.getOffsetDateTime("closed_at")));

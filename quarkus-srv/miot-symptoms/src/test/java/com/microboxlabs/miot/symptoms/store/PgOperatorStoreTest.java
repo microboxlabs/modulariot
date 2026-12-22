@@ -72,7 +72,7 @@ class PgOperatorStoreTest {
     }
 
     private List<OperatorActivity> list(String tenant) {
-        return store.list(tenant, NOW.minusDays(7), NOW.minusMinutes(30));
+        return store.list(tenant, NOW.minusMinutes(30));
     }
 
     @Test
@@ -127,11 +127,5 @@ class PgOperatorStoreTest {
         assertEquals(2L, ana.symptomId());
         assertFalse(ana.treating());
         assertEquals(NOW.minusMinutes(80).toInstant(), ana.endedAt().toInstant());
-    }
-
-    @Test
-    void operatorsNotSeenForAWeekAreLeftOut() {
-        store.seen(tenant, ANA, "Ana", NOW.minusDays(8));
-        assertTrue(list(tenant).isEmpty());
     }
 }

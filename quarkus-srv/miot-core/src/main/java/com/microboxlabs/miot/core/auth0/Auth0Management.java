@@ -29,8 +29,8 @@ import org.jboss.logging.Logger;
  * Management API credentials. The credentials need the scopes {@code create:clients}, {@code read:clients},
  * {@code read:client_keys}, {@code update:client_keys}, {@code delete:clients} and {@code create:client_grants}.
  *
- * <p>Failures: {@link IllegalStateException} when the credentials are not configured or Auth0 refuses the call,
- * {@link NoSuchElementException} when the application does not exist.
+ * <p>Failures: {@link IllegalStateException} when the credentials are not configured, {@link RefusedException}
+ * when Auth0 refuses the call, {@link NoSuchElementException} when the application does not exist.
  */
 @ApplicationScoped
 public class Auth0Management {
@@ -40,6 +40,14 @@ public class Auth0Management {
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 20;
     private static final Duration TOKEN_MARGIN = Duration.ofSeconds(60);
+
+    /** Auth0 answered with an error; the message has its reason. */
+    public static final class RefusedException extends IllegalStateException {
+
+        RefusedException(WebApplicationException answer) {
+            super("Auth0 refused the request (" + answer.getMessage() + ")", answer);
+        }
+    }
 
     /** An M2M application: its client id and name. */
     public record M2mClient(String clientId, String name) {
@@ -235,7 +243,7 @@ public class Auth0Management {
         if (status == 404) {
             return new NoSuchElementException("Auth0 application not found");
         }
-        return new IllegalStateException("Auth0 refused the request (" + e.getMessage() + ")", e);
+        return new RefusedException((WebApplicationException) e);
     }
 
     private synchronized Auth0ManagementApi api() {

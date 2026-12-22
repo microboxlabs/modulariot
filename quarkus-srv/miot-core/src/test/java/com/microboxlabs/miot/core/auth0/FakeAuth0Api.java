@@ -22,6 +22,7 @@ public class FakeAuth0Api implements Auth0ManagementApi {
     final AtomicInteger tokenCalls = new AtomicInteger();
     final List<Integer> pagesRead = new ArrayList<>();
     volatile boolean failGrants;
+    private volatile Throwable creationFailure;
     private final AtomicInteger generation = new AtomicInteger();
 
     /** Tokens issued so far stop working. */
@@ -33,12 +34,18 @@ public class FakeAuth0Api implements Auth0ManagementApi {
         failGrants = fail;
     }
 
+    /** What creating an application fails with, such as a connection error. */
+    public void failCreation(Throwable failure) {
+        creationFailure = failure;
+    }
+
     public synchronized void reset() {
         clients.clear();
         grants.clear();
         tokenCalls.set(0);
         pagesRead.clear();
         failGrants = false;
+        creationFailure = null;
     }
 
     public synchronized void add(String clientId, String name, String appType) {
@@ -68,6 +75,9 @@ public class FakeAuth0Api implements Auth0ManagementApi {
 
     @Override
     public synchronized Uni<Client> createClient(String authorization, NewClient client) {
+        if (creationFailure != null) {
+            return Uni.createFrom().failure(creationFailure);
+        }
         return authorized(authorization, () -> {
             String id = "cid" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
             Client created = new Client(id, client.name(), client.appType(), "secret-" + id);

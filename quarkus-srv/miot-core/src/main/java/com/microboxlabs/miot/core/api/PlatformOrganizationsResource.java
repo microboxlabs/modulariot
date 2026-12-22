@@ -34,7 +34,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Objects;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
@@ -115,7 +114,10 @@ public class PlatformOrganizationsResource {
     }
 
     private static WebApplicationException auth0Refused(String slug, Throwable e) {
-        String message = Objects.requireNonNullElse(e.getMessage(), "Auth0 refused the request");
+        // Only Auth0's own answer is shown: a connection error can name internal hosts.
+        String message = e instanceof Auth0Management.RefusedException
+                ? e.getMessage()
+                : "The Auth0 application could not be created";
         LOG.warnf(e, "Auth0 application for organization %s could not be created", slug);
         return new WebApplicationException(message, e, Response.status(Response.Status.BAD_GATEWAY)
                 .type(MediaType.APPLICATION_JSON)

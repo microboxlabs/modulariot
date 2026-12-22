@@ -17,6 +17,7 @@ import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.ProcessingException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -104,6 +105,17 @@ class GpsAccessApiTest {
 
         assertEquals(1, api.clientCount());
         assertEquals(null, scalar("SELECT slug FROM miot_core.organizations WHERE slug = 'gps-new'"));
+    }
+
+    @Test
+    void aConnectionErrorToAuth0IsNotShown() {
+        api.failCreation(new ProcessingException("Connection refused: auth0.internal/10.1.2.3:443"));
+
+        given().header("Authorization", bearer(PlatformTestProfile.OWNER_EMAIL)).contentType("application/json")
+                .body("{\"slug\":\"gps-new\",\"name\":\"New Provider\"}")
+                .when().post(PLATFORM_ORGS)
+                .then().statusCode(502)
+                .body("error", is("The Auth0 application could not be created"));
     }
 
     @Test

@@ -14,12 +14,15 @@ import java.util.function.Supplier;
 public class FakeAuth0Api implements Auth0ManagementApi {
 
     static final String TOKEN = "mgmt-token-";
+    /** What {@link Auth0ManagementApi#refusal} makes of Auth0's answer to a refused grant. */
+    public static final String GRANT_REFUSAL = "HTTP 403: Insufficient scope";
 
     final Map<String, Client> clients = new LinkedHashMap<>();
     final List<ClientGrant> grants = new ArrayList<>();
     final AtomicInteger tokenCalls = new AtomicInteger();
     final List<Integer> pagesRead = new ArrayList<>();
     volatile boolean failGrants;
+    private volatile Throwable creationFailure;
     private final AtomicInteger generation = new AtomicInteger();
 
     /** Tokens issued so far stop working. */
@@ -31,12 +34,18 @@ public class FakeAuth0Api implements Auth0ManagementApi {
         failGrants = fail;
     }
 
+    /** What creating an application fails with, such as a connection error. */
+    public void failCreation(Throwable failure) {
+        creationFailure = failure;
+    }
+
     public synchronized void reset() {
         clients.clear();
         grants.clear();
         tokenCalls.set(0);
         pagesRead.clear();
         failGrants = false;
+        creationFailure = null;
     }
 
     public synchronized void add(String clientId, String name, String appType) {
@@ -66,6 +75,9 @@ public class FakeAuth0Api implements Auth0ManagementApi {
 
     @Override
     public synchronized Uni<Client> createClient(String authorization, NewClient client) {
+        if (creationFailure != null) {
+            return Uni.createFrom().failure(creationFailure);
+        }
         return authorized(authorization, () -> {
             String id = "cid" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
             Client created = new Client(id, client.name(), client.appType(), "secret-" + id);
@@ -114,7 +126,7 @@ public class FakeAuth0Api implements Auth0ManagementApi {
     @Override
     public synchronized Uni<Map<String, Object>> createGrant(String authorization, ClientGrant grant) {
         if (failGrants) {
-            return Uni.createFrom().failure(new WebApplicationException(403));
+            return Uni.createFrom().failure(new WebApplicationException(GRANT_REFUSAL, 403));
         }
         return authorized(authorization, () -> {
             grants.add(grant);

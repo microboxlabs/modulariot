@@ -37,6 +37,8 @@ describe("SymptomsFilterPanel", () => {
     for (const key of ["symptom", "treatment", "created"]) {
       expect(keys).not.toContain(key);
     }
-    expect(screen.queryByText(es.symptoms.list.created)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(es.symptoms.list.created)
+    ).not.toBeInTheDocument();
   });
 });

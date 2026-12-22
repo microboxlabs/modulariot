@@ -491,13 +491,12 @@ export function useSymptomsIcu(condition?: string, operator?: OperatorFilter) {
   };
 }
 
-export function useMapPositions(options?: { enabled?: boolean }) {
-  const enabled = options?.enabled ?? true;
+export function useMapPositions() {
   const { data, error, isLoading, mutate } = useSWR<
     MapPosition[],
     FetcherError
   >(
-    enabled ? "/app/api/map" : null,
+    "/app/api/map",
     async (url: string) => {
       const response = await fetch(url);
       const data = await safeJsonParse<MapPosition[]>(response);
@@ -539,13 +538,12 @@ export function useMapPositions(options?: { enabled?: boolean }) {
   };
 }
 
-export function useMapPositionsResume(options?: { enabled?: boolean }) {
-  const enabled = options?.enabled ?? true;
+export function useMapPositionsResume() {
   const { data, error, isLoading, mutate } = useSWR<
     MapPositionResume,
     FetcherError
   >(
-    enabled ? "/app/api/map/resume" : null,
+    "/app/api/map/resume",
     async (url: string) => {
       const response = await fetch(url);
       return safeJsonParse<MapPositionResume>(response);

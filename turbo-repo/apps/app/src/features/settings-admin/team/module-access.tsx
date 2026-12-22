@@ -111,7 +111,7 @@ export function SectionTitle({ title, help, action }: SectionTitleProps) {
           <p className="text-sm text-gray-500 dark:text-gray-400">{help}</p>
         )}
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

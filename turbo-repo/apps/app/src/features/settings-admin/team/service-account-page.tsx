@@ -288,7 +288,12 @@ function AccountHeader({ account, lang, d, onDelete }: AccountHeaderProps) {
             </p>
           </div>
         </div>
-        <Button color="alternative" size="sm" onClick={onDelete}>
+        <Button
+          color="alternative"
+          size="sm"
+          className="shrink-0"
+          onClick={onDelete}
+        >
           <HiOutlineTrash className="mr-1.5 h-4 w-4" />
           {tr("deleteAccount", d)}
         </Button>

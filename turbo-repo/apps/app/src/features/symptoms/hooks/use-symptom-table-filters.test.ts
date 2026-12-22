@@ -207,6 +207,35 @@ describe("useSymptomTableFilters", () => {
     expect(nav.replace).not.toHaveBeenCalled();
   });
 
+  it("keeps what is being typed in the panel when the table filters", () => {
+    const { result } = renderHook(() => useSymptomTableFilters());
+    const type = (key: string, text: string, inTable: boolean) => {
+      const { filters, onFiltersChange } = result.current;
+      const shown = inTable ? columnFilters(filters) : filters;
+      act(() =>
+        onFiltersChange({ ...shown, search: { ...shown.search, [key]: text } })
+      );
+    };
+    type("origin", "Santiago", false);
+    type("trip", "T-1", true);
+    expect(result.current.filters.search.origin).toBe("Santiago");
+
+    const shown = columnFilters(result.current.filters);
+    act(() =>
+      result.current.onFiltersChange({
+        ...shown,
+        options: { ...shown.options, sla: ["overdue"] },
+      })
+    );
+    const url = new URL(nav.push.mock.lastCall?.[0], "https://app.test");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      operator: "all",
+      origin: "Santiago",
+      trip_id: "T-1",
+      sla: "overdue",
+    });
+  });
+
   it("clears everything at once, and keeps the operator choice", () => {
     nav.params = new URLSearchParams(
       "operator=none&origin=Santiago&sla=overdue"

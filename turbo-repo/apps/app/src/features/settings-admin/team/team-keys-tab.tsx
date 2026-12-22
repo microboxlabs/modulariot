@@ -139,7 +139,13 @@ export function TeamKeysTab({
           <HiOutlineShieldCheck className="h-4 w-4 shrink-0" />
           {tr("keysHelp", d)}
         </p>
-        <Button as={Link} href={`${base}/new`} color="blue" size="sm">
+        <Button
+          as={Link}
+          href={`${base}/new`}
+          color="blue"
+          size="sm"
+          className="shrink-0"
+        >
           <HiPlus className="mr-1.5 h-4 w-4" />
           {tr("accountCreate", d)}
         </Button>

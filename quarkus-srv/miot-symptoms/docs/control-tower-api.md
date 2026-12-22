@@ -306,13 +306,15 @@ being treated, and `startedAt` and `endedAt` of their last treatment that was no
 
 | `state` | Rule, first match |
 |---|---|
+| `OFFLINE` | They signed out, or the token of their last request expired |
 | `TREATING` | An open treatment with activity in the last 30 minutes |
-| `OFFLINE` | No request in the last 5 minutes |
 | `INACTIVE` | Their last treatment ended over an hour ago |
 | `FREE` | Any other |
 
-Any request under `/control-tower` counts as activity, noted at most once a minute per organization. Only users with
-`controltower:case.treat` are noted.
+Any request to the organization is noted, at most once a minute. Only users with `controltower:case.treat` are noted.
+
+`DELETE /api/v1/me/control-tower/session` marks the caller as signed out in every organization and answers 204. The app
+calls it when the user signs out.
 
 ## Selectables
 

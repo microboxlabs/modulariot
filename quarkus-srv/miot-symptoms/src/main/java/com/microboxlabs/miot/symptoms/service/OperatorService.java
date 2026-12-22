@@ -22,7 +22,7 @@ import java.util.OptionalLong;
 import java.util.TreeMap;
 
 /**
- * An organization's operators, who of them is in the control tower and what they are treating. The operators are the
+ * An organization's operators, who of them is signed in and what they are treating. The operators are the
  * members who hold {@link ControlTowerAccessCatalog#CASE_TREAT}; a platform owner who is not a member is listed only
  * while connected.
  */
@@ -30,7 +30,6 @@ import java.util.TreeMap;
 @IfBuildProperty(name = "miot.component.symptoms.enabled", stringValue = "true")
 public class OperatorService {
 
-    static final Duration CONNECTED = Duration.ofMinutes(5);
     /** An open treatment nobody touched for this long was left behind. */
     static final Duration TREATING = Duration.ofMinutes(30);
     static final Duration IDLE = Duration.ofHours(1);
@@ -43,7 +42,7 @@ public class OperatorService {
     /**
      * An operator and their state.
      *
-     * @param lastSeenAt when they last used the control tower, or null if never
+     * @param lastSeenAt when they last used the organization, or null if never
      * @param level     the level of the case being treated, or null
      * @param tripId    the trip of the case being treated, or null
      * @param startedAt when their last treatment started, or null
@@ -65,8 +64,12 @@ public class OperatorService {
         this.clock = clock;
     }
 
-    public void seen(String tenantCode, String email, String name) {
-        store.seen(tenantCode, email, name, OffsetDateTime.now(clock));
+    public void seen(String tenantCode, String email, String name, OffsetDateTime sessionEndsAt) {
+        store.seen(tenantCode, email, name, OffsetDateTime.now(clock), sessionEndsAt);
+    }
+
+    public void signedOut(String email) {
+        store.signedOut(email, OffsetDateTime.now(clock));
     }
 
     public List<Operator> list(String organizationSlug, String tenantCode) {
@@ -102,11 +105,11 @@ public class OperatorService {
     }
 
     private static OperatorState state(OperatorActivity a, OffsetDateTime now) {
+        if (!a.sessionEndsAt().isAfter(now)) {
+            return OperatorState.OFFLINE;
+        }
         if (a.treating()) {
             return OperatorState.TREATING;
-        }
-        if (a.lastSeenAt().isBefore(now.minus(CONNECTED))) {
-            return OperatorState.OFFLINE;
         }
         return a.endedAt() != null && a.endedAt().isBefore(now.minus(IDLE))
                 ? OperatorState.INACTIVE

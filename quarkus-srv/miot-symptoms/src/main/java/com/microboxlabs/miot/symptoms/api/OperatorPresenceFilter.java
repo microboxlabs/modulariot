@@ -11,10 +11,11 @@ import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Priorities;
-import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -22,8 +23,8 @@ import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 
 /**
- * Notes that an operator is using an organization's control tower, at most once a minute. Only a user who can treat
- * cases is an operator. Runs after {@code OrganizationRequestFilter}; a failure is logged and the request goes on.
+ * Notes that an operator is using an organization, and until when their session lasts, at most once a minute. Only a
+ * user who can treat cases is an operator. Runs after {@code OrganizationRequestFilter}; a failure is logged and the request goes on.
  */
 public class OperatorPresenceFilter {
 
@@ -49,38 +50,34 @@ public class OperatorPresenceFilter {
     }
 
     @ServerRequestFilter(priority = Priorities.USER + 10)
-    public Uni<Response> filter(ContainerRequestContext request) {
-        return note(request.getUriInfo().getPath(), Instant.now()).replaceWith((Response) null);
+    public Uni<Response> filter() {
+        return note(Instant.now()).replaceWith((Response) null);
     }
 
-    Uni<Void> note(String path, Instant now) {
+    Uni<Void> note(Instant now) {
         String slug = organizationContext.getOrganizationId();
         String email = organizationContext.getUserEmail();
         String tenant = tenantContext.getTenantCode() != null
                 ? tenantContext.getTenantCode() : tenantContext.getClientId();
-        if (!isControlTower(path, slug) || tenant == null
-                || email == null || email.isBlank() || !operators.isResolvable()) {
+        if (slug == null || tenant == null || email == null || email.isBlank()
+                || !(identity.getPrincipal() instanceof JsonWebToken token) || !operators.isResolvable()) {
             return Uni.createFrom().voidItem();
         }
         Key key = new Key(tenant, email);
         if (!due(key, now)) {
             return Uni.createFrom().voidItem();
         }
-        String name = name();
+        String name = token.getClaim("name");
+        OffsetDateTime sessionEndsAt = Instant.ofEpochSecond(token.getExpirationTime()).atOffset(ZoneOffset.UTC);
         return identity.checkPermission(OrgPermission.of(ControlTowerAccessCatalog.CASE_TREAT, slug))
                 .invoke(operator -> {
                     if (Boolean.TRUE.equals(operator)) {
-                        Infrastructure.getDefaultWorkerPool().execute(() -> save(key, name));
+                        Infrastructure.getDefaultWorkerPool().execute(() -> save(key, name, sessionEndsAt));
                     }
                 })
                 .onFailure().invoke(e -> failed(key, e))
                 .onFailure().recoverWithNull()
                 .replaceWithVoid();
-    }
-
-    private static boolean isControlTower(String path, String slug) {
-        String base = "/orgs/" + slug + "/control-tower";
-        return path != null && slug != null && (path.endsWith(base) || path.contains(base + "/"));
     }
 
     private boolean due(Key key, Instant now) {
@@ -91,9 +88,9 @@ public class OperatorPresenceFilter {
         return previous == null ? noted.putIfAbsent(key, now) == null : noted.replace(key, previous, now);
     }
 
-    private void save(Key key, String name) {
+    private void save(Key key, String name, OffsetDateTime sessionEndsAt) {
         try {
-            operators.get().seen(key.tenantCode(), key.email(), name);
+            operators.get().seen(key.tenantCode(), key.email(), name, sessionEndsAt);
         } catch (RuntimeException e) {
             failed(key, e);
         }
@@ -102,9 +99,5 @@ public class OperatorPresenceFilter {
     private void failed(Key key, Throwable e) {
         noted.remove(key);
         LOG.warnf("Could not note an operator's presence in %s: %s", key.tenantCode(), e.getMessage());
-    }
-
-    private String name() {
-        return identity.getPrincipal() instanceof JsonWebToken jwt ? jwt.getClaim("name") : null;
     }
 }

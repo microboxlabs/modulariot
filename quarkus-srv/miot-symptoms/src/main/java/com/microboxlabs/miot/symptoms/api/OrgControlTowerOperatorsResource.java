@@ -22,7 +22,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-/** The organization's operators in the control tower now. {@link OperatorPresenceFilter} notes when each uses it. */
+/** The organization's operators. {@link OperatorPresenceFilter} notes when each uses the organization. */
 @Path("/api/v1/orgs/{organizationId}/control-tower/operators")
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Control Tower — Operators", description = "Who is connected and who is treating a case")

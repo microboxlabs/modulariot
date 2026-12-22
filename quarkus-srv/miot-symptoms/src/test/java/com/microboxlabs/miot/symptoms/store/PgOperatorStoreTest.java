@@ -77,9 +77,9 @@ class PgOperatorStoreTest {
 
     @Test
     void seenKeepsTheLatestTimeAndTheKnownName() {
-        store.seen(tenant, ANA, "Ana", NOW.minusMinutes(3));
-        store.seen(tenant, ANA, null, NOW.minusMinutes(1));
-        store.seen(tenant, ANA, null, NOW.minusMinutes(2));
+        store.seen(tenant, ANA, "Ana", NOW.minusMinutes(3), NOW.plusHours(1));
+        store.seen(tenant, ANA, null, NOW.minusMinutes(1), NOW.plusHours(1));
+        store.seen(tenant, ANA, null, NOW.minusMinutes(2), NOW.plusHours(1));
 
         OperatorActivity ana = list(tenant).get(0);
         assertEquals("Ana", ana.name());
@@ -91,9 +91,9 @@ class PgOperatorStoreTest {
     @Test
     void anOrganizationSeesOnlyItsOperatorsAndTheirTreatmentsInIt() {
         String other = "tenant-" + UUID.randomUUID();
-        store.seen(tenant, ANA, "Ana", NOW);
-        store.seen(other, ANA, "Ana", NOW);
-        store.seen(other, "beto@y.cl", "Beto", NOW);
+        store.seen(tenant, ANA, "Ana", NOW, NOW.plusHours(1));
+        store.seen(other, ANA, "Ana", NOW, NOW.plusHours(1));
+        store.seen(other, "beto@y.cl", "Beto", NOW, NOW.plusHours(1));
         treatment(other, 5, "OPEN", 2, 1);
 
         assertEquals(List.of(ANA), list(tenant).stream().map(OperatorActivity::email).toList());
@@ -105,7 +105,7 @@ class PgOperatorStoreTest {
 
     @Test
     void theRecentOpenTreatmentComesBeforeANewerClosedOne() {
-        store.seen(tenant, ANA, "Ana", NOW);
+        store.seen(tenant, ANA, "Ana", NOW, NOW.plusHours(1));
         treatment(tenant, 1, "OPEN", 20, 10);
         treatment(tenant, 2, "CLOSED", 5, 3);
         treatment(tenant, 3, "CANCELLED", 1, 1);
@@ -119,7 +119,7 @@ class PgOperatorStoreTest {
 
     @Test
     void anAbandonedTreatmentGivesWayToTheLatestOne() {
-        store.seen(tenant, ANA, "Ana", NOW);
+        store.seen(tenant, ANA, "Ana", NOW, NOW.plusHours(1));
         treatment(tenant, 1, "OPEN", 60 * 24 * 40, 60 * 24 * 40);
         treatment(tenant, 2, "CLOSED", 90, 80);
 
@@ -127,5 +127,36 @@ class PgOperatorStoreTest {
         assertEquals(2L, ana.symptomId());
         assertFalse(ana.treating());
         assertEquals(NOW.minusMinutes(80).toInstant(), ana.endedAt().toInstant());
+    }
+
+    private OffsetDateTime sessionEnd(String tenant) {
+        return list(tenant).get(0).sessionEndsAt().withOffsetSameInstant(ZoneOffset.UTC);
+    }
+
+    @Test
+    void theLongestSessionCountsUntilTheOperatorSignsOutEverywhere() {
+        String other = "tenant-" + UUID.randomUUID();
+        String email = UUID.randomUUID() + "@x.cl";
+        store.seen(tenant, email, null, NOW, NOW.plusHours(8));
+        store.seen(tenant, email, null, NOW.plusMinutes(1), NOW.plusHours(2));
+        store.seen(other, email, null, NOW, NOW.plusHours(2));
+        assertEquals(NOW.plusHours(8), sessionEnd(tenant));
+
+        store.signedOut(email.toUpperCase(), NOW.plusMinutes(5));
+        assertEquals(NOW.plusMinutes(5), sessionEnd(tenant));
+        assertEquals(NOW.plusMinutes(5), sessionEnd(other));
+        store.signedOut(email, NOW.plusMinutes(6));
+        assertEquals(NOW.plusMinutes(5), sessionEnd(tenant));
+    }
+
+    @Test
+    void aLateRequestDoesNotReopenTheSessionButTheNextOneDoes() {
+        String email = UUID.randomUUID() + "@x.cl";
+        store.seen(tenant, email, null, NOW, NOW.plusHours(8));
+        store.signedOut(email, NOW.plusMinutes(5));
+        store.seen(tenant, email, null, NOW.plusMinutes(5).plusSeconds(10), NOW.plusHours(8));
+        assertEquals(NOW.plusMinutes(5), sessionEnd(tenant));
+        store.seen(tenant, email, null, NOW.plusMinutes(5).plusSeconds(11), NOW.plusHours(9));
+        assertEquals(NOW.plusHours(9), sessionEnd(tenant));
     }
 }

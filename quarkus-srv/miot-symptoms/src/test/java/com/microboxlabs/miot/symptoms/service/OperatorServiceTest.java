@@ -28,7 +28,13 @@ class OperatorServiceTest {
     private final InMemoryEngineCases cases = new InMemoryEngineCases();
     private final OperatorService service = new OperatorService(new OperatorStore() {
         @Override
-        public void seen(String tenantCode, String email, String name, OffsetDateTime at) {
+        public void seen(String tenantCode, String email, String name, OffsetDateTime at,
+                OffsetDateTime sessionEndsAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void signedOut(String email, OffsetDateTime at) {
             throw new UnsupportedOperationException();
         }
 
@@ -56,18 +62,18 @@ class OperatorServiceTest {
         return list().get(0);
     }
 
-    private static OperatorActivity idle(int seenMinutesAgo, Integer endedMinutesAgo) {
+    private static OperatorActivity idle(int sessionMinutesLeft, Integer endedMinutesAgo) {
         OffsetDateTime ended = endedMinutesAgo == null ? null : NOW.minusMinutes(endedMinutesAgo);
-        return new OperatorActivity("a@x.cl", "Ana", NOW.minusMinutes(seenMinutesAgo), ended == null ? null : -1L,
-                null, false, ended == null ? null : ended.minusMinutes(2), ended);
+        return new OperatorActivity("a@x.cl", "Ana", NOW.minusHours(3), NOW.plusMinutes(sessionMinutesLeft),
+                ended == null ? null : -1L, null, false, ended == null ? null : ended.minusMinutes(2), ended);
     }
 
     @Test
-    void theStateComesFromTheLastUseAndTheLastTreatment() {
+    void theStateComesFromTheSessionAndTheLastTreatment() {
         assertEquals(OperatorState.FREE, only(idle(1, null)).state());
-        assertEquals(OperatorState.FREE, only(idle(5, 59)).state());
+        assertEquals(OperatorState.FREE, only(idle(1, 59)).state());
         assertEquals(OperatorState.INACTIVE, only(idle(1, 61)).state());
-        assertEquals(OperatorState.OFFLINE, only(idle(6, 10)).state());
+        assertEquals(OperatorState.OFFLINE, only(idle(0, 10)).state());
     }
 
     @Test
@@ -81,7 +87,7 @@ class OperatorServiceTest {
     @Test
     void anyoneElseIsListedOnlyWhileConnected() {
         activity.add(seen("Z@x.cl", 1));
-        activity.add(seen("away@x.cl", 6));
+        activity.add(seen("away@x.cl", -1));
         assertEquals(List.of("a@x.cl", "Z@x.cl"), list().stream().map(Operator::email).toList());
     }
 
@@ -93,13 +99,14 @@ class OperatorServiceTest {
         assertEquals(OperatorState.FREE, list().get(0).state());
     }
 
-    private static OperatorActivity seen(String email, int minutesAgo) {
-        return new OperatorActivity(email, null, NOW.minusMinutes(minutesAgo), null, null, false, null, null);
+    private static OperatorActivity seen(String email, int sessionMinutesLeft) {
+        return new OperatorActivity(email, null, NOW.minusHours(3), NOW.plusMinutes(sessionMinutesLeft), null, null,
+                false, null, null);
     }
 
     @Test
     void anAbandonedTreatmentDoesNotKeepTheOperatorTreating() {
-        OperatorActivity abandoned = new OperatorActivity("a@x.cl", "Ana", NOW, -7L, "77", false,
+        OperatorActivity abandoned = new OperatorActivity("a@x.cl", "Ana", NOW, NOW.plusHours(1), -7L, "77", false,
                 NOW.minusDays(40), null);
         Operator operator = only(abandoned);
         assertEquals(OperatorState.FREE, operator.state());
@@ -117,6 +124,14 @@ class OperatorServiceTest {
     }
 
     @Test
+    void whoSignedOutIsOfflineEvenWithARecentOpenTreatment() {
+        Operator operator = only(new OperatorActivity("a@x.cl", "Ana", NOW, NOW, -7L, "77", true,
+                NOW.minusMinutes(12), null));
+        assertEquals(OperatorState.OFFLINE, operator.state());
+        assertNull(operator.tripId());
+    }
+
+    @Test
     void aTreatmentWithoutAnEngineCaseKeepsItsOwnTrip() {
         for (long symptomId : new long[] {-8L, 15L}) {
             Operator operator = only(treating(symptomId));
@@ -127,7 +142,7 @@ class OperatorServiceTest {
     }
 
     private static OperatorActivity treating(long symptomId) {
-        return new OperatorActivity("a@x.cl", "Ana", NOW.minusMinutes(10), symptomId, "77", true,
+        return new OperatorActivity("a@x.cl", "Ana", NOW.minusMinutes(10), NOW.plusHours(1), symptomId, "77", true,
                 NOW.minusMinutes(12), null);
     }
 }

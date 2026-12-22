@@ -28,14 +28,20 @@ class OrgControlTowerOperatorsResourceTest {
         tenant.setTenantCode("tenant-a");
         OperatorService operators = new OperatorService(new OperatorStore() {
             @Override
-            public void seen(String tenantCode, String email, String name, OffsetDateTime at) {
+            public void seen(String tenantCode, String email, String name, OffsetDateTime at,
+                    OffsetDateTime sessionEndsAt) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void signedOut(String email, OffsetDateTime at) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
             public List<OperatorActivity> list(String tenantCode, OffsetDateTime treatingSince) {
-                return List.of(new OperatorActivity("op@" + tenantCode, null, OffsetDateTime.now(), null, null,
-                        false, null, null));
+                return List.of(new OperatorActivity("op@" + tenantCode, null, OffsetDateTime.now(),
+                        OffsetDateTime.now().plusHours(1), null, null, false, null, null));
             }
         }, new InMemoryEngineCases(), new PermissionHolders(null, null) {
             @Override

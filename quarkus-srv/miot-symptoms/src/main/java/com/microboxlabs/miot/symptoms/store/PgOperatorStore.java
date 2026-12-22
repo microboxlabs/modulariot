@@ -21,13 +21,19 @@ import java.util.function.Supplier;
 public class PgOperatorStore implements OperatorStore {
 
     private static final String SEEN = """
-            INSERT INTO miot_symptoms.operator_presence AS p (tenant_code, email, name, last_seen_at)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO miot_symptoms.operator_presence AS p (tenant_code, email, name, last_seen_at, session_ends_at)
+            VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (tenant_code, email) DO UPDATE SET name = COALESCE(EXCLUDED.name, p.name),
-                last_seen_at = GREATEST(EXCLUDED.last_seen_at, p.last_seen_at)""";
+                last_seen_at = GREATEST(EXCLUDED.last_seen_at, p.last_seen_at),
+                session_ends_at = GREATEST(EXCLUDED.session_ends_at, p.session_ends_at)
+            WHERE p.session_ends_at NOT BETWEEN $4::timestamptz - interval '10 seconds' AND $4""";
+
+    private static final String SIGNED_OUT = """
+            UPDATE miot_symptoms.operator_presence SET session_ends_at = $2
+            WHERE lower(email) = lower($1) AND session_ends_at > $2""";
 
     private static final String LIST = """
-            SELECT p.email, p.name, p.last_seen_at, t.symptom_id, t.trip_id, t.opened_at, t.closed_at,
+            SELECT p.email, p.name, p.last_seen_at, p.session_ends_at, t.symptom_id, t.trip_id, t.opened_at, t.closed_at,
                    COALESCE(t.treating, false) AS treating
             FROM miot_symptoms.operator_presence p
             LEFT JOIN LATERAL (
@@ -52,8 +58,13 @@ public class PgOperatorStore implements OperatorStore {
     }
 
     @Override
-    public void seen(String tenantCode, String email, String name, OffsetDateTime at) {
-        query(pool.get(), SEEN, Tuple.of(tenantCode, email, name, at));
+    public void seen(String tenantCode, String email, String name, OffsetDateTime at, OffsetDateTime sessionEndsAt) {
+        query(pool.get(), SEEN, Tuple.of(tenantCode, email, name, at, sessionEndsAt));
+    }
+
+    @Override
+    public void signedOut(String email, OffsetDateTime at) {
+        query(pool.get(), SIGNED_OUT, Tuple.of(email, at));
     }
 
     @Override
@@ -61,8 +72,9 @@ public class PgOperatorStore implements OperatorStore {
         List<OperatorActivity> operators = new ArrayList<>();
         for (Row r : query(pool.get(), LIST, Tuple.of(tenantCode, treatingSince))) {
             operators.add(new OperatorActivity(r.getString("email"), r.getString("name"),
-                    r.getOffsetDateTime("last_seen_at"), r.getLong("symptom_id"), r.getString("trip_id"),
-                    r.getBoolean("treating"), r.getOffsetDateTime("opened_at"), r.getOffsetDateTime("closed_at")));
+                    r.getOffsetDateTime("last_seen_at"), r.getOffsetDateTime("session_ends_at"),
+                    r.getLong("symptom_id"), r.getString("trip_id"), r.getBoolean("treating"),
+                    r.getOffsetDateTime("opened_at"), r.getOffsetDateTime("closed_at")));
         }
         return operators;
     }

@@ -429,7 +429,7 @@ export interface TowerOperator {
   email: string;
   name: string | null;
   state: TowerOperatorState;
-  /** Null when they never used the control tower. */
+  /** Null when they never used the organization. */
   lastSeenAt: string | null;
   /** The level and trip of the case being treated. */
   level: number | null;
@@ -439,7 +439,7 @@ export interface TowerOperator {
   endedAt: string | null;
 }
 
-/** The active organization's operators. Reading them also keeps the reader connected. */
+/** The active organization's operators. */
 export function useTowerOperators() {
   const organization = useOrgScopes().activeOrg?.slug;
   return useSWR(

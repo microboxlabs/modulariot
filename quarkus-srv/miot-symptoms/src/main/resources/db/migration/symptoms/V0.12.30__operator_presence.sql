@@ -1,9 +1,10 @@
--- When each operator last used the control tower, per organization.
+-- When each operator last used an organization, and until when their session lasts.
 CREATE TABLE miot_symptoms.operator_presence (
-    tenant_code  VARCHAR(128) NOT NULL,
-    email        VARCHAR(255) NOT NULL,
-    name         TEXT,
-    last_seen_at TIMESTAMPTZ  NOT NULL,
+    tenant_code     VARCHAR(128) NOT NULL,
+    email           VARCHAR(255) NOT NULL,
+    name            TEXT,
+    last_seen_at    TIMESTAMPTZ  NOT NULL,
+    session_ends_at TIMESTAMPTZ  NOT NULL,
     PRIMARY KEY (tenant_code, email)
 );
 

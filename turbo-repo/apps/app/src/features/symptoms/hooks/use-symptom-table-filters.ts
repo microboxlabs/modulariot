@@ -228,8 +228,14 @@ export function useSymptomTableFilters(): {
     else globalThis.history.pushState(null, "", url);
   };
 
-  const onFiltersChange = (next: TableFilters) => {
+  const onFiltersChange = (changed: TableFilters) => {
     clearTimeout(timer.current);
+    // A table hands over its columns' searches only: the text being typed in
+    // the panel's others stays.
+    const next: TableFilters = {
+      ...changed,
+      search: { ...filters.search, ...changed.search },
+    };
     // The operator choice is kept for the next visit, as the bar keeps it.
     const before = shown.options.operator ?? [];
     const operatorPicked = next.options.operator;

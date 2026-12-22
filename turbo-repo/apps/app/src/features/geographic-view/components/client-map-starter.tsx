@@ -12,17 +12,13 @@ import { useGeographicProfile } from "../profiles/geographic-profile-context";
 
 export default function ClientMapStarter({ dict }: { dict: I18nRecord }) {
   const { activeView } = useGeographicProfile();
-  const trucksEnabled = activeView !== "places";
-  const { positions: mapPositions, isLoading, error } = useMapPositions({
-    enabled: trucksEnabled,
-  });
-
-  const { data: mapPositionsResume } = useMapPositionsResume({
-    enabled: trucksEnabled,
-  });
+  const { positions: mapPositions, isLoading, error } = useMapPositions();
+  const { data: mapPositionsResume } = useMapPositionsResume();
 
   const mapShown = useRef(false);
-  const waitingForTrucks = trucksEnabled && isLoading && !mapShown.current;
+  // Places opens without waiting for the trucks; they join when they load.
+  const waitingForTrucks =
+    activeView !== "places" && isLoading && !mapShown.current;
 
   if (!waitingForTrucks) {
     mapShown.current = true;
@@ -52,9 +48,9 @@ export default function ClientMapStarter({ dict }: { dict: I18nRecord }) {
   return (
     <MapVisualization
       dict={dict}
-      mapPositions={trucksEnabled ? mapPositions : []}
+      mapPositions={mapPositions}
       mapPositionsResume={mapPositionsResume as MapPositionResume}
-      isLoading={trucksEnabled && isLoading}
+      isLoading={isLoading}
     />
   );
 }

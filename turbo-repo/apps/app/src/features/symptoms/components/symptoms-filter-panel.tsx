@@ -119,8 +119,8 @@ export default function SymptomsFilterPanel({
   // Without the table's filters, the four left share the line.
   const fields = useMemo(
     () =>
-      symptomPanelFields(dict).map((field) =>
-        onlyWithoutColumn ? { ...field, span: 2 } : field
+      symptomPanelFields(dict, { driverById: onlyWithoutColumn }).map(
+        (field) => (onlyWithoutColumn ? { ...field, span: 2 } : field)
       ),
     [dict, onlyWithoutColumn]
   );

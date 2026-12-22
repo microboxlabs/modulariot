@@ -51,6 +51,7 @@ export const BAR_ONLY_KEYS = [
   "destination",
   "terms",
   "operator",
+  "condition",
 ] as const;
 
 /** The filters without those that have no column: what a table shows. */

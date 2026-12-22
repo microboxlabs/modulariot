@@ -1062,6 +1062,8 @@
         "documentSeparation": "Document Separation",
         "clientSystemValidation": "Client System Validation",
         "gpsValidation": "GPS Validation",
+        "gpsFieldColumn": "Field",
+        "gpsValueColumn": "Value",
         "gpsValidationError": "Error loading GPS validation",
         "copyGoogleMapsLink": "Copy Google Maps link",
         "googleMapsLinkCopied": "Google Maps link copied",
@@ -2433,6 +2435,12 @@
         "tabMembers": "Members",
         "tabInvitations": "Invitations",
         "tabRoles": "Roles",
+        "menuTitle": "Sections",
+        "tabMembersHelp": "Who belongs and their roles",
+        "tabInvitationsHelp": "Invitations not accepted yet",
+        "tabTeamsHelp": "Groups of members with shared roles",
+        "tabKeysHelp": "Service accounts and their keys",
+        "tabRolesHelp": "What each role allows",
         "invite": "Invite members",
         "loadFailed": "Could not load the team.",
         "saveFailed": "Could not save the change.",
@@ -2492,6 +2500,7 @@
         "copied": "Copied",
         "close": "Close",
         "rolesHelp": "What each role allows. Owner and Admin include everything except the marked permissions.",
+        "matrixBaseCaption": "Base role",
         "permission": "Permission",
         "ownerOnly": "owner only",
         "explicitOnly": "by role only",
@@ -3397,6 +3406,7 @@
         "importExampleTitle": "Expected format (example)",
         "importPreviewTitle": "Preview: {ok} of {total} rows will be imported",
         "importColStatus": "status",
+        "importPreviewLabel": "Contacts to import",
         "importStatusOk": "Will import",
         "importStatusMissingName": "Missing name",
         "importStatusInvalidRut": "Invalid RUT",
@@ -6107,6 +6117,18 @@
         "logs": "Logs",
         "messageTemplates": "Message Templates"
       },
+      "logConsole": {
+        "table": {
+          "label": "Log handlers",
+          "id": "ID",
+          "name": "Name",
+          "level": "Level",
+          "parent": "Parent",
+          "children": "Children",
+          "created": "Created",
+          "empty": "No log handlers"
+        }
+      },
       "messageTemplates": {
         "title": "Message Templates Management",
         "description": "Manage message templates and webhook definitions for automated notifications.",
@@ -8563,6 +8585,19 @@
     "read_only_closed": "Closed case. Read only.",
     "list": {
       "description": "Your fleet's open cases, live. Filter from the columns and open one to treat it.",
+      "operators": {
+        "title": "Operators",
+        "summary": "{count} operators",
+        "online": "{count} online",
+        "free": "Online and free",
+        "treating": "Treating a case",
+        "inactive": "Inactive",
+        "offline": "Offline",
+        "ago": "{time} ago",
+        "noTrip": "No trip",
+        "empty": "No operators",
+        "open": "Show the operators"
+      },
       "since": "Since",
       "created": "Created",
       "groups": {
@@ -9395,6 +9430,8 @@
     "recepcionado": "Received",
     "taken_by": "Taken by",
     "gpsValidation": "GPS Validation",
+    "gpsFieldColumn": "Field",
+    "gpsValueColumn": "Value",
     "consolidation": "Consolidation",
     "documentSeparation": "Document Separation",
     "clientSystemValidation": "Client System Validation",
@@ -9761,6 +9798,8 @@
     "documentSeparation": "Document Separation",
     "clientSystemValidation": "Client System Validation",
     "gpsValidation": "GPS Validation",
+    "gpsFieldColumn": "Field",
+    "gpsValueColumn": "Value",
     "gpsValidationError": "Error loading GPS validation",
     "copyGoogleMapsLink": "Copy Google Maps link",
     "googleMapsLinkCopied": "Google Maps link copied",
@@ -9866,7 +9905,10 @@
     "license_plate": "License Plate",
     "route": "Route",
     "client": "Client",
-    "no_more_tasks_to_load": "No more tasks to load"
+    "no_more_tasks_to_load": "No more tasks to load",
+    "table": "Tasks",
+    "empty": "No tasks",
+    "open": "Open"
   },
   "wheres_my_load": {
     "not_found": "There's no record of the entered load ID.",

@@ -1062,6 +1062,8 @@
         "documentSeparation": "Separación Documental",
         "clientSystemValidation": "Validación Sistema Cliente",
         "gpsValidation": "Validación GPS",
+        "gpsFieldColumn": "Campo",
+        "gpsValueColumn": "Valor",
         "gpsValidationError": "Error al cargar la validación GPS",
         "copyGoogleMapsLink": "Copiar enlace de Google Maps",
         "googleMapsLinkCopied": "Enlace de Google Maps copiado",
@@ -2433,6 +2435,12 @@
         "tabMembers": "Miembros",
         "tabInvitations": "Invitaciones",
         "tabRoles": "Roles",
+        "menuTitle": "Secciones",
+        "tabMembersHelp": "Quién pertenece y sus roles",
+        "tabInvitationsHelp": "Invitaciones aún no aceptadas",
+        "tabTeamsHelp": "Grupos de miembros con roles compartidos",
+        "tabKeysHelp": "Cuentas de servicio y sus claves",
+        "tabRolesHelp": "Qué permite cada rol",
         "invite": "Invitar miembros",
         "loadFailed": "No se pudo cargar el equipo.",
         "saveFailed": "No se pudo guardar el cambio.",
@@ -2492,6 +2500,7 @@
         "copied": "Copiado",
         "close": "Cerrar",
         "rolesHelp": "Qué permite cada rol. Propietario y Administrador incluyen todo, salvo los permisos marcados.",
+        "matrixBaseCaption": "Rol base",
         "permission": "Permiso",
         "ownerOnly": "solo propietario",
         "explicitOnly": "solo por rol",
@@ -3397,6 +3406,7 @@
         "importExampleTitle": "Formato esperado (ejemplo)",
         "importPreviewTitle": "Vista previa: {ok} de {total} filas se importarán",
         "importColStatus": "estado",
+        "importPreviewLabel": "Contactos a importar",
         "importStatusOk": "Se importará",
         "importStatusMissingName": "Sin nombre",
         "importStatusInvalidRut": "RUT inválido",
@@ -6107,6 +6117,18 @@
         "logs": "Logs",
         "messageTemplates": "Plantillas de Mensajes"
       },
+      "logConsole": {
+        "table": {
+          "label": "Manejadores de logs",
+          "id": "ID",
+          "name": "Nombre",
+          "level": "Nivel",
+          "parent": "Padre",
+          "children": "Hijos",
+          "created": "Creado",
+          "empty": "Sin manejadores de logs"
+        }
+      },
       "messageTemplates": {
         "title": "Gestión de Plantillas de Mensajes",
         "description": "Administra plantillas de mensajes y definiciones de webhooks para notificaciones automáticas.",
@@ -8564,6 +8586,19 @@
     "read_only_closed": "Caso cerrado. Solo lectura.",
     "list": {
       "description": "Los casos abiertos de la flota, en vivo. Filtra desde las columnas y abre uno para tratarlo.",
+      "operators": {
+        "title": "Operadores",
+        "summary": "{count} operadores",
+        "online": "{count} en línea",
+        "free": "Conectado y libre",
+        "treating": "Tratando un caso",
+        "inactive": "Inactivo",
+        "offline": "Desconectado",
+        "ago": "hace {time}",
+        "noTrip": "Sin viaje",
+        "empty": "Sin operadores",
+        "open": "Ver los operadores"
+      },
       "since": "Desde",
       "created": "Creado",
       "groups": {
@@ -9395,6 +9430,8 @@
     "recepcionado": "Recepcionado",
     "taken_by": "Tomada por",
     "gpsValidation": "Validación GPS",
+    "gpsFieldColumn": "Campo",
+    "gpsValueColumn": "Valor",
     "consolidation": "Consolidación",
     "documentSeparation": "Separación Documental",
     "clientSystemValidation": "Validación Sistema Cliente",
@@ -9761,6 +9798,8 @@
     "documentSeparation": "Separación Documental",
     "clientSystemValidation": "Validación Sistema Cliente",
     "gpsValidation": "Validación GPS",
+    "gpsFieldColumn": "Campo",
+    "gpsValueColumn": "Valor",
     "gpsValidationError": "Error al cargar la validación GPS",
     "copyGoogleMapsLink": "Copiar enlace de Google Maps",
     "googleMapsLinkCopied": "Enlace de Google Maps copiado",
@@ -9866,7 +9905,10 @@
     "license_plate": "Patente",
     "route": "Ruta",
     "client": "Cliente",
-    "no_more_tasks_to_load": "No hay más tareas para cargar"
+    "no_more_tasks_to_load": "No hay más tareas para cargar",
+    "table": "Tareas",
+    "empty": "Sin tareas",
+    "open": "Abrir"
   },
   "wheres_my_load": {
     "not_found": "No se han encontrado datos asignados a este ID.",

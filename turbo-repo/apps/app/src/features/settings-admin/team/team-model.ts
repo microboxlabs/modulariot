@@ -68,6 +68,8 @@ export interface MatrixColumn {
   base: boolean;
   /** A role the organization defined. */
   custom: boolean;
+  /** The module a module role belongs to; none for a base role. */
+  module?: string;
   permissions: Set<string>;
 }
 
@@ -89,6 +91,7 @@ export function matrixColumns(
     label: labelOf(role, lang),
     base: false,
     custom: role.custom === true,
+    module: role.module,
     permissions: new Set(role.permissions),
   }));
   return [...base, ...modules];

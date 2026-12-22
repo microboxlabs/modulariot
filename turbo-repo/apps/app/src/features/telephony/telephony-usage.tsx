@@ -126,10 +126,12 @@ function DestinationTable({
   lines,
   lang,
   d,
+  rootDict,
 }: Readonly<{
   lines: readonly TelephonyUsageLine[];
   lang: string;
   d: I18nRecord;
+  rootDict: I18nRecord;
 }>) {
   const names = d.destinations as I18nRecord;
   return (
@@ -138,10 +140,10 @@ function DestinationTable({
       title={tr("byDestination.title", d)}
       empty={tr("byDestination.empty", d)}
       columns={[
-        { label: tr("byDestination.destination", d) },
-        { label: tr("byDestination.count", d), align: "right" },
-        { label: tr("byDestination.minutes", d), align: "right" },
-        { label: tr("byDestination.charge", d), align: "right" },
+        { label: tr("byDestination.destination", d), filter: "options" },
+        { label: tr("byDestination.count", d) },
+        { label: tr("byDestination.minutes", d) },
+        { label: tr("byDestination.charge", d) },
       ]}
       rows={lines.map((l) => ({
         key: `${l.channel}-${l.destinationType}`,
@@ -151,7 +153,9 @@ function DestinationTable({
           l.channel === "WHATSAPP_TEMPLATE" ? "—" : l.billedMinutes,
           formatUsd(l.chargeUsd, lang),
         ],
+        values: [undefined, undefined, undefined, l.chargeUsd],
       }))}
+      dictionary={rootDict}
     />
   );
 }
@@ -199,12 +203,15 @@ export default function TelephonyUsage({
   orgSlug,
   lang,
   d,
+  rootDict,
   ownLine = null,
   setupUnavailable = false,
 }: Readonly<{
   orgSlug: string | null;
   lang: string;
   d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
   ownLine?: OwnLine | null;
   setupUnavailable?: boolean;
 }>) {
@@ -236,7 +243,9 @@ export default function TelephonyUsage({
           <ChargeCard data={data} lang={lang} d={d} />
         </div>
       )}
-      {data && <DestinationTable lines={lines} lang={lang} d={d} />}
+      {data && (
+        <DestinationTable lines={lines} lang={lang} d={d} rootDict={rootDict} />
+      )}
     </UsageMonthSection>
   );
 }

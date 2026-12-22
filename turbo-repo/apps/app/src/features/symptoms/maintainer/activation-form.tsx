@@ -1,5 +1,8 @@
 "use client";
 
+import BaseTable, {
+  type BaseTableColumn,
+} from "@/features/common/components/base-table/base-table";
 import { type ReactNode, useId, useState } from "react";
 import { HiTrash } from "react-icons/hi";
 import SortableRows from "@/features/common/components/sortable-rows";
@@ -390,42 +393,64 @@ function GroupBox({
   );
 }
 
+/** The source's fields the rule can use: a reference, folded under its link. */
 function FieldsTable({
   fields,
   d,
-}: Readonly<{ fields: SourceField[]; d: I18nRecord }>) {
+  rootDict,
+}: Readonly<{
+  fields: SourceField[];
+  d: I18nRecord;
+  rootDict?: I18nRecord;
+}>) {
+  const filtering = rootDict !== undefined;
+  const columns: BaseTableColumn<SourceField>[] = [
+    {
+      key: "field",
+      label: tr("fieldColumn", d),
+      sortable: filtering,
+      filter: filtering ? "search" : undefined,
+      value: (f) => f.label,
+    },
+    {
+      key: "type",
+      label: tr("typeColumn", d),
+      sortable: filtering,
+      filter: filtering ? "options" : undefined,
+      value: (f) => (f.unit ? `${f.type} · ${f.unit}` : f.type),
+    },
+    {
+      key: "origin",
+      label: tr("originColumn", d),
+      sortable: filtering,
+      filter: filtering ? "options" : undefined,
+      value: (f) => originLabel(f.origin, d),
+    },
+    {
+      key: "engine",
+      label: tr("engineColumn", d),
+      sortable: filtering,
+      filter: filtering ? "options" : undefined,
+      value: (f) =>
+        f.engineSupported ? tr("engineYes", d) : tr("engineNotYet", d),
+    },
+  ];
   return (
-    <details className="ml-auto text-xs">
-      <summary className="cursor-pointer text-blue-600 dark:text-blue-400">
+    <details className="ml-auto w-full text-xs">
+      <summary className="cursor-pointer text-right text-blue-600 dark:text-blue-400">
         {tr("availableFields", d)}
       </summary>
-      <table className="mt-2 w-full text-left text-[11px] text-gray-700 dark:text-gray-300">
-        <thead className="text-gray-500 dark:text-gray-400">
-          <tr>
-            <th className="pr-3">{tr("fieldColumn", d)}</th>
-            <th className="pr-3">{tr("typeColumn", d)}</th>
-            <th className="pr-3">{tr("originColumn", d)}</th>
-            <th>{tr("engineColumn", d)}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fields.map((f) => (
-            <tr
-              key={f.path}
-              className="border-t border-gray-100 dark:border-gray-700"
-            >
-              <td className="py-1 pr-3">{f.label}</td>
-              <td className="pr-3">
-                {f.unit ? `${f.type} · ${f.unit}` : f.type}
-              </td>
-              <td className="pr-3">{originLabel(f.origin, d)}</td>
-              <td>
-                {f.engineSupported ? tr("engineYes", d) : tr("engineNotYet", d)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="mt-2 flex max-h-72 min-h-0 flex-col overflow-hidden">
+        <BaseTable
+          label={tr("availableFields", d)}
+          columns={columns}
+          rows={fields}
+          rowKey={(f) => f.path}
+          dictionary={rootDict ?? d}
+          emptyLabel={tr("availableFields", d)}
+          dense
+        />
+      </div>
     </details>
   );
 }
@@ -469,12 +494,18 @@ export default function ActivationForm({
   fields,
   readOnly,
   d,
+  rootDict,
   onChange,
 }: Readonly<{
   form: ConditionForm;
   fields: SourceField[];
   readOnly: boolean;
   d: I18nRecord;
+  /**
+   * The whole dictionary, for the fields table's own words: with it the
+   * table's headers filter, without it they are plain.
+   */
+  rootDict?: I18nRecord;
   onChange: (form: ConditionForm) => void;
 }>) {
   const addGroup = (match: Match) => {
@@ -555,7 +586,7 @@ export default function ActivationForm({
             </button>
           </>
         )}
-        <FieldsTable fields={fields} d={d} />
+        <FieldsTable fields={fields} d={d} rootDict={rootDict} />
       </div>
     </div>
   );

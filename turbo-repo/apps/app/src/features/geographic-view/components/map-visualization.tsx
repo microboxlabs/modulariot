@@ -17,7 +17,11 @@ import MapTooltip from "./map-tooltip";
 import PinTooltip from "./tooltips/pin-tooltip";
 import { pinWithSignal } from "../utils/signal-tooltip";
 import MapStyleSelector from "./map-style-selector";
-import MapLayersCard, { capasDeVista, useCapasMapa } from "./map-layers-card";
+import MapLayersCard, {
+  capasDeVista,
+  useCapasMapa,
+  type CapaMapa,
+} from "./map-layers-card";
 import {
   PlaceBadgeTooltip,
   PlacesEditorOverlays,
@@ -139,6 +143,22 @@ export default function MapVisualization({
     zoom,
   });
   const places = lugares.ws;
+
+  // el formulario de un lugar o trayecto: ahí los camiones se ocultan, pero la
+  // capa "Vehículos" sigue en la barra para volver a encenderlos
+  const editandoForm =
+    placesMode && (places.modo === "lugar" || places.modo === "trayecto");
+  const [vehiculosEnForm, setVehiculosEnForm] = useState(false);
+  useEffect(() => {
+    if (!editandoForm) setVehiculosEnForm(false);
+  }, [editandoForm]);
+  const capasVisibles = editandoForm
+    ? { ...capas, vehiculos: vehiculosEnForm }
+    : capas;
+  const cambiarCapa = (capa: CapaMapa, ver: boolean) => {
+    if (capa === "vehiculos" && editandoForm) setVehiculosEnForm(ver);
+    else setCapa(capa, ver);
+  };
 
   // tras recargar con un lugar o trayecto a medio editar: volver a Lugares
   // (el editor retoma el borrador al abrirse)
@@ -515,7 +535,7 @@ export default function MapVisualization({
             updateTriggers: {
               data: posicionesVisibles,
             },
-            pickable: true,
+            pickable: !editandoForm,
           }),
         ]
       : []),

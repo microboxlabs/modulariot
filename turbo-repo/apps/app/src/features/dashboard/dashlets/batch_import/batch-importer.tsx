@@ -894,6 +894,7 @@ export function BatchImporterView({
         <SchemaPanel
           params={params}
           mappedHeaders={doc?.headers ?? []}
+          dictionary={dictionary}
           labels={{
             title:
               tr("dashboard.dashlets.batchImport.schemaTitle", dictionary) ||

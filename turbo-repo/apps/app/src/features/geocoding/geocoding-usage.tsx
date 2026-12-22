@@ -123,7 +123,12 @@ function ChargeCard({
 function SourceTable({
   rows,
   d,
-}: Readonly<{ rows: GeocodingSourceUse[]; d: I18nRecord }>) {
+  rootDict,
+}: Readonly<{
+  rows: GeocodingSourceUse[];
+  d: I18nRecord;
+  rootDict: I18nRecord;
+}>) {
   const sources = d.sources as I18nRecord;
   const results = d.results as I18nRecord;
   return (
@@ -132,11 +137,11 @@ function SourceTable({
       title={tr("bySource.title", d)}
       empty={tr("bySource.empty", d)}
       columns={[
-        { label: tr("bySource.source", d) },
-        { label: tr("bySource.result", d) },
-        { label: tr("bySource.resolutions", d), align: "right" },
-        { label: tr("bySource.cacheHits", d), align: "right" },
-        { label: tr("bySource.providerCalls", d), align: "right" },
+        { label: tr("bySource.source", d), filter: "options" },
+        { label: tr("bySource.result", d), filter: "options" },
+        { label: tr("bySource.resolutions", d) },
+        { label: tr("bySource.cacheHits", d) },
+        { label: tr("bySource.providerCalls", d) },
       ]}
       rows={rows.map((row) => ({
         key: `${row.source}-${row.result}`,
@@ -148,6 +153,7 @@ function SourceTable({
           row.providerCalls,
         ],
       }))}
+      dictionary={rootDict}
     />
   );
 }
@@ -188,7 +194,14 @@ export default function GeocodingUsage({
   orgSlug,
   lang,
   d,
-}: Readonly<{ orgSlug: string | null; lang: string; d: I18nRecord }>) {
+  rootDict,
+}: Readonly<{
+  orgSlug: string | null;
+  lang: string;
+  d: I18nRecord;
+  /** The whole dictionary, for the table's own words. */
+  rootDict: I18nRecord;
+}>) {
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const { data, isLoading, error } = useOrgGeocodingPlan(orgSlug, month);
   const rows = useMemo(
@@ -216,7 +229,7 @@ export default function GeocodingUsage({
           <ChargeCard data={data} lang={lang} d={d} />
         </div>
       )}
-      {data && <SourceTable rows={rows} d={d} />}
+      {data && <SourceTable rows={rows} d={d} rootDict={rootDict} />}
     </UsageMonthSection>
   );
 }

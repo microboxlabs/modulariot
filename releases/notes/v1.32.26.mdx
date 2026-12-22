@@ -1,0 +1,30 @@
+# 🔔 Release Notes v1.32.26 — ModularIoT
+
+### Fecha: 21/12/2026
+
+**Objetivo**
+
+Esta versión mantiene al día los datos de conductores y camiones que llegan desde el feed de viajes, y ajusta las integraciones por plantilla.
+
+## 🚀 Evolutivos
+
+- **Conductores y camiones.** Si el feed de viajes trae otro nombre o transportista para un conductor que ya existe, la plataforma lo actualiza. También actualiza el transportista de un camión o rampla. Los viajes abiertos muestran el nombre del conductor y el transportista del camión. [#2867](https://github.com/microboxlabs/modulariot/issues/2867)
+- **Logo de las conexiones.** Una conexión creada desde una plantilla muestra el logo de su tipo de credencial, por ejemplo Alerce. [#2872](https://github.com/microboxlabs/modulariot/issues/2872)
+
+## 🔧 Integraciones
+
+- **Campos en blanco.** En el mapeo de un evento, el valor por defecto `""` envía el campo en blanco. Un valor con solo espacios se rechaza. [#2872](https://github.com/microboxlabs/modulariot/issues/2872)
+- **Alerce 5.11.** El envío de cada expedición por la cola de integración queda listo. Se activa en una etapa posterior; hasta entonces el envío sigue como hoy.
+
+## 🧾 Versiones del stack
+
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.26` |
+| App | `app@v0.6.26` |
+| Docs | `docs@v0.6.25` (sin cambios) |
+| Web | `web@v0.6.25` (sin cambios) |
+| Modulith | `modulith@v0.5.63` |
+| Harness | `harness@v0.1.17` (sin cambios) |
+
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

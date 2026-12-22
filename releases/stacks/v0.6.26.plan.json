@@ -1,0 +1,82 @@
+{
+  "stack_version": "0.6.26",
+  "stack_tag": "miot-stack@v0.6.26",
+  "milestone": "MIOT-0.6.26",
+  "pull_requests": [
+    {
+      "number": 2868,
+      "title": "feat(trips): the feed updates the name and carrier of resources fleet already has",
+      "source_issues": [
+        {
+          "number": 2867,
+          "title": "feat(trips): the feed updates the name and carrier of resources fleet already has"
+        }
+      ]
+    },
+    {
+      "number": 2873,
+      "title": "Integrations: blank field defaults and credential logo on template connections",
+      "source_issues": [
+        {
+          "number": 2872,
+          "title": "Integrations: blank field defaults and credential logo on template connections"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/fleet/FleetResources.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/fleet/FleetResourcesTest.java",
+    "quarkus-srv/miot-fleet/src/main/java/com/microboxlabs/miot/fleet/resources/service/FleetResourcesService.java",
+    "quarkus-srv/miot-fleet/src/main/java/com/microboxlabs/miot/fleet/resources/store/PgResourceStore.java",
+    "quarkus-srv/miot-integrations/docs/alerce-tms-jobs.md",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/service/IntegrationEventBindingService.java",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/template/PayloadRenderer.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/service/IntegrationEventBindingServiceTest.java",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/template/PayloadRendererTest.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/api/OrgFeedsResource.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/domain/FeedProfile.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/FeedReconciler.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/TripLiveProjector.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/service/TripService.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/PgTripLiveStore.java",
+    "quarkus-srv/miot-trips/src/main/java/com/microboxlabs/miot/trips/store/TripLiveStore.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/InMemoryTripsWorld.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgFeedReconcilerTest.java",
+    "quarkus-srv/miot-trips/src/test/java/com/microboxlabs/miot/trips/store/PgTripDriversTest.java",
+    "turbo-repo/apps/app/src/features/integration-config/components/connections-list.tsx",
+    "turbo-repo/apps/app/src/features/integration-config/connection-catalog.test.ts",
+    "turbo-repo/apps/app/src/features/integration-config/connection-catalog.ts"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.26",
+      "tag": "app@v0.6.26"
+    },
+    "docs": {
+      "changed": false,
+      "changed_since": "docs@v0.6.25",
+      "version": "0.6.25",
+      "tag": "docs@v0.6.25"
+    },
+    "web": {
+      "changed": false,
+      "changed_since": "web@v0.6.25",
+      "version": "0.6.25",
+      "tag": "web@v0.6.25"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.62",
+      "version": "0.5.63",
+      "tag": "modulith@v0.5.63"
+    },
+    "harness": {
+      "changed": false,
+      "changed_since": "harness@v0.1.17",
+      "version": "0.1.17",
+      "tag": "harness@v0.1.17"
+    }
+  }
+}

@@ -144,6 +144,7 @@ describe("the number input", () => {
     const onChange = vi.fn();
     render(
       <ActivationForm
+        rootDict={{}}
         form={form}
         fields={FIELDS}
         readOnly={false}
@@ -163,6 +164,7 @@ describe("the number input", () => {
     const onChange = vi.fn();
     render(
       <ActivationForm
+        rootDict={{}}
         form={form}
         fields={FIELDS}
         readOnly={false}
@@ -222,6 +224,7 @@ describe("reordering conditions", () => {
   const renderForm = (onChange: Mock) =>
     render(
       <ActivationForm
+        rootDict={{}}
         form={FORM}
         fields={FIELDS}
         readOnly={false}
@@ -251,6 +254,7 @@ describe("reordering conditions", () => {
       const [form, setForm] = useState(FORM);
       return (
         <ActivationForm
+          rootDict={{}}
           form={form}
           fields={FIELDS}
           readOnly={false}
@@ -302,6 +306,7 @@ describe("reordering conditions", () => {
   it("has no handle for readers or for a single condition", () => {
     const { rerender } = render(
       <ActivationForm
+        rootDict={{}}
         form={FORM}
         fields={FIELDS}
         readOnly
@@ -312,6 +317,7 @@ describe("reordering conditions", () => {
     expect(screen.queryAllByLabelText("Arrastra")).toHaveLength(0);
     rerender(
       <ActivationForm
+        rootDict={{}}
         form={{ match: "all", rows: [row("a", 1)], groups: [] }}
         fields={FIELDS}
         readOnly={false}

@@ -37,6 +37,7 @@ describe("ImportContactsModal", () => {
         contacts={existing}
         onImport={vi.fn()}
         dict={dict}
+        rootDict={es as unknown as I18nRecord}
       />
     );
     expect(screen.getByText("Formato esperado (ejemplo)")).toBeInTheDocument();
@@ -55,6 +56,7 @@ describe("ImportContactsModal", () => {
         contacts={existing}
         onImport={onImport}
         dict={dict}
+        rootDict={es as unknown as I18nRecord}
       />
     );
     const csv = [
@@ -106,6 +108,7 @@ describe("ImportContactsModal", () => {
         contacts={[]}
         onImport={onImport}
         dict={dict}
+        rootDict={es as unknown as I18nRecord}
       />
     );
     const csv = ["nombre;rut", "Uno;22.222.222-2", "Dos;33.333.333-3"].join(

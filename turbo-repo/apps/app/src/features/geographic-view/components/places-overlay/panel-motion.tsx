@@ -153,14 +153,17 @@ export function SlidePanel({
   children,
   className,
   from = "right",
+  keepMounted = false,
 }: Readonly<{
   show: boolean;
   children: ReactNode;
   className?: string;
   from?: "right" | "left";
+  /** Al ocultarse no se desmonta: conserva su estado (p. ej. filtros). */
+  keepMounted?: boolean;
 }>) {
   const { rendered, open, content } = usePresence(show, children);
-  if (!rendered) return null;
+  if (!rendered && !keepMounted) return null;
 
   const hidden =
     from === "left" ? "-translate-x-6 opacity-0" : "translate-x-6 opacity-0";
@@ -168,13 +171,14 @@ export function SlidePanel({
   return (
     <div
       data-panel-motion={open ? "open" : "closed"}
+      hidden={!rendered}
       className={twMerge(
         "transition duration-300 ease-out motion-reduce:duration-0 motion-reduce:transform-none",
         open ? "translate-x-0 opacity-100" : hidden,
         className
       )}
     >
-      {content}
+      {keepMounted ? children : content}
     </div>
   );
 }

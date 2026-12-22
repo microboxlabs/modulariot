@@ -356,6 +356,7 @@ export default function SymptomCatalog({
           {section === "usage" && (
             <OrgTelephonyUsage
               dict={telephonyDict.usage as I18nRecord}
+              rootDict={rootDict}
               orgSlug={activeOrg?.slug ?? null}
               lang={lang}
             />

@@ -1,0 +1,36 @@
+# 🔔 Release Notes v1.32.27 — ModularIoT
+
+### Fecha: 22/12/2026
+
+**Objetivo**: Mantener visibles a los clientes los activos que continúan operativos en Alerce, limitando la desactivación del mapeo a los camiones efectivamente dados de baja.
+
+## 🐛 Correcciones
+
+- **🐛 Disponibilidad de camiones suspendidos**
+  - **Impacto**: Los camiones bloqueados operativamente en Alerce podían quedar desactivados en `public.asset_client_map` y desaparecer para el cliente, aun cuando seguían transmitiendo.
+  - **Solución**: La migración V1.69.0 actualiza `fn_sync_rd_trucks` para desactivar el mapeo únicamente cuando el estado del camión es `DEACTIVATED`; los estados suspendidos siguen disponibles para el cliente.
+
+## 📊 Beneficios
+
+- Mejora la continuidad de visualización de los activos que siguen transmitiendo.
+- Evita que el bloqueo operativo de un camión se interprete como una baja.
+- Mantiene alineada la información de los camiones entre Alerce y `public.asset_client_map`.
+- Reduce inconsistencias operativas en el Coordinador y las vistas de clientes.
+- Preserva la trazabilidad de activos suspendidos sin presentar los camiones dados de baja.
+
+## 🧾 Versiones del stack
+
+- **Stack**: `miot-stack@v0.6.27`
+- **App**: `app@v0.6.27`
+- **Documentación**: `docs@v0.6.27`
+- **Web**: `web@v0.6.27`
+- **Modulith**: `modulith@v0.5.64`
+- **Harness**: `harness@v0.1.17`
+
+Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el activo de release `stack-manifest.json`.
+
+## 📌 Conclusión
+
+Esta versión corrige la regla de sincronización que determinaba la disponibilidad de los camiones en el mapeo de activos del cliente. La evolución distingue correctamente entre una suspensión operativa y una baja definitiva.
+
+El alcance privado de Coordinador correspondiente al milestone Release 1.32.27 incorpora esta corrección sin alterar la publicación de componentes no modificados.

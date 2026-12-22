@@ -1,0 +1,227 @@
+{
+  "stack_version": "0.6.27",
+  "stack_tag": "miot-stack@v0.6.27",
+  "milestone": "MIOT-0.6.27",
+  "pull_requests": [
+    {
+      "number": 2842,
+      "title": "feat(app): the remaining tables on the base table",
+      "source_issues": [
+        {
+          "number": 2881,
+          "title": "feat(app): the remaining tables on the base table"
+        }
+      ]
+    },
+    {
+      "number": 2869,
+      "title": "fix(app): map filters and the vehicles layer in the Places view",
+      "source_issues": [
+        {
+          "number": 2882,
+          "title": "fix(app): map filters and the vehicles layer in the Places view"
+        }
+      ]
+    },
+    {
+      "number": 2871,
+      "title": "fix(core): show Auth0's reason when organization creation fails",
+      "source_issues": [
+        {
+          "number": 2870,
+          "title": "bug: organization creation shows a bare 502 when Auth0 refuses the new application"
+        }
+      ]
+    },
+    {
+      "number": 2874,
+      "title": "chore(release): prepare MIOT stack v0.6.26",
+      "source_issues": [
+        {
+          "number": 2875,
+          "title": "chore(release): prepare MIOT stack v0.6.26"
+        }
+      ]
+    },
+    {
+      "number": 2876,
+      "title": "feat(app): symptoms table view as a scrolling page, filters in the table",
+      "source_issues": [
+        {
+          "number": 2883,
+          "title": "feat(app): symptoms table view as a scrolling page, filters in the table"
+        }
+      ]
+    },
+    {
+      "number": 2884,
+      "title": "fix(symptoms): bring back the empty-state animation",
+      "source_issues": [
+        {
+          "number": 2886,
+          "title": "bug(app): Symptoms lost its empty-state animation"
+        }
+      ]
+    },
+    {
+      "number": 2887,
+      "title": "fix(app): keep the trucks on the map when Lugares opens",
+      "source_issues": [
+        {
+          "number": 2885,
+          "title": "bug(app): trucks disappear from the map when Lugares opens"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    "quarkus-srv/miot-cli/pom.xml",
+    "quarkus-srv/miot-content-gcs/pom.xml",
+    "quarkus-srv/miot-conversational/pom.xml",
+    "quarkus-srv/miot-core/pom.xml",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/PlatformOrganizationsResource.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/auth0/Auth0Management.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/auth0/Auth0ManagementApi.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/auth0/Auth0ManagementApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/auth0/Auth0ManagementClientTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/auth0/Auth0ManagementTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/auth0/FakeAuth0Api.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/gps/GpsAccessApiTest.java",
+    "quarkus-srv/miot-edge/pom.xml",
+    "quarkus-srv/miot-fleet/pom.xml",
+    "quarkus-srv/miot-gateway/pom.xml",
+    "quarkus-srv/miot-gps-model/pom.xml",
+    "quarkus-srv/miot-integrations/pom.xml",
+    "quarkus-srv/miot-places/pom.xml",
+    "quarkus-srv/miot-symptoms/pom.xml",
+    "quarkus-srv/miot-tracking/pom.xml",
+    "quarkus-srv/miot-trips/pom.xml",
+    "quarkus-srv/pom.xml",
+    "releases/notes/v1.32.26.mdx",
+    "releases/platform/v0.6.26.mdx",
+    "releases/stacks/v0.6.26.plan.json",
+    "turbo-repo/apps/app/package.json",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/admin/console/logs/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/fleet/page.tsx",
+    "turbo-repo/apps/app/src/app/[lang]/(secured)/users/settings/data-sources/page.tsx",
+    "turbo-repo/apps/app/src/features/common/components/admin-log-console/admin-log-console.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/base-table.test.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/base-table.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/filter-panel.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/header-filters.tsx",
+    "turbo-repo/apps/app/src/features/common/components/base-table/table-styles.ts",
+    "turbo-repo/apps/app/src/features/common/components/custom-table/custom-table.tsx",
+    "turbo-repo/apps/app/src/features/common/components/grid-table/grid-table.tsx",
+    "turbo-repo/apps/app/src/features/common/components/my-tasks/components/task-element.tsx",
+    "turbo-repo/apps/app/src/features/common/components/my-tasks/components/task-open-button.tsx",
+    "turbo-repo/apps/app/src/features/common/components/my-tasks/components/tasks.tsx",
+    "turbo-repo/apps/app/src/features/common/providers/client-api.provider.ts",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/batch_import/batch-importer.tsx",
+    "turbo-repo/apps/app/src/features/dashboard/dashlets/batch_import/components/schema-panel.tsx",
+    "turbo-repo/apps/app/src/features/data-sources/components/data-source-table.test.tsx",
+    "turbo-repo/apps/app/src/features/data-sources/components/data-source-table.tsx",
+    "turbo-repo/apps/app/src/features/data-sources/components/data-sources-page-content.test.tsx",
+    "turbo-repo/apps/app/src/features/data-sources/components/data-sources-page-content.tsx",
+    "turbo-repo/apps/app/src/features/fleet/components/fleet-page.tsx",
+    "turbo-repo/apps/app/src/features/geocoding/geocoding-usage.test.tsx",
+    "turbo-repo/apps/app/src/features/geocoding/geocoding-usage.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/client-map-starter.test.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/client-map-starter.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/filter-component.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/map-layers-card.test.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/map-layers-card.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/map-visualization.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/places-overlay/panel-motion.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/side-bar/inner-menu/components/download_csv.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/side-bar/inner-menu/download.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/side-bar/inner-menu/monitoring.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/side-bar/inner-menu/symptoms.tsx",
+    "turbo-repo/apps/app/src/features/geographic-view/components/side-bar/side-bar.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-layout.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/secured-navbar/section-filter-bar-controller.tsx",
+    "turbo-repo/apps/app/src/features/metered-usage/usage-card.test.tsx",
+    "turbo-repo/apps/app/src/features/metered-usage/usage-card.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/components/contact-book-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/import-contacts-modal.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/contact-book/import-contacts-modal.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/data-sharing-section.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/model-usage-card.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/platform/platform-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/module-access.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/roles-matrix.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/service-account-page.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-keys-tab.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-model.ts",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-page-content.test.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-page-content.tsx",
+    "turbo-repo/apps/app/src/features/settings-admin/team/team-roles-tab.tsx",
+    "turbo-repo/apps/app/src/features/signal-history/summary-tooltip.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/client-symptoms.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/empty-animation.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/empty-table.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/empty-table.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-card-list.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-filter-panel.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-filter-panel.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-list-table.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/symptoms-panel-fields.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/table-component.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/table-component.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/table-item.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/table-item.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/user-counter.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/user-counter.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/hooks/use-symptom-table-filters.test.ts",
+    "turbo-repo/apps/app/src/features/symptoms/hooks/use-symptom-table-filters.ts",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/activation-form.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/activation-form.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/symptom-catalog.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/symptom-detail.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/maintainer/symptom-rule-sections.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/past-list.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/table.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/table.tsx",
+    "turbo-repo/apps/app/src/features/task-forms/components/gps-validation-modal/gps-validation-modal.tsx",
+    "turbo-repo/apps/app/src/features/telephony/org-telephony-choice.test.tsx",
+    "turbo-repo/apps/app/src/features/telephony/org-telephony-choice.tsx",
+    "turbo-repo/apps/app/src/features/telephony/telephony-usage.test.tsx",
+    "turbo-repo/apps/app/src/features/telephony/telephony-usage.tsx",
+    "turbo-repo/apps/app/src/features/trips/monitors/monitor-list.tsx",
+    "turbo-repo/apps/app/src/lang/en.json",
+    "turbo-repo/apps/app/src/lang/es.json",
+    "turbo-repo/apps/app/src/releases/platform/v0.6.26.mdx",
+    "turbo-repo/apps/app/src/releases/v1.32.26.mdx",
+    "turbo-repo/package-lock.json"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.27",
+      "tag": "app@v0.6.27"
+    },
+    "docs": {
+      "changed": true,
+      "changed_since": "docs@v0.6.25",
+      "version": "0.6.27",
+      "tag": "docs@v0.6.27"
+    },
+    "web": {
+      "changed": true,
+      "changed_since": "web@v0.6.25",
+      "version": "0.6.27",
+      "tag": "web@v0.6.27"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.63",
+      "version": "0.5.64",
+      "tag": "modulith@v0.5.64"
+    },
+    "harness": {
+      "changed": false,
+      "changed_since": "harness@v0.1.17",
+      "version": "0.1.17",
+      "tag": "harness@v0.1.17"
+    }
+  }
+}

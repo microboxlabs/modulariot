@@ -48,7 +48,6 @@ class Auth0ManagementClientTest {
         Auth0Management.RefusedException refused = assertThrows(Auth0Management.RefusedException.class,
                 () -> call.await().atMost(Duration.ofSeconds(10)));
 
-        assertEquals("Auth0 refused the request (HTTP 403: You reached the limit of entities of this type)",
-                refused.getMessage());
+        assertEquals("HTTP 403: You reached the limit of entities of this type", refused.reason());
     }
 }

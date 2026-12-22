@@ -41,11 +41,19 @@ public class Auth0Management {
     private static final int MAX_PAGES = 20;
     private static final Duration TOKEN_MARGIN = Duration.ofSeconds(60);
 
-    /** Auth0 answered with an error; the message has its reason. */
+    /** Auth0 answered with an error. Any organization's user can get the message, so it has only the status. */
     public static final class RefusedException extends IllegalStateException {
 
+        private final String reason;
+
         RefusedException(WebApplicationException answer) {
-            super("Auth0 refused the request (" + answer.getMessage() + ")", answer);
+            super("Auth0 refused the request (HTTP " + answer.getResponse().getStatus() + ")", answer);
+            this.reason = answer.getMessage();
+        }
+
+        /** The status and Auth0's own text, for the platform's owners only. */
+        public String reason() {
+            return reason;
         }
     }
 

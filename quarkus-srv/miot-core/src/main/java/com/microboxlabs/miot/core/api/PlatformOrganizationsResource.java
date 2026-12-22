@@ -115,8 +115,8 @@ public class PlatformOrganizationsResource {
 
     private static WebApplicationException auth0Refused(String slug, Throwable e) {
         // Only Auth0's own answer is shown: a connection error can name internal hosts.
-        String message = e instanceof Auth0Management.RefusedException
-                ? e.getMessage()
+        String message = e instanceof Auth0Management.RefusedException refused
+                ? "Auth0 refused the request (" + refused.reason() + ")"
                 : "The Auth0 application could not be created";
         LOG.warnf(e, "Auth0 application for organization %s could not be created", slug);
         return new WebApplicationException(message, e, Response.status(Response.Status.BAD_GATEWAY)

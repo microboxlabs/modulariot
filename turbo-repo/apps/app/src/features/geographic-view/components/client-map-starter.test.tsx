@@ -73,11 +73,13 @@ describe("ClientMapStarter", () => {
   });
 
   function renderMap() {
-    render(
+    const map = () => (
       <GeographicProfileProvider>
         <Harness />
       </GeographicProfileProvider>
     );
+    const { rerender } = render(map());
+    return () => rerender(map());
   }
 
   it("keeps the trucks on the map when Places opens and closes", () => {
@@ -91,12 +93,16 @@ describe("ClientMapStarter", () => {
     expect(screen.getByText("map with 1 trucks")).toBeInTheDocument();
   });
 
-  it("opens Places while the trucks are still loading", () => {
+  it("opens Places while the trucks are still loading, and adds them there", () => {
     mockTrucks([], true);
-    renderMap();
+    const update = renderMap();
     expect(screen.queryByText(/^map with/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "open-places" }));
     expect(screen.getByText("map with 0 trucks")).toBeInTheDocument();
+
+    mockTrucks([{ assetid: "MIOT-1" } as MapPosition]);
+    update();
+    expect(screen.getByText("map with 1 trucks")).toBeInTheDocument();
   });
 });

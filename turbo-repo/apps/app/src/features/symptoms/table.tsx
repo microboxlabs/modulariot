@@ -43,8 +43,11 @@ import EmptyTable from "./components/empty-table";
 import ConditionPills from "./components/condition-pills";
 import { useSymptomCounts } from "@/features/common/providers/client-api.provider";
 
-/** Whether the filters narrow the list; the operator's always has a choice. */
+/** Whether the filters narrow the list. */
 function isFiltered(query: SymptomTableQuery, filters: TableFilters): boolean {
+  // The operator filter always has a choice; this one leaves out the
+  // operators' cases.
+  if (query.operator === "none") return true;
   const options = { ...filters.options, operator: [] };
   // A link can have one date only: the server takes it, `filters` do not.
   const { from, to } = query.date_range;
@@ -61,7 +64,6 @@ function emptyLabelOf(
   if (query.treatment === "treated" && !query.date_range.from) {
     return tr("symptoms.treated_needs_dates", dict);
   }
-  // The operator filter always has a choice, so it explains nothing.
   if (isFiltered(query, filters)) return tr("common.table.noMatches", dict);
   return `${tr("symptoms.no_active_conditions", dict)}. ${tr("symptoms.normal_operation", dict)}`;
 }

@@ -44,6 +44,7 @@
         <!-- Security fixes not yet managed by the Quarkus 3.33 platform. -->
         <aircompressor.version>2.0.3</aircompressor.version>
         <async-http-client.version>3.0.15</async-http-client.version>
+        <quarkus.netty.version>3.27.6.1</quarkus.netty.version>
         <netty.version>4.2.22.Final</netty.version>
         <bookkeeper.version>4.17.4</bookkeeper.version>
         <opentelemetry.version>1.62.0</opentelemetry.version>
@@ -63,6 +64,17 @@
                 <groupId>com.google.protobuf</groupId>
                 <artifactId>protobuf-java</artifactId>
                 <version>4.33.5</version>
+            </dependency>
+            <!-- Later Quarkus 3 extensions rewrite CleanerJava9 for Netty 4.1 and break 4.2 pooled buffers. -->
+            <dependency>
+                <groupId>io.quarkus</groupId>
+                <artifactId>quarkus-netty</artifactId>
+                <version>${quarkus.netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.quarkus</groupId>
+                <artifactId>quarkus-netty-deployment</artifactId>
+                <version>${quarkus.netty.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.netty</groupId>

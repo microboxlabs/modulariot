@@ -43,13 +43,13 @@
         <handlebars.version>4.5.5</handlebars.version>
         <!-- Security fixes not yet managed by the Quarkus 3.33 platform. -->
         <aircompressor.version>2.0.3</aircompressor.version>
-        <!-- Pulsar 3.3 calls the int timeout setters removed in AHC 3.x. -->
-        <async-http-client.version>2.16.1</async-http-client.version>
+        <async-http-client.version>3.0.15</async-http-client.version>
+        <netty.version>4.2.22.Final</netty.version>
         <bookkeeper.version>4.17.4</bookkeeper.version>
         <opentelemetry.version>1.62.0</opentelemetry.version>
         <!-- 2.22 registers the relocated OTel 1.62 random holder for native images. -->
         <google-cloud-services.version>2.22.0</google-cloud-services.version>
-        <pulsar.version>3.3.9</pulsar.version>
+        <pulsar.version>5.0.2</pulsar.version>
         <!-- miot-gps-model is released on its own (publish-miot-gps-model.yaml); keep equal to its pom version. -->
         <miot-gps-model.version>2.0.2</miot-gps-model.version>
         <skipITs>true</skipITs>
@@ -64,7 +64,13 @@
                 <artifactId>protobuf-java</artifactId>
                 <version>4.33.5</version>
             </dependency>
-            <!-- Stay on Pulsar 3.3 while removing its legacy Commons Lang usage. -->
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${netty.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.apache.pulsar</groupId>
                 <artifactId>pulsar-bom</artifactId>
@@ -98,9 +104,24 @@
                 <version>${async-http-client.version}</version>
             </dependency>
             <dependency>
-                <groupId>org.asynchttpclient</groupId>
-                <artifactId>async-http-client-netty-utils</artifactId>
-                <version>${async-http-client.version}</version>
+                <groupId>org.apache.pulsar</groupId>
+                <artifactId>pulsar-client-original</artifactId>
+                <version>${pulsar.version}</version>
+                <!-- Pulsar must use NIO channels with the Vert.x event loop. -->
+                <exclusions>
+                    <exclusion>
+                        <groupId>io.netty</groupId>
+                        <artifactId>netty-transport-native-epoll</artifactId>
+                    </exclusion>
+                    <exclusion>
+                        <groupId>io.netty</groupId>
+                        <artifactId>netty-transport-native-io_uring</artifactId>
+                    </exclusion>
+                    <exclusion>
+                        <groupId>io.netty</groupId>
+                        <artifactId>netty-resolver-dns-native-macos</artifactId>
+                    </exclusion>
+                </exclusions>
             </dependency>
             <!-- This maintenance release removes legacy commons-configuration/lang. -->
             <dependency>
@@ -205,6 +226,33 @@
     </dependencyManagement>
 
     <build>
+        <plugins>
+            <plugin>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>pulsar-dependencies</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.asynchttpclient:async-http-client:(,3.0.14)</exclude>
+                                        <exclude>org.apache.pulsar:pulsar-client</exclude>
+                                        <exclude>io.netty:netty-transport-native-epoll</exclude>
+                                        <exclude>io.netty:netty-transport-native-io_uring</exclude>
+                                    </excludes>
+                                </bannedDependencies>
+                                <dependencyConvergence>
+                                    <includes><include>io.netty</include></includes>
+                                </dependencyConvergence>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
         <pluginManagement>
             <plugins>
                 <plugin>

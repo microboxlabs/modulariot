@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsup src/server.ts --format esm --outDir dist",
+    "build": "tsup src/server.ts 'src/http/plugins/*.ts' 'src/modules/*/*.routes.ts' --format esm --outDir dist --clean",
     "start": "node dist/server.js",
     "test": "NODE_OPTIONS='--import tsx' vitest run",
     "test:watch": "vitest",

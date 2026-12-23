@@ -10,6 +10,8 @@ import java.time.Clock;
 // Native images use Quarkus' SLF4J provider. The optional Log4j Core adapter is absent.
 @TargetClass(LoggerDiscovery.class)
 final class PulsarLoggingSubstitution {
+    private PulsarLoggingSubstitution() {}
+
     @Substitute
     static Logger createLogger(String name, Attributes attributes, Clock clock) {
         return (Logger) (Object) new Slf4jLogger(name, attributes, clock);

@@ -129,7 +129,7 @@
                                             <artifactId>quarkus-netty</artifactId>
                                             <version>4.0.2</version>
                                             <includes>io/quarkus/netty/runtime/graal/*.class</includes>
-                                            <excludes>**/Target_io_netty_util_internal_CleanerJava24Linker.class</excludes>
+                                            <excludes>**/Target_io_netty_util_internal_CleanerJava24Linker.class,**/Target_io_netty_handler_ssl_SslContext.class</excludes>
                                             <outputDirectory>${project.build.outputDirectory}</outputDirectory>
                                         </artifactItem>
                                     </artifactItems>

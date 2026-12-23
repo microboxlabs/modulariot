@@ -5,10 +5,10 @@ import com.microboxlabs.miot.core.messaging.IMessagePublisher;
 import io.quarkus.arc.properties.IfBuildProperty;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.PulsarClient;
@@ -31,6 +31,7 @@ public class PulsarMessagePublisher implements IMessagePublisher {
 
     private final ObjectMapper objectMapper;
     private final String serviceUrl;
+    private final Optional<String> token;
     private final ReentrantLock clientLock = new ReentrantLock();
     private final ConcurrentHashMap<String, Producer<String>> producers = new ConcurrentHashMap<>();
     private PulsarClient client;
@@ -38,20 +39,19 @@ public class PulsarMessagePublisher implements IMessagePublisher {
     PulsarMessagePublisher(
             ObjectMapper objectMapper,
             @ConfigProperty(name = "pulsar.client.serviceUrl", defaultValue = "pulsar://localhost:6650")
-                    String serviceUrl) {
+                    String serviceUrl,
+            @ConfigProperty(name = "pulsar.client.auth-params")
+                    Optional<String> token) {
         this.objectMapper = objectMapper;
         this.serviceUrl = serviceUrl;
+        this.token = token;
     }
 
     private PulsarClient getClient() throws PulsarClientException {
         clientLock.lock();
         try {
             if (client == null) {
-                client = PulsarClient.builder()
-                        .serviceUrl(serviceUrl)
-                        .connectionTimeout(5, TimeUnit.SECONDS)
-                        .operationTimeout(10, TimeUnit.SECONDS)
-                        .build();
+                client = PulsarClients.builder(serviceUrl, token).build();
                 LOG.infof("Pulsar client connected to %s", serviceUrl);
             }
             return client;

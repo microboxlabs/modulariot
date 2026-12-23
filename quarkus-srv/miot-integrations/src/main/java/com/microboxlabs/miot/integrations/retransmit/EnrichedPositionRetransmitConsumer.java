@@ -4,9 +4,12 @@ import io.quarkus.arc.properties.UnlessBuildProperty;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
+import org.apache.pulsar.client.api.AuthenticationFactory;
+import org.apache.pulsar.client.api.ClientBuilder;
 import org.apache.pulsar.client.api.Consumer;
 import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.PulsarClient;
@@ -38,6 +41,7 @@ public class EnrichedPositionRetransmitConsumer {
     private final RetransmitMatchService matchService;
     private final boolean workerEnabled;
     private final String serviceUrl;
+    private final Optional<String> token;
     private final String topic;
     private final String subscription;
 
@@ -55,6 +59,8 @@ public class EnrichedPositionRetransmitConsumer {
                             name = "miot.integrations.retransmit.pulsar.service-url",
                             defaultValue = "pulsar://localhost:6650")
                     String serviceUrl,
+            @ConfigProperty(name = "pulsar.client.auth-params")
+                    Optional<String> token,
             @ConfigProperty(
                             name = "miot.integrations.retransmit.pulsar.topic",
                             defaultValue = "persistent://streamhub/tracking/asset-positions-enriched")
@@ -66,6 +72,7 @@ public class EnrichedPositionRetransmitConsumer {
         this.matchService = matchService;
         this.workerEnabled = workerEnabled;
         this.serviceUrl = serviceUrl;
+        this.token = token;
         this.topic = topic;
         this.subscription = subscription;
     }
@@ -147,16 +154,21 @@ public class EnrichedPositionRetransmitConsumer {
         }
     }
 
+    static ClientBuilder clientBuilder(String serviceUrl, Optional<String> token) {
+        ClientBuilder builder = PulsarClient.builder()
+                .serviceUrl(serviceUrl)
+                .connectionTimeout(5, TimeUnit.SECONDS)
+                .operationTimeout(10, TimeUnit.SECONDS);
+        token.ifPresent(value -> builder.authentication(AuthenticationFactory.token(value)));
+        return builder;
+    }
+
     private Consumer<byte[]> getConsumer() throws PulsarClientException {
         clientLock.lock();
         try {
             if (consumer == null) {
                 if (client == null) {
-                    client = PulsarClient.builder()
-                            .serviceUrl(serviceUrl)
-                            .connectionTimeout(5, TimeUnit.SECONDS)
-                            .operationTimeout(10, TimeUnit.SECONDS)
-                            .build();
+                    client = clientBuilder(serviceUrl, token).build();
                     LOG.infof("Retransmit Pulsar client connected to %s", serviceUrl);
                 }
                 consumer = client.newConsumer(Schema.BYTES)

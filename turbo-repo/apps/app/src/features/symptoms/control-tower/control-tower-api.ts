@@ -9,6 +9,7 @@
 import useSWR, { mutate } from "swr";
 import { z } from "zod/v3";
 import useSWRInfinite from "swr/infinite";
+import { useOrgScopes } from "@/features/layout/components/secured-navbar/org-switcher/use-org-scopes";
 
 export type TowerTreatmentType =
   | "CALL"
@@ -417,6 +418,34 @@ export function useCaseContext(symptomId: number | null | undefined) {
       ? `${BASE}/map/symptoms/${symptomId}/context`
       : null,
     async (url: string) => parseScriptContext(await fetcher(url))
+  );
+}
+
+/* ---------- operators ---------- */
+
+export type TowerOperatorState = "FREE" | "TREATING" | "INACTIVE" | "OFFLINE";
+
+export interface TowerOperator {
+  email: string;
+  name: string | null;
+  state: TowerOperatorState;
+  /** Null when they never used the organization. */
+  lastSeenAt: string | null;
+  /** The level and trip of the case being treated. */
+  level: number | null;
+  tripId: string | null;
+  /** The operator's last treatment. */
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+/** The active organization's operators. */
+export function useTowerOperators() {
+  const organization = useOrgScopes().activeOrg?.slug;
+  return useSWR(
+    organization ? [`${BASE}/operators`, organization] : null,
+    ([path]) => fetcher<TowerOperator[]>(path),
+    { refreshInterval: 60_000 }
   );
 }
 

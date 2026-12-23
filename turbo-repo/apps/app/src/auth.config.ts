@@ -9,6 +9,7 @@ import {
 import { refreshAuth0Tokens } from "@/features/auth/services/auth0-refresh";
 import { isAuth0Configured } from "@/features/auth/config/auth0-connections";
 import type { SignInCredentials } from "@/features/auth/services/auth.service.types";
+import { endControlTowerSession } from "@/features/symptoms/control-tower/end-session";
 import Auth0 from "next-auth/providers/auth0"
 
 import { NextResponse } from "next/server";
@@ -397,6 +398,10 @@ export const authConfig: NextAuthConfig = {
         userId,
         timestamp: new Date().toISOString(),
       }, "User signed out");
+
+      if ("token" in message && message.token?.rawJWT) {
+        await endControlTowerSession(message.token.rawJWT);
+      }
     },
     async session({ session, token }) {
       // authSessionLogger.debug( {

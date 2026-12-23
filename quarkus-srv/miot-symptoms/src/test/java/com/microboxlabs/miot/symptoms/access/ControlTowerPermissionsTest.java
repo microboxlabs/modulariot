@@ -17,6 +17,7 @@ import com.microboxlabs.miot.symptoms.api.OrgControlTowerAuditResource;
 import com.microboxlabs.miot.symptoms.api.OrgControlTowerContactsResource;
 import com.microboxlabs.miot.symptoms.api.OrgControlTowerDeviceEventsResource;
 import com.microboxlabs.miot.symptoms.api.OrgControlTowerMapResource;
+import com.microboxlabs.miot.symptoms.api.OrgControlTowerOperatorsResource;
 import com.microboxlabs.miot.symptoms.api.OrgControlTowerSettingsResource;
 import com.microboxlabs.miot.symptoms.api.OrgControlTowerTelephonyResource;
 import com.microboxlabs.miot.symptoms.api.OrgControlTowerTreatmentsResource;
@@ -40,7 +41,8 @@ import org.junit.jupiter.api.Test;
 class ControlTowerPermissionsTest {
 
     private static final List<Class<?>> RESOURCES = List.of(OrgControlTowerAuditResource.class,
-            OrgControlTowerContactsResource.class, OrgControlTowerDeviceEventsResource.class, OrgControlTowerMapResource.class, OrgControlTowerSettingsResource.class,
+            OrgControlTowerContactsResource.class, OrgControlTowerDeviceEventsResource.class, OrgControlTowerMapResource.class, OrgControlTowerOperatorsResource.class,
+            OrgControlTowerSettingsResource.class,
             OrgControlTowerTelephonyResource.class, OrgControlTowerTreatmentsResource.class, OrgDataSourcesResource.class,
             OrgSymptomDefinitionsResource.class, OrgSymptomFamiliesResource.class);
 
@@ -83,6 +85,7 @@ class ControlTowerPermissionsTest {
             Map.entry("OrgControlTowerMapResource.tripSymptoms", VIEW),
             Map.entry("OrgControlTowerMapResource.assetPositions", VIEW),
             Map.entry("OrgControlTowerMapResource.assetSignal", VIEW),
+            Map.entry("OrgControlTowerOperatorsResource.list", VIEW),
             Map.entry("OrgControlTowerSettingsResource.get", VIEW),
             Map.entry("OrgControlTowerSettingsResource.save", SETTINGS),
             Map.entry("OrgControlTowerTelephonyResource.get", VIEW),

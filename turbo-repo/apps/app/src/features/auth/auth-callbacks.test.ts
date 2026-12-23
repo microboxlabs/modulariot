@@ -297,3 +297,25 @@ describe("signIn callback", () => {
     expect(await signIn(params)).toBe(expected);
   });
 });
+
+describe("signOut event", () => {
+  const signOut = authConfig.events!.signOut as unknown as (message: {
+    token: JWT | null;
+  }) => Promise<void>;
+
+  it("ends the control tower session with the token of the session", async () => {
+    vi.stubEnv("MIOT_STREAMHUB_API_URL", "https://gps.test");
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await signOut({ token: { sub: "u1", rawJWT: "t0k" } as JWT });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://gps.test/api/v1/me/control-tower/session",
+      expect.objectContaining({ headers: { Authorization: "Bearer t0k" } })
+    );
+  });
+
+  it("has nothing to end without a token", async () => {
+    await signOut({ token: null });
+    await signOut({ token: { sub: "u1" } as JWT });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

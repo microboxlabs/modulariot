@@ -292,6 +292,30 @@ The store applies this predicate before its 200-case limit.
 If the optional trip or fleet tables are absent, trip filters match no cases. Other database failures
 propagate as errors instead of returning a successful empty page.
 
+## Operators
+
+| Operation | Endpoint | Notes |
+|---|---|---|
+| `listOperators` | `GET /operators` | The organization's operators, by email |
+
+The operators are the active members with `controltower:case.treat`: Owners, Admins and whoever has a role with that
+permission, directly or through a team. A platform owner who is not a member is listed only while not `OFFLINE`.
+
+Each has `email`, `name` (null until known), `state`, `lastSeenAt` (null if never), `level` and `tripId` of the case
+being treated, and `startedAt` and `endedAt` of their last treatment that was not cancelled.
+
+| `state` | Rule, first match |
+|---|---|
+| `OFFLINE` | They signed out, or the token of their last request expired |
+| `TREATING` | An open treatment with activity in the last 30 minutes |
+| `INACTIVE` | Their last treatment ended over an hour ago |
+| `FREE` | Any other |
+
+Any request to the organization is noted, at most once a minute. Only users with `controltower:case.treat` are noted.
+
+`DELETE /api/v1/me/control-tower/session` marks the caller as signed out in every organization and answers 204. The app
+calls it when the user signs out.
+
 ## Selectables
 
 The option lists behind the forms are not part of this API. They are a core

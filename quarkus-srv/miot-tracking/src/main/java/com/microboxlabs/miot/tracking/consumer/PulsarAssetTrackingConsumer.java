@@ -1,10 +1,12 @@
 package com.microboxlabs.miot.tracking.consumer;
 
 import cl.streamhub.gps.model.EnvelopedMessage;
+import com.microboxlabs.miot.tracking.messaging.PulsarClients;
 import com.microboxlabs.miot.tracking.persistence.AssetTrackingProcessor;
 import io.quarkus.arc.properties.IfBuildProperty;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
@@ -33,6 +35,7 @@ public class PulsarAssetTrackingConsumer {
 
     private final AssetTrackingProcessor processor;
     private final String serviceUrl;
+    private final Optional<String> token;
     private final String topic;
     private final String subscription;
 
@@ -46,12 +49,15 @@ public class PulsarAssetTrackingConsumer {
             AssetTrackingProcessor processor,
             @ConfigProperty(name = "pulsar.client.serviceUrl")
                     String serviceUrl,
+            @ConfigProperty(name = "pulsar.client.auth-params")
+                    Optional<String> token,
             @ConfigProperty(name = "miot.tracking.pulsar.topic")
                     String topic,
             @ConfigProperty(name = "miot.tracking.pulsar.subscription")
                     String subscription) {
         this.processor = processor;
         this.serviceUrl = serviceUrl;
+        this.token = token;
         this.topic = topic;
         this.subscription = subscription;
     }
@@ -150,11 +156,7 @@ public class PulsarAssetTrackingConsumer {
         try {
             if (consumer == null) {
                 if (client == null) {
-                    client = PulsarClient.builder()
-                            .serviceUrl(serviceUrl)
-                            .connectionTimeout(5, TimeUnit.SECONDS)
-                            .operationTimeout(10, TimeUnit.SECONDS)
-                            .build();
+                    client = PulsarClients.builder(serviceUrl, token).build();
                     LOG.infof("Pulsar client connected to %s", serviceUrl);
                 }
                 consumer = client.newConsumer(Schema.STRING)

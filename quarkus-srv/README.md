@@ -96,6 +96,8 @@ The edge runs as its own Deployment with the same image. It needs no database. T
 | `AUTH0_HS256_SECRET`, `AUTH0_HS256_ISSUER`, `AUTH0_HS256_AUDIENCE` | as the API pod | Verifies M2M tokens. Without the secret the pod is not ready. |
 | `MIOT_EDGE_IAM_BASE_URL` | modulith base URL | API keys are exchanged at `{url}/api/v1/iam/token`. Unset: API keys are refused. |
 | `MIOT_EDGE_PULSAR_SERVICE_URL` | Pulsar URL | Default `PULSAR_URL`. The pod does not start without the broker. |
+| `PULSAR_CLIENT_AUTH_PLUGIN_CLASS_NAME` | `org.apache.pulsar.client.impl.auth.AuthenticationToken` | Only when the broker requires tokens |
+| `PULSAR_CLIENT_AUTH_PARAMS` | Pulsar token | Only when the broker requires tokens. Applies to every Pulsar client of the image, not just the edge. |
 | `MIOT_EDGE_PULSAR_TOPIC` | `persistent://streamhub/tracking/asset-positions` | Default shown |
 | `MIOT_EDGE_ZONAR_ASSET_ID_FIELD` | `deviceLabel` | Or `deviceId`, `unitId` |
 | `HOSTNAME` | unique per pod | Producer name `edge-frames-$HOSTNAME` |

@@ -18,10 +18,13 @@
     "prepare": "husky",
     "postinstall": "patch-package",
     "sonarcloud:issues": "node packages/sonarcloud-tools/dist/cli.js issues -k microboxlabs_modulariot",
-    "sonarcloud:rule-doc": "node packages/sonarcloud-tools/dist/cli.js rule-doc"
+    "sonarcloud:rule-doc": "node packages/sonarcloud-tools/dist/cli.js rule-doc",
+    "test:dependencies": "node --test tests/dependency-security.test.mjs"
   },
   "devDependencies": {
     "husky": "^9.1.7",
+    "jsdom": "^24.1.3",
+    "magicast": "0.3.5",
     "patch-package": "^8.0.1",
     "prettier": "^3.5.3",
     "sharp": "0.35.5",
@@ -41,7 +44,28 @@
     "@luma.gl/webgl": "9.3.6",
     "esbuild": "0.28.1",
     "postcss": "8.5.32",
-    "sharp": "$sharp"
+    "sharp": "$sharp",
+    "dompurify": "^3.5.2",
+    "jsdom": {
+      "parse5": "8.1.1"
+    },
+    "fast-jwt": "^6.3.4",
+    "fast-xml-parser": "^5.12.1",
+    "postcss-selector-parser@6": "6.1.6",
+    "brace-expansion@1": "1.1.21",
+    "brace-expansion@2": "2.1.7",
+    "brace-expansion@>=4": "5.0.13",
+    "fflate@0.7": "0.7.5",
+    "fflate@0.8": "0.8.3",
+    "image-size": "2.0.3",
+    "deepmerge-ts": "8.0.2",
+    "uuid@>=7 <9": "11.1.1",
+    "katex": "0.18.2",
+    "vite": "8.1.7",
+    "minimatch@>=7": "11.0.22",
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
   },
   "packageManager": "npm@10.2.4",
   "dependencies": {

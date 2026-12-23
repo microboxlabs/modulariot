@@ -66,7 +66,7 @@ export function sanitizeSvg(svg: string): string {
     FORBID_TAGS: ["style", "foreignObject", "image", "use", "a"],
     RETURN_DOM_FRAGMENT: true,
   });
-  const root = fragment.querySelector("svg");
+  const root = fragment?.querySelector("svg");
   return root ? new XMLSerializer().serializeToString(root) : "";
 }
 

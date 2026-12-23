@@ -39,7 +39,7 @@ async function initAppServer(/*config: any*/) {
   });
 
   // Register the Fastify application as a plugin
-  await app.register(fastifyPlugin(appFramework), { /*config*/ });
+  await app.register(fastifyPlugin(appFramework), { config });
 
   // Initialize the applications, plugins, hooks, etc
   // in the Fastify framework
@@ -47,7 +47,7 @@ async function initAppServer(/*config: any*/) {
   // Start the server
   try {
     await app.listen({
-      port: app.config?.PORT || 3030,
+      port: app.config?.PORT ?? 3030,
       host: app.config?.HOST,
     });
   } catch (err) {

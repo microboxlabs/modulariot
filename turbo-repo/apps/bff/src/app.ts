@@ -12,14 +12,14 @@ export default function AppFramework(fastify: FastifyInstance, opts: any): Fasti
 
   // Register app framework plugins
   fastify.register(autoload, {
-    dir: path.join(__dirname, "http/plugins"),
+    dir: path.join(import.meta.dirname, "http/plugins"),
     encapsulate: false,
     ignorePattern: pluginIgnorePattern,
   });
 
   // Register API routes
   fastify.register(autoload, {
-    dir: path.join(__dirname, "modules"),
+    dir: path.join(import.meta.dirname, "modules"),
     dirNameRoutePrefix: true,
     indexPattern: /.*\.routes(\.ts|\.js|\.cjs|\.mjs)$/,
   });

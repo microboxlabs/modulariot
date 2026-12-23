@@ -6,11 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import com.scurrilous.circe.checksum.Crc32cIntChecksum;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import io.vertx.core.Vertx;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
 import org.apache.pulsar.client.api.CompressionType;
 import org.apache.pulsar.client.api.PulsarClient;
+import org.apache.pulsar.client.impl.PulsarClientImpl;
+import org.apache.pulsar.client.impl.conf.ClientConfigurationData;
 import org.apache.pulsar.common.compression.CompressionCodecProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class PulsarDependencyCompatibilityTest {
     @Test
@@ -41,6 +47,23 @@ class PulsarDependencyCompatibilityTest {
                 if (encoded != null) encoded.release();
                 input.release();
             }
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void pulsarResolvesHostsAndClosesOnTheVertxEventLoop() throws Exception {
+        Vertx vertx = Vertx.vertx();
+        try {
+            var config = new ClientConfigurationData();
+            config.setServiceUrl("pulsar://localhost:6650");
+            try (var client = new PulsarClientImpl(config, vertx.nettyEventLoopGroup())) {
+                var address = InetSocketAddress.createUnresolved("localhost", 6650);
+                var resolved = client.getAddressResolver().resolve(address).get(10, TimeUnit.SECONDS);
+                assertNotNull(resolved.getAddress());
+            }
+        } finally {
+            vertx.close().toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
         }
     }
 

@@ -25,8 +25,7 @@
         </dependency>
         <dependency>
             <groupId>org.apache.pulsar</groupId>
-            <artifactId>pulsar-client</artifactId>
-            <version>4.0.4</version>
+            <artifactId>pulsar-client-original</artifactId>
         </dependency>
         <dependency>
             <groupId>com.microboxlabs.miot</groupId>

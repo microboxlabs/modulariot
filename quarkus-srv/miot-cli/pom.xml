@@ -35,14 +35,6 @@
         <dependency>
             <groupId>com.microboxlabs.miot</groupId>
             <artifactId>miot-integrations</artifactId>
-            <!-- pulsar-client 4.x breaks quarkus-messaging-pulsar (Pulsar 3.3 original).
-                 Symptoms uses the Quarkus connector; retransmit stays unused in this process. -->
-            <exclusions>
-                <exclusion>
-                    <groupId>org.apache.pulsar</groupId>
-                    <artifactId>pulsar-client</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.microboxlabs.miot</groupId>
@@ -51,12 +43,6 @@
         <dependency>
             <groupId>com.microboxlabs.miot</groupId>
             <artifactId>miot-tracking</artifactId>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.apache.pulsar</groupId>
-                    <artifactId>pulsar-client</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.microboxlabs.miot</groupId>
@@ -81,6 +67,11 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-container-image-docker</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.graalvm.sdk</groupId>
+            <artifactId>nativeimage</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -118,4 +109,41 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>native</id>
+            <activation>
+                <property><name>native</name></property>
+            </activation>
+            <build>
+                <plugins>
+                    <!-- Quarkus 3 targets Netty 4.1. Use the Netty 4.2 substitutions for Mandrel 21. -->
+                    <plugin>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.7.0</version>
+                        <executions>
+                            <execution>
+                                <id>netty-native-substitutions</id>
+                                <phase>process-resources</phase>
+                                <goals><goal>unpack</goal></goals>
+                                <configuration>
+                                    <artifactItems>
+                                        <artifactItem>
+                                            <groupId>io.quarkus</groupId>
+                                            <artifactId>quarkus-netty</artifactId>
+                                            <version>4.0.2</version>
+                                            <includes>io/quarkus/netty/runtime/graal/*.class</includes>
+                                            <excludes>**/Target_io_netty_util_internal_CleanerJava24Linker.class,**/Target_io_netty_handler_ssl_SslContext.class</excludes>
+                                            <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+                                        </artifactItem>
+                                    </artifactItems>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

@@ -16,6 +16,7 @@ import org.apache.pulsar.client.impl.PulsarClientImpl;
 import org.apache.pulsar.client.impl.conf.ClientConfigurationData;
 import org.apache.pulsar.common.compression.CompressionCodecProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class PulsarDependencyCompatibilityTest {
     @Test
@@ -50,18 +51,16 @@ class PulsarDependencyCompatibilityTest {
     }
 
     @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void pulsarResolvesHostsAndClosesOnTheVertxEventLoop() throws Exception {
         Vertx vertx = Vertx.vertx();
         try {
             var config = new ClientConfigurationData();
             config.setServiceUrl("pulsar://localhost:6650");
-            var client = new PulsarClientImpl(config, vertx.nettyEventLoopGroup());
-            try {
+            try (var client = new PulsarClientImpl(config, vertx.nettyEventLoopGroup())) {
                 var address = InetSocketAddress.createUnresolved("localhost", 6650);
                 var resolved = client.getAddressResolver().resolve(address).get(10, TimeUnit.SECONDS);
                 assertNotNull(resolved.getAddress());
-            } finally {
-                client.closeAsync().get(10, TimeUnit.SECONDS);
             }
         } finally {
             vertx.close().toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);

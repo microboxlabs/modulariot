@@ -104,4 +104,41 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>native</id>
+            <activation>
+                <property><name>native</name></property>
+            </activation>
+            <build>
+                <plugins>
+                    <!-- Quarkus 3 targets Netty 4.1. Use the Netty 4.2 substitutions for Mandrel 21. -->
+                    <plugin>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.7.0</version>
+                        <executions>
+                            <execution>
+                                <id>netty-native-substitutions</id>
+                                <phase>process-resources</phase>
+                                <goals><goal>unpack</goal></goals>
+                                <configuration>
+                                    <artifactItems>
+                                        <artifactItem>
+                                            <groupId>io.quarkus</groupId>
+                                            <artifactId>quarkus-netty</artifactId>
+                                            <version>4.0.2</version>
+                                            <includes>io/quarkus/netty/runtime/graal/*.class</includes>
+                                            <excludes>**/Target_io_netty_util_internal_CleanerJava24Linker.class</excludes>
+                                            <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+                                        </artifactItem>
+                                    </artifactItems>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

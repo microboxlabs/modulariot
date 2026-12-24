@@ -70,7 +70,9 @@ export default function ReleaseNotes({
       <div className="flex items-center justify-center py-8">
         <div className="flex items-center space-x-2">
           <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-          <span className="text-gray-600">Loading release notes...</span>
+          <span className="text-gray-600 dark:text-gray-400">
+            Loading release notes...
+          </span>
         </div>
       </div>
     );
@@ -105,7 +107,7 @@ export default function ReleaseNotes({
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-sm:w-full max-w-4xl mx-auto">
       {error && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-6">
           <div className="flex items-center">
@@ -327,6 +329,7 @@ export default function ReleaseNotes({
 
         .dark .prose thead {
           background: linear-gradient(to right, #1e40af, #1e3a8a);
+          border-bottom-color: #374151;
         }
 
         .prose th {
@@ -487,6 +490,7 @@ export default function ReleaseNotes({
         @media (max-width: 640px) {
           .prose {
             font-size: 1rem;
+            overflow-wrap: break-word;
           }
 
           .prose h1 {
@@ -512,6 +516,10 @@ export default function ReleaseNotes({
           .prose th,
           .prose td {
             padding: 0.75rem 1rem;
+          }
+
+          .prose td {
+            overflow-wrap: anywhere;
           }
         }
       `}</style>

@@ -21,7 +21,7 @@ export default function RootLayout({
       <head>
         <ThemeModeScript />
       </head>
-      <body>
+      <body className="dark:bg-gray-900">
         <ThemeInit />
         <ThemeDetector>{children}</ThemeDetector>
         <Toaster

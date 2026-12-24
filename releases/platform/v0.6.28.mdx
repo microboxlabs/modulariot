@@ -1,0 +1,36 @@
+# 🔔 Release Notes v0.6.28 — ModularIoT
+
+### Fecha: 24/12/2026
+
+**Objetivo**
+
+Esta versión muestra los operadores de cada organización en la página de Síntomas y refuerza la seguridad de la plataforma.
+
+## 🚀 Evolutivos
+
+- **Operadores por organización.** En Síntomas, la tarjeta de operadores muestra a los de la organización activa: los miembros con permiso para tratar casos. Al cambiar de organización, cambia la lista. [#2892](https://github.com/microboxlabs/modulariot/issues/2892)
+- **Operadores desconectados.** Un operador aparece desconectado cuando cierra su sesión o cuando esta vence. [#2892](https://github.com/microboxlabs/modulariot/issues/2892)
+- **Conexión con token.** El backend puede usar un token para conectarse al servicio de mensajería. Si no se configura, nada cambia. [#2900](https://github.com/microboxlabs/modulariot/issues/2900)
+
+## 🔒 Seguridad
+
+- **Acceso y protección.** Se refuerzan los controles de acceso y la protección del servicio en la nube.
+- **Datos por organización.** Se refuerza la separación de los datos de cada organización en el mapa, los síntomas y los viajes.
+
+## 🔧 Mantenimiento
+
+- **Dependencias.** Se actualizan las dependencias de la app, el backend y Harness. [#2896](https://github.com/microboxlabs/modulariot/issues/2896) [#2898](https://github.com/microboxlabs/modulariot/issues/2898) [#2899](https://github.com/microboxlabs/modulariot/issues/2899)
+- **Skills del repositorio.** Se retira `find-skills`. [#2902](https://github.com/microboxlabs/modulariot/issues/2902)
+
+## 🧾 Versiones del stack
+
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.28` |
+| App | `app@v0.6.28` |
+| Docs | `docs@v0.6.28` |
+| Web | `web@v0.6.28` |
+| Modulith | `modulith@v0.5.65` |
+| Harness | `harness@v0.1.18` |
+
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

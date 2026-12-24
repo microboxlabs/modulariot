@@ -1,0 +1,177 @@
+{
+  "stack_version": "0.6.28",
+  "stack_tag": "miot-stack@v0.6.28",
+  "milestone": "MIOT-0.6.28",
+  "pull_requests": [
+    {
+      "number": 2891,
+      "title": "chore(skills): remove the find-skills agent skill",
+      "source_issues": [
+        {
+          "number": 2902,
+          "title": "chore(skills): remove the find-skills agent skill"
+        }
+      ]
+    },
+    {
+      "number": 2893,
+      "title": "feat(symptoms): list the operators of the active organization",
+      "source_issues": [
+        {
+          "number": 2892,
+          "title": "feat(symptoms): operators card lists the active organization's operators"
+        }
+      ]
+    },
+    {
+      "number": 2894,
+      "title": "chore(harness): actualizar dependencias JSON de LangGraph SDK y LangSmith",
+      "source_issues": [
+        {
+          "number": 2898,
+          "title": "chore(harness): actualizar dependencias JSON de LangGraph SDK y LangSmith"
+        }
+      ]
+    },
+    {
+      "number": 2895,
+      "title": "chore(turbo-repo): actualizar dependencias npm con alertas abiertas",
+      "source_issues": [
+        {
+          "number": 2899,
+          "title": "chore(turbo-repo): actualizar dependencias de la aplicación y los paquetes compartidos"
+        }
+      ]
+    },
+    {
+      "number": 2897,
+      "title": "chore(quarkus-srv): cliente Pulsar 5.0.2 con async-http-client 3.x",
+      "source_issues": [
+        {
+          "number": 2896,
+          "title": "chore(quarkus-srv): mantenimiento de dependencias del cliente Pulsar"
+        }
+      ]
+    },
+    {
+      "number": 2901,
+      "title": "feat(srv): authenticate Pulsar clients with a token",
+      "source_issues": [
+        {
+          "number": 2900,
+          "title": "feat(srv): authenticate Pulsar clients with a token"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    ".agents/skills/find-skills/SKILL.md",
+    ".github/workflows/ci.yaml",
+    "miot-harness/uv.lock",
+    "quarkus-srv/.env.sample",
+    "quarkus-srv/README.md",
+    "quarkus-srv/miot-cli/pom.xml",
+    "quarkus-srv/miot-cli/src/main/java/com/microboxlabs/miot/cli/PulsarCodecSubstitution.java",
+    "quarkus-srv/miot-cli/src/main/java/com/microboxlabs/miot/cli/PulsarLoggingSubstitution.java",
+    "quarkus-srv/miot-cli/src/main/resources/application.properties",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/PermissionHolders.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/iam/PermissionHoldersTest.java",
+    "quarkus-srv/miot-integrations/pom.xml",
+    "quarkus-srv/miot-integrations/src/main/java/com/microboxlabs/miot/integrations/retransmit/EnrichedPositionRetransmitConsumer.java",
+    "quarkus-srv/miot-integrations/src/main/resources/META-INF/native-image/com.microboxlabs.miot/miot-integrations/native-image.properties",
+    "quarkus-srv/miot-integrations/src/test/java/com/microboxlabs/miot/integrations/retransmit/EnrichedPositionRetransmitConsumerTest.java",
+    "quarkus-srv/miot-symptoms/docs/control-tower-api.md",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/api/MyControlTowerSessionResource.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/api/OperatorPresenceFilter.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/api/OrgControlTowerOperatorsResource.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/domain/OperatorActivity.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/domain/OperatorState.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/service/OperatorService.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/store/OperatorStore.java",
+    "quarkus-srv/miot-symptoms/src/main/java/com/microboxlabs/miot/symptoms/store/PgOperatorStore.java",
+    "quarkus-srv/miot-symptoms/src/main/resources/db/migration/symptoms/V0.12.30__operator_presence.sql",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/PulsarDependencyCompatibilityTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/access/ControlTowerPermissionsTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/api/OperatorPresenceFilterTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/api/OrgControlTowerOperatorsResourceTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/service/OperatorServiceTest.java",
+    "quarkus-srv/miot-symptoms/src/test/java/com/microboxlabs/miot/symptoms/store/PgOperatorStoreTest.java",
+    "quarkus-srv/miot-tracking/pom.xml",
+    "quarkus-srv/miot-tracking/src/main/java/com/microboxlabs/miot/tracking/consumer/PulsarAssetTrackingConsumer.java",
+    "quarkus-srv/miot-tracking/src/main/java/com/microboxlabs/miot/tracking/messaging/PulsarClients.java",
+    "quarkus-srv/miot-tracking/src/main/java/com/microboxlabs/miot/tracking/messaging/PulsarMessagePublisher.java",
+    "quarkus-srv/miot-tracking/src/test/java/com/microboxlabs/miot/tracking/messaging/PulsarClientsTest.java",
+    "quarkus-srv/pom.xml",
+    "turbo-repo/apps/app/package.json",
+    "turbo-repo/apps/app/src/app/api/user/states/route.ts",
+    "turbo-repo/apps/app/src/auth.config.ts",
+    "turbo-repo/apps/app/src/features/auth/auth-callbacks.test.ts",
+    "turbo-repo/apps/app/src/features/common/providers/alfresco-api/alfresco-api.provider.ts",
+    "turbo-repo/apps/app/src/features/common/providers/alfresco-api/alfresco-api.types.ts",
+    "turbo-repo/apps/app/src/features/common/providers/client-api.provider.ts",
+    "turbo-repo/apps/app/src/features/harness-chat/components/attachments.test.tsx",
+    "turbo-repo/apps/app/src/features/harness-chat/components/attachments.tsx",
+    "turbo-repo/apps/app/src/features/harness-chat/extensions/components/show-artifact-card.tsx",
+    "turbo-repo/apps/app/src/features/harness-chat/harness-run-agent.test.ts",
+    "turbo-repo/apps/app/src/features/harness-chat/hooks/use-evaluation.ts",
+    "turbo-repo/apps/app/src/features/symptoms/components/user-counter.test.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/components/user-counter.tsx",
+    "turbo-repo/apps/app/src/features/symptoms/control-tower/control-tower-api.ts",
+    "turbo-repo/apps/app/src/features/symptoms/control-tower/end-session.test.ts",
+    "turbo-repo/apps/app/src/features/symptoms/control-tower/end-session.ts",
+    "turbo-repo/apps/app/src/features/symptoms/control-tower/tower-operators.test.tsx",
+    "turbo-repo/apps/app/src/lang/en.json",
+    "turbo-repo/apps/app/src/lang/es.json",
+    "turbo-repo/apps/bff/package.json",
+    "turbo-repo/apps/bff/src/app.ts",
+    "turbo-repo/apps/bff/src/server.ts",
+    "turbo-repo/apps/bff/src/services/core/Config.ts",
+    "turbo-repo/package-lock.json",
+    "turbo-repo/package.json",
+    "turbo-repo/packages/miot-auth/package.json",
+    "turbo-repo/packages/miot-calendar-client/package.json",
+    "turbo-repo/packages/miot-calendar-ui/package.json",
+    "turbo-repo/packages/miot-chat/package.json",
+    "turbo-repo/packages/miot-cli/package.json",
+    "turbo-repo/packages/miot-connection-client/package.json",
+    "turbo-repo/packages/miot-dashboard-contract/package.json",
+    "turbo-repo/packages/miot-dashboard-server/package.json",
+    "turbo-repo/packages/miot-dashboard-ui/package.json",
+    "turbo-repo/packages/miot-harness-client/package.json",
+    "turbo-repo/patches/README.md",
+    "turbo-repo/patches/texture-compressor+1.0.2.patch",
+    "turbo-repo/tests/bff-build.test.mjs",
+    "turbo-repo/tests/dependency-security.test.mjs"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.28",
+      "tag": "app@v0.6.28"
+    },
+    "docs": {
+      "changed": true,
+      "changed_since": "docs@v0.6.27",
+      "version": "0.6.28",
+      "tag": "docs@v0.6.28"
+    },
+    "web": {
+      "changed": true,
+      "changed_since": "web@v0.6.27",
+      "version": "0.6.28",
+      "tag": "web@v0.6.28"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.64",
+      "version": "0.5.65",
+      "tag": "modulith@v0.5.65"
+    },
+    "harness": {
+      "changed": true,
+      "changed_since": "harness@v0.1.17",
+      "version": "0.1.18",
+      "tag": "harness@v0.1.18"
+    }
+  }
+}

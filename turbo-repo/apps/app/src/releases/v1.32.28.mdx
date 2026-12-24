@@ -1,0 +1,43 @@
+# 🔔 Release Notes v1.32.28 — ModularIoT
+
+### Fecha: 24/12/2026
+
+**Objetivo**: Esta versión incorpora la autenticación con token en las integraciones OSS de Pulsar y corrige el envío de encabezados HTTP en Coordinador para evitar conflictos con los valores predeterminados.
+
+## 🚀 Evolutivos
+
+- **📍 Conexión de Pulsar con autenticación por token**
+  - **Key point**: La credencial de Pulsar ahora permite elegir entre autenticación sin credenciales o mediante token, habilitando conexiones a brokers que requieren autenticación.
+  - **Technical detail**: Este cambio corresponde a la integración OSS del milestone `MIOT-0.6.28` y amplía el contrato de autenticación disponible para los nodos de Pulsar.
+
+## 🐛 Correcciones
+
+- **🐛 Prioridad de los encabezados HTTP proporcionados por el consumidor**
+  - **Impacto**: Los encabezados predeterminados podían enviarse junto con los encabezados proporcionados por el consumidor, duplicando valores como `Content-Type` y provocando respuestas 400 en llamadas ETA.
+  - **Solución**: Los encabezados proporcionados por el consumidor reemplazan ahora los encabezados predeterminados correspondientes en el servicio HTTP.
+
+## 📊 Beneficios
+
+- Permite conectar los nodos de Pulsar con brokers protegidos mediante token.
+- Amplía las opciones de autenticación disponibles para integraciones externas.
+- Evita duplicar encabezados HTTP en las llamadas coordinadas.
+- Reduce errores 400 en procesos dependientes de llamadas ETA.
+- Hace más predecible la resolución de encabezados entre valores predeterminados y personalizados.
+- Mantiene la compatibilidad con las configuraciones de autenticación sin credenciales existentes.
+
+## 🧾 Versiones del stack
+
+- **Stack**: `miot-stack@v0.6.28`
+- **Aplicación**: `app@v0.6.28`
+- **Documentación**: `docs@v0.6.28`
+- **Web**: `web@v0.6.28`
+- **Modulith**: `modulith@v0.5.65`
+- **Harness**: `harness@v0.1.18`
+
+Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el activo de release `stack-manifest.json`.
+
+## 📌 Conclusión
+
+Esta release consolida una mejora de autenticación en las integraciones OSS y un ajuste correctivo específico en el manejo de encabezados HTTP. Los cambios mantienen una integración más consistente con brokers protegidos y servicios que requieren valores de encabezado definidos de forma precisa.
+
+El alcance del componente queda alineado con la versión `0.6.28` del stack y permite distinguir con claridad los artefactos desplegados y las integraciones OSS incorporadas en el release.

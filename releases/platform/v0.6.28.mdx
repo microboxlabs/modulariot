@@ -10,21 +10,17 @@ Esta versión muestra los operadores de cada organización en la página de Sín
 
 - **Operadores por organización.** En Síntomas, la tarjeta de operadores muestra a los de la organización activa: los miembros con permiso para tratar casos. Al cambiar de organización, cambia la lista. [#2892](https://github.com/microboxlabs/modulariot/issues/2892)
 - **Operadores desconectados.** Un operador aparece desconectado cuando cierra su sesión o cuando esta vence. [#2892](https://github.com/microboxlabs/modulariot/issues/2892)
-- **Token para Pulsar.** El backend se conecta a Pulsar con un token si el servidor lo exige. El token se define en `PULSAR_CLIENT_AUTH_PARAMS`; sin esa variable, nada cambia. [#2900](https://github.com/microboxlabs/modulariot/issues/2900)
+- **Conexión con token.** El backend puede usar un token para conectarse al servicio de mensajería. Si no se configura, nada cambia. [#2900](https://github.com/microboxlabs/modulariot/issues/2900)
 
 ## 🔒 Seguridad
 
-Estos cambios aplican al servicio en la nube de ModularIoT.
-
-- **Firewall de aplicaciones web.** Revisa cada solicitud con las reglas OWASP, bloquea los ataques conocidos y limita las solicitudes por dirección IP.
-- **Servicios internos.** La mensajería, la base de datos y la administración del gateway solo aceptan conexiones de los servicios autorizados. En la mensajería, cada servicio usa su propio token.
-- **Datos por organización.** Las consultas del mapa, los síntomas y los viajes entregan a cada credencial solo los datos de su organización.
-- **Editor de integraciones.** Exige inicio de sesión y solo entran las cuentas autorizadas.
+- **Acceso y protección.** Se refuerzan los controles de acceso y la protección del servicio en la nube.
+- **Datos por organización.** Se refuerza la separación de los datos de cada organización en el mapa, los síntomas y los viajes.
 
 ## 🔧 Mantenimiento
 
-- **Dependencias.** Se actualizan las dependencias con avisos de seguridad de la app, el backend y Harness. [#2896](https://github.com/microboxlabs/modulariot/issues/2896) [#2898](https://github.com/microboxlabs/modulariot/issues/2898) [#2899](https://github.com/microboxlabs/modulariot/issues/2899)
-- **Skills del repositorio.** Se retira `find-skills`, que instalaba skills de un catálogo público. [#2902](https://github.com/microboxlabs/modulariot/issues/2902)
+- **Dependencias.** Se actualizan las dependencias de la app, el backend y Harness. [#2896](https://github.com/microboxlabs/modulariot/issues/2896) [#2898](https://github.com/microboxlabs/modulariot/issues/2898) [#2899](https://github.com/microboxlabs/modulariot/issues/2899)
+- **Skills del repositorio.** Se retira `find-skills`. [#2902](https://github.com/microboxlabs/modulariot/issues/2902)
 
 ## 🧾 Versiones del stack
 

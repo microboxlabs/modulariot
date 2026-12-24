@@ -51,6 +51,9 @@ const nextConfig = {
 
 const mdxConfig = withMDX({
   extension: /\.mdx?$/,
+  options: {
+    remarkPlugins: ["remark-gfm"],
+  },
 });
 
 export default withFlowbiteReact(mdxConfig(nextConfig));

@@ -23,7 +23,7 @@ export default async function Page({
         logoAlt={t("common.organizationLogoAlt")}
         homeUrl={branding?.homeUrl}
       />
-      <div className="flex w-1/3 min-w-[400px] flex-col gap-4 pb-5 px-5 text-gray-900 dark:text-gray-100">
+      <div className="flex w-1/3 min-w-[min(400px,100%)] flex-col gap-4 pb-5 px-5 text-gray-900 dark:text-gray-100">
         <ReleaseNotes version={version} audience={getReleaseNotesAudience()} />
         <div className="border-t border-gray-200 dark:border-gray-800 mt-5 pt-2 flex flex-col gap-2 w-full justify-center items-center">
           <h2 className="text-lg text-gray-700 dark:text-gray-300">

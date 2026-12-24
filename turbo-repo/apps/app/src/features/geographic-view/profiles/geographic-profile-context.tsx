@@ -16,7 +16,17 @@ import {
   type GeographicProfileId,
 } from "./geographic-profiles";
 
-export type GeographicMapViewId = "places";
+export type GeographicMapViewId = "places" | "historic";
+
+/** Lo que pide la vista Histórico: una patente y un rango (ISO). */
+export type HistoricQuery = { placa: string; desde: string; hasta: string };
+
+const HISTORICO_VACIO: HistoricQuery = { placa: "", desde: "", hasta: "" };
+
+/** Con patente y rango puestos, el mapa sigue a ese vehículo y nada más. */
+export function historicoListo(q: HistoricQuery): boolean {
+  return Boolean(q.placa.trim() && q.desde && q.hasta);
+}
 
 type GeographicProfileContextValue = {
   profileId: GeographicProfileId;
@@ -24,6 +34,9 @@ type GeographicProfileContextValue = {
   activeView: GeographicMapViewId | null;
   setActiveView: (id: GeographicMapViewId | null) => void;
   can: (capability: GeographicCapability) => boolean;
+  /** lo que piden los filtros de la página (patente y rango) */
+  historico: HistoricQuery;
+  setHistorico: (cambio: Partial<HistoricQuery>) => void;
 };
 
 const GeographicProfileContext =
@@ -37,6 +50,8 @@ export function GeographicProfileProvider({
   );
   const [activeViewActual, setActiveViewActual] =
     useState<GeographicMapViewId | null>(null);
+  const [historico, setHistoricoActual] =
+    useState<HistoricQuery>(HISTORICO_VACIO);
   // Lugares se abre con o sin el permiso "Editor de lugares": sin él es de
   // solo lectura (lo decide el editor, no el perfil)
   const tiene = profileHasCapability;
@@ -61,6 +76,12 @@ export function GeographicProfileProvider({
     [profileIdActual, tiene]
   );
 
+  const setHistorico = useCallback(
+    (cambio: Partial<HistoricQuery>) =>
+      setHistoricoActual((prev) => ({ ...prev, ...cambio })),
+    []
+  );
+
   const can = useCallback(
     (capability: GeographicCapability) => tiene(profileIdActual, capability),
     [profileIdActual, tiene]
@@ -73,8 +94,18 @@ export function GeographicProfileProvider({
       activeView: activeViewActual,
       setActiveView,
       can,
+      historico,
+      setHistorico,
     }),
-    [profileIdActual, setProfileId, activeViewActual, setActiveView, can]
+    [
+      profileIdActual,
+      setProfileId,
+      activeViewActual,
+      setActiveView,
+      can,
+      historico,
+      setHistorico,
+    ]
   );
 
   return (

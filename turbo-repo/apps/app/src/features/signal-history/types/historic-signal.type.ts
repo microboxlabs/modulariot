@@ -12,6 +12,10 @@ export type HistoricSignal = {
   longitude: number;
   signal_description?: string | null;
   signal_detail?: "app" | "gps" | "unknown" | null;
+  /** cuándo llegó a la plataforma (la hora del gateway); null si no se sabe */
+  received_at?: string | null;
+  /** segundos entre la hora GPS y su llegada; null si no se sabe */
+  delay_s?: number | null;
 };
 
 export type HistoricTrip = {

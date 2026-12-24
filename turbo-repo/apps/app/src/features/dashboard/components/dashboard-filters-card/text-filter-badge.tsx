@@ -6,6 +6,8 @@ import type { DashboardFilterParam } from "../../types/dashboard.types";
 import { useOutsideClick } from "./use-outside-click";
 import { FilterBadgeShell } from "./filter-badge-shell";
 import { tr } from "@/features/i18n/tr.service";
+import { PanelAviso } from "./panel-aviso";
+import type { AvisoFiltro } from "@/features/layout/components/secured-navbar/searchbar/abrir-filtro";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 
 interface TextFilterBadgeProps {
@@ -14,9 +16,13 @@ interface TextFilterBadgeProps {
   onApply: (v: string) => void;
   onClear: () => void;
   dictionary: I18nRecord;
+  /** Cambia para abrir el filtro desde fuera; undefined lo cierra. */
+  abrirSenal?: number;
+  /** Aviso al pie del panel (qué hacer aquí). */
+  aviso?: AvisoFiltro;
 }
 
-export function TextFilterBadge({ filter, value, onApply, onClear, dictionary }: Readonly<TextFilterBadgeProps>) {
+export function TextFilterBadge({ filter, value, onApply, onClear, dictionary, abrirSenal, aviso }: Readonly<TextFilterBadgeProps>) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [chips, setChips] = useState<string[]>(() =>
@@ -34,6 +40,13 @@ export function TextFilterBadge({ filter, value, onApply, onClear, dictionary }:
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
+
+  // abrir desde fuera = clic en el propio badge, así el panel se ubica bajo él
+  useEffect(() => {
+    if (abrirSenal === undefined) setOpen(false);
+    else if (!open) containerRef.current?.querySelector("button")?.click();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirSenal]);
 
   useOutsideClick(containerRef, () => setOpen(false), open, panelRef);
 
@@ -115,6 +128,7 @@ export function TextFilterBadge({ filter, value, onApply, onClear, dictionary }:
       <p className="mt-1.5 text-[10px] text-gray-400 dark:text-gray-500">
         {tr("dashboard.settings.textFilterHint", dictionary)}
       </p>
+      {aviso && <PanelAviso aviso={aviso} />}
     </FilterBadgeShell>
   );
 }

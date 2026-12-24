@@ -24,7 +24,8 @@ const recentRangeSchema = z.array(
   })
 );
 
-interface QuickRangeDef {
+/** A quick range: its label key (under dashboard.filterBar) and its value. */
+export interface QuickRangeDef {
   labelKey: string;
   getValue: () => { from: dayjs.Dayjs; to: dayjs.Dayjs };
 }
@@ -37,10 +38,18 @@ interface TimeRangePickerProps {
   format?: string;
   className?: string;
   mode?: "date" | "datetime";
-  ranges?: "date" | "time";
+  /** The quick ranges offered: a built-in set, or the host's own. */
+  ranges?: "date" | "time" | QuickRangeDef[];
+  /**
+   * The longest range allowed, in days (exact, not whole days): longer quick
+   * and recent ranges are hidden, and Apply stays off for a longer custom one.
+   */
+  maxRangeDays?: number;
   size?: "sm" | "md";
   fullWidth?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Franja al pie del panel, a todo el ancho. */
+  footer?: ReactNode;
   /**
    * The host's own button face, in place of the calendar icon: what it
    * shows, its classes, and its accessible name.
@@ -159,7 +168,9 @@ export default function TimeRangePicker({
   size = "md",
   fullWidth = false,
   onOpenChange,
+  footer,
   trigger,
+  maxRangeDays,
 }: Readonly<TimeRangePickerProps>) {
   const t = (key: string) => tr(`${T_PREFIX}.${key}`, dictionary);
   const storageKey = `${RECENT_RANGES_KEY}:${mode}`;
@@ -197,11 +208,24 @@ export default function TimeRangePicker({
     }
   }, [storageKey]);
 
-  const quickRangeDefs = ranges === "date" ? DATE_QUICK_RANGES : TIME_QUICK_RANGES;
+  let quickRangeDefs = TIME_QUICK_RANGES;
+  if (ranges === "date") quickRangeDefs = DATE_QUICK_RANGES;
+  else if (Array.isArray(ranges)) quickRangeDefs = ranges;
+
+  /** Whether from → to fits in maxRangeDays (always, without one). */
+  const fitsMax = (from: dayjs.Dayjs, to: dayjs.Dayjs): boolean =>
+    maxRangeDays === undefined ||
+    to.diff(from, "millisecond") <= maxRangeDays * 24 * 60 * 60 * 1000;
 
   const resolvedRanges = useMemo(
-    () => quickRangeDefs.map((r) => ({ ...r, label: t(r.labelKey) })),
-    [quickRangeDefs, dictionary]
+    () =>
+      quickRangeDefs
+        .filter((r) => {
+          const v = r.getValue();
+          return fitsMax(v.from, v.to);
+        })
+        .map((r) => ({ ...r, label: t(r.labelKey) })),
+    [quickRangeDefs, dictionary, maxRangeDays]
   );
 
   const filteredQuickRanges = useMemo(() => {
@@ -234,13 +258,22 @@ export default function TimeRangePicker({
     toDate !== "" &&
     (mode === "date"
       ? dayPart(fromDate) <= dayPart(toDate)
-      : fromDate <= toDate);
+      : fromDate <= toDate) &&
+    fitsMax(
+      dayjs(withDayBoundOf(fromDate, "from")),
+      dayjs(withDayBoundOf(toDate, "to"))
+    );
 
   /** Date mode emits `YYYY-MM-DD 00:00:00` / `YYYY-MM-DD 23:59:59` so the range covers the whole day. */
-  const withDayBound = (dateStr: string, edge: "from" | "to"): string => {
+  function withDayBoundOf(dateStr: string, edge: "from" | "to"): string {
     if (mode !== "date" || !dateStr) return dateStr;
     return `${dayPart(dateStr)} ${edge === "from" ? DAY_START : DAY_END}`;
-  };
+  }
+  const withDayBound = withDayBoundOf;
+
+  const shownRecentRanges = recentRanges.filter((r) =>
+    fitsMax(dayjs(withDayBound(r.from, "from")), dayjs(withDayBound(r.to, "to")))
+  );
 
   const emitRange = (from: string, to: string) => {
     onDateChange(withDayBound(from, "from"), withDayBound(to, "to"));
@@ -379,7 +412,7 @@ export default function TimeRangePicker({
           <dialog
             ref={panelRef}
             open
-            className="z-[9999] flex rounded-lg border border-gray-200 bg-white text-gray-700 shadow-2xl dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+            className="z-[9999] flex flex-wrap rounded-lg border border-gray-200 bg-white text-gray-700 shadow-2xl dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             style={{
               position: "fixed",
               top: position.top,
@@ -432,15 +465,23 @@ export default function TimeRangePicker({
                 >
                   {t("applyRange")}
                 </button>
+                {maxRangeDays !== undefined && (
+                  <span
+                    data-max-range
+                    className="self-center text-xs text-gray-500 dark:text-gray-400"
+                  >
+                    {t("maxRange").replace("{days}", String(maxRangeDays))}
+                  </span>
+                )}
               </div>
 
-              {recentRanges.length > 0 && (
+              {shownRecentRanges.length > 0 && (
                 <div>
                   <h4 className="mb-2 text-xs text-gray-600 dark:text-gray-400">
                     {t("recentRanges")}
                   </h4>
                   <div className="max-h-32 space-y-1 overflow-y-auto">
-                    {recentRanges.map((range) => (
+                    {shownRecentRanges.map((range) => (
                       <button
                         type="button"
                         key={`${range.from}-${range.to}`}
@@ -492,6 +533,11 @@ export default function TimeRangePicker({
                 ))}
               </div>
             </div>
+            {footer && (
+              <div className="basis-full px-3 pb-2">
+                {footer}
+              </div>
+            )}
           </dialog>,
           document.body
         )}

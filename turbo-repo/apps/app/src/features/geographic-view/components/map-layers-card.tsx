@@ -81,17 +81,18 @@ export function useCapasMapa(): [
 }
 
 /**
- * Lo que tiene sentido apagar en cada vista: la general no dibuja
- * trayectos; Lugares los dibuja y deja los vehículos a la vista. Sin permiso para ver Lugares no hay
- * geocercas que apagar.
+ * Lo que tiene sentido apagar en cada vista: la general no dibuja trayectos
+ * y Lugares no muestra vehículos. Sin permiso para ver Lugares no hay
+ * geocercas que apagar. En Histórico el vehículo seguido siempre se ve.
  */
 export function capasDeVista(
   vista: GeographicMapViewId | null,
   verLugares = true
 ): CapaMapa[] {
   if (!verLugares) return ["vehiculos"];
+  if (vista === "historic") return ["geocercas"];
   return vista === "places"
-    ? ["vehiculos", "geocercas", "trayectos"]
+    ? ["geocercas", "trayectos"]
     : ["vehiculos", "geocercas"];
 }
 

@@ -66,6 +66,17 @@ function moveFocus(menu: HTMLElement | null, step: 1 | -1): void {
   buttons[next]?.focus();
 }
 
+/**
+ * A menu row's look: full width, icon then label, gray hover. Exported so
+ * action lists outside a ContextMenu (a map card's actions) read the same.
+ */
+export const CONTEXT_MENU_ITEM_CLASS = twMerge(
+  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm",
+  "text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none",
+  "dark:text-gray-200 dark:hover:bg-gray-600 dark:focus:bg-gray-600",
+  "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+);
+
 function MenuButton({
   item,
   onClose,
@@ -86,10 +97,7 @@ function MenuButton({
         disabled={item.disabled}
         onClick={select}
         className={twMerge(
-          "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm",
-          "text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none",
-          "dark:text-gray-200 dark:hover:bg-gray-600 dark:focus:bg-gray-600",
-          "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
+          CONTEXT_MENU_ITEM_CLASS,
           item.danger && "text-red-600 dark:text-red-400"
         )}
       >

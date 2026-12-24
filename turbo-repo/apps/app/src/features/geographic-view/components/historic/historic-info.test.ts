@@ -30,4 +30,13 @@ describe("infoEn", () => {
     expect(info.velocidad).toBeNull();
     expect(info.sintoma).toBeNull();
   });
+
+  it("gives the delay when the last pulse arrived late", () => {
+    const tarde = [
+      { speed: 50, delay_s: 900 },
+      { speed: 60, delay_s: 5 },
+    ] as HistoricSignal[];
+    expect(infoEn(10_000, tarde, [0, 60_000], [], []).retrasoSeg).toBe(900);
+    expect(infoEn(70_000, tarde, [0, 60_000], [], []).retrasoSeg).toBeNull();
+  });
 });

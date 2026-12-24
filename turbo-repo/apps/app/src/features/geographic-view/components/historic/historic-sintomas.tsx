@@ -6,7 +6,8 @@ import { useMemo } from "react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { trDynamic } from "@/features/i18n/tr.service";
 import { useSymptomDefinitions } from "@/features/symptoms/maintainer/maintainer-api";
-import SymptomIcon from "@/features/symptoms/components/symtom-icon";
+import Image from "next/image";
+import { getSymptom } from "@/features/symptoms/components/table-item.type";
 import { pin_conditions } from "../../types/pin_conditions";
 
 /** El tipo de ícono de cada síntoma, por su clave y por su nombre. */
@@ -22,7 +23,7 @@ export function useIconosSintomas(): (nombre: string) => string {
     }
     return m;
   }, [data]);
-  // sin ícono configurado, SymptomIcon busca el del nombre del síntoma
+  // sin ícono configurado, getSymptom busca el del nombre del síntoma
   return (nombre) => iconos.get(nombre.trim().toLowerCase()) ?? nombre;
 }
 
@@ -44,23 +45,28 @@ export function iconoCondicion(nivel: number): string {
   return condicion(nivel)?.icon ?? pin_conditions["0"].icon;
 }
 
-/** El ícono del síntoma, chico, en su círculo (como en Ajustes). */
+/**
+ * El ícono del síntoma entero, sin círculo (no se recorta). En tema oscuro se
+ * invierte: los íconos son grises oscuros y desaparecían sobre el fondo; el
+ * giro de tono devuelve a los de color (el rojo de la velocidad) su tono.
+ */
 export function IconoSintoma({
   tipo,
   nombre,
-  dict,
-  size = "h-5 w-5",
+  className = "h-6 w-6",
 }: Readonly<{
   tipo: string;
   nombre: string;
-  dict: I18nRecord;
-  size?: string;
+  className?: string;
 }>) {
   return (
-    <span
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-200 ${size}`}
-    >
-      <SymptomIcon type={tipo} dict={dict} size={size} fixed_label={nombre} />
-    </span>
+    <Image
+      src={getSymptom(tipo).icon}
+      alt={nombre}
+      title={nombre}
+      width={32}
+      height={32}
+      className={`${className} shrink-0 object-contain dark:hue-rotate-180 dark:invert`}
+    />
   );
 }

@@ -1,7 +1,8 @@
 // La reproducción de Histórico: dónde estaba el vehículo en un instante
 // (interpolado entre los dos pulsos que lo rodean, para que se mueva suave),
 // y dónde no hubo señal.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isLate } from "../../utils/frame-delays";
 import type { HistoricSignal } from "@/features/signal-history/types/historic-signal.type";
 
 /**
@@ -37,15 +38,28 @@ export function partirEnHuecos(
   pulsos: HistoricSignal[],
   tiempos: number[],
   umbralMs: number = HUECO_MS_POR_DEFECTO
-): { tramos: [number, number][][]; huecos: Hueco[] } {
+): {
+  tramos: [number, number][][];
+  /** por cada punto de cada tramo: si ese pulso llegó tarde (isLate) */
+  tardios: boolean[][];
+  /** por cada punto de cada tramo: su instante (ms) */
+  instantes: number[][];
+  huecos: Hueco[];
+} {
   const tramos: [number, number][][] = [];
+  const tardios: boolean[][] = [];
+  const instantes: number[][] = [];
   const huecos: Hueco[] = [];
+  let ts: number[] = [];
   let actual: [number, number][] = [];
+  let tarde: boolean[] = [];
   pulsos.forEach((p, i) => {
     const punto: [number, number] = [p.longitude, p.latitude];
     const previo = pulsos[i - 1];
     if (previo && esHueco(tiempos[i - 1], tiempos[i], umbralMs)) {
       tramos.push(actual);
+      tardios.push(tarde);
+      instantes.push(ts);
       const desde: [number, number] = [previo.longitude, previo.latitude];
       huecos.push({
         desde,
@@ -56,11 +70,24 @@ export function partirEnHuecos(
         hastaMs: tiempos[i],
       });
       actual = [];
+      tarde = [];
+      ts = [];
     }
     actual.push(punto);
+    tarde.push(isLate(p));
+    ts.push(tiempos[i]);
   });
   tramos.push(actual);
-  return { tramos: tramos.filter((t) => t.length > 1), huecos };
+  tardios.push(tarde);
+  instantes.push(ts);
+  // los de un solo punto no dibujan línea
+  const conLinea = tramos.map((t) => t.length > 1);
+  return {
+    tramos: tramos.filter((_, k) => conLinea[k]),
+    tardios: tardios.filter((_, k) => conLinea[k]),
+    instantes: instantes.filter((_, k) => conLinea[k]),
+    huecos,
+  };
 }
 
 /** "23 min" o "2 h 05 min". */
@@ -205,19 +232,24 @@ export function useReproduccion(desde: number, hasta: number) {
 
   const pausar = useCallback(() => setReproduciendo(false), []);
 
-  const alternar = () => {
+  const alternar = useCallback(() => {
     // desde el final, play vuelve a empezar
     if (!reproduciendo && tRef.current >= hasta) setT(desde);
     setReproduciendo((r) => !r);
-  };
+  }, [reproduciendo, hasta, desde]);
 
-  return {
-    t,
-    setT,
-    reproduciendo,
-    alternar,
-    pausar,
-    velocidad,
-    setVelocidad,
-  };
+  // el mismo objeto mientras nada cambie: la línea de tiempo (memo) no se
+  // redibuja por renders del mapa (zoom, hover)
+  return useMemo(
+    () => ({
+      t,
+      setT,
+      reproduciendo,
+      alternar,
+      pausar,
+      velocidad,
+      setVelocidad,
+    }),
+    [t, reproduciendo, alternar, pausar, velocidad]
+  );
 }

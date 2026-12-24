@@ -19,7 +19,11 @@ export type Agrupado<P extends Agrupable> = P & {
 };
 
 const RADIO_PX = 40;
-const ZOOM_MAX = 16;
+// el agrupado es por distancia en pantalla (RADIO_PX) en todos los zoom del
+// mapa (hasta 22). Con un tope más bajo, al acercar más allá los casos del
+// mismo punto dejaban de ser grupo y quedaban apilados: se veía uno y el
+// resto "desaparecía"
+const ZOOM_MAX = 24;
 
 export function agruparCasos<P extends Agrupable>(
   puntos: P[],

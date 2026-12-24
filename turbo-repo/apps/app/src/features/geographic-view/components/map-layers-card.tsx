@@ -92,7 +92,7 @@ export function capasDeVista(
   if (!verLugares) return ["vehiculos"];
   if (vista === "historic") return ["geocercas"];
   return vista === "places"
-    ? ["vehiculos", "geocercas", "trayectos"]
+    ? ["geocercas", "trayectos"]
     : ["vehiculos", "geocercas"];
 }
 

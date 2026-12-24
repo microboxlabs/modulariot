@@ -48,6 +48,8 @@ interface TimeRangePickerProps {
   size?: "sm" | "md";
   fullWidth?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Franja al pie del panel, a todo el ancho. */
+  footer?: ReactNode;
   /**
    * The host's own button face, in place of the calendar icon: what it
    * shows, its classes, and its accessible name.
@@ -166,6 +168,7 @@ export default function TimeRangePicker({
   size = "md",
   fullWidth = false,
   onOpenChange,
+  footer,
   trigger,
   maxRangeDays,
 }: Readonly<TimeRangePickerProps>) {
@@ -409,7 +412,7 @@ export default function TimeRangePicker({
           <dialog
             ref={panelRef}
             open
-            className="z-[9999] flex rounded-lg border border-gray-200 bg-white text-gray-700 shadow-2xl dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+            className="z-[9999] flex flex-wrap rounded-lg border border-gray-200 bg-white text-gray-700 shadow-2xl dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             style={{
               position: "fixed",
               top: position.top,
@@ -530,6 +533,11 @@ export default function TimeRangePicker({
                 ))}
               </div>
             </div>
+            {footer && (
+              <div className="basis-full px-3 pb-2">
+                {footer}
+              </div>
+            )}
           </dialog>,
           document.body
         )}

@@ -15,6 +15,7 @@ import {
   useIconosSintomas,
 } from "./historic-sintomas";
 import { duracionHueco, pulsoAnterior, type Hueco } from "./historic-playback";
+import { frameDelay, isLate } from "../../utils/frame-delays";
 
 /** Lo que había en un instante. */
 export type InfoInstante = {
@@ -25,6 +26,8 @@ export type InfoInstante = {
   hueco: Hueco | null;
   /** el síntoma de mayor nivel abierto en ese momento */
   sintoma: SegmentoNivel | null;
+  /** si el último pulso llegó tarde, cuántos segundos; si no, null */
+  retrasoSeg: number | null;
 };
 
 export function infoEn(
@@ -41,19 +44,24 @@ export function infoEn(
       ? null
       : Number(pulsos[i]?.speed) || 0;
   const sintoma = segmentos.find((s) => s.desde <= t && t < s.hasta) ?? null;
-  return { t, velocidad, hueco, sintoma };
+  const pulso = velocidad === null ? undefined : pulsos[i];
+  const retrasoSeg = pulso && isLate(pulso) ? frameDelay(pulso) : null;
+  return { t, velocidad, hueco, sintoma, retrasoSeg };
 }
 
 const ETIQUETA = "text-[10px] uppercase tracking-wide text-gray-400";
 
-/** Una columna fija: su rótulo no cambia, solo el valor; no crece. */
+/**
+ * Una columna: su rótulo no cambia, solo el valor. Tiene un ancho mínimo
+ * (la tarjeta no salta al cambiar el valor) y crece con el espacio que sobra.
+ */
 function Campo({
   etiqueta,
   ancho,
   children,
 }: Readonly<{ etiqueta: string; ancho: string; children: React.ReactNode }>) {
   return (
-    <div className={`flex min-w-0 shrink-0 flex-col ${ancho}`}>
+    <div className={`flex min-w-0 flex-col ${ancho}`}>
       <span className={ETIQUETA}>{etiqueta}</span>
       <span className="flex h-5 min-w-0 items-center gap-1.5 truncate">
         {children}
@@ -73,7 +81,7 @@ export default function HistoricInfo({
   bajoCursor: boolean;
 }>) {
   const iconoDe = useIconosSintomas();
-  const { t, velocidad, hueco, sintoma } = info;
+  const { t, velocidad, hueco, sintoma, retrasoSeg } = info;
   let estado: React.ReactNode;
   if (hueco)
     estado = (
@@ -87,10 +95,21 @@ export default function HistoricInfo({
     );
   else if (velocidad === null) estado = "—";
   else
-    estado =
-      velocidad > 0
-        ? tr("geographic_view.historic.moving", dict)
-        : tr("geographic_view.historic.stopped", dict);
+    estado = (
+      <span className="truncate">
+        {velocidad > 0
+          ? tr("geographic_view.historic.moving", dict)
+          : tr("geographic_view.historic.stopped", dict)}
+        {/* el pulso llegó tarde: en el mapa, ese tramo va en gris */}
+        {retrasoSeg !== null && (
+          <span className="text-gray-500 dark:text-gray-400">
+            {" · "}
+            {tr("geographic_view.historic.late_by", dict)}{" "}
+            {duracionHueco(Math.round(retrasoSeg / 60))}
+          </span>
+        )}
+      </span>
+    );
 
   const primero = sintoma?.nombres[0];
   return (
@@ -101,7 +120,7 @@ export default function HistoricInfo({
       className="flex min-w-0 flex-1 items-center gap-4 overflow-hidden rounded-lg border border-gray-200 px-3 py-1 dark:border-gray-700"
     >
       <Campo
-        ancho="w-36"
+        ancho="min-w-36 flex-1"
         etiqueta={
           bajoCursor
             ? tr("geographic_view.historic.at_cursor", dict)
@@ -112,16 +131,22 @@ export default function HistoricInfo({
           <FormattedDate date={new Date(t).toISOString()} format="datetime" />
         </span>
       </Campo>
-      <Campo ancho="w-20" etiqueta={tr("geographic_view.speed", dict)}>
+      <Campo
+        ancho="min-w-20 flex-1"
+        etiqueta={tr("geographic_view.speed", dict)}
+      >
         <span className="tabular-nums">
           {velocidad === null ? "—" : `${velocidad} km/h`}
         </span>
       </Campo>
-      <Campo ancho="w-40" etiqueta={tr("geographic_view.historic.state", dict)}>
+      <Campo
+        ancho="min-w-40 flex-[1.5]"
+        etiqueta={tr("geographic_view.historic.state", dict)}
+      >
         {estado}
       </Campo>
       <Campo
-        ancho="w-36"
+        ancho="min-w-36 flex-1"
         etiqueta={tr("geographic_view.historic.condition", dict)}
       >
         {/* la condición en texto, sin ícono */}
@@ -130,7 +155,7 @@ export default function HistoricInfo({
         </span>
       </Campo>
       <Campo
-        ancho="w-56"
+        ancho="min-w-56 flex-[2]"
         etiqueta={tr("geographic_view.historic.symptoms", dict)}
       >
         {primero ? (
@@ -139,7 +164,7 @@ export default function HistoricInfo({
             <IconoSintoma
               tipo={iconoDe(primero)}
               nombre={nombreSintoma(primero, dict)}
-              dict={dict}
+              className="h-5 w-5"
             />
             <span className="truncate">
               {sintoma.nombres.map((n) => nombreSintoma(n, dict)).join(" · ")}

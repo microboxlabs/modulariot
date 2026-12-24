@@ -3,13 +3,20 @@ import { describe, expect, it, vi } from "vitest";
 import es from "@/lang/es.json";
 import { SectionFilterBar } from "./section-filter-bar-controller";
 
-const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
+const nav = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  path: "/es/symptoms",
+  soloCliente: undefined as boolean | undefined,
+}));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/es/symptoms",
+  usePathname: () => nav.path,
   useSearchParams: () => nav.params,
 }));
 vi.mock("./searchbar/parametrized-filter-bar", () => ({
-  default: () => <p>filter bar</p>,
+  default: (props: { soloCliente?: boolean }) => {
+    nav.soloCliente = props.soloCliente;
+    return <p>filter bar</p>;
+  },
 }));
 
 describe("SectionFilterBar on the symptoms page", () => {
@@ -26,4 +33,23 @@ describe("SectionFilterBar on the symptoms page", () => {
     const { queryByText } = render(<SectionFilterBar dict={es} />);
     expect(queryByText("filter bar")).not.toBeNull();
   });
+});
+
+describe("SectionFilterBar and the server round trip", () => {
+  it("writes the map's filters only in the browser", () => {
+    nav.path = "/es/geographic-view";
+    nav.soloCliente = undefined;
+    render(<SectionFilterBar dict={es} />);
+    expect(nav.soloCliente).toBe(true);
+  });
+
+  it.each(["/es/symptoms", "/es/shipping"])(
+    "leaves %s going through the router as before",
+    (path) => {
+      nav.path = path;
+      nav.soloCliente = undefined;
+      render(<SectionFilterBar dict={es} />);
+      expect(nav.soloCliente).toBe(false);
+    }
+  );
 });

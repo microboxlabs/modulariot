@@ -21,8 +21,20 @@ describe("agruparCasos", () => {
   });
 
   it("al acercar se separan", () => {
-    const r = agruparCasos([p("a", -71.2, 1), p("b", -71.2001, 3)], 17);
+    const r = agruparCasos([p("a", -71.2, 1), p("b", -71.201, 3)], 17);
     expect(r.map((g) => g.cantidad)).toEqual([1, 1]);
+  });
+
+  it("los del mismo punto siguen agrupados en el zoom máximo del mapa", () => {
+    const r = agruparCasos([p("a", -71.2, 1), p("b", -71.2, 3)], 22);
+    expect(r.map((g) => g.cantidad)).toEqual([2]);
+  });
+
+  it("agrupa por distancia en pantalla también pasado el zoom 16", () => {
+    // ~10 m: ~20 px en zoom 17 (juntos), ~80 px en zoom 19 (separados)
+    const casos = [p("a", -71.2, 1), p("b", -71.2001, 3)];
+    expect(agruparCasos(casos, 17).map((g) => g.cantidad)).toEqual([2]);
+    expect(agruparCasos(casos, 19).map((g) => g.cantidad)).toEqual([1, 1]);
   });
 
   it("ordena de menor a mayor nivel: el peor se dibuja encima", () => {

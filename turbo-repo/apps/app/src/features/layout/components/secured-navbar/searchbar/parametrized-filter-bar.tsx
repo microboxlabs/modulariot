@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { escucharAbrirFiltro, type AvisoFiltro } from "./abrir-filtro";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { DashboardFilterParam } from "@/features/dashboard/types/dashboard.types";
 import { TextFilterBadge } from "@/features/dashboard/components/dashboard-filters-card/text-filter-badge";
@@ -10,6 +11,7 @@ import { getCategories } from "./parametrized-searchbar";
 import { useSymptomNames, toSymptomOptions } from "@/features/symptoms/hooks/use-symptom-names";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { NavParam } from "./navegation_params";
+import { reemplazarQuery } from "@/features/layout/services/client-url";
 import { FILTER_ANY } from "@/features/layout/services/kanban-default-filters";
 import {
   OPERATOR_PARAM,
@@ -51,12 +53,19 @@ interface ParametrizedFilterBarProps {
   readonly dict: I18nRecord;
   readonly navegation_params: NavParam[];
   readonly className?: string;
+  /**
+   * Los cambios se escriben solo en el navegador (history.replaceState), sin
+   * pedir la página al servidor. Para páginas que no leen estos filtros en el
+   * servidor (el mapa).
+   */
+  readonly soloCliente?: boolean;
 }
 
 export default function ParametrizedFilterBar({
   dict,
   navegation_params,
   className,
+  soloCliente = false,
 }: ParametrizedFilterBarProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -64,11 +73,34 @@ export default function ParametrizedFilterBar({
 
   const push = useCallback(
     (params: URLSearchParams) => {
+      if (soloCliente) {
+        reemplazarQuery(params);
+        return;
+      }
       const qs = params.toString();
       router.push(qs ? `${pathname}?${qs}` : pathname);
     },
-    [router, pathname]
+    [router, pathname, soloCliente]
   );
+
+  // Un filtro que alguien pidió abrir (ver abrir-filtro.ts); `n` cambia en
+  // cada pedido para reabrir aunque sea el mismo.
+  const [pedido, setPedido] = useState<{
+    key: string;
+    aviso?: AvisoFiltro;
+    n: number;
+  } | null>(null);
+  useEffect(
+    () =>
+      escucharAbrirFiltro((nuevo) =>
+        setPedido((p) => (nuevo ? { ...nuevo, n: (p?.n ?? 0) + 1 } : null))
+      ),
+    []
+  );
+  const abrirSenal = (key: string) =>
+    pedido?.key === key ? pedido.n : undefined;
+  const avisoDe = (key: string) =>
+    pedido?.key === key ? pedido.aviso : undefined;
 
   const symptomNames = useSymptomNames();
   // In effect even when the URL does not carry it: the stored choice.
@@ -167,6 +199,8 @@ export default function ParametrizedFilterBar({
               filter={f}
               value={searchParams.get(f.key) ?? undefined}
               onApply={(v) => applyText(f.key, v)}
+              abrirSenal={abrirSenal(f.key)}
+              aviso={avisoDe(f.key)}
               onClear={() => clearFilter(f.key, f.type)}
               dictionary={dict}
             />
@@ -203,6 +237,8 @@ export default function ParametrizedFilterBar({
               from={searchParams.get(`${f.key}_from`) ?? undefined}
               to={searchParams.get(`${f.key}_to`) ?? undefined}
               onChange={(from, to) => applyDate(f.key, from, to)}
+              abrirSenal={abrirSenal(f.key)}
+              aviso={avisoDe(f.key)}
               onClear={() => clearFilter(f.key, f.type)}
               dictionary={dict}
             />

@@ -3,7 +3,9 @@
 // Los controles de la reproducción de Histórico, flotando sobre el mapa
 // encima de la barra: play/pausa, la velocidad y "seguir al camión".
 import { HiPause, HiPlay } from "react-icons/hi";
-import { MdGpsFixed, MdGpsNotFixed } from "react-icons/md";
+import { Tooltip } from "flowbite-react";
+import { HiDownload } from "react-icons/hi";
+import { MdAltRoute, MdGpsFixed, MdGpsNotFixed } from "react-icons/md";
 import { twMerge } from "tailwind-merge";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
@@ -18,6 +20,9 @@ export default function HistoricPlayControls({
   seguir,
   suspendido = false,
   onSeguir,
+  soloViaje,
+  onSoloViaje,
+  onDescargarCsv,
 }: Readonly<{
   dict: I18nRecord;
   reproduccion: ReturnType<typeof useReproduccion>;
@@ -26,6 +31,11 @@ export default function HistoricPlayControls({
   /** prendido pero en pausa: se arrastró el mapa; play lo retoma */
   suspendido?: boolean;
   onSeguir: (seguir: boolean) => void;
+  /** solo el viaje del cabezal: los demás, atenuados y sin flechas */
+  soloViaje: boolean;
+  onSoloViaje: (solo: boolean) => void;
+  /** baja en CSV las señales de lo que se ve; sin él, el botón no va */
+  onDescargarCsv?: () => void;
 }>) {
   const { reproduciendo, alternar, velocidad, setVelocidad } = reproduccion;
   return (
@@ -71,6 +81,22 @@ export default function HistoricPlayControls({
         ))}
       </div>
       <span aria-hidden className="h-5 w-px bg-gray-200 dark:bg-gray-700" />
+      {/* solo el viaje en el que está el camión (el del cabezal) */}
+      <button
+        type="button"
+        data-historic-trip-only
+        aria-pressed={soloViaje}
+        onClick={() => onSoloViaje(!soloViaje)}
+        className={twMerge(
+          "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 transition-colors",
+          soloViaje
+            ? "bg-blue-600 text-white hover:bg-blue-700"
+            : "hover:bg-gray-100 dark:hover:bg-gray-700"
+        )}
+      >
+        <MdAltRoute className="h-4 w-4" />
+        {tr("geographic_view.historic.trip_only", dict)}
+      </button>
       {/* seguir al camión: apagado de entrada (el mapa no se mueve solo) */}
       <button
         type="button"
@@ -83,7 +109,7 @@ export default function HistoricPlayControls({
         }
         onClick={() => onSeguir(!seguir)}
         className={twMerge(
-          "mr-1 flex h-7 items-center gap-1.5 rounded-full px-2.5 transition-colors",
+          "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 transition-colors",
           seguir && !suspendido && "bg-blue-600 text-white hover:bg-blue-700",
           // en pausa: solo el borde azul, hasta el próximo play
           seguir &&
@@ -99,6 +125,26 @@ export default function HistoricPlayControls({
         )}
         {tr("geographic_view.historic.follow_truck", dict)}
       </button>
+      {onDescargarCsv && (
+        <>
+          <span aria-hidden className="h-5 w-px bg-gray-200 dark:bg-gray-700" />
+          <Tooltip
+            content={tr("signal_historic.download_csv", dict)}
+            placement="top"
+            className="whitespace-nowrap text-xs"
+          >
+            <button
+              type="button"
+              data-historic-csv
+              aria-label={tr("signal_historic.download_csv", dict)}
+              onClick={onDescargarCsv}
+              className="mr-1 flex h-7 w-7 items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700"
+            >
+              <HiDownload className="h-4 w-4" />
+            </button>
+          </Tooltip>
+        </>
+      )}
     </div>
   );
 }

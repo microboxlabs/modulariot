@@ -1,6 +1,7 @@
 // Los casos (síntomas) del vehículo en el rango de Histórico, para marcarlos
 // en el gráfico. La misma lista que la torre de control, filtrada por patente
 // y fechas, con o sin operador.
+import { useMemo } from "react";
 import useSWR from "swr";
 import type { SymptomTableResponse } from "@/features/symptoms/types/symptoms";
 
@@ -72,8 +73,11 @@ export function useCasosDelRango(placa: string, desde: string, hasta: string) {
     },
     { revalidateOnFocus: false }
   );
-  return {
-    casos: casosComoTramos(data, Date.parse(hasta)),
-    cargando: isLoading,
-  };
+  // la misma lista mientras no cambien los datos: si no, cada render del
+  // mapa (zoom, hover) rehacía los síntomas, su agrupado y su capa
+  const casos = useMemo(
+    () => casosComoTramos(data, Date.parse(hasta)),
+    [data, hasta]
+  );
+  return { casos, cargando: isLoading };
 }

@@ -5,8 +5,9 @@
 // mapa pasa solo a Histórico y busca; un enlace con ellos hace lo mismo.
 // Al salir de Histórico se quita el rango, para que no vuelva a entrar solo.
 import { useCallback, useEffect, useRef } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import dayjs from "dayjs";
+import { reemplazarQuery } from "@/features/layout/services/client-url";
 import {
   historicoListo,
   useGeographicProfile,
@@ -37,27 +38,19 @@ export function historicoDeUrl(
 }
 
 /**
- * Cambia parámetros de la URL como lo hace la barra de filtros (con el router
- * de Next, que conoce el basePath /app): así la barra y el mapa leen lo mismo
- * en el mismo render.
+ * Cambia parámetros de la URL sin pedir la página al servidor (ver
+ * client-url). Parte de la URL real (no de un valor viejo), así dos cambios
+ * seguidos se suman, y deja intactos los demás parámetros.
  */
 export function useEscribirEnUrl() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  return useCallback(
-    (cambios: Record<string, string | null>) => {
-      const params = new URLSearchParams(searchParams.toString());
-      for (const [clave, valor] of Object.entries(cambios)) {
-        if (valor) params.set(clave, valor);
-        else params.delete(clave);
-      }
-      const qs = params.toString();
-      if (qs === searchParams.toString()) return;
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    },
-    [router, pathname, searchParams]
-  );
+  return useCallback((cambios: Record<string, string | null>) => {
+    const params = new URLSearchParams(window.location.search);
+    for (const [clave, valor] of Object.entries(cambios)) {
+      if (valor) params.set(clave, valor);
+      else params.delete(clave);
+    }
+    reemplazarQuery(params);
+  }, []);
 }
 
 export default function HistoricUrlSync() {

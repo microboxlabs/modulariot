@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
 import { PinLayer as PinCamion } from "./layers/pin_layer";
 import "mapbox-gl/dist/mapbox-gl.css"; // for the base style of mapbox maps
 import type { PickingInfo } from "@deck.gl/core";
@@ -40,24 +47,45 @@ import { tr } from "@/features/i18n/tr.service";
 import HistoricStatus from "./historic/historic-status";
 import { PARAM_PLACA, useEscribirEnUrl } from "../profiles/historic-url-sync";
 import HistoricTimeline from "./historic/historic-timeline";
+import { COLOR_NIVEL } from "./historic/historic-chart";
+import { ScatterplotLayer } from "deck.gl";
+import type { Viaje } from "./historic/viajes-del-rango";
 import HistoricPlayControls from "./historic/historic-play-controls";
 import {
   puntosDeCasos,
+  retrasoEnCaso,
   TarjetaCaso,
   TarjetaGrupo,
 } from "./historic/historic-symptom-markers";
+import HistoricLayersCard from "./historic/historic-layers-card";
+import {
+  enOrdenDeDibujo,
+  useCapasHistorico,
+  usePanelCapas,
+} from "./historic/capas-historico";
+import { TbStack2 } from "react-icons/tb";
 import { agruparCasos } from "./historic/agrupar-casos";
-import { claveImagen, useImagenesSintomas } from "./historic/compose-icono";
+import {
+  claveImagen,
+  marcadorOscuro,
+  useImagenesSintomas,
+} from "./historic/compose-icono";
 import { SymptomLayer } from "./layers/symptom_layer";
 import { useIconosSintomas } from "./historic/historic-sintomas";
 import HistoricBreadcrumb from "./historic/historic-breadcrumb";
-import { useModoLinea } from "./historic/use-modo-linea";
+import TarjetaFijada from "./historic/tarjeta-fijada";
+import { handleDownloadCsv } from "@/features/signal-history/utils/download-csv";
 import { useUmbralSinSenal } from "./historic/use-umbral-sin-senal";
 import {
   useCasosDelRango,
   type CasoDelRango,
 } from "./historic/use-casos-del-rango";
-import HistoricRouteLayers from "./historic/historic-route-layers";
+import {
+  capasRuta,
+  capasSinSenal,
+  corridasPorDemora,
+  flechasEnRuta,
+} from "./historic/ruta-deck";
 import {
   duracionHueco,
   partirEnHuecos,
@@ -127,6 +155,9 @@ export default function MapVisualization({
   // barra "Capas": qué se dibuja; en la vista general las geocercas (forma y
   // nombre) se ven, solo lectura, bajo los camiones mientras estén activas
   const [capas, setCapa] = useCapasMapa();
+  // Histórico: capas que se apagan y ordenan para ver cuál pesa
+  const capasHist = useCapasHistorico();
+  const [verPanelCapas, setVerPanelCapas] = usePanelCapas();
   const geocercasEnGeneral = verLugares && !placesMode && capas.geocercas;
   const puedeEditarLugares = usePermisoEditorLugares();
   const lugares = usePlacesEnMapa(mapRef, {
@@ -246,8 +277,6 @@ export default function MapVisualization({
   const [seguirCamion, setSeguirCamion] = useState(false);
   // arrastrar el mapa lo suspende hasta el próximo play
   const [seguirSuspendido, setSeguirSuspendido] = useState(false);
-  // dónde va la línea de tiempo; se recuerda en este navegador
-  const [modoLinea, setModoLinea] = useModoLinea();
   const { setT: moverCabezal, pausar } = reproduccion;
   // al terminar de cargar: pausado, en el último pulso
   useEffect(() => {
@@ -259,6 +288,16 @@ export default function MapVisualization({
   const punto = useMemo(
     () => posicionEn(pulsos, tiempos, reproduccion.t, umbralSinSenal),
     [pulsos, tiempos, reproduccion.t, umbralSinSenal]
+  );
+  // con el cursor sobre el gráfico, el camión se ve donde estaba en ese
+  // instante (la cámara sigue al cabezal, no al cursor)
+  const [cursorGrafico, setCursorGrafico] = useState<number | null>(null);
+  const puntoVisto = useMemo(
+    () =>
+      cursorGrafico === null
+        ? punto
+        : posicionEn(pulsos, tiempos, cursorGrafico, umbralSinSenal),
+    [cursorGrafico, punto, pulsos, tiempos, umbralSinSenal]
   );
   // el trayecto que se dibuja: solo el de la ventana
   // los huecos de todo el rango (el gráfico los muestra fuera de la ventana)
@@ -282,8 +321,13 @@ export default function MapVisualization({
         : casos,
     [casos, ventana]
   );
+  // el viaje bajo el cursor del gráfico: el resto del recorrido se atenúa
+  const [viajeActivo, setViajeActivo] = useState<Viaje | null>(null);
+  // prendido de entrada: el viaje del cabezal queda enfocado (no solo al
+  // pasar el cursor por el gráfico)
+  const [soloViaje, setSoloViaje] = useState(true);
   // partido donde no hubo señal: los huecos no se unen con línea recta
-  const { tramos, huecos } = useMemo(() => {
+  const { tramos, tardios, instantes, huecos } = useMemo(() => {
     const i = ventana ? Math.max(pulsoAnterior(tiempos, ventana.desde), 0) : 0;
     const j = ventana
       ? pulsoAnterior(tiempos, ventana.hasta)
@@ -431,7 +475,7 @@ export default function MapVisualization({
     capas.vehiculos &&
     posicionesVisibles.length > 0;
   // el nivel más alto de los síntomas abiertos en el instante del camión
-  const tPunto = punto ? Date.parse(punto.timestamp) : Number.NaN;
+  const tPunto = puntoVisto ? Date.parse(puntoVisto.timestamp) : Number.NaN;
   const nivelEnPunto = casos.reduce(
     (max, c) =>
       c.desde <= tPunto && tPunto < c.hasta ? Math.max(max, c.nivel) : max,
@@ -439,20 +483,20 @@ export default function MapVisualization({
   );
   const capasRecorrido = siguiendo
     ? [
-        // la línea y sus flechas van en HistoricRouteLayers (como un
+        // la línea y sus flechas van en capasRuta (como un
         // trayecto de Lugares); aquí, el camión en el instante del cabezal
         new PinCamion({
           id: "historic-truck",
-          data: punto ? [punto] : [],
+          data: puntoVisto ? [puntoVisto] : [],
           // con un síntoma abierto en ese instante, el camión se ve como en
           // vivo con ese síntoma: la cara de su nivel y el ícono de condición
           faceCondition: Math.max(nivelEnPunto, 1),
           symptomCondition: nivelEnPunto,
           // en un hueco: gris, con cuánto lleva sin señal
-          offline: punto?.sinSenal != null,
+          offline: puntoVisto?.sinSenal != null,
           label:
-            punto?.sinSenal != null
-              ? `${tr("geographic_view.historic.no_signal", dict)} · ${duracionHueco(punto.sinSenal)}`
+            puntoVisto?.sinSenal != null
+              ? `${tr("geographic_view.historic.no_signal", dict)} · ${duracionHueco(puntoVisto.sinSenal)}`
               : null,
         }),
       ]
@@ -465,29 +509,69 @@ export default function MapVisualization({
     x: number;
     y: number;
   } | null>(null);
+  // un clic en un marcador fija su tarjeta; en ella, la fila bajo el mouse
+  // (previa) o la elegida con un clic (bloqueado) enfocan su caso en el mapa
+  const [fijado, setFijado] = useState<{
+    x: number;
+    y: number;
+    casos: CasoDelRango[];
+  } | null>(null);
+  const [casoPrevia, setCasoPrevia] = useState<CasoDelRango | null>(null);
+  const [casoBloqueado, setCasoBloqueado] = useState<CasoDelRango | null>(
+    null
+  );
+  const clicEnMarcador = useRef(0);
+  const cerrarFijado = useCallback(() => {
+    setFijado(null);
+    setCasoPrevia(null);
+    setCasoBloqueado(null);
+  }, []);
+  useEffect(() => {
+    if (!siguiendo) cerrarFijado();
+  }, [siguiendo, cerrarFijado]);
+  // el caso enfocado en el mapa: la fila bajo el mouse, el marcador bajo el
+  // mouse (un vistazo) o el elegido con un clic, en ese orden
+  const casoFoco = casoPrevia ?? casoResaltado ?? casoBloqueado;
   const puntosCasos = useMemo(
     () =>
       siguiendo
-        ? puntosDeCasos(casosVisibles, pulsos, tiempos, umbralSinSenal, iconoDe)
+        ? puntosDeCasos(
+            // con un viaje enfocado, solo los síntomas que pasaron en él
+            viajeActivo
+              ? casosVisibles.filter(
+                  (c) =>
+                    c.desde <= viajeActivo.hasta && c.hasta >= viajeActivo.desde
+                )
+              : casosVisibles,
+            pulsos,
+            tiempos,
+            umbralSinSenal,
+            iconoDe
+          )
         : [],
     // iconoDe cambia en cada render: depende de las definiciones, no de él
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [siguiendo, casosVisibles, pulsos, tiempos, umbralSinSenal]
+    [siguiendo, casosVisibles, viajeActivo, pulsos, tiempos, umbralSinSenal]
   );
-  // los juntos en pantalla se agrupan; el peor nivel se dibuja encima
+  // los juntos en pantalla se agrupan; el peor nivel se dibuja encima. Por
+  // nivel entero de zoom: el zoom fino cambia ~10 veces por nivel al hacer zoom
+  const zoomEntero = Math.max(0, Math.floor(zoom));
   const casosAgrupados = useMemo(
-    () => agruparCasos(puntosCasos, zoom),
-    [puntosCasos, zoom]
+    () => agruparCasos(puntosCasos, zoomEntero),
+    [puntosCasos, zoomEntero]
   );
   // cada marcador es una imagen compuesta; hasta que está lista no se dibuja
-  const imagenesSintomas = useImagenesSintomas(casosAgrupados);
+  // el marcador contrasta con el mapa (no con la página): claro sobre
+  // satélite u oscuro, oscuro sobre un mapa claro
+  const temaOscuro = marcadorOscuro(mapStyle);
+  const imagenesSintomas = useImagenesSintomas(casosAgrupados, temaOscuro);
   const casosConImagen = useMemo(
     () =>
       casosAgrupados.flatMap((c) => {
-        const imagen = imagenesSintomas.get(claveImagen(c));
+        const imagen = imagenesSintomas.get(claveImagen(c, temaOscuro));
         return imagen ? [{ ...c, imagen }] : [];
       }),
-    [casosAgrupados, imagenesSintomas]
+    [casosAgrupados, imagenesSintomas, temaOscuro]
   );
   const puntoHover = casoBajoMouse
     ? casosAgrupados.find((p) => p.id === casoBajoMouse.id)
@@ -499,12 +583,49 @@ export default function MapVisualization({
       setCasoResaltado(null);
     }
   }, [casoBajoMouse, puntoHover]);
+  const finResaltado = useMemo(() => {
+    if (!casoFoco || casoFoco.abierto) return null;
+    const p = posicionEn(pulsos, tiempos, casoFoco.hasta, umbralSinSenal);
+    if (!p) return null;
+    const hex = COLOR_NIVEL[casoFoco.nivel] ?? COLOR_NIVEL[0];
+    const n = Number.parseInt(hex.slice(1), 16);
+    return {
+      posicion: [p.longitude, p.latitude] as [number, number],
+      color: [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255] as [
+        number,
+        number,
+        number,
+        number,
+      ],
+    };
+  }, [casoFoco, pulsos, tiempos, umbralSinSenal]);
   const capaSintomas = casosConImagen.length
     ? [
         new SymptomLayer({
           id: "historic-symptoms",
           data: casosConImagen,
+          // el marcador del caso enfocado (o el grupo que lo tiene)
+          enfocado: casoFoco
+            ? (casosAgrupados.find((p) =>
+                p.miembros.some((m) => m.origen.id === casoFoco.id)
+              )?.id ?? null)
+            : null,
           pickable: true,
+          onClick: (info: {
+            object?: { miembros: { origen: CasoDelRango }[] };
+            x: number;
+            y: number;
+          }) => {
+            if (!info.object) return;
+            clicEnMarcador.current = Date.now();
+            const casos = info.object.miembros.map((m) => m.origen);
+            setFijado({ x: info.x, y: info.y, casos });
+            setCasoPrevia(null);
+            // uno solo: queda enfocado mientras la tarjeta esté abierta
+            setCasoBloqueado(casos.length === 1 ? casos[0] : null);
+            setCasoBajoMouse(null);
+            setCasoResaltado(null);
+          },
           onHover: (info: {
             object?: { id: string; cantidad: number; origen: CasoDelRango };
             x: number;
@@ -518,12 +639,108 @@ export default function MapVisualization({
             );
           },
         }),
+        // el síntoma bajo el mouse: dónde terminó su condición, un anillo en
+        // su color (los que siguen abiertos no terminaron: sin anillo)
+        ...(finResaltado
+          ? [
+              new ScatterplotLayer({
+                id: "historic-symptom-fin",
+                data: [finResaltado],
+                getPosition: (d: typeof finResaltado) => d.posicion,
+                getRadius: 6,
+                radiusUnits: "pixels",
+                stroked: true,
+                filled: true,
+                getFillColor: [255, 255, 255, 255],
+                getLineColor: (d: typeof finResaltado) => d.color,
+                getLineWidth: 2.5,
+                lineWidthUnits: "pixels",
+                parameters: { depthTest: false },
+              }),
+            ]
+          : []),
       ]
     : [];
+  // el recorrido en deck.gl (como los trayectos de Lugares): la línea con
+  // sus flechas (recolocadas por nivel de zoom) y los tramos sin señal
+
+  // por cada punto: el nivel de la condición abierta en su instante (-1 sin
+  // caso), para pintar la línea como el gráfico
+  const nivelesDe = useCallback(
+    (inst: number[][]) =>
+      inst.map((tramo) =>
+        tramo.map((t) =>
+          casos.reduce(
+            (max, c) => (c.desde <= t && t < c.hasta ? Math.max(max, c.nivel) : max),
+            -1
+          )
+        )
+      ),
+    [casos]
+  );
+  // el viaje bajo el cursor del gráfico: su línea, partida en sus huecos
+  // un síntoma bajo el mouse manda sobre el viaje: se enfoca su tramo, de
+  // donde empezó a donde terminó la condición
+  const viajePartido = useMemo(() => {
+    if (!siguiendo) return null;
+    let i: number;
+    let fin: number;
+    if (casoFoco) {
+      i = Math.max(pulsoAnterior(tiempos, casoFoco.desde), 0);
+      fin = pulsoAnterior(tiempos, casoFoco.hasta) + 2;
+    } else if (viajeActivo) {
+      // hasta el primer pulso del tramo siguiente: se ve cómo empalma
+      i = viajeActivo.i;
+      fin = viajeActivo.j + 2;
+    } else return null;
+    return partirEnHuecos(
+      pulsos.slice(i, fin),
+      tiempos.slice(i, fin),
+      umbralSinSenal
+    );
+  }, [siguiendo, casoFoco, viajeActivo, pulsos, tiempos, umbralSinSenal]);
+  const caminoViaje = viajePartido?.tramos ?? null;
+  // las flechas: con un viaje bajo el cursor, solo las suyas
+  const flechasRuta = useMemo(
+    () =>
+      siguiendo ? flechasEnRuta(caminoViaje ?? tramos, zoomEntero) : [],
+    [siguiendo, caminoViaje, tramos, zoomEntero]
+  );
+  const capaRuta = useMemo(
+    () =>
+      siguiendo
+        ? capasRuta(
+            corridasPorDemora(tramos, tardios, nivelesDe(instantes)),
+            flechasRuta,
+            viajePartido
+              ? corridasPorDemora(
+                  viajePartido.tramos,
+                  viajePartido.tardios,
+                  nivelesDe(viajePartido.instantes)
+                )
+              : null
+          )
+        : [],
+    [siguiendo, tramos, tardios, instantes, nivelesDe, flechasRuta, viajePartido]
+  );
+  const capaSinSenal = useMemo(
+    () => (siguiendo ? capasSinSenal(huecos, zoomEntero) : []),
+    [siguiendo, huecos, zoomEntero]
+  );
+  // el recorrido, el camión y los síntomas, en el orden de la tarjeta de
+  // capas (arriba = encima) y sin las apagadas
+  const capasDeDibujo = enOrdenDeDibujo(
+    {
+      camion: capasHist.visible("camion") ? capasRecorrido : [],
+      sintomas: capasHist.visible("sintomas") ? capaSintomas : [],
+      sinSenal: capasHist.visible("sinSenal") ? capaSinSenal : [],
+      ruta: capasHist.visible("ruta") ? capaRuta : [],
+    },
+    capasHist.orden
+  );
   const layers = [
     ...capasGeocercas,
-    ...capasRecorrido,
-    ...capaSintomas,
+    ...capasDeDibujo,
     ...(verVehiculos
       ? [
           new PinLayer({
@@ -548,6 +765,23 @@ export default function MapVisualization({
       seguir={seguirCamion}
       suspendido={seguirSuspendido}
       onSeguir={setSeguirCamion}
+      soloViaje={soloViaje}
+      onSoloViaje={setSoloViaje}
+      onDescargarCsv={
+        pulsos.length > 0
+          ? () => {
+              // las señales de lo que se ve (la ventana del navegador)
+              const enVentana = pulsos.filter(
+                (_, i) => tiempos[i] >= repDesde && tiempos[i] <= repHasta
+              );
+              if (enVentana.length === 0) return;
+              handleDownloadCsv(enVentana, dict, {
+                startDate: new Date(repDesde).toISOString(),
+                endDate: new Date(repHasta).toISOString(),
+              });
+            }
+          : undefined
+      }
     />
   );
   // seguir al camión. Arrastrar el mapa lo suspende (se puede mirar otro
@@ -564,7 +798,10 @@ export default function MapVisualization({
     if (!map || !p || map.isZooming()) return;
     map.jumpTo({ center: [p.longitude, p.latitude] });
   }, []);
-  useEffect(() => {
+  // antes de pintar (layout): el camión (deck.gl, en este render) y la
+  // cámara se mueven en el mismo cuadro. Con useEffect la cámara llegaba un
+  // cuadro después y el seguimiento se veía a tirones
+  useLayoutEffect(() => {
     if (centrarEnCamion) centrar();
   }, [centrarEnCamion, punto, centrar]);
 
@@ -603,6 +840,17 @@ export default function MapVisualization({
     setSeguirSuspendido(false);
   }, [seguirCamion]);
 
+  // estables: así la línea de tiempo (memo) no se redibuja al hacer zoom
+  const alCambiarVentana = useCallback(
+    ({ desde, hasta }: { desde: number; hasta: number }) =>
+      setVentana((prev) =>
+        prev?.desde === desde && prev?.hasta === hasta ? prev : { desde, hasta }
+      ),
+    []
+  );
+  const alMoverCabezal = useCallback(() => setSeguirSuspendido(false), []);
+  const rangoDesde = Date.parse(historico.desde);
+  const rangoHasta = Date.parse(historico.hasta);
   const lineaDeTiempo =
     siguiendo && pulsos.length > 0 ? (
       <HistoricTimeline
@@ -611,24 +859,19 @@ export default function MapVisualization({
         tiempos={tiempos}
         huecos={huecosDelRango}
         casos={casos}
-        rangoDesde={Date.parse(historico.desde)}
-        rangoHasta={Date.parse(historico.hasta)}
+        rangoDesde={rangoDesde}
+        rangoHasta={rangoHasta}
         desde={repDesde}
         hasta={repHasta}
         reproduccion={reproduccion}
-        onVentana={({ desde, hasta }) =>
-          setVentana((prev) =>
-            prev?.desde === desde && prev?.hasta === hasta
-              ? prev
-              : { desde, hasta }
-          )
-        }
-        modo={modoLinea}
-        onModo={setModoLinea}
-        resaltado={casoResaltado}
+        onVentana={alCambiarVentana}
+        resaltado={casoFoco}
         // mover el cabezal retoma el seguimiento (como play): la cámara va
         // al camión en ese instante
-        onMoverCabezal={() => setSeguirSuspendido(false)}
+        onMoverCabezal={alMoverCabezal}
+        onViajeActivo={setViajeActivo}
+        onCursor={setCursorGrafico}
+        soloViaje={soloViaje}
       />
     ) : null;
 
@@ -663,6 +906,13 @@ export default function MapVisualization({
               mapRef={mapRef}
               onZoomChange={alCambioZoom}
               {...lugares.propsMapa}
+              // un clic en el mapa (no en un marcador) cierra la tarjeta fijada
+              onMapClick={
+                lugares.propsMapa.onMapClick ??
+                (() => {
+                  if (Date.now() - clicEnMarcador.current > 300) cerrarFijado();
+                })
+              }
             >
               {placesMode || geocercasEnGeneral ? (
                 <PlacesMapLayers
@@ -674,13 +924,6 @@ export default function MapVisualization({
                   }}
                 />
               ) : null}
-              {siguiendo && (
-                <HistoricRouteLayers
-                  dict={dict}
-                  tramos={tramos}
-                  huecos={huecos}
-                />
-              )}
             </MapVisualizationGeneric>
             {/* todos los controles a 20 px del borde; con Lugares abierto, a su lado */}
             <MapControlsFrame
@@ -696,20 +939,18 @@ export default function MapVisualization({
                   />
                 </SlidePanel>
               }
-              topCenter={
-                // Histórico: qué falta (patente y rango) o cómo va la búsqueda
-                historicMode ? (
-                  <HistoricStatus
-                    dict={dict}
-                    historico={historico}
-                    cargando={recorrido.isLoading}
-                    senales={recorrido.positions.length}
-                    error={!!recorrido.error}
-                  />
-                ) : undefined
-              }
               topRight={
                 <>
+                  {/* Histórico: guía en la barra de filtros, estado en el header */}
+                  {historicMode && (
+                    <HistoricStatus
+                      dict={dict}
+                      historico={historico}
+                      cargando={recorrido.isLoading}
+                      senales={recorrido.positions.length}
+                      error={!!recorrido.error}
+                    />
+                  )}
                   {/* dejar Lugares con cambios sin guardar: igual que su ✕ */}
                   <MapNotch dict={dict} alSalirDeLugares={places.pedirSalir} />
                   {/* capas, justo bajo los botones de vistas */}
@@ -765,9 +1006,33 @@ export default function MapVisualization({
                     velocidad={puntoHover.velocidad}
                     dict={dict}
                     tipoIcono={iconoDe(puntoHover.origen.nombre)}
+                    retraso={retrasoEnCaso(
+                      pulsos,
+                      puntoHover.origen.desde,
+                      puntoHover.origen.hasta
+                    )}
                   />
                 )}
               </div>
+            )}
+            {fijado && siguiendo && (
+              <TarjetaFijada
+                // otra tarjeta, otra posición inicial (MapTooltip la guarda)
+                key={`${fijado.x},${fijado.y}`}
+                x={fijado.x}
+                y={fijado.y}
+                casos={fijado.casos}
+                dict={dict}
+                iconoDe={iconoDe}
+                velocidadDe={(c) =>
+                  puntosCasos.find((p) => p.id === c.id)?.velocidad ?? null
+                }
+                retrasoDe={(c) => retrasoEnCaso(pulsos, c.desde, c.hasta)}
+                bloqueado={casoBloqueado?.id ?? null}
+                onPrevia={setCasoPrevia}
+                onBloquear={setCasoBloqueado}
+                onCerrar={cerrarFijado}
+              />
             )}
             {hoverInfo && !placesMode && !siguiendo && (
               <MapTooltip
@@ -791,30 +1056,50 @@ export default function MapVisualization({
                 />
               </MapTooltip>
             )}
-            {/* Histórico: la línea de tiempo sobre el mapa (flotante o a lo ancho) */}
-            {/* play, velocidad y seguir: flotan sobre la barra, dentro del
-                mapa (acoplada, la barra está fuera: van al pie del mapa) */}
-            {lineaDeTiempo && modoLinea === "flotante" && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-48">
-                {controles}
-                <div className="w-full max-w-3xl">{lineaDeTiempo}</div>
-              </div>
-            )}
-            {lineaDeTiempo && modoLinea === "ancho" && (
-              // el mismo margen que los controles del mapa (p-5: 20 px)
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-5">
-                {controles}
-                {lineaDeTiempo}
-              </div>
-            )}
-            {lineaDeTiempo && modoLinea === "acoplada" && (
+            {/* Histórico: play, velocidad y seguir flotan al pie del mapa; la
+                línea de tiempo va debajo, fuera de él */}
+            {lineaDeTiempo && (
               <div className="pointer-events-none absolute inset-x-0 bottom-5 z-50 flex justify-center">
                 {controles}
               </div>
             )}
           </div>
-          {lineaDeTiempo && modoLinea === "acoplada" && (
-            <div className="z-50 shrink-0">{lineaDeTiempo}</div>
+          {lineaDeTiempo && (
+            // la línea de tiempo y, a su derecha, el panel de capas (se
+            // esconde y se vuelve a abrir con su botón)
+            <div className="z-50 flex shrink-0 items-stretch">
+              <div className="min-w-0 flex-1">{lineaDeTiempo}</div>
+              {verPanelCapas ? (
+                <div className="shrink-0 border-t border-l border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800/50">
+                  <HistoricLayersCard
+                    embebida
+                    dict={dict}
+                    orden={capasHist.orden}
+                    visible={capasHist.visible}
+                    conteos={{
+                      camion: punto ? 1 : 0,
+                      sintomas: casosAgrupados.length,
+                      ruta: pulsos.length,
+                      sinSenal: huecos.length,
+                    }}
+                    onAlternar={capasHist.alternar}
+                    onReordenar={capasHist.reordenar}
+                    onOcultar={() => setVerPanelCapas(false)}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-abrir-capas
+                  onClick={() => setVerPanelCapas(true)}
+                  aria-label={tr("geographic_view.layers.historic_show", dict)}
+                  title={tr("geographic_view.layers.historic_show", dict)}
+                  className="flex w-9 shrink-0 items-start justify-center border-t border-l border-gray-200 bg-white pt-2 text-gray-500 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400 dark:hover:text-white"
+                >
+                  <TbStack2 className="h-5 w-5" />
+                </button>
+              )}
+            </div>
           )}
         </div>
         <PlacesFloatingOverlay dict={dict} ws={places} show={placesMode} />

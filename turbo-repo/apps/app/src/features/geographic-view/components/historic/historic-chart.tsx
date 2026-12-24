@@ -13,6 +13,7 @@ import { tr } from "@/features/i18n/tr.service";
 import type { HistoricSignal } from "@/features/signal-history/types/historic-signal.type";
 import { duracionHueco, type Hueco } from "./historic-playback";
 import type { CasoDelRango } from "./use-casos-del-rango";
+import type { Viaje } from "./viajes-del-rango";
 
 const AZUL = "#1C64F2";
 
@@ -121,6 +122,28 @@ export function serieVelocidad(
   return serie;
 }
 
+/**
+ * Si la página está en tema oscuro, al momento: escucha la clase `dark` del
+ * <html>. Leerla al renderizar no basta: la barra se memoriza y no se
+ * redibujaba al cambiar el tema hasta que cambiaban sus datos.
+ */
+function useTemaOscuro(): boolean {
+  const [oscuro, setOscuro] = useState(
+    () =>
+      globalThis.document !== undefined &&
+      document.documentElement.classList.contains("dark")
+  );
+  useEffect(() => {
+    const html = document.documentElement;
+    const observador = new MutationObserver(() =>
+      setOscuro(html.classList.contains("dark"))
+    );
+    observador.observe(html, { attributes: true, attributeFilter: ["class"] });
+    return () => observador.disconnect();
+  }, []);
+  return oscuro;
+}
+
 export default function HistoricChart({
   dict,
   pulsos,
@@ -135,6 +158,8 @@ export default function HistoricChart({
   onHover,
   resaltado,
   capas,
+  viajes = [],
+  viajeActivo = null,
   alto = 140,
 }: Readonly<{
   dict: I18nRecord;
@@ -155,6 +180,10 @@ export default function HistoricChart({
   resaltado?: { desde: number; hasta: number; nivel: number } | null;
   /** qué se dibuja en el gráfico */
   capas: CapasGrafico;
+  /** los viajes del rango: dónde empieza cada uno */
+  viajes?: Viaje[];
+  /** el viaje bajo el cursor: los demás se atenúan */
+  viajeActivo?: Viaje | null;
   /** alto del gráfico en px */
   alto?: number;
 }>) {
@@ -164,13 +193,21 @@ export default function HistoricChart({
   callbacks.current = { onCabezal, onVentana, onHover };
   // dónde empieza lo que se ve (cambia con el navegador)
   const [inicioVisible, setInicioVisible] = useState<number | null>(null);
-  useEffect(() => setInicioVisible(null), [rangoDesde, rangoHasta]);
+  const [finVisible, setFinVisible] = useState<number | null>(null);
+  useEffect(() => {
+    setInicioVisible(null);
+    setFinVisible(null);
+  }, [rangoDesde, rangoHasta]);
+  // lo que se ve, para no repetir una hora junto a las de los bordes
+  const visible = useRef({ desde: rangoDesde, hasta: rangoHasta });
+  visible.current = {
+    desde: inicioVisible ?? rangoDesde,
+    hasta: finVisible ?? rangoHasta,
+  };
   const rango = useRef({ desde: rangoDesde, hasta: rangoHasta });
   rango.current = { desde: rangoDesde, hasta: rangoHasta };
 
-  const oscuro =
-    typeof document !== "undefined" &&
-    document.documentElement.classList.contains("dark");
+  const oscuro = useTemaOscuro();
   const texto = oscuro ? "#9CA3AF" : "#6B7280";
   const lineas = oscuro ? "rgba(75,85,99,0.5)" : "rgba(209,213,219,0.7)";
   const sinSenal = tr("geographic_view.historic.no_signal", dict);
@@ -219,9 +256,11 @@ export default function HistoricChart({
       grid: [
         // el gráfico: velocidad, síntomas y sin señal en el mismo lugar
         // a todo el ancho; arriba, lugar para la fecha de cada día
-        { left: 0, right: 0, top: 16, bottom: 52 },
+        { left: 0, right: 0, top: viajes.length ? 36 : 16, bottom: 52 },
         // la vista previa del navegador: la velocidad de todo el rango
         { left: 0, right: 0, bottom: 4, height: 24 },
+        // arriba de todo, sobre las fechas: la franja de los viajes
+        { left: 0, right: 0, top: 0, height: 18 },
       ],
       // la hora, la velocidad y, si había, el síntoma de ese momento
       // la línea del cursor sí; el cuadro no: lo que hay bajo el cursor se
@@ -263,13 +302,27 @@ export default function HistoricChart({
             // la primera y la última hora, dentro del gráfico (no cortadas)
             alignMinLabel: "left",
             alignMaxLabel: "right",
-            // solo la hora: el cambio de día va arriba, con su línea
-            formatter: (v: number) => dayjs(v).format("HH:mm"),
+            // solo la hora: el cambio de día va arriba, con su línea. Las
+            // de los bordes (el comienzo y el fin de lo que se ve) van
+            // aparte; las que caerían encima de ellas no se muestran
+            formatter: (v: number) => {
+              const { desde, hasta } = visible.current;
+              const ancho = elemento.current?.clientWidth || 600;
+              const cerca = ((hasta - desde) * 44) / ancho;
+              if (v - desde < cerca || hasta - v < cerca) return "";
+              return dayjs(v).format("HH:mm");
+            },
           },
         },
         {
           ...ejeTiempo,
           gridIndex: 1,
+          axisLine: { show: false },
+          axisLabel: { show: false },
+        },
+        {
+          ...ejeTiempo,
+          gridIndex: 2,
           axisLine: { show: false },
           axisLabel: { show: false },
         },
@@ -290,12 +343,13 @@ export default function HistoricChart({
           max: maxVelocidad,
           show: false,
         },
+        { type: "value", gridIndex: 2, min: 0, max: 1, show: false },
       ],
       dataZoom: [
         {
           // solo el gráfico se acerca; la vista previa muestra todo el rango
           type: "slider",
-          xAxisIndex: [0],
+          xAxisIndex: [0, 2],
           filterMode: "none",
           height: 24,
           bottom: 4,
@@ -425,6 +479,29 @@ export default function HistoricChart({
           data: [],
           markArea: { silent: true, data: [] },
         },
+        // la franja de los viajes, arriba de las fechas: una barra por
+        // viaje con su código (la llena el efecto de abajo, que atenúa los
+        // demás con el cursor en uno)
+        {
+          id: "viajes",
+          type: "custom",
+          xAxisIndex: 2,
+          yAxisIndex: 2,
+          silent: true,
+          clip: true,
+          data: [],
+          renderItem: () => null,
+        },
+        // con el cursor en un viaje, lo que queda fuera se atenúa (lo llena
+        // el efecto de abajo, sin rehacer el gráfico)
+        {
+          id: "fuera-del-viaje",
+          type: "line",
+          xAxisIndex: 0,
+          yAxisIndex: 0,
+          data: [],
+          markArea: { silent: true, data: [] },
+        },
         // cada cambio de día: una línea con su fecha arriba
         {
           id: "dias",
@@ -479,6 +556,7 @@ export default function HistoricChart({
     rangoHasta,
     dict,
     oscuro,
+    viajes.length > 0,
   ]);
 
   // crear el gráfico, sus eventos y su tamaño
@@ -502,6 +580,7 @@ export default function HistoricChart({
       const hasta = dz.endValue ?? d0 + ((dz.end ?? 100) / 100) * (d1 - d0);
       callbacks.current.onVentana({ desde, hasta });
       setInicioVisible(desde);
+      setFinVisible(hasta);
     });
     // clic o arrastre sobre el gráfico: el cabezal va a ese instante
     const zr = g.getZr();
@@ -587,6 +666,108 @@ export default function HistoricChart({
     });
   }, [resaltado, rangoDesde, rangoHasta, opcion]);
 
+  // con el cursor en un viaje: lo de antes y lo de después, atenuado
+  useEffect(() => {
+    const tapa = oscuro ? "rgba(17,24,39,0.82)" : "rgba(255,255,255,0.85)";
+    const v = viajeActivo;
+    const enActivo = (x: Viaje) => !v || (x.i === v.i && x.id === v.id);
+    grafico.current?.setOption({
+      series: [
+        {
+          id: "viajes",
+          data: viajes.map((x, k) => [x.desde, x.hasta, k]),
+          renderItem: (
+            _p: unknown,
+            api: {
+              value: (d: number) => number;
+              coord: (v: [number, number]) => number[];
+              size: (v: [number, number]) => number[];
+            }
+          ) => {
+            const x = viajes[api.value(2)];
+            if (!x) return null;
+            const [x0, yc] = api.coord([api.value(0), 0.5]);
+            const [x1] = api.coord([api.value(1), 0.5]);
+            const alto = 16;
+            const ancho = Math.max(x1 - x0 - 2, 2); // 2 px entre uno y otro
+            const activo = enActivo(x) && !!v;
+            const atenuado = !enActivo(x);
+            // sin viaje: solo una línea punteada que conecta los viajes, sin
+            // texto
+            if (x.sinViaje)
+              return {
+                type: "line",
+                // de punta a punta: une el viaje de antes con el de después
+                shape: { x1: x0 - 1, y1: yc, x2: x1 + 1, y2: yc },
+                // siempre punteada; enfocada, en azul claro y a pleno
+                style: {
+                  stroke: activo ? "#93C5FD" : "#6B7280",
+                  lineWidth: 1.5,
+                  lineDash: [3, 3],
+                  opacity: atenuado ? 0.35 : activo ? 1 : 0.8,
+                },
+              };
+            const nombre = x.id;
+            // la etiqueta solo si cabe entera (~6 px por letra + aire)
+            const cabe = ancho >= nombre.length * 6 + 12;
+            const fondo = AZUL;
+            return {
+              type: "group",
+              children: [
+                {
+                  type: "rect",
+                  shape: {
+                    x: x0 + 1,
+                    y: yc - alto / 2,
+                    width: ancho,
+                    height: alto,
+                    r: alto / 2,
+                  },
+                  style: {
+                    fill: fondo,
+                    opacity: atenuado ? 0.18 : activo ? 1 : 0.55,
+                    stroke: activo ? "#FFFFFF" : undefined,
+                    lineWidth: activo ? 1.5 : 0,
+                  },
+                },
+                ...(cabe
+                  ? [
+                      {
+                        type: "text",
+                        x: x0 + 1 + ancho / 2,
+                        y: yc,
+                        style: {
+                          text: nombre,
+                          fill: "#FFFFFF",
+                          opacity: atenuado ? 0.35 : 1,
+                          font: "600 10px Inter, system-ui, sans-serif",
+                          align: "center",
+                          verticalAlign: "middle",
+                        },
+                      },
+                    ]
+                  : []),
+              ],
+            };
+          },
+        },
+        {
+          id: "fuera-del-viaje",
+          markArea: {
+            silent: true,
+            itemStyle: { color: tapa },
+            data: v
+              ? [
+                  [{ xAxis: rangoDesde }, { xAxis: v.desde }],
+                  [{ xAxis: v.hasta }, { xAxis: rangoHasta }],
+                ].filter(([a, b]) => b.xAxis > a.xAxis)
+              : [],
+          },
+        },
+      ],
+    });
+  }, [viajeActivo, viajes, rangoDesde, rangoHasta, oscuro, dict, opcion]);
+
   // el cabezal, solo su línea
   useEffect(() => {
     grafico.current?.setOption({
@@ -611,6 +792,24 @@ export default function HistoricChart({
       >
         {dayjs(diaVisible).format("DD/MM/YYYY")}
       </span>
+      {/* la hora del comienzo y del fin de lo que se ve, siempre (la del
+          filtro, aunque no sea una hora redonda ni haya pulsos ahí) */}
+      {(["izq", "der"] as const).map((lado) => (
+        <span
+          key={lado}
+          data-historic-edge-time={lado}
+          style={{ bottom: 34 }}
+          className={`pointer-events-none absolute text-[10px] tabular-nums text-gray-500 dark:text-gray-400 ${
+            lado === "izq" ? "left-0" : "right-0"
+          }`}
+        >
+          {dayjs(
+            lado === "izq"
+              ? (inicioVisible ?? rangoDesde)
+              : (finVisible ?? rangoHasta)
+          ).format("HH:mm")}
+        </span>
+      ))}
     </div>
   );
 }

@@ -1,15 +1,21 @@
 "use client";
 
-// El aviso de Histórico, arriba al centro del mapa: qué falta para buscar
-// (patente y rango en la barra de filtros) o cómo va la búsqueda.
+// Histórico guía la búsqueda desde la barra de filtros: abre la patente y
+// luego el rango, con el paso al pie de cada panel. Con los dos puestos, cómo
+// va la búsqueda se muestra junto al breadcrumb del header.
+import { useEffect } from "react";
 import { Spinner } from "flowbite-react";
-import { MdHistory } from "react-icons/md";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
+import { pedirAbrirFiltro } from "@/features/layout/components/secured-navbar/searchbar/abrir-filtro";
+import { HeaderBreadcrumbAddon } from "@/features/layout/components/unified-header/header-page-actions-context";
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import {
   historicoListo,
   type HistoricQuery,
 } from "../../profiles/geographic-profile-context";
+
+type Paso = "licensePlate" | "date_range";
 
 export default function HistoricStatus({
   dict,
@@ -25,9 +31,40 @@ export default function HistoricStatus({
   error: boolean;
 }>) {
   const listo = historicoListo(historico);
+  let paso: Paso | null = null;
+  if (!historico.placa.trim()) paso = "licensePlate";
+  else if (!listo) paso = "date_range";
+
+  const aviso = paso
+    ? {
+        n: paso === "licensePlate" ? 1 : 2,
+        total: 2,
+        texto: tr(
+          paso === "licensePlate"
+            ? "geographic_view.historic.guide_plate"
+            : "geographic_view.historic.guide_range",
+          dict
+        ),
+      }
+    : null;
+  const avisoClave = aviso ? `${aviso.n}|${aviso.texto}` : null;
+
+  // abre el filtro que toca apenas toca; sin paso, retira el pedido
+  useEffect(() => {
+    const t = setTimeout(
+      () => pedirAbrirFiltro(paso && aviso ? { key: paso, aviso } : null),
+      0
+    );
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paso, avisoClave]);
+  // salir de Histórico cierra lo que se abrió
+  useEffect(() => () => pedirAbrirFiltro(null), []);
+
+  if (paso) return null;
+
   let texto: React.ReactNode;
-  if (!listo) texto = tr("geographic_view.historic.filter_hint", dict);
-  else if (cargando) texto = <Spinner size="sm" />;
+  if (cargando) texto = <Spinner size="xs" />;
   else if (error)
     texto = (
       <span className="text-red-500">
@@ -37,16 +74,13 @@ export default function HistoricStatus({
   else if (senales === 0)
     texto = tr("signal_historic.no_signals_in_range", dict);
   else
-    texto = `${historico.placa} · ${senales} ${tr("geographic_view.historic.signals", dict)}`;
+    texto = `${senales} ${tr("geographic_view.historic.signals", dict)}`;
 
   return (
-    <div
-      data-historic-status
-      aria-live="polite"
-      className="pointer-events-auto flex items-center gap-2 rounded-full border border-gray-200 bg-white/95 px-3 py-1.5 text-xs text-gray-700 shadow-lg backdrop-blur dark:border-gray-700 dark:bg-gray-800/95 dark:text-gray-200"
-    >
-      <MdHistory className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
-      {texto}
-    </div>
+    <HeaderBreadcrumbAddon>
+      <span data-historic-status aria-live="polite" className={headerCountClass}>
+        {texto}
+      </span>
+    </HeaderBreadcrumbAddon>
   );
 }

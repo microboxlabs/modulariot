@@ -137,10 +137,9 @@ describe("map layers card", () => {
       geocercasAntes
     );
     // no fade and no wait: the new pair is there on the same render
-    expect(botones()).toEqual(["vehiculos", "geocercas", "trayectos"]);
+    expect(botones()).toEqual(["geocercas", "trayectos"]);
     const boton = (name: string) => screen.getByRole("button", { name });
-    expect(boton("Vehículos")).toHaveClass("rounded-t-full");
-    expect(boton("Geocercas")).toHaveClass("rounded-none");
+    expect(boton("Geocercas")).toHaveClass("rounded-t-full");
     expect(boton("Trayectos")).toHaveClass("rounded-b-full");
   });
 });

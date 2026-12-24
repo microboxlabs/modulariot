@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { HiCalendar, HiChevronDown, HiXMark } from "react-icons/hi2";
 import TimeRangePicker, {
   type QuickRangeDef,
@@ -9,6 +9,8 @@ import type { DashboardFilterParam } from "../../types/dashboard.types";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { BADGE_ACTIVE, BADGE_IDLE } from "./badge-styles";
 import { dayPart } from "../../utils/date-param";
+import { PanelAviso } from "./panel-aviso";
+import type { AvisoFiltro } from "@/features/layout/components/secured-navbar/searchbar/abrir-filtro";
 
 interface DateFilterBadgeProps {
   filter: DashboardFilterParam;
@@ -23,6 +25,10 @@ interface DateFilterBadgeProps {
   rangos?: QuickRangeDef[];
   /** El rango más largo que se puede elegir, en días. */
   maxDias?: number;
+  /** Cambia para abrir el selector desde fuera. */
+  abrirSenal?: number;
+  /** Aviso al pie del selector (qué hacer aquí). */
+  aviso?: AvisoFiltro;
 }
 
 export function DateFilterBadge({
@@ -35,6 +41,8 @@ export function DateFilterBadge({
   conHora = false,
   rangos,
   maxDias,
+  abrirSenal,
+  aviso,
 }: Readonly<DateFilterBadgeProps>) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [localFrom, setLocalFrom] = useState(from);
@@ -44,6 +52,14 @@ export function DateFilterBadge({
     setLocalFrom(from);
     setLocalTo(to);
   }, [from, to]);
+
+  // abre el selector como si se hubiera hecho clic en el badge
+  const pickerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (abrirSenal === undefined || isPickerOpen) return;
+    pickerRef.current?.querySelector("button")?.click();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirSenal]);
 
   const hasValue = Boolean(localFrom || localTo);
   // Params carry full-day bounds (`YYYY-MM-DD 00:00:00`); the badge shows just the days.
@@ -88,6 +104,7 @@ export function DateFilterBadge({
 
       {/* Transparent TimeRangePicker laid on top — its button triggers the date picker panel */}
       <div
+        ref={pickerRef}
         className="absolute inset-0 overflow-hidden opacity-0"
         style={hasValue ? { right: 24 } : undefined}
       >
@@ -101,6 +118,7 @@ export function DateFilterBadge({
           to={localTo}
           onDateChange={handleDateChange}
           onOpenChange={setIsPickerOpen}
+          footer={aviso ? <PanelAviso aviso={aviso} /> : undefined}
         />
       </div>
 

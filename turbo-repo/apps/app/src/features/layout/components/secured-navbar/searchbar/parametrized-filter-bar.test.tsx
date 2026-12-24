@@ -47,9 +47,15 @@ const DICT: I18nRecord = {
   storytelling: { kind: {} },
 };
 
-function renderBar() {
+function renderBar(soloCliente?: boolean) {
   const params = getNavegationParams(DICT, 0).symptoms ?? [];
-  render(<ParametrizedFilterBar dict={DICT} navegation_params={params} />);
+  render(
+    <ParametrizedFilterBar
+      dict={DICT}
+      navegation_params={params}
+      soloCliente={soloCliente}
+    />
+  );
 }
 
 /** Opens the operator badge and picks an entry of its panel. */
@@ -121,6 +127,51 @@ describe("the symptoms operator filter", () => {
 
     expect(localStorage.getItem(OPERATOR_FILTER_KEY)).toBe("required");
     expect(push).toHaveBeenCalledWith("/es/symptoms?operator=required");
+  });
+});
+
+describe("the filter bar and the historic URL writes", () => {
+  it("still goes through the router, never history.replaceState", () => {
+    const spy = vi.spyOn(window.history, "replaceState");
+    mockSearchParams = new URLSearchParams(
+      "licensePlate=AB12&date_range_from=2026-12-17 08:00&date_range_to=2026-12-17 14:00"
+    );
+    renderBar();
+
+    pick("Sin operador");
+
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(spy).not.toHaveBeenCalled();
+    // y lo que Histórico puso en la URL se conserva
+    const q = new URLSearchParams(String(push.mock.calls[0][0]).split("?")[1]);
+    expect(q.get("licensePlate")).toBe("AB12");
+    expect(q.get("date_range_from")).toBe("2026-12-17 08:00");
+    spy.mockRestore();
+  });
+});
+
+describe("the filter bar writing only in the browser", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/app/es/x?trip=1"));
+
+  it("writes with history.replaceState and does not touch the router", () => {
+    mockSearchParams = new URLSearchParams("trip=1");
+    renderBar(true);
+
+    pick("Sin operador");
+
+    expect(push).not.toHaveBeenCalled();
+    const q = new URLSearchParams(window.location.search);
+    expect(q.get("trip")).toBe("1");
+    expect(q.get("operator")).toBe("none");
+  });
+
+  it("goes through the router when not asked to (the default)", () => {
+    renderBar();
+
+    pick("Sin operador");
+
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toBe("?trip=1");
   });
 });
 

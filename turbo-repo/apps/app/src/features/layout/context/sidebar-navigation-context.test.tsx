@@ -318,11 +318,6 @@ describe("SidebarNavigationProvider", () => {
       expect(result.current.totals.completed_tasks).toBe(15);
     });
 
-    it("sets signalHistory to the dash placeholder", () => {
-      const { result } = renderHook(() => useSidebarNavigation(), { wrapper });
-      expect(result.current.totals.signalHistory).toBe("-");
-    });
-
     it("computes shipping from matching task keys", () => {
       setDefaultMocks({ taskTotals: { shippingTask: 8, deliveryTask: 3 } });
       const { result } = renderHook(() => useSidebarNavigation(), { wrapper });

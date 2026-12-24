@@ -12,7 +12,6 @@ describe("carrierNavAllowed", () => {
       "/mytasks?status=pending",
       "/geographic-view",
       "/symptoms",
-      "/signal-history",
       "/whatsapp/conversations",
       "/gemelo/replay",
       "/gemelo/simulador",

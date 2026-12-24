@@ -234,7 +234,6 @@ export function SidebarNavigationProvider({
       ((totals["delivery"] as number) ?? 0) +
       ((totals["shipping"] as number) ?? 0);
     totals["completed_tasks"] = historicInstancesTotal;
-    totals["signalHistory"] = "-";
 
     const dynamicMap: Record<string, SidebarItem[]> = {
       tasks: taskDynamicItems,

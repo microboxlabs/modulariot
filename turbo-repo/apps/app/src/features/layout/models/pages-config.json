@@ -80,7 +80,6 @@
         "label": "symptoms",
         "requiredPermissions": ["controltower:view"]
       },
-      { "href": "/signal-history", "label": "signalHistory" },
       {
         "href": "/whatsapp/conversations",
         "label": "conversations",

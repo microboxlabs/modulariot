@@ -28,7 +28,6 @@ const ALLOW_PREFIXES = [
   "/mytasks",
   "/geographic-view",
   "/symptoms",
-  "/signal-history",
   "/whatsapp",
   "/gemelo", // decisión Erick: gemelo SÍ en v1, filtrado al tenant (server-side)
   "/gxc",

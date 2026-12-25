@@ -22,6 +22,7 @@ import jakarta.inject.Inject;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import opamp.proto.v1.Opamp;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -59,6 +60,8 @@ public class IslandSessions {
     }
 
     private final Map<UUID, Live> live = new ConcurrentHashMap<>();
+    /** Orders the opens of an island on this pod, so that the row names the last one. */
+    private final Object[] opening = Stream.generate(Object::new).limit(64).toArray();
     private final IslandService islands;
     private final PgNotificationListener listener;
     private final boolean enabled;
@@ -86,13 +89,15 @@ public class IslandSessions {
      * or finds the connection through its notice.
      */
     public void opened(UUID island, UUID key, WebSocketConnection connection) {
-        Live next = new Live(island, key, connection);
-        Live previous = live.put(island, next);
-        if (previous != null && previous.connection != connection) {
-            close(previous, REPLACED);
-        }
-        if (!islands.claim(island, next.id, key)) {
-            close(next, REVOKED);
+        synchronized (opening[Math.floorMod(island.hashCode(), opening.length)]) {
+            Live next = new Live(island, key, connection);
+            Live previous = live.put(island, next);
+            if (previous != null && previous.connection != connection) {
+                close(previous, REPLACED);
+            }
+            if (!islands.claim(island, next.id, key)) {
+                close(next, REVOKED);
+            }
         }
     }
 

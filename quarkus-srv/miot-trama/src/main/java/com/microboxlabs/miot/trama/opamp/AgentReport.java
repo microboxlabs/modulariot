@@ -103,8 +103,7 @@ public record AgentReport(UUID instanceUid, String version, String description, 
         }
         try {
             JsonNode node = JSON.readTree(file.getBody().toByteArray());
-            String text = node != null && node.isObject() ? write(node) : null;
-            return text == null || text.contains("\\u0000") ? null : text;
+            return node != null && node.isObject() && !hasNul(node) ? write(node) : null;
         } catch (IOException e) {
             return null;
         }
@@ -114,6 +113,22 @@ public record AgentReport(UUID instanceUid, String version, String description, 
     public static UUID uuid(byte[] bytes) {
         ByteBuffer b = ByteBuffer.wrap(bytes);
         return new UUID(b.getLong(), b.getLong());
+    }
+
+    /** Whether a field name or a text holds NUL, which a jsonb value cannot. */
+    private static boolean hasNul(JsonNode node) {
+        if (node.isTextual()) {
+            return node.textValue().contains(NUL);
+        }
+        if (node.isObject()) {
+            return node.properties().stream().anyMatch(f -> f.getKey().contains(NUL) || hasNul(f.getValue()));
+        }
+        for (JsonNode item : node) {
+            if (hasNul(item)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String write(JsonNode node) {

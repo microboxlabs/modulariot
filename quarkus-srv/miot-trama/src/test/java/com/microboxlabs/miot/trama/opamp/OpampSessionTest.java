@@ -178,6 +178,20 @@ class OpampSessionTest {
                 Opamp.RemoteConfigStatus.newBuilder().setErrorMessage("\u0000")).build()).applyError());
     }
 
+    @Test
+    void onlyARealNulDropsTheEffectiveConfig() {
+        assertEquals("{\"nota\":\"a\\\\u0000b\"}", effective("{\"nota\":\"a\\\\u0000b\"}"), "an escaped backslash");
+        assertNull(effective("{\"a\":[{\"b\\u0000\":1}]}"), "a NUL in a key inside an array");
+        assertNull(effective("{\"a\":[\"x\",\"\\u0000\"]}"), "a NUL in an array item");
+    }
+
+    private static String effective(String body) {
+        Opamp.AgentToServer.Builder message = fullState(0, ByteString.EMPTY).toBuilder();
+        message.getEffectiveConfigBuilder().getConfigMapBuilder().putConfigMap(AgentReport.EFFECTIVE_FILE,
+                Opamp.AgentConfigObject.newBuilder().setBody(ByteString.copyFromUtf8(body)).build());
+        return AgentReport.of(message.build()).effective();
+    }
+
     static Opamp.AgentToServer fullState(long sequence, ByteString lastHash) {
         return Opamp.AgentToServer.newBuilder()
                 .setInstanceUid(ByteString.copyFrom(bytes(INSTANCE)))

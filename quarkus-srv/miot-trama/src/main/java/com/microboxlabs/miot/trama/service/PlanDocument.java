@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +50,7 @@ public final class PlanDocument {
             .configure(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES, false)
             .enable(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN);
 
+    private static final int MAX_DIGITS = 100;
     private static final int MAX_NAME = 80;
     private static final int MAX_MAP_ENTRIES = 20;
     private static final int MAX_PARAMETERS = 50;
@@ -232,8 +234,16 @@ public final class PlanDocument {
             if (!(v.isTextual() || v.isNumber() || v.isBoolean())) {
                 throw invalid(at + "." + e.getKey() + " debe ser texto, número o booleano");
             }
+            if (v.isNumber() && !fits(v.decimalValue())) {
+                throw invalid(at + "." + e.getKey() + " tiene más de " + MAX_DIGITS + " cifras");
+            }
         });
         return out;
+    }
+
+    /** Short enough that {@link #JSON} reads back the plain form it writes. */
+    private static boolean fits(BigDecimal number) {
+        return number.precision() <= MAX_DIGITS && number.scale() >= -MAX_DIGITS && number.scale() <= MAX_DIGITS;
     }
 
     private static ObjectNode files(JsonNode node, String at) {

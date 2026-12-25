@@ -91,6 +91,23 @@ class PlanDocumentTest {
         assertTrue(refused.getMessage().startsWith("El plan no es válido: "), refused.getMessage());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1e-2000", "1e101", "0.1e-100", "1e2147483647"})
+    void refusesANumberOfMoreThan100Digits(String number) {
+        JsonNode doc = PlanDocument.document(
+                "{\"document\": {\"recipes\": [{\"recipe\": \"a\", \"parameters\": {\"n\": " + number + "}}]}}");
+        IslandRefused refused = assertThrows(IslandRefused.class, () -> PlanDocument.fromApp(doc));
+        assertEquals("El plan no es válido: recipes[0].parameters.n tiene más de 100 cifras.", refused.getMessage());
+    }
+
+    @Test
+    void aNumberOf100DigitsReadsBack() {
+        JsonNode doc = PlanDocument.document(
+                "{\"document\": {\"recipes\": [{\"recipe\": \"a\", \"parameters\": {\"n\": 1e-100, \"m\": 1e100}}]}}");
+        String text = PlanDocument.fromApp(doc).render(1);
+        assertEquals(text, PlanDocument.fromStored(text).render(1));
+    }
+
     @Test
     void acceptsTheBoundsOfTheRules() throws Exception {
         StringBuilder recipes = new StringBuilder();

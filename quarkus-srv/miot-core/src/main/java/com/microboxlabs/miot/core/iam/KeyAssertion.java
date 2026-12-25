@@ -43,9 +43,9 @@ public final class KeyAssertion {
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof StoredKey k && Objects.equals(serviceAccountId, k.serviceAccountId)
-                    && Objects.equals(algorithm, k.algorithm) && Arrays.equals(publicKey, k.publicKey)
-                    && Objects.equals(revokedAt, k.revokedAt);
+            return o instanceof StoredKey(UUID account, String alg, byte[] key, Instant revoked)
+                    && Objects.equals(serviceAccountId, account) && Objects.equals(algorithm, alg)
+                    && Arrays.equals(publicKey, key) && Objects.equals(revokedAt, revoked);
         }
 
         @Override

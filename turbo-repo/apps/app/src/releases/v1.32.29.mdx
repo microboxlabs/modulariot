@@ -2,31 +2,23 @@
 
 ### Fecha: 25/12/2026
 
-**Objetivo**: Consolidar la nueva versión Coordinador del stack ModularIoT e integrar los cambios definidos en el milestone OSS MIOT-0.6.29.
+**Objetivo**
 
-## 📊 Beneficios
+Esta versión corrige la página de novedades en modo oscuro.
 
-- Mantiene alineados los componentes de aplicación, plataforma y documentación de la versión Coordinador.
-- Incorpora las integraciones preparadas en el milestone OSS MIOT-0.6.29.
-- Actualiza la aplicación y el modulo `modulith` a sus versiones correspondientes.
-- Facilita la trazabilidad de la versión desplegada desde la interfaz de la aplicación.
-- Permite consultar los componentes incluidos mediante el manifiesto de la publicación.
-- Conserva sin cambios los componentes de documentación, web y harness que no requieren una nueva publicación.
-- Asegura una actualización coherente del stack mediante el tag `miot-stack@v0.6.29`.
+## 🐛 Correcciones
+
+- **Página de novedades.** En modo oscuro el texto se lee sobre fondo oscuro en toda la ventana, las tablas se muestran como tablas y la página cabe en la pantalla de un teléfono. [#2905](https://github.com/microboxlabs/modulariot/issues/2905)
 
 ## 🧾 Versiones del stack
 
-- **Stack**: `miot-stack@v0.6.29`
-- **Aplicación**: `app@v0.6.29` — componente actualizado.
-- **Documentación**: `docs@v0.6.28` — sin cambios en esta publicación.
-- **Web**: `web@v0.6.28` — sin cambios en esta publicación.
-- **Modulith**: `modulith@v0.5.66` — componente actualizado.
-- **Harness**: `harness@v0.1.18` — sin cambios en esta publicación.
-- **Integración OSS**: cambios preparados bajo el milestone `MIOT-0.6.29`.
-- Los digests exactos de las imágenes desplegadas están disponibles en el diálogo de información de compilación de la aplicación y en el activo de publicación `stack-manifest.json`.
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.29` |
+| App | `app@v0.6.29` |
+| Docs | `docs@v0.6.28` |
+| Web | `web@v0.6.28` |
+| Modulith | `modulith@v0.5.66` |
+| Harness | `harness@v0.1.18` |
 
-## 📌 Conclusión
-
-La versión 1.32.29 establece la publicación Coordinador sobre el stack 0.6.29, alineando los componentes que requieren actualización y preservando aquellos que permanecen sin cambios.
-
-Esta publicación integra el alcance privado del milestone Release 1.32.29 con el milestone OSS MIOT-0.6.29, dejando disponible un conjunto de componentes trazable y verificable para operación e instalación.
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

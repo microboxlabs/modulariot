@@ -1,0 +1,116 @@
+package com.microboxlabs.miot.trama.opamp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import opamp.proto.v1.Anyvalue;
+import opamp.proto.v1.Opamp;
+
+/**
+ * What one OpAMP message says about the island, in the form the island row stores it. A field is null when the
+ * message does not carry it, so the stored value stays.
+ *
+ * @param description agent description attributes as a JSON object
+ * @param health {@code {"healthy", "lastError", "components": {name: {"healthy", "lastError"}}}}
+ * @param effective {@code effective.json} from the effective config, when it is a JSON object
+ * @param applyStatus {@code APPLIED}, {@code APPLYING}, {@code FAILED}, or null for UNSET
+ */
+public record AgentReport(UUID instanceUid, String version, String description, String health, String effective,
+        boolean statusReported, String appliedHash, String applyStatus, String applyError) {
+
+    public static final String EFFECTIVE = "effective.json";
+    static final int MAX_EFFECTIVE_BYTES = 256 * 1024;
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    public static AgentReport of(Opamp.AgentToServer message) {
+        String version = null;
+        String description = null;
+        if (message.hasAgentDescription()) {
+            Map<String, Object> attributes = new TreeMap<>();
+            attributes(message.getAgentDescription().getIdentifyingAttributesList(), attributes);
+            attributes(message.getAgentDescription().getNonIdentifyingAttributesList(), attributes);
+            version = attributes.get("service.version") instanceof String v ? v : null;
+            description = write(JSON.valueToTree(attributes));
+        }
+        String health = message.hasHealth() ? write(health(message.getHealth(), true)) : null;
+        String effective = message.hasEffectiveConfig() ? effective(message.getEffectiveConfig()) : null;
+        UUID instanceUid = uuid(message.getInstanceUid().toByteArray());
+        if (!message.hasRemoteConfigStatus()) {
+            return new AgentReport(instanceUid, version, description, health, effective,
+                    false, null, null, null);
+        }
+        Opamp.RemoteConfigStatus status = message.getRemoteConfigStatus();
+        String hash = status.getLastRemoteConfigHash().isEmpty()
+                ? null : HexFormat.of().formatHex(status.getLastRemoteConfigHash().toByteArray());
+        String applyStatus = switch (status.getStatus()) {
+            case RemoteConfigStatuses_APPLIED -> "APPLIED";
+            case RemoteConfigStatuses_APPLYING -> "APPLYING";
+            case RemoteConfigStatuses_FAILED -> "FAILED";
+            default -> null;
+        };
+        return new AgentReport(instanceUid, version, description, health, effective, true, hash, applyStatus,
+                blankToNull(status.getErrorMessage()));
+    }
+
+    private static void attributes(List<Anyvalue.KeyValue> list, Map<String, Object> into) {
+        for (Anyvalue.KeyValue kv : list) {
+            Anyvalue.AnyValue v = kv.getValue();
+            Object value = switch (v.getValueCase()) {
+                case STRING_VALUE -> v.getStringValue();
+                case BOOL_VALUE -> v.getBoolValue();
+                case INT_VALUE -> v.getIntValue();
+                case DOUBLE_VALUE -> Double.isFinite(v.getDoubleValue()) ? v.getDoubleValue() : null;
+                default -> null;
+            };
+            if (value != null) {
+                into.put(kv.getKey(), value);
+            }
+        }
+    }
+
+    private static ObjectNode health(Opamp.ComponentHealth h, boolean top) {
+        ObjectNode node = JsonNodeFactory.instance.objectNode();
+        node.put("healthy", h.getHealthy());
+        node.put("lastError", blankToNull(h.getLastError()));
+        if (top) {
+            ObjectNode components = node.putObject("components");
+            new TreeMap<>(h.getComponentHealthMapMap()).forEach((name, c) -> components.set(name, health(c, false)));
+        }
+        return node;
+    }
+
+    private static String effective(Opamp.EffectiveConfig config) {
+        Opamp.AgentConfigObject file = config.getConfigMap().getConfigMapMap().get(EFFECTIVE);
+        if (file == null || file.getBody().size() > MAX_EFFECTIVE_BYTES) {
+            return null;
+        }
+        try {
+            JsonNode node = JSON.readTree(file.getBody().toByteArray());
+            return node != null && node.isObject() ? write(node) : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** The 16 instance uid bytes as a UUID. */
+    public static UUID uuid(byte[] bytes) {
+        ByteBuffer b = ByteBuffer.wrap(bytes);
+        return new UUID(b.getLong(), b.getLong());
+    }
+
+    private static String write(JsonNode node) {
+        return node.toString();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isEmpty() ? null : s;
+    }
+}

@@ -61,12 +61,14 @@ public class KeyAssertions {
             if (account == null || account.disabled) {
                 return Uni.createFrom().nullItem();
             }
-            ApiKeyService.Holder holder = new ApiKeyService.Holder(account.id, account.organizationId, account.name);
+            ApiKeyService.Holder holder = new ApiKeyService.Holder(account.id, account.organizationId, account.name,
+                    key.id);
             if (key.lastUsedAt != null && key.lastUsedAt.isAfter(now.minus(LAST_USED_RESOLUTION))) {
                 return Uni.createFrom().item(holder);
             }
-            key.lastUsedAt = now;
-            return key.<IamServiceAccountKey>persist().replaceWith(holder);
+            // Only this column: flushing the entity would write back the revoked_at read before a revocation.
+            return IamServiceAccountKey.update("lastUsedAt = ?1 where id = ?2 and revokedAt is null", now, key.id)
+                    .replaceWith(holder);
         });
     }
 }

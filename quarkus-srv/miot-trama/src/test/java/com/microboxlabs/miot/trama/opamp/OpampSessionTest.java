@@ -71,6 +71,21 @@ class OpampSessionTest {
     }
 
     @Test
+    void afterAGapOnlyAMessageWithEveryReportedPartIsTheFullState() {
+        session.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        Opamp.AgentToServer descriptionOnly = heartbeat(5).toBuilder()
+                .setAgentDescription(fullState(5, ByteString.EMPTY).getAgentDescription()).build();
+        assertEquals(1, session.reply(descriptionOnly, () -> CONFIG).getFlags(), "the island reports health too");
+        assertEquals(0, session.reply(fullState(9, ByteString.EMPTY), () -> CONFIG).getFlags());
+        assertEquals(1, session.reply(fullState(12, ByteString.EMPTY).toBuilder().clearEffectiveConfig().build(),
+                () -> CONFIG).getFlags(), "no effective config");
+
+        OpampSession statusOnly = new OpampSession();
+        assertEquals(0, statusOnly.reply(descriptionOnly.toBuilder().setCapabilities(0x3).build(), () -> CONFIG)
+                .getFlags(), "an island that reports only its description");
+    }
+
+    @Test
     void theRestartCommandGoesOnlyToAnIslandThatAcceptsIt() {
         assertTrue(session.restart().isEmpty(), "no message yet");
         session.reply(fullState(0, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
@@ -137,6 +152,30 @@ class OpampSessionTest {
         assertFalse(beat.statusReported());
         assertNull(beat.health());
         assertNull(beat.description());
+    }
+
+    @Test
+    void aReportLeavesOutWhatTheIslandRowCannotHold() {
+        Opamp.AgentToServer.Builder message = fullState(0, ByteString.copyFrom(new byte[40])).toBuilder();
+        message.getAgentDescriptionBuilder()
+                .setIdentifyingAttributes(1, attribute("service.version", "1".repeat(101)))
+                .addNonIdentifyingAttributes(attribute("host.na\u0000me", "bodega\u0000norte"));
+        message.getHealthBuilder().setLastError("sin\u0000red");
+        message.getRemoteConfigStatusBuilder().setErrorMessage("plan\u0000roto");
+        message.getEffectiveConfigBuilder().getConfigMapBuilder().putConfigMap(AgentReport.EFFECTIVE_FILE,
+                Opamp.AgentConfigObject.newBuilder().setBody(ByteString.copyFromUtf8("{\"nota\":\"a\\u0000b\"}"))
+                        .build());
+
+        AgentReport report = AgentReport.of(message.build());
+        assertNull(report.version(), "over 100 characters");
+        assertTrue(report.statusReported());
+        assertNull(report.appliedHash(), "not 32 bytes");
+        assertTrue(report.description().contains("\"host.name\":\"bodeganorte\""), report.description());
+        assertTrue(report.health().startsWith("{\"healthy\":false,\"lastError\":\"sinred\""), report.health());
+        assertEquals("planroto", report.applyError());
+        assertNull(report.effective(), "a NUL in effective.json");
+        assertNull(AgentReport.of(fullState(0, ByteString.EMPTY).toBuilder().setRemoteConfigStatus(
+                Opamp.RemoteConfigStatus.newBuilder().setErrorMessage("\u0000")).build()).applyError());
     }
 
     static Opamp.AgentToServer fullState(long sequence, ByteString lastHash) {

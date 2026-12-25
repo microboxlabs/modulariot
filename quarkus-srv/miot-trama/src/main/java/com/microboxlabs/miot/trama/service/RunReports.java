@@ -20,6 +20,7 @@ public final class RunReports {
     private static final int MAX_TEXT = 200;
     private static final int MAX_MESSAGE = 2000;
     private static final double MAX_SECONDS = 1e9;
+    private static final String NUL = "\u0000";
 
     private RunReports() {
     }
@@ -100,14 +101,16 @@ public final class RunReports {
                 .put("stage", text(node.get("stage"), at + ".stage", false));
         JsonNode message = node.get("message");
         if (message != null && !message.isNull()) {
-            if (!message.isTextual() || message.asText().length() > MAX_MESSAGE) {
+            String text = message.isTextual() ? message.asText().replace(NUL, "") : null;
+            if (text == null || text.length() > MAX_MESSAGE) {
                 throw invalid(at + ".message debe ser texto de hasta 2000 caracteres");
             }
-            out.put("message", message.asText());
+            out.put("message", text);
         }
         return out.toString();
     }
 
+    /** The text without NUL characters, which a jsonb value cannot hold. */
     private static String text(JsonNode node, String at, boolean optional) {
         if (node == null || node.isNull()) {
             if (optional) {
@@ -115,10 +118,11 @@ public final class RunReports {
             }
             throw invalid(at + " es obligatorio");
         }
-        if (!node.isTextual() || node.asText().isEmpty() || node.asText().length() > MAX_TEXT) {
+        String text = node.isTextual() ? node.asText().replace(NUL, "") : "";
+        if (text.isEmpty() || text.length() > MAX_TEXT) {
             throw invalid(at + " debe ser texto de 1 a 200 caracteres");
         }
-        return node.asText();
+        return text;
     }
 
     private static long count(JsonNode node, String at, boolean optional) {

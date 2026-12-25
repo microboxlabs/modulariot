@@ -65,8 +65,12 @@ public class ApiKeyService {
     public record CreateKeyRequest(String name, Integer expiresInDays) {
     }
 
-    /** Who a valid key belongs to. */
-    public record Holder(UUID serviceAccountId, Long organizationId, String name) {
+    /** Who a valid key belongs to; {@code signingKeyId} is the Ed25519 key of a key assertion, null for an API key. */
+    public record Holder(UUID serviceAccountId, Long organizationId, String name, UUID signingKeyId) {
+
+        public Holder(UUID serviceAccountId, Long organizationId, String name) {
+            this(serviceAccountId, organizationId, name, null);
+        }
     }
 
     private final AccessEvaluator evaluator;

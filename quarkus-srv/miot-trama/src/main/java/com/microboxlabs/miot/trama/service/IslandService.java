@@ -8,6 +8,7 @@ import com.microboxlabs.miot.trama.dto.IslandView;
 import com.microboxlabs.miot.trama.dto.RunView;
 import com.microboxlabs.miot.trama.opamp.AgentReport;
 import com.microboxlabs.miot.trama.store.PgIslandStore;
+import com.microboxlabs.miot.trama.store.PgIslandStore.ConnectionState;
 import com.microboxlabs.miot.trama.store.PgIslandStore.Island;
 import com.microboxlabs.miot.trama.store.PgIslandStore.Organization;
 import com.microboxlabs.miot.trama.store.PgIslandStore.PlanVersion;
@@ -44,9 +45,16 @@ public class IslandService {
     public static final String CONFIG = "config";
     public static final String RESTART_EVENT = "restart";
     public static final String REVOKED = "revoked";
+    public static final String CONNECTED = "connected";
+    /** On {@link #REVOKED}: the signing keys whose connections close. Without it, every connection closes. */
+    public static final String REVOKED_KEYS = "keys";
+    /** On {@link #CONNECTED}: the island's new current connection. */
+    public static final String CONNECTION = "connection";
 
     private static final Set<String> PLACEMENTS = Set.of(CUSTOMER_NETWORK, MICROBOXLABS_CLOUD);
     private static final Set<String> STATUSES = Set.of("PENDING", "ENROLLED");
+    private static final String PLATFORM_ACTOR = "trama-platform";
+    private static final String NUMBER = "number";
     private static final int MAX_ISLAND_NAME = 100;
     private static final int MAX_CONNECTION_NAME = 80;
     private static final int MAX_SEALED = 64 * 1024;
@@ -56,7 +64,6 @@ public class IslandService {
     private static final Pattern TYPE = Pattern.compile("[A-Za-z0-9_.-]{1,40}");
     private static final Pattern RUNNER_ID = Pattern.compile("[A-Za-z0-9_-]{22}");
     private static final Pattern BASE64 = Pattern.compile("[A-Za-z0-9+/]*={0,2}");
-    private static final Pattern AGENT_TEXT = Pattern.compile("[\\p{Graph} ]{1,100}");
 
     private final PgIslandStore store;
     private final ServiceAccountKeys accounts;
@@ -142,16 +149,17 @@ public class IslandService {
         });
     }
 
-    /** A new plan version with the app's recipes, limits and serve flag, keeping the pending run requests. */
+    /** A new plan version with the app's recipes, limits and serve flag, and the pending requests of those recipes. */
     public IslandApi.PlanWritten putPlan(String slug, UUID id, JsonNode document, String actor) {
         PlanDocument.Plan edited = PlanDocument.fromApp(document);
+        Set<String> recipes = edited.recipeNames();
         return tx.inTransaction(() -> {
             Island island = island(slug, id);
             Optional<PlanVersion> current = store.currentPlan(island.id());
             PlanDocument.Plan plan = edited.withRequests(current.map(p -> pending(island, p).requests())
-                    .orElse(List.of()));
+                    .orElse(List.of()).stream().filter(r -> recipes.contains(r.recipe())).toList());
             int number = writePlan(island, current, plan, actor);
-            audit(island, actor, "trama.island.plan.updated", Map.of("number", number));
+            audit(island, actor, "trama.island.plan.updated", Map.of(NUMBER, number));
             return new IslandApi.PlanWritten(number,
                     remoteConfig(island, store.currentPlan(island.id()).orElseThrow()).hashHex());
         });
@@ -179,7 +187,7 @@ public class IslandService {
             requests.add(request);
             int number = writePlan(island, current, plan.withRequests(requests), actor);
             audit(island, actor, "trama.island.run-requested",
-                    Map.of("recipe", recipe, "requestId", request.id().toString(), "number", number));
+                    Map.of("recipe", recipe, "requestId", request.id().toString(), NUMBER, number));
             return new IslandApi.RunRequested(request.id(), number);
         });
     }
@@ -232,13 +240,17 @@ public class IslandService {
         });
     }
 
-    public List<RunView> runs(String slug, UUID id, Integer limit, Instant before) {
+    /** Newest first; the next page starts after {@code before} and {@code beforeId}, the last run's start and id. */
+    public List<RunView> runs(String slug, UUID id, Integer limit, Instant before, UUID beforeId) {
         int n = limit == null ? DEFAULT_RUNS : limit;
         if (n < 1 || n > MAX_RUNS) {
             throw IslandRefused.invalid("limit debe estar entre 1 y 200.");
         }
-        return tx.inTransaction(() -> store.runs(island(slug, id).id(), n, before).stream().map(RunView::of)
-                .toList());
+        if (beforeId != null && before == null) {
+            throw IslandRefused.invalid("beforeId requiere before.");
+        }
+        return tx.inTransaction(() -> store.runs(island(slug, id).id(), n, before, beforeId).stream()
+                .map(RunView::of).toList());
     }
 
     /** Sends the restart command through the pod that holds the island's connection. */
@@ -277,7 +289,7 @@ public class IslandService {
     /**
      * Enrolls an island with a one-time token: on the first enrollment creates its service account, then replaces
      * its signing key and stores its encryption key. Sealed values for an earlier key stay stored but are no longer
-     * sent.
+     * sent, and the connections signed with the earlier key close.
      */
     public IslandApi.Enrolled enroll(IslandApi.Enroll body) {
         if (body == null) {
@@ -289,17 +301,18 @@ public class IslandService {
             throw enrollmentInvalid();
         }
         IslandApi.Agent agent = body.agent() == null ? new IslandApi.Agent(null, null, null) : body.agent();
+        String tokenHash = IslandKeys.tokenHash(body.token());
         return tx.inTransaction(() -> {
-            PgIslandStore.Token token = store.openToken(IslandKeys.tokenHash(body.token()))
+            Island island = store.tokenIsland(tokenHash).flatMap(store::island)
                     .orElseThrow(IslandService::enrollmentInvalid);
-            Island island = store.island(token.islandId()).orElseThrow(IslandService::enrollmentInvalid);
+            PgIslandStore.Token token = store.openToken(tokenHash).orElseThrow(IslandService::enrollmentInvalid);
             store.useToken(token.id());
             Organization org = store.organization(island.organizationId()).orElseThrow();
             String actor = "trama-island:" + island.id();
             ServiceAccountKeys.Account account = island.serviceAccountId() == null
                     ? accounts.createAccount(org.id(), accountName(island), actor)
                     : accounts.account(island.serviceAccountId()).orElseThrow();
-            accounts.revokeKeys(account, actor);
+            List<String> revoked = accounts.revokeKeys(account, actor).stream().map(UUID::toString).toList();
             UUID keyId = accounts.addKey(account, signingKey, actor);
             String encryptionKeyId = IslandKeys.encryptionKeyId(encryptionKey);
             Map<String, Object> description = new LinkedHashMap<>();
@@ -312,7 +325,9 @@ public class IslandService {
             detail.put("keyId", keyId.toString());
             detail.put("encryptionKeyId", encryptionKeyId);
             audit(island, actor, "trama.island.enrolled", detail);
-            store.notify(island.id(), CONFIG);
+            if (!revoked.isEmpty()) {
+                store.notify(island.id(), REVOKED, Map.of(REVOKED_KEYS, revoked));
+            }
             return new IslandApi.Enrolled(new IslandApi.IslandRef(island.id(), island.name()),
                     new IslandApi.OrganizationRef(org.slug(), org.name()), account.id(), keyId);
         });
@@ -330,16 +345,34 @@ public class IslandService {
         return serviceAccountId == null ? Optional.empty() : store.enrolledIsland(serviceAccountId);
     }
 
-    /** The remote config the island should have now; null when the island is gone. */
+    /**
+     * The remote config to send the island now; null when the island is gone. When run requests of the current plan
+     * expired or have a reported run, first writes a plan version without them.
+     */
     public RemoteConfig remoteConfig(UUID islandId) {
         return tx.inTransaction(() -> store.island(islandId)
-                .map(island -> remoteConfig(island, store.currentPlan(islandId).orElse(null)))
+                .map(island -> remoteConfig(island, sendablePlan(island).orElse(null)))
                 .orElse(null));
     }
 
-    /** Records an OpAMP message; false when the island was removed or enrolled again elsewhere. */
-    public boolean seen(UUID islandId, AgentReport report) {
-        return store.seen(islandId, report);
+    /** Makes the connection the island's current one and tells the other pods; false if the island refuses its key. */
+    public boolean claim(UUID islandId, UUID connectionId, UUID keyId) {
+        return tx.inTransaction(() -> {
+            if (!store.claim(islandId, connectionId, keyId)) {
+                return false;
+            }
+            store.notify(islandId, CONNECTED, Map.of(CONNECTION, connectionId.toString()));
+            return true;
+        });
+    }
+
+    /** Records an OpAMP message of the island's current connection; otherwise records nothing and says why. */
+    public ConnectionState seen(UUID islandId, UUID connectionId, UUID keyId, AgentReport report) {
+        return store.seen(islandId, connectionId, keyId, report);
+    }
+
+    public ConnectionState connectionState(UUID islandId, UUID connectionId, UUID keyId) {
+        return store.connectionState(islandId, connectionId, keyId);
     }
 
     private RemoteConfig remoteConfig(Island island, PlanVersion plan) {
@@ -383,10 +416,30 @@ public class IslandService {
 
     /** The stored plan with the requests that have no reported run and are less than a day old. */
     private PlanDocument.Plan pending(Island island, PlanVersion version) {
-        PlanDocument.Plan plan = PlanDocument.fromStored(version.document());
+        return pending(island, PlanDocument.fromStored(version.document()));
+    }
+
+    private PlanDocument.Plan pending(Island island, PlanDocument.Plan plan) {
         Set<UUID> reported = store.reportedRequests(island.id(),
                 plan.requests().stream().map(PlanDocument.Request::id).toList());
         return plan.pruned(reported::contains, Instant.now());
+    }
+
+    /** The current plan version, or a new one without the requests that are no longer pending. */
+    private Optional<PlanVersion> sendablePlan(Island island) {
+        Optional<PlanVersion> current = store.currentPlan(island.id());
+        if (current.isEmpty()) {
+            return current;
+        }
+        PlanDocument.Plan stored = PlanDocument.fromStored(current.get().document());
+        PlanDocument.Plan plan = pending(island, stored);
+        if (plan.requests().size() == stored.requests().size()) {
+            return current;
+        }
+        int number = writePlan(island, current, plan, PLATFORM_ACTOR);
+        audit(island, PLATFORM_ACTOR, "trama.island.plan.pruned",
+                Map.of(NUMBER, number, "requests", stored.requests().size() - plan.requests().size()));
+        return store.currentPlan(island.id());
     }
 
     private int writePlan(Island island, Optional<PlanVersion> current, PlanDocument.Plan plan, String actor) {
@@ -476,7 +529,7 @@ public class IslandService {
     }
 
     private static void putAgent(Map<String, Object> description, String key, String value) {
-        if (value != null && AGENT_TEXT.matcher(value).matches()) {
+        if (value != null && AgentReport.AGENT_TEXT.matcher(value).matches()) {
             description.put(key, value);
         }
     }

@@ -122,6 +122,25 @@ class PlanDocumentTest {
     }
 
     @Test
+    void numbersKeepTheirDigitsFromTheAppsBodyToTheStoredPlan() {
+        JsonNode document = PlanDocument.document("""
+                {"document": {"recipes": [{"recipe": "cobranza",
+                 "parameters": {"umbral": 1.0, "monto": 12345678901234567.89, "veces": 3}}]}}""");
+        String text = PlanDocument.fromApp(document).render(1);
+
+        assertTrue(text.contains("\"parameters\":{\"umbral\":1.0,\"monto\":12345678901234567.89,\"veces\":3}"),
+                text);
+        assertEquals(text, PlanDocument.fromStored(text).render(1), "the same bytes after a round trip");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "no es json", "[]", "{\"plan\": {}}"})
+    void aBodyWithoutADocumentIsRefused(String body) {
+        IslandRefused refused = assertThrows(IslandRefused.class, () -> PlanDocument.document(body));
+        assertEquals("invalid_plan", refused.code());
+    }
+
+    @Test
     void dropsRequestsWithAReportedRunAndRequestsOlderThanADay() {
         Instant now = Instant.parse("2026-12-24T12:00:00Z");
         UUID reported = UUID.randomUUID();

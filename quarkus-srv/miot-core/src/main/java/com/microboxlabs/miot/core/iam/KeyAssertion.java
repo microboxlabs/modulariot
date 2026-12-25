@@ -103,9 +103,19 @@ public final class KeyAssertion {
             return null;
         }
         long t = now.getEpochSecond();
-        boolean window = expires > issuedAt && expires - issuedAt <= MAX_LIFETIME_SECONDS
+        boolean window = lifetimeAllowed(issuedAt, expires)
                 && issuedAt <= t + SKEW_SECONDS && expires > t - SKEW_SECONDS;
         return window ? new Claims(keyId, subject) : null;
+    }
+
+    /** Whether {@code exp - iat} is positive and at most {@link #MAX_LIFETIME_SECONDS}; false when it overflows. */
+    private static boolean lifetimeAllowed(long issuedAt, long expires) {
+        try {
+            long lifetime = Math.subtractExact(expires, issuedAt);
+            return lifetime > 0 && lifetime <= MAX_LIFETIME_SECONDS;
+        } catch (ArithmeticException e) {
+            return false;
+        }
     }
 
     /** Whether {@code key} may verify an assertion with these claims: it exists, is not revoked, is the account's. */

@@ -25,7 +25,8 @@ public class OpampEndpoint {
 
     @OnOpen
     public void open(WebSocketConnection connection) {
-        sessions.opened(island(connection), connection);
+        sessions.opened(island(connection), UUID.fromString(connection.userData().get(IslandUpgradeCheck.KEY)),
+                connection);
     }
 
     @OnBinaryMessage

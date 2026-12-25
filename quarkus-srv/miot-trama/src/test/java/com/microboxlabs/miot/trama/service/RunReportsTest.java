@@ -40,6 +40,18 @@ class RunReportsTest {
         assertEquals(2, r.findingsOpen());
     }
 
+    @Test
+    void dropsNulCharactersThatPostgresCannotStore() throws Exception {
+        String run = RUN.replace("\"table\": \"pedidos\"", "\"table\": \"pedi\\u0000dos\"")
+                .replace("\"stage\": \"source\"}", "\"stage\": \"source\", \"message\": \"sin\\u0000red\"}");
+        Run r = RunReports.parse(JSON.readTree("{\"runs\": [" + run + "]}")).get(0);
+
+        assertEquals("[{\"table\":\"pedidos\",\"rows\":80,\"bytes\":1024}]", r.tables());
+        assertEquals("{\"code\":\"source_failed\",\"stage\":\"source\",\"message\":\"sinred\"}", r.error());
+        JsonNode onlyNul = JSON.readTree("{\"runs\": [" + RUN.replace("\"pedidos\"", "\"\\u0000\"") + "]}");
+        assertEquals("invalid_runs", assertThrows(IslandRefused.class, () -> RunReports.parse(onlyNul)).code());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "\"id\": \"01940000-0000-7000-8000-000000000001\"/\"id\": \"uno\"",

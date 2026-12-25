@@ -53,7 +53,8 @@ public class PoolLiveness implements HealthCheck {
     private static boolean needsDatabase(Config config) {
         // Match FlywayMigrator: gateway-only deployments do not require a database.
         return config.getOptionalValue("quarkus.datasource.active", Boolean.class).orElse(true)
-                && Stream.of("fleet", "tracking", "integrations", "conversational", "symptoms", "trips", "places")
+                && Stream.of("fleet", "tracking", "integrations", "conversational", "symptoms", "trips", "places",
+                                "trama")
                         .anyMatch(name -> config.getOptionalValue("miot.component." + name + ".enabled", Boolean.class)
                                 .orElse(false));
     }

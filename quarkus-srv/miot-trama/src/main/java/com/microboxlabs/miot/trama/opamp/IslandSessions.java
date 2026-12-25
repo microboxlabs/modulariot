@@ -6,6 +6,7 @@ import com.microboxlabs.miot.core.db.PgNotificationListener;
 import com.microboxlabs.miot.trama.service.IslandService;
 import com.microboxlabs.miot.trama.service.RemoteConfig;
 import com.microboxlabs.miot.trama.store.PgIslandStore;
+import com.microboxlabs.miot.trama.store.PgIslandStore.ConnectionState;
 import io.quarkus.arc.properties.IfBuildProperty;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
@@ -26,9 +27,10 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
- * The island connections this pod holds, at most one per island. Notices on {@link PgIslandStore#CHANNEL} reach every
- * pod; the one holding the island's connection pushes the new config, sends the restart command or closes it. A
- * connection opened on any pod closes the island's older one.
+ * The island connections this pod holds, at most one per island. The island row stores the id of the island's current
+ * connection: the last one opened with a signing key the island accepts. On a message or a push, a connection the row
+ * does not name is closed. Notices on {@link PgIslandStore#CHANNEL} reach every pod; the one holding the island's
+ * connection pushes the new config, sends the restart command or closes it.
  */
 @ApplicationScoped
 @IfBuildProperty(name = "miot.component.trama.enabled", stringValue = "true")
@@ -36,37 +38,35 @@ public class IslandSessions {
 
     static final CloseReason REPLACED = new CloseReason(1000, "replaced");
     static final CloseReason REVOKED = new CloseReason(1008, "revoked");
-    static final String CONNECTED = "connected";
     private static final int INSTANCE_UID_LENGTH = 16;
     private static final Logger LOG = Logger.getLogger(IslandSessions.class);
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** One open connection; its lock orders the messages sent on it. */
+    /** One open connection, signed with {@code key}; its lock orders the messages sent on it. */
     static final class Live {
         final UUID island;
+        final UUID key;
+        final UUID id = UUID.randomUUID();
         final WebSocketConnection connection;
-        final long openedAt;
         final OpampSession session = new OpampSession();
         private final Object lock = new Object();
 
-        Live(UUID island, WebSocketConnection connection) {
+        Live(UUID island, UUID key, WebSocketConnection connection) {
             this.island = island;
+            this.key = key;
             this.connection = connection;
-            this.openedAt = connection.creationTime().toEpochMilli();
         }
     }
 
     private final Map<UUID, Live> live = new ConcurrentHashMap<>();
     private final IslandService islands;
-    private final PgIslandStore store;
     private final PgNotificationListener listener;
     private final boolean enabled;
 
     @Inject
-    IslandSessions(IslandService islands, PgIslandStore store, Instance<Pool> pool, Vertx vertx,
+    IslandSessions(IslandService islands, Instance<Pool> pool, Vertx vertx,
             @ConfigProperty(name = "miot.component.trama.enabled", defaultValue = "false") boolean enabled) {
         this.islands = islands;
-        this.store = store;
         this.listener = new PgNotificationListener(pool::get, vertx, PgIslandStore.CHANNEL, this::dispatch);
         this.enabled = enabled;
     }
@@ -81,14 +81,19 @@ public class IslandSessions {
         listener.close();
     }
 
-    /** Blocking. */
-    public void opened(UUID island, WebSocketConnection connection) {
-        Live next = new Live(island, connection);
+    /**
+     * Blocking. Registers the connection before the claim. A removal that commits meanwhile then either fails the claim
+     * or finds the connection through its notice.
+     */
+    public void opened(UUID island, UUID key, WebSocketConnection connection) {
+        Live next = new Live(island, key, connection);
         Live previous = live.put(island, next);
         if (previous != null && previous.connection != connection) {
             close(previous, REPLACED);
         }
-        store.notify(island, CONNECTED, Map.of("connection", connection.id(), "openedAt", next.openedAt));
+        if (!islands.claim(island, next.id, key)) {
+            close(next, REVOKED);
+        }
     }
 
     public void closed(UUID island, WebSocketConnection connection) {
@@ -122,8 +127,9 @@ public class IslandSessions {
             send(l, l.session.error("instance_uid must have 16 bytes"));
             return;
         }
-        if (!islands.seen(l.island, AgentReport.of(message))) {
-            close(l, REVOKED);
+        ConnectionState state = islands.seen(l.island, l.id, l.key, AgentReport.of(message));
+        if (state != ConnectionState.CURRENT) {
+            close(l, reason(state));
             return;
         }
         send(l, l.session.reply(message, () -> islands.remoteConfig(l.island)));
@@ -146,15 +152,15 @@ public class IslandSessions {
         switch (notice.path("event").asText()) {
             case IslandService.CONFIG -> worker(() -> push(l));
             case IslandService.RESTART_EVENT -> worker(() -> restart(l));
-            case IslandService.REVOKED -> close(l, REVOKED);
-            case CONNECTED -> closeIfReplaced(notice, l);
+            case IslandService.REVOKED -> closeIfRevoked(notice, l);
+            case IslandService.CONNECTED -> closeIfReplaced(notice, l);
             default -> LOG.debugf("Island notice ignored: %s", payload);
         }
     }
 
     private void push(Live l) {
         synchronized (l.lock) {
-            if (live.get(l.island) != l) {
+            if (live.get(l.island) != l || !stillCurrent(l)) {
                 return;
             }
             RemoteConfig config = islands.remoteConfig(l.island);
@@ -166,23 +172,50 @@ public class IslandSessions {
 
     private void restart(Live l) {
         synchronized (l.lock) {
+            if (!stillCurrent(l)) {
+                return;
+            }
             l.session.restart().ifPresentOrElse(message -> send(l, message),
                     () -> LOG.infof("Island %s does not accept the restart command", l.island));
         }
     }
 
-    private void closeIfReplaced(JsonNode notice, Live l) {
-        if (newer(notice, l)) {
-            close(l, REPLACED);
+    /** Without keys, the notice applies to every connection of the island; with keys, to those signed with one. */
+    private void closeIfRevoked(JsonNode notice, Live l) {
+        JsonNode keys = notice.get(IslandService.REVOKED_KEYS);
+        if (keys == null || signedWithOneOf(keys, l)) {
+            close(l, REVOKED);
         }
     }
 
-    /** Whether the notice is about another connection opened after this one. */
-    private static boolean newer(JsonNode notice, Live l) {
-        String other = notice.path("connection").asText();
-        long openedAt = notice.path("openedAt").asLong();
-        return !other.equals(l.connection.id())
-                && (openedAt > l.openedAt || openedAt == l.openedAt && other.compareTo(l.connection.id()) > 0);
+    private static boolean signedWithOneOf(JsonNode keys, Live l) {
+        for (JsonNode key : keys) {
+            if (l.key.toString().equals(key.asText())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Another connection claimed the island: closes this one unless the island row still names it. */
+    private void closeIfReplaced(JsonNode notice, Live l) {
+        if (!l.id.toString().equals(notice.path(IslandService.CONNECTION).asText())) {
+            worker(() -> stillCurrent(l));
+        }
+    }
+
+    /** Whether the connection is still its island's current one; closes it when it is not. */
+    private boolean stillCurrent(Live l) {
+        ConnectionState state = islands.connectionState(l.island, l.id, l.key);
+        if (state == ConnectionState.CURRENT) {
+            return true;
+        }
+        close(l, reason(state));
+        return false;
+    }
+
+    private static CloseReason reason(ConnectionState state) {
+        return state == ConnectionState.REPLACED ? REPLACED : REVOKED;
     }
 
     private void close(Live l, CloseReason reason) {

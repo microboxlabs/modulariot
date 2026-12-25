@@ -3,7 +3,6 @@ package com.microboxlabs.miot.trama.api;
 import static com.microboxlabs.miot.trama.api.TramaResponses.handle;
 import static com.microboxlabs.miot.trama.api.TramaResponses.id;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.microboxlabs.miot.core.api.OrgResourceSupport;
 import com.microboxlabs.miot.core.auth.OrganizationContext;
 import com.microboxlabs.miot.core.auth.TenantContext;
@@ -11,8 +10,8 @@ import com.microboxlabs.miot.core.iam.OrgPermission;
 import com.microboxlabs.miot.core.permission.OrganizationRoleService;
 import com.microboxlabs.miot.trama.access.TramaAccessCatalog;
 import com.microboxlabs.miot.trama.dto.IslandApi;
-import com.microboxlabs.miot.trama.service.IslandRefused;
 import com.microboxlabs.miot.trama.service.IslandService;
+import com.microboxlabs.miot.trama.service.PlanDocument;
 import io.quarkus.arc.properties.IfBuildProperty;
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.PermissionsAllowed;
@@ -123,14 +122,10 @@ public class OrgIslandsResource extends OrgResourceSupport {
     @Path("/{id}/plan")
     @Operation(operationId = "putTramaIslandPlan", summary = "Write a new plan version from {document}")
     @PermissionsAllowed(value = TramaAccessCatalog.ISLANDS_MANAGE, permission = OrgPermission.class, params = ORG)
-    public Uni<Response> putPlan(@PathParam(ORG) String organizationId, @PathParam(ID) String id, JsonNode body) {
+    public Uni<Response> putPlan(@PathParam(ORG) String organizationId, @PathParam(ID) String id, String body) {
         String actor = actor();
-        return run(organizationId, () -> {
-            if (body == null || !body.isObject() || !body.has("document")) {
-                throw IslandRefused.badRequest("invalid_plan", "El plan no es válido: falta document.");
-            }
-            return Response.ok(islands.putPlan(organizationId, id(id), body.get("document"), actor)).build();
-        });
+        return run(organizationId, () -> Response.ok(islands.putPlan(organizationId, id(id),
+                PlanDocument.document(body), actor)).build());
     }
 
     @POST
@@ -203,9 +198,11 @@ public class OrgIslandsResource extends OrgResourceSupport {
     @Operation(operationId = "listTramaIslandRuns", summary = "The island's runs, newest first")
     @PermissionsAllowed(value = TramaAccessCatalog.ISLANDS_VIEW, permission = OrgPermission.class, params = ORG)
     public Uni<Response> runs(@PathParam(ORG) String organizationId, @PathParam(ID) String id,
-            @QueryParam("limit") String limit, @QueryParam("before") String before) {
+            @QueryParam("limit") String limit, @QueryParam("before") String before,
+            @QueryParam("beforeId") String beforeId) {
         return run(organizationId, () -> Response.ok(new IslandApi.Items<>(islands.runs(organizationId, id(id),
-                TramaResponses.integer(limit, "limit"), TramaResponses.instant(before, "before")))).build());
+                TramaResponses.integer(limit, "limit"), TramaResponses.instant(before, "before"),
+                TramaResponses.uuid(beforeId, "beforeId")))).build());
     }
 
     @POST

@@ -65,6 +65,17 @@ final class TramaResponses {
         }
     }
 
+    static UUID uuid(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException e) {
+            throw IslandRefused.invalid(field + " debe ser un UUID.");
+        }
+    }
+
     static Instant instant(String raw, String field) {
         if (raw == null || raw.isBlank()) {
             return null;

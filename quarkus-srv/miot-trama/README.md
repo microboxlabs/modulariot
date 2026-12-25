@@ -14,13 +14,13 @@ Paths are under `/api/v1/orgs/{organizationId}/trama/islands`. `GET` needs `tram
 | `DELETE /{id}` | `204` | Revokes the keys, disables the service account, closes the connection |
 | `POST /{id}/enrollment` | `201 {token, expiresAt}` | `CUSTOMER_NETWORK` only. Revokes earlier open tokens. Valid 1 hour |
 | `GET /{id}/plan` | `200 {number, hash, document, createdAt, createdBy}` | |
-| `PUT /{id}/plan` `{document}` | `200 {number, hash}` | Pending run requests carry over |
-| `POST /{id}/run-requests` `{recipe}` | `202 {requestId, number}` | Adds the request to a new plan version |
+| `PUT /{id}/plan` `{document}` | `200 {number, hash}` | Pending run requests of recipes still in `document` carry over. Numbers are stored with the digits sent |
+| `POST /{id}/run-requests` `{recipe}` | `202 {requestId, number}` | Adds the request to a new plan version. A request is removed once its run is reported or after 24 hours |
 | `PUT /{id}/connections/{name}` `{type, sealed, encryptionKeyId}` | `204` | |
 | `DELETE /{id}/connections/{name}` | `204` | |
 | `PUT /{id}/board-server` `{runnerId, sealed, encryptionKeyId}` | `204` | |
 | `DELETE /{id}/board-server` | `204` | |
-| `GET /{id}/runs?limit=&before=` | `200 {items}` | Newest first. `limit` 1–200, default 50 |
+| `GET /{id}/runs?limit=&before=&beforeId=` | `200 {items}` | Newest first, by `startedAt`, then `id`. `limit` 1–200, default 50. For the next page, pass the last item's `startedAt` as `before` and its `id` as `beforeId`. `before` alone returns the runs that started earlier |
 | `POST /{id}/restart` | `202` | `409 offline` when the island was not seen in the last 90 s |
 
 `hash` is the hash of the remote config the island should hold. Compare it with `plan.appliedHash` in the island.
@@ -35,7 +35,7 @@ Paths are under `/api/v1/orgs/{organizationId}/trama/islands`. `GET` needs `tram
 | `GET /api/v1/platform/trama/islands?placement=&status=` | staff | `200 {items: [{organization, island}]}` |
 | `POST /api/v1/platform/orgs/{slug}/trama/islands/{id}/enrollment` | staff | `201 {token, expiresAt}`, `MICROBOXLABS_CLOUD` only |
 
-An island signs its requests with an EdDSA JWT; see "Signing keys" in `miot-core/docs/organization-access.md`. Staff are the emails in `miot.platform.owner-emails`. Islands post findings to `POST /api/v1/orgs/{organizationId}/integrations/events` (miot-integrations).
+An island signs its requests with an EdDSA JWT; see "Signing keys" in `miot-core/docs/organization-access.md`. Staff are platform owners: users whose email is in `miot.platform.owner-emails` or who hold the platform `OWNER` role, and whose account is active. Islands post findings to `POST /api/v1/orgs/{organizationId}/integrations/events` (miot-integrations).
 
 ## Errors
 
@@ -53,18 +53,22 @@ The body is `{"error": "<message>", "code": "<code>"}`. A 401 or 403 from the HT
 
 | Item | Value |
 |---|---|
+| Upgrade | Needs an island's EdDSA JWT. An API key of its service account gets `401` |
 | Frame | Binary message: byte `0x00`, then a protobuf `AgentToServer` or `ServerToAgent` |
 | Server capabilities | `AcceptsStatus`, `OffersRemoteConfig`, `AcceptsEffectiveConfig` |
 | Remote config | `plan.json` and `connections.json`. Hash: SHA-256 of the plan bytes, `0x00`, the connections bytes |
-| Full state | `ReportFullState` when a sequence number is skipped or the first message has no agent description |
-| Stored | `last_seen_at`, description, health, `effective.json`, remote config status |
+| Full state | `ReportFullState` when the first message, or the message after a skipped sequence number, lacks the agent description or another part of the state the island reports: health, effective config, remote config status |
+| Stored | `last_seen_at`, description, health, `effective.json`, remote config status. NUL characters are removed |
+| Not stored | A `service.version` that is not 1–100 printable ASCII characters, a config hash that is not 32 bytes, an `effective.json` over 256 KiB, not an object or with NUL |
 | Restart | `Restart` command, only to islands that report `AcceptsRestartCommand` |
 | Close `1000 replaced` | The island opened a newer connection, on any pod |
-| Close `1008 revoked` | The island was deleted |
+| Close `1008 revoked` | The island was deleted or enrolled again, its organization was deactivated, its service account was disabled or deleted, or the connection's signing key was revoked |
 
 `connections.json` holds only values sealed for the island's current encryption key. A `PUT` with another `encryptionKeyId` answers `409 stale_key`.
 
-Changes send a `pg_notify` on `miot_trama_islands` with `{"island", "event"}`. Events: `config`, `restart`, `revoked`, `connected`. Each pod listens on one connection and acts on the islands connected to it.
+The island row stores the id of the island's current connection: the last one opened with a signing key the island accepts. The platform closes any other connection of the island at its next message or push.
+
+Changes send a `pg_notify` on `miot_trama_islands` with `{"island", "event"}`. Events: `config`, `restart`, `revoked`, `connected`. A `revoked` notice with `keys` closes only the connections signed with those keys. A `connected` notice carries the new `connection` id. Each pod listens on one connection and acts on the islands connected to it.
 
 ## Configuration
 
@@ -73,6 +77,7 @@ Changes send a `pg_notify` on `miot_trama_islands` with `{"island", "event"}`. E
 | `miot.component.trama.enabled` | `miot.component.all.enabled` | At build, includes the beans. At run, adds `db/migration/trama` and starts the notice listener |
 | `miot.iam.key-assertion.audiences` (`MIOT_IAM_KEY_ASSERTION_AUDIENCES`) | unset | Accepted `aud` values of island JWTs, comma-separated. Unset refuses every island JWT |
 | `quarkus.http.auth.permission.trama-enroll.*` | permit | Lets `/api/v1/trama/islands/enroll` through without identity |
+| `quarkus.websockets-next.server.max-frame-size`, `.max-message-size` | `1048576` in miot-cli | Largest OpAMP frame and message an island sends. Vert.x defaults are 64 KiB and 256 KiB |
 
 ## Tables
 
@@ -80,7 +85,7 @@ Schema `miot_trama`, migrations `V0.15.x`.
 
 | Table | Rows |
 |---|---|
-| `island` | One per island: placement, status, service account, encryption key, last OpAMP report, soft delete |
+| `island` | One per island: placement, status, service account, encryption key, last OpAMP report, OpAMP connection, soft delete |
 | `island_enrollment_token` | SHA-256 of each one-time token, with expiry, use and revocation |
 | `island_plan_version` | Every plan version. The highest number is current |
 | `island_connection` | Sealed connection values by name, with the key id they were sealed for |

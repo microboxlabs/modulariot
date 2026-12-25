@@ -28,15 +28,14 @@ public final class OpampSession {
     private ByteString sentHash = ByteString.EMPTY;
 
     /**
-     * The reply to a message: capabilities always, {@code ReportFullState} after a sequence gap or a partial first
-     * message, and the remote config when the island does not have the current one and was not sent it already.
-     * {@code current} is read only when the island accepts remote config.
+     * The reply to a message: capabilities always, {@code ReportFullState} when a first message or the message after
+     * a sequence gap lacks part of the state the island reports, and the remote config when the island does not have
+     * the current one and was not sent it already. {@code current} is read only when the island accepts remote config.
      */
     public Opamp.ServerToAgent reply(Opamp.AgentToServer message, Supplier<RemoteConfig> current) {
         if (message.getInstanceUid().size() != INSTANCE_UID_LENGTH) {
             return error("instance_uid must have 16 bytes");
         }
-        boolean fullState = message.hasAgentDescription();
         boolean missedState = lastSequence == null
                 || message.getSequenceNum() != lastSequence + 1
                 || !message.getInstanceUid().equals(instanceUid);
@@ -50,10 +49,10 @@ public final class OpampSession {
             reportedHash = message.getRemoteConfigStatus().getLastRemoteConfigHash();
         }
         Opamp.ServerToAgent.Builder reply = base();
-        if (missedState && !fullState) {
+        if (missedState && !fullState(message)) {
             reply.setFlags(Opamp.ServerToAgentFlags.ServerToAgentFlags_ReportFullState_VALUE);
         }
-        if (accepts(AgentCapabilities.AgentCapabilities_AcceptsRemoteConfig_VALUE)) {
+        if (has(AgentCapabilities.AgentCapabilities_AcceptsRemoteConfig_VALUE)) {
             RemoteConfig config = current.get();
             boolean islandHasIt = statusReported && config.hashEquals(reportedHash.toByteArray());
             if (!islandHasIt && !config.hashEquals(sentHash.toByteArray())) {
@@ -65,7 +64,7 @@ public final class OpampSession {
 
     /** The remote config to push after a change, unless the island has it or was sent it. */
     public Optional<Opamp.ServerToAgent> push(RemoteConfig config) {
-        if (lastSequence == null || !accepts(AgentCapabilities.AgentCapabilities_AcceptsRemoteConfig_VALUE)
+        if (lastSequence == null || !has(AgentCapabilities.AgentCapabilities_AcceptsRemoteConfig_VALUE)
                 || config.hashEquals(sentHash.toByteArray())
                 || statusReported && config.hashEquals(reportedHash.toByteArray())) {
             return Optional.empty();
@@ -75,7 +74,7 @@ public final class OpampSession {
 
     /** The restart command, when the island said it accepts one. */
     public Optional<Opamp.ServerToAgent> restart() {
-        if (lastSequence == null || !accepts(AgentCapabilities.AgentCapabilities_AcceptsRestartCommand_VALUE)) {
+        if (lastSequence == null || !has(AgentCapabilities.AgentCapabilities_AcceptsRestartCommand_VALUE)) {
             return Optional.empty();
         }
         return Optional.of(base().setCommand(Opamp.ServerToAgentCommand.newBuilder()
@@ -98,8 +97,18 @@ public final class OpampSession {
         return Opamp.ServerToAgent.newBuilder().setInstanceUid(instanceUid).setCapabilities(SERVER_CAPABILITIES);
     }
 
-    private boolean accepts(long capability) {
+    private boolean has(long capability) {
         return (capabilities & capability) != 0;
+    }
+
+    /** Whether the message carries the description and every other part of the state the island reports. */
+    private boolean fullState(Opamp.AgentToServer message) {
+        return message.hasAgentDescription()
+                && (message.hasHealth() || !has(AgentCapabilities.AgentCapabilities_ReportsHealth_VALUE))
+                && (message.hasEffectiveConfig()
+                        || !has(AgentCapabilities.AgentCapabilities_ReportsEffectiveConfig_VALUE))
+                && (message.hasRemoteConfigStatus()
+                        || !has(AgentCapabilities.AgentCapabilities_ReportsRemoteConfig_VALUE));
     }
 
     private Opamp.AgentRemoteConfig remoteConfig(RemoteConfig config) {

@@ -1,6 +1,7 @@
 package com.microboxlabs.miot.core.iam;
 
 import static io.restassured.RestAssured.given;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -16,8 +17,11 @@ import java.security.KeyPair;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.jose4j.jws.JsonWebSignature;
 import org.jose4j.jwt.JwtClaims;
@@ -70,7 +74,7 @@ class KeyAssertionApiTest {
                 .when().get(ACCESS).then().statusCode(200).body("baseRole", is("MEMBER"));
         given().header("Authorization", bearer(PlatformTestProfile.KEY_ASSERTION_AUDIENCE, 0))
                 .when().get("/api/v1/orgs/key-assertion-elsewhere/me/access").then().statusCode(403);
-        assertNotNull(lastUsed());
+        assertNotNull(instant("last_used_at"));
         assertEquals(2L, count("SELECT count(*) FROM miot_iam.iam_audit_event WHERE action IN "
                 + "('service-account.created', 'service-account-key.added') AND target = 'Isla Bodega'"));
     }
@@ -97,6 +101,33 @@ class KeyAssertionApiTest {
                 .when().get(ACCESS).then().statusCode(401);
     }
 
+    @Test
+    void recordingTheKeysUseDoesNotUndoARevocationThatCommitsMeanwhile() throws Exception {
+        try (Connection revocation = ds.getConnection()) {
+            revocation.setAutoCommit(false);
+            try (var st = revocation.createStatement()) {
+                st.executeUpdate("UPDATE miot_iam.iam_service_account_key SET revoked_at = now() WHERE id = '"
+                        + keyId + "'");
+            }
+            String token = bearer(PlatformTestProfile.KEY_ASSERTION_AUDIENCE, 0);
+            CompletableFuture<Integer> signIn = CompletableFuture.supplyAsync(() -> given()
+                    .header("Authorization", token).when().get(ACCESS).then().extract().statusCode());
+            awaitALockWait();
+            revocation.commit();
+            assertEquals(200, signIn.get(20, TimeUnit.SECONDS), "the key was valid when it was read");
+        }
+        assertNotNull(instant("revoked_at"), "the key stays revoked");
+        given().header("Authorization", bearer(PlatformTestProfile.KEY_ASSERTION_AUDIENCE, 0))
+                .when().get(ACCESS).then().statusCode(401);
+    }
+
+    /** Waits until a statement of this database waits for a row lock: here, the last-use update. */
+    private void awaitALockWait() {
+        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20))
+                .until(() -> count("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                        + " AND wait_event_type = 'Lock'") > 0);
+    }
+
     private String bearer(String audience, long shiftSeconds) {
         try {
             long now = Instant.now().getEpochSecond() + shiftSeconds;
@@ -118,9 +149,9 @@ class KeyAssertionApiTest {
         }
     }
 
-    private Instant lastUsed() throws SQLException {
+    private Instant instant(String column) throws SQLException {
         try (Connection c = ds.getConnection(); var st = c.createStatement();
-                ResultSet rs = st.executeQuery("SELECT last_used_at FROM miot_iam.iam_service_account_key "
+                ResultSet rs = st.executeQuery("SELECT " + column + " FROM miot_iam.iam_service_account_key "
                         + "WHERE id = '" + keyId + "'")) {
             rs.next();
             return rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant();

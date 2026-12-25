@@ -36,6 +36,11 @@ public class TramaTestProfile implements QuarkusTestProfile {
         c.put("quarkus.http.auth.permission.public.policy", "permit");
         c.put("quarkus.http.auth.permission.trama-enroll.paths", "/api/v1/trama/islands/enroll");
         c.put("quarkus.http.auth.permission.trama-enroll.policy", "permit");
+        c.put("quarkus.websockets-next.server.max-frame-size", "1048576");
+        c.put("quarkus.websockets-next.server.max-message-size", "1048576");
+        // The test client then sends each message in one frame, as the island does.
+        c.put("quarkus.websockets-next.client.max-frame-size", "1048576");
+        c.put("quarkus.websockets-next.client.max-message-size", "1048576");
 
         c.put("quarkus.datasource.db-kind", "postgresql");
         c.put("quarkus.flyway.migrate-at-start", "true");

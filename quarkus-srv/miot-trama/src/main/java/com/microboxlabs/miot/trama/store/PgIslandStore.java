@@ -37,7 +37,10 @@ import java.util.function.Supplier;
 @IfBuildProperty(name = "miot.component.trama.enabled", stringValue = "true")
 public class PgIslandStore {
 
-    /** pg_notify channel; payload {@code {"island": "<uuid>", "event": "config|restart|revoked|connected"}}. */
+    /**
+     * pg_notify channel; payload {@code {"island": "<uuid>", "event": "config|restart|revoked|connected"}}, plus
+     * {@code keys} on a {@code revoked} that concerns only some keys and {@code connection} on {@code connected}.
+     */
     public static final String CHANNEL = "miot_trama_islands";
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -48,6 +51,12 @@ public class PgIslandStore {
             i.effective_config::text AS effective, i.applied_hash, i.apply_status, i.apply_error, i.created_at""";
     private static final String SELECT_ISLAND = "SELECT " + ISLAND_COLUMNS;
     private static final String FROM_ISLAND = " FROM miot_trama.island i WHERE i.deleted_at IS NULL";
+    private static final String ACTIVE_ORGANIZATION =
+            " AND EXISTS (SELECT 1 FROM miot_core.organizations o WHERE o.id = i.organization_id AND o.active)";
+    /** The island {@code i} is enrolled, its organization is active, its service account exists and is enabled. */
+    private static final String MAY_ACT = " AND i.status = 'ENROLLED'" + ACTIVE_ORGANIZATION
+            + " AND EXISTS (SELECT 1 FROM miot_iam.iam_service_account a WHERE a.id = i.service_account_id"
+            + " AND NOT a.disabled)";
     private static final String RUN_COLUMNS = """
             id, island_id, recipe, request_id, scheduled_at, started_at, finished_at, status, seconds, rows_read,
             bytes_read, sources::text AS sources, tables::text AS tables, findings_open, error::text AS error""";
@@ -85,6 +94,9 @@ public class PgIslandStore {
 
     public record Token(UUID id, UUID islandId) {
     }
+
+    /** Whether a connection is its island's current one; if not, whether another one is or the island refuses it. */
+    public enum ConnectionState { CURRENT, REPLACED, REVOKED }
 
     private final Supplier<Pool> pool;
 
@@ -134,10 +146,10 @@ public class PgIslandStore {
                 Tuple.of(id))).stream().findFirst();
     }
 
+    /** The account's island, when it is enrolled, its organization is active and the account is enabled. */
     public Optional<Island> enrolledIsland(UUID serviceAccountId) {
-        return islands(query(SELECT_ISLAND + FROM_ISLAND
-                + " AND i.service_account_id = $1 AND i.status = 'ENROLLED'", Tuple.of(serviceAccountId)))
-                .stream().findFirst();
+        return islands(query(SELECT_ISLAND + FROM_ISLAND + " AND i.service_account_id = $1" + MAY_ACT,
+                Tuple.of(serviceAccountId))).stream().findFirst();
     }
 
     /** Every organization's islands, newest first; a null filter matches all. */
@@ -167,16 +179,22 @@ public class PgIslandStore {
                 UPDATE miot_trama.island SET status = 'ENROLLED', service_account_id = $2, encryption_key = $3,
                     encryption_key_id = $4, enrolled_at = now(), agent_version = $5,
                     agent_description = $6::text::jsonb, instance_uid = NULL, health = NULL, effective_config = NULL,
-                    applied_hash = NULL, apply_status = NULL, apply_error = NULL
+                    applied_hash = NULL, apply_status = NULL, apply_error = NULL, connection_id = NULL
                 WHERE id = $1""",
                 Tuple.tuple().addUUID(id).addUUID(serviceAccountId).addBuffer(Buffer.buffer(encryptionKey))
                         .addString(encryptionKeyId).addString(version).addString(json(description)));
     }
 
-    /** Records an OpAMP message; false when the island is gone or no longer enrolled. */
-    public boolean seen(UUID id, AgentReport report) {
-        return query("""
-                UPDATE miot_trama.island SET last_seen_at = now(), instance_uid = $2,
+    /** Makes {@code connectionId} the island's current connection if the island accepts signing key {@code keyId}. */
+    public boolean claim(UUID id, UUID connectionId, UUID keyId) {
+        return query("UPDATE miot_trama.island i SET connection_id = $2 WHERE i.id = $1 AND i.deleted_at IS NULL"
+                + MAY_ACT + signedBy(3), Tuple.of(id, connectionId, keyId)).rowCount() > 0;
+    }
+
+    /** Records an OpAMP message of the island's current connection; otherwise records nothing and says why. */
+    public ConnectionState seen(UUID id, UUID connectionId, UUID keyId, AgentReport report) {
+        boolean recorded = query("""
+                UPDATE miot_trama.island i SET last_seen_at = now(), instance_uid = $2,
                     agent_version = COALESCE($3, agent_version),
                     agent_description = COALESCE($4::text::jsonb, agent_description),
                     health = COALESCE($5::text::jsonb, health),
@@ -184,12 +202,30 @@ public class PgIslandStore {
                     applied_hash = CASE WHEN $7 THEN $8 ELSE applied_hash END,
                     apply_status = CASE WHEN $7 THEN $9 ELSE apply_status END,
                     apply_error = CASE WHEN $7 THEN $10 ELSE apply_error END
-                WHERE id = $1 AND status = 'ENROLLED' AND deleted_at IS NULL""",
+                WHERE i.id = $1 AND i.deleted_at IS NULL AND i.connection_id = $11""" + MAY_ACT + signedBy(12),
                 Tuple.tuple().addUUID(id).addUUID(report.instanceUid()).addString(report.version())
                         .addString(report.description()).addString(report.health()).addString(report.effective())
                         .addBoolean(report.statusReported()).addString(report.appliedHash())
-                        .addString(report.applyStatus()).addString(report.applyError()))
+                        .addString(report.applyStatus()).addString(report.applyError()).addUUID(connectionId)
+                        .addUUID(keyId))
                 .rowCount() > 0;
+        return recorded ? ConnectionState.CURRENT : connectionState(id, connectionId, keyId);
+    }
+
+    /** {@code REVOKED} when the island no longer accepts the key, else whether the connection is still its own. */
+    public ConnectionState connectionState(UUID id, UUID connectionId, UUID keyId) {
+        return first(query("SELECT i.connection_id" + FROM_ISLAND + " AND i.id = $1" + MAY_ACT + signedBy(2),
+                Tuple.of(id, keyId)))
+                .map(r -> connectionId.equals(r.getUUID("connection_id"))
+                        ? ConnectionState.CURRENT
+                        : ConnectionState.REPLACED)
+                .orElse(ConnectionState.REVOKED);
+    }
+
+    /** The signing key in parameter {@code $n} is an unrevoked key of the service account of island {@code i}. */
+    private static String signedBy(int n) {
+        return " AND EXISTS (SELECT 1 FROM miot_iam.iam_service_account_key k WHERE k.id = $" + n
+                + " AND k.service_account_id = i.service_account_id AND k.revoked_at IS NULL)";
     }
 
     public void revokeOpenTokens(UUID islandId) {
@@ -206,12 +242,21 @@ public class PgIslandStore {
                 .getOffsetDateTime("expires_at").toInstant();
     }
 
-    /** An unused, unexpired, unrevoked token of an island that exists, locked until the transaction ends. */
+    /** The island a token was made for, whatever the token's state; nothing is locked. */
+    public Optional<UUID> tokenIsland(String tokenHash) {
+        return first(query("SELECT island_id FROM miot_trama.island_enrollment_token WHERE token_hash = $1",
+                Tuple.of(tokenHash))).map(r -> r.getUUID(ISLAND_ID));
+    }
+
+    /**
+     * An unused, unexpired, unrevoked token of an island that exists in an active organization, locked until the
+     * transaction ends. Lock the island first: every other change of the two locks them in that order.
+     */
     public Optional<Token> openToken(String tokenHash) {
         return first(query("SELECT t.id, t.island_id FROM miot_trama.island_enrollment_token t"
                 + " JOIN miot_trama.island i ON i.id = t.island_id"
                 + " WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > now()"
-                + " AND i.deleted_at IS NULL FOR UPDATE OF t", Tuple.of(tokenHash)))
+                + " AND i.deleted_at IS NULL" + ACTIVE_ORGANIZATION + " FOR UPDATE OF t", Tuple.of(tokenHash)))
                 .map(r -> new Token(r.getUUID("id"), r.getUUID(ISLAND_ID)));
     }
 
@@ -327,13 +372,17 @@ public class PgIslandStore {
         }
     }
 
-    /** Newest first; {@code before} null means from the newest. */
-    public List<Run> runs(UUID islandId, int limit, Instant before) {
+    /**
+     * Newest first, by start then id. {@code before} null means from the newest; otherwise the runs after
+     * ({@code before}, {@code beforeId}) in that order, or, with {@code beforeId} null, the runs that started before
+     * {@code before}.
+     */
+    public List<Run> runs(UUID islandId, int limit, Instant before, UUID beforeId) {
         List<Run> out = new ArrayList<>();
         query("SELECT " + RUN_COLUMNS + " FROM miot_trama.island_run WHERE island_id = $1"
-                + " AND ($2::timestamptz IS NULL OR started_at < $2::timestamptz)"
-                + " ORDER BY started_at DESC, id DESC LIMIT $3",
-                Tuple.tuple().addUUID(islandId).addOffsetDateTime(odt(before)).addInteger(limit))
+                + " AND ($2::timestamptz IS NULL OR (started_at, id) < ($2::timestamptz, $3::uuid))"
+                + " ORDER BY started_at DESC, id DESC LIMIT $4",
+                Tuple.tuple().addUUID(islandId).addOffsetDateTime(odt(before)).addUUID(beforeId).addInteger(limit))
                 .forEach(r -> out.add(run(r)));
         return out;
     }

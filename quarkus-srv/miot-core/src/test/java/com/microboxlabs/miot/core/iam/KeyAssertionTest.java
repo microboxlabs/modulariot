@@ -112,6 +112,26 @@ class KeyAssertionTest {
     }
 
     @Test
+    void aLifetimeThatOverflowsIsRefused() {
+        assertNull(read(c -> times(c, Long.MIN_VALUE, Long.MAX_VALUE)), "exp - iat wraps to -1");
+        assertNull(read(c -> {
+            c.setClaim("iat", -1e300);
+            c.setClaim("exp", 1e300);
+        }), "doubles saturate to the long bounds");
+    }
+
+    @Test
+    void onlyAKeyAssertionsIdentityNamesItsSigningKey() {
+        var signed = IamIdentityAugmentor.serviceAccountIdentity(new ApiKeyService.Holder(account, 7L, "Isla", keyId));
+        var apiKey = IamIdentityAugmentor.serviceAccountIdentity(new ApiKeyService.Holder(account, 7L, "Isla"));
+
+        assertEquals(keyId, IamIdentityAugmentor.signingKeyOf(signed));
+        assertEquals(account, IamIdentityAugmentor.serviceAccountOf(signed).serviceAccountId());
+        assertNull(IamIdentityAugmentor.signingKeyOf(apiKey));
+        assertNull(IamIdentityAugmentor.signingKeyOf(null));
+    }
+
+    @Test
     void theSignatureMustBeTheKeysAndCoverThePayload() {
         String token = sign(claims(), keyId.toString());
         assertFalse(KeyAssertion.signedBy(token, raw(ed25519())), "another key");

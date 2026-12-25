@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.NullNode;
@@ -42,8 +43,10 @@ public final class PlanDocument {
     public static final String EMPTY =
             "{\"format\":1,\"number\":0,\"recipes\":[],\"requests\":[],\"limits\":{},\"serveTables\":false}";
 
+    /** Decimals keep their digits and their trailing zeros: 1.0 stays 1.0. */
     static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .configure(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES, false)
             .enable(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN);
 
     private static final int MAX_NAME = 80;
@@ -120,6 +123,20 @@ public final class PlanDocument {
     }
 
     private PlanDocument() {
+    }
+
+    /** The {@code document} of a {@code PUT plan} body, read with {@link #JSON}. */
+    public static JsonNode document(String body) {
+        JsonNode root;
+        try {
+            root = body == null || body.isBlank() ? null : JSON.readTree(body);
+        } catch (JsonProcessingException e) {
+            throw invalid("no es JSON");
+        }
+        if (root == null || !root.isObject() || !root.has("document")) {
+            throw invalid("falta document");
+        }
+        return root.get("document");
     }
 
     /** The plan in a document the app sent; {@code number} and {@code requests} are ignored. */

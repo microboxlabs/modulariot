@@ -1,15 +1,19 @@
 package com.microboxlabs.miot.trama.api;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.ByteString;
 import com.microboxlabs.miot.trama.service.IslandKeys;
+import com.microboxlabs.miot.trama.store.PgIslandStore;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -18,7 +22,12 @@ import io.quarkus.websockets.next.CloseReason;
 import io.quarkus.websockets.next.WebSocketClientConnection;
 import io.vertx.core.http.UpgradeRejectedException;
 import io.vertx.mutiny.sqlclient.Pool;
+import io.vertx.mutiny.sqlclient.Row;
+import io.vertx.mutiny.sqlclient.SqlConnection;
+import io.vertx.mutiny.sqlclient.Transaction;
+import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.inject.Inject;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -51,6 +60,11 @@ class IslandsApiTest {
     private static final String OWNER = "owner@trama.example.test";
     private static final String MEMBER = "member@trama.example.test";
     private static final String BASE = "/api/v1/orgs/" + ORG + "/trama/islands";
+    private static final String ENROLL = "/api/v1/trama/islands/enroll";
+    private static final String ISLAND_RUNS = "/api/v1/trama/islands/runs";
+    private static final String CUSTOMER = "CUSTOMER_NETWORK";
+    private static final String REVOKED = "1008 revoked";
+    private static final String REPLACED = "1000 replaced";
     private static final String PLAN = """
             {"document": {"format": 1, "recipes": [{"recipe": "embudo-ventas", "connections": {"crm": "erp"},
              "schedule": {"every": "6h"}}], "limits": {"concurrentRuns": 1}, "serveTables": true}}""";
@@ -115,17 +129,17 @@ class IslandsApiTest {
 
         KeyPair signing = TestAuth.generate("Ed25519");
         KeyPair encryption = TestAuth.generate("X25519");
-        Answer enrolled = call("POST", "/api/v1/trama/islands/enroll", null, enrollBody(token, signing, encryption));
+        Answer enrolled = call("POST", ENROLL, null, enrollBody(token, signing, encryption));
         assertEquals(200, enrolled.status(), String.valueOf(enrolled.body()));
         assertEquals(island, enrolled.body().at("/island/id").asText());
         assertEquals("Bodega Norte", enrolled.body().at("/island/name").asText());
         assertEquals(ORG, enrolled.body().at("/organization/slug").asText());
         assertEquals("Bodegas del Sur", enrolled.body().at("/organization/name").asText());
 
-        Answer again = call("POST", "/api/v1/trama/islands/enroll", null, enrollBody(token, signing, encryption));
+        Answer again = call("POST", ENROLL, null, enrollBody(token, signing, encryption));
         assertEquals(401, again.status());
         assertEquals("enrollment_invalid", again.code());
-        Answer badKey = call("POST", "/api/v1/trama/islands/enroll", null, enrollBody(token, signing, encryption)
+        Answer badKey = call("POST", ENROLL, null, enrollBody(token, signing, encryption)
                 .replace(TestAuth.raw(signing), "c2hvcnQ"));
         assertEquals(400, badKey.status());
         assertEquals("invalid_key", badKey.code());
@@ -140,13 +154,17 @@ class IslandsApiTest {
 
     @Test
     void anEnrolledIslandSyncsItsPlanOverOpamp() throws Exception {
-        Enrolled e = enroll("Bodega Norte", "CUSTOMER_NETWORK");
+        Enrolled e = enroll("Bodega Norte", CUSTOMER);
         String island = e.id().toString();
         call("PUT", BASE + "/" + island + "/plan", owner(), PLAN);
         String hash = call("GET", BASE + "/" + island, owner(), null).body().at("/plan/hash").asText();
 
         assertEquals(401, rejectedUpgrade(null));
         assertEquals(401, rejectedUpgrade(owner()));
+        String apiKey = apiKey(e);
+        assertEquals("invalid_runs", call("POST", ISLAND_RUNS, apiKey, "{\"runs\": []}").code(),
+                "the API key signs in");
+        assertEquals(401, rejectedUpgrade(apiKey), "an OpAMP connection needs the island's signing key");
 
         OpampClient client = connect(e);
         client.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
@@ -178,7 +196,7 @@ class IslandsApiTest {
 
     @Test
     void aConnectedIslandGetsItsConnectionsTheRestartAndTheRevocation() throws Exception {
-        Enrolled e = enroll("Bodega Norte", "CUSTOMER_NETWORK");
+        Enrolled e = enroll("Bodega Norte", CUSTOMER);
         String island = e.id().toString();
         call("PUT", BASE + "/" + island + "/plan", owner(), PLAN);
         OpampClient client = connect(e);
@@ -209,24 +227,24 @@ class IslandsApiTest {
         CloseReason closed = client.closed.get(10, TimeUnit.SECONDS);
         assertEquals(1008, closed.getCode());
         assertEquals("revoked", closed.getMessage());
-        assertEquals(401, call("POST", "/api/v1/trama/islands/runs", e.jwt(), "{\"runs\": []}").status());
+        assertEquals(401, call("POST", ISLAND_RUNS, e.jwt(), "{\"runs\": []}").status());
         assertEquals(404, call("GET", BASE + "/" + island, owner(), null).status());
     }
 
     @Test
     void runsAreStoredOnceAndListedNewestFirst() throws Exception {
-        Enrolled e = enroll("Bodega Runs", "CUSTOMER_NETWORK");
+        Enrolled e = enroll("Bodega Runs", CUSTOMER);
         String older = run("01940000-0000-7000-8000-000000000001", "2026-12-24T10:00:00Z", null);
         String newer = run("01940000-0000-7000-8000-000000000002", "2026-12-24T11:00:00Z", null);
 
         for (int i = 0; i < 2; i++) {
-            assertEquals(204, call("POST", "/api/v1/trama/islands/runs", e.jwt(),
+            assertEquals(204, call("POST", ISLAND_RUNS, e.jwt(),
                     "{\"runs\": [" + older + "," + newer + "]}").status());
         }
-        Answer forbidden = call("POST", "/api/v1/trama/islands/runs", owner(), "{\"runs\": [" + older + "]}");
+        Answer forbidden = call("POST", ISLAND_RUNS, owner(), "{\"runs\": [" + older + "]}");
         assertEquals(403, forbidden.status());
         assertEquals("island_required", forbidden.code());
-        Answer invalid = call("POST", "/api/v1/trama/islands/runs", e.jwt(), "{\"runs\": []}");
+        Answer invalid = call("POST", ISLAND_RUNS, e.jwt(), "{\"runs\": []}");
         assertEquals("invalid_runs", invalid.code());
 
         JsonNode runs = call("GET", BASE + "/" + e.id() + "/runs", owner(), null).body().path("items");
@@ -245,8 +263,35 @@ class IslandsApiTest {
     }
 
     @Test
+    void runsThatStartTogetherPageByIdAndLoseTheirNulCharacters() throws Exception {
+        Enrolled e = enroll("Bodega Turno Doble", CUSTOMER);
+        String first = "01940000-0000-7000-8000-000000000011";
+        String second = "01940000-0000-7000-8000-000000000012";
+        String startedAt = "2026-12-24T12:00:00Z";
+        String withNul = run(second, startedAt, null).replace("\"pedidos\"", "\"pedi\\u0000dos\"")
+                .replace("\"stage\": \"source\"}", "\"stage\": \"source\", \"message\": \"sin\\u0000red\"}");
+        assertEquals(204, call("POST", ISLAND_RUNS, e.jwt(),
+                "{\"runs\": [" + run(first, startedAt, null) + "," + withNul + "]}").status());
+
+        String runs = BASE + "/" + e.id() + "/runs?limit=1";
+        JsonNode page = call("GET", runs, owner(), null).body().path("items");
+        assertEquals(second, page.get(0).path("id").asText());
+        assertEquals("pedidos", page.get(0).at("/tables/0/table").asText());
+        assertEquals("sinred", page.get(0).at("/error/message").asText());
+        JsonNode next = call("GET", runs + "&before=" + startedAt + "&beforeId=" + second, owner(), null).body()
+                .path("items");
+        assertEquals(1, next.size());
+        assertEquals(first, next.get(0).path("id").asText());
+        assertEquals(0, call("GET", runs + "&before=" + startedAt, owner(), null).body().path("items").size(),
+                "before alone: the runs that started earlier");
+        assertEquals("invalid_request", call("GET", runs + "&beforeId=" + second, owner(), null).code());
+        assertEquals("invalid_request", call("GET", runs + "&before=" + startedAt + "&beforeId=uno", owner(), null)
+                .code());
+    }
+
+    @Test
     void runRequestsAddToThePlanUntilTheirRunIsReported() throws Exception {
-        Enrolled e = enroll("Bodega Pedidos", "CUSTOMER_NETWORK");
+        Enrolled e = enroll("Bodega Pedidos", CUSTOMER);
         String path = BASE + "/" + e.id();
         assertEquals("no_plan", call("GET", path + "/plan", owner(), null).code());
         assertEquals("no_plan", call("POST", path + "/run-requests", owner(), "{\"recipe\": \"embudo-ventas\"}").code());
@@ -272,7 +317,7 @@ class IslandsApiTest {
         call("PUT", path + "/plan", owner(), PLAN);
         assertEquals(requestId, call("GET", path + "/plan", owner(), null).body().at("/document/requests/0/id")
                 .asText(), "a new version keeps the pending request");
-        call("POST", "/api/v1/trama/islands/runs", e.jwt(),
+        call("POST", ISLAND_RUNS, e.jwt(),
                 "{\"runs\": [" + run(UUID.randomUUID().toString(), "2026-12-24T11:00:00Z", requestId) + "]}");
         assertEquals(4, call("PUT", path + "/plan", owner(), PLAN).body().path("number").asInt());
         assertEquals(0, call("GET", path + "/plan", owner(), null).body().at("/document/requests").size(),
@@ -280,31 +325,186 @@ class IslandsApiTest {
     }
 
     @Test
-    void aSecondEnrollmentReplacesTheKeyAndTheConnection() throws Exception {
-        Enrolled first = enroll("Bodega Sur", "CUSTOMER_NETWORK");
+    void aSecondEnrollmentClosesTheConnectionOfTheOldKeyOnly() throws Exception {
+        Enrolled first = enroll("Bodega Sur", CUSTOMER);
         OpampClient old = connect(first);
         old.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
         old.next();
 
-        String token = call("POST", BASE + "/" + first.id() + "/enrollment", owner(), null).body().path("token")
-                .asText();
-        KeyPair signing = TestAuth.generate("Ed25519");
-        KeyPair encryption = TestAuth.generate("X25519");
-        JsonNode again = call("POST", "/api/v1/trama/islands/enroll", null, enrollBody(token, signing, encryption))
-                .body();
-        Enrolled second = new Enrolled(first.id(), UUID.fromString(again.path("serviceAccountId").asText()),
-                UUID.fromString(again.path("keyId").asText()), signing, encryption);
+        Enrolled second = enrollAgain(first);
         assertEquals(first.account(), second.account(), "the same service account");
         assertNotEquals(first.keyId(), second.keyId());
-        assertEquals(401, call("POST", "/api/v1/trama/islands/runs", first.jwt(), "{\"runs\": []}").status());
+        assertEquals(REVOKED, reason(old), "closed before the new install connects");
+        assertEquals(401, call("POST", ISLAND_RUNS, first.jwt(), "{\"runs\": []}").status());
 
         OpampClient replacement = connect(second);
-        CloseReason closed = old.closed.get(10, TimeUnit.SECONDS);
-        assertEquals(1000, closed.getCode());
-        assertEquals("replaced", closed.getMessage());
         replacement.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
         assertEquals(0x7, replacement.next().getCapabilities());
+        notice(first.id(), "{\"event\": \"revoked\", \"keys\": [\"" + first.keyId() + "\"]}");
+        notice(first.id(), "{\"event\": \"restart\"}");
+        assertEquals(Opamp.CommandType.CommandType_Restart, replacement.next().getCommand().getType(),
+                "a late notice for the old key leaves the new connection open");
+        assertFalse(replacement.closed.isDone());
         replacement.connection.closeAndAwait();
+    }
+
+    @Test
+    void aRemovalThatCommitsWhileTheConnectionOpensClosesIt() throws Exception {
+        Enrolled e = enroll("Bodega Este", CUSTOMER);
+        SqlConnection removal = pool.getConnectionAndAwait();
+        try {
+            Transaction tx = removal.beginAndAwait();
+            removal.preparedQuery("UPDATE miot_trama.island SET deleted_at = now() WHERE id = $1")
+                    .executeAndAwait(Tuple.of(e.id()));
+            CompletableFuture<OpampClient> opening = CompletableFuture.supplyAsync(() -> connect(e));
+            awaitALockWait();
+            tx.commitAndAwait();
+            assertEquals(REVOKED, reason(opening.get(10, TimeUnit.SECONDS)));
+        } finally {
+            removal.closeAndAwait();
+        }
+    }
+
+    @Test
+    void aConnectionThatIsNoLongerTheIslandsCurrentOneCloses() throws Exception {
+        Enrolled e = enroll("Bodega Oeste", CUSTOMER);
+        String otherConnection = "UPDATE miot_trama.island SET connection_id = gen_random_uuid() WHERE id = '"
+                + e.id() + "'";
+        assertEquals(REPLACED, cutOff(e, otherConnection), "at its next message");
+
+        OpampClient client = connect(e);
+        client.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        client.next();
+        exec(otherConnection);
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+        assertEquals(REPLACED, reason(client), "instead of the restart command");
+        assertTrue(client.messages.isEmpty());
+
+        OpampClient quiet = connect(e);
+        quiet.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        quiet.next();
+        exec(otherConnection);
+        notice(e.id(), "{\"event\": \"connected\", \"connection\": \"" + UUID.randomUUID() + "\"}");
+        assertEquals(REPLACED, reason(quiet), "a connection opened on another pod");
+    }
+
+    @Test
+    void aDisabledOrDeletedServiceAccountOrAnInactiveOrganizationCutsTheIslandOff() throws Exception {
+        Enrolled disabled = enroll("Bodega Uno", CUSTOMER);
+        assertEquals(REVOKED, cutOff(disabled, "UPDATE miot_iam.iam_service_account SET disabled = true WHERE id = '"
+                + disabled.account() + "'"));
+        Enrolled deleted = enroll("Bodega Dos", CUSTOMER);
+        assertEquals(REVOKED, cutOff(deleted, "DELETE FROM miot_iam.iam_service_account WHERE id = '"
+                + deleted.account() + "'"));
+
+        Enrolled inactive = enroll("Bodega Tres", CUSTOMER);
+        String token = call("POST", BASE + "/" + inactive.id() + "/enrollment", owner(), null).body().path("token")
+                .asText();
+        assertEquals(REVOKED, cutOff(inactive, "UPDATE miot_core.organizations SET active = false WHERE slug = '"
+                + ORG + "'"));
+        assertEquals(401, rejectedUpgrade(inactive.jwt()));
+        Answer enrollment = call("POST", ENROLL, null,
+                enrollBody(token, TestAuth.generate("Ed25519"), TestAuth.generate("X25519")));
+        assertEquals(401, enrollment.status());
+        assertEquals("enrollment_invalid", enrollment.code());
+    }
+
+    @Test
+    void aReportOver256KiBInOneFrameIsStoredAndValuesTheRowCannotHoldAreLeftOut() throws Exception {
+        Enrolled e = enroll("Bodega Grande", CUSTOMER);
+        call("PUT", BASE + "/" + e.id() + "/plan", owner(), PLAN);
+        OpampClient client = connect(e);
+        String head = "{\"format\":1,\"plan\":1,\"boardServer\":\"none\",\"nota\":\"";
+        String note = "x".repeat(256 * 1024 - head.length() - 2);
+        Opamp.AgentToServer large = fullState(0, ByteString.EMPTY,
+                Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET).toBuilder()
+                .setEffectiveConfig(effective(head + note + "\"}")).build();
+        assertTrue(large.getSerializedSize() > 256 * 1024);
+        client.send(large);
+        assertEquals(0x7, client.next().getCapabilities());
+        assertEquals(note, call("GET", BASE + "/" + e.id(), owner(), null).body().at("/effective/nota").asText());
+
+        Opamp.AgentToServer.Builder odd = fullState(1, ByteString.copyFrom(new byte[40]),
+                Opamp.RemoteConfigStatuses.RemoteConfigStatuses_APPLIED).toBuilder();
+        odd.getAgentDescriptionBuilder().setIdentifyingAttributes(1, attribute("service.version", "1".repeat(101)));
+        client.send(odd.build());
+        assertEquals(0x7, client.next().getCapabilities(), "answered after the report was stored");
+        JsonNode view = call("GET", BASE + "/" + e.id(), owner(), null).body();
+        assertEquals("0.1.0", view.path("version").asText());
+        assertEquals("APPLIED", view.at("/plan/applyStatus").asText());
+        assertNull(view.at("/plan/appliedHash").asText(null));
+        client.connection.closeAndAwait();
+    }
+
+    @Test
+    void theConfigSentToTheIslandLeavesOutExpiredAndReportedRequests() throws Exception {
+        Enrolled e = enroll("Bodega Turnos", CUSTOMER);
+        String path = BASE + "/" + e.id();
+        call("PUT", path + "/plan", owner(), PLAN);
+        String reported = requestRun(path, "embudo-ventas");
+        String pending = requestRun(path, "embudo-ventas");
+        exec("UPDATE miot_trama.island_plan_version SET document = replace(document, '\"requests\":[',"
+                + " '\"requests\":[{\"id\":\"" + UUID.randomUUID() + "\",\"recipe\":\"embudo-ventas\","
+                + "\"at\":\"2026-12-01T00:00:00Z\"},') WHERE island_id = '" + e.id() + "' AND number = 3");
+        call("POST", ISLAND_RUNS, e.jwt(), "{\"runs\": [" + run(UUID.randomUUID().toString(),
+                "2026-12-24T11:00:00Z", reported) + "]}");
+
+        OpampClient client = connect(e);
+        client.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        JsonNode plan = JSON.readTree(client.next().getRemoteConfig().getConfig().getConfigMapMap().get("plan.json")
+                .getBody().toStringUtf8());
+        assertEquals(4, plan.path("number").asInt());
+        assertEquals(1, plan.path("requests").size());
+        assertEquals(pending, plan.at("/requests/0/id").asText());
+        Answer current = call("GET", path + "/plan", owner(), null);
+        assertEquals(4, current.body().path("number").asInt());
+        assertEquals("trama-platform", current.body().path("createdBy").asText());
+        client.connection.closeAndAwait();
+    }
+
+    @Test
+    void aNewPlanKeepsOnlyTheRequestsOfItsRecipesAndTheDigitsOfItsNumbers() throws Exception {
+        Enrolled e = enroll("Bodega Recetas", CUSTOMER);
+        String path = BASE + "/" + e.id();
+        call("PUT", path + "/plan", owner(),
+                PLAN.replace("}], \"limits\"", "}, {\"recipe\": \"inventario\"}], \"limits\""));
+        String kept = requestRun(path, "embudo-ventas");
+        requestRun(path, "inventario");
+
+        String numbers = PLAN.replace("\"connections\"",
+                "\"parameters\": {\"umbral\": 1.0, \"monto\": 12345678901234567.89}, \"connections\"");
+        assertEquals(200, call("PUT", path + "/plan", owner(), numbers).status());
+        JsonNode requests = call("GET", path + "/plan", owner(), null).body().at("/document/requests");
+        assertEquals(1, requests.size());
+        assertEquals(kept, requests.get(0).path("id").asText());
+        String stored = row("SELECT document FROM miot_trama.island_plan_version WHERE island_id = '" + e.id()
+                + "' ORDER BY number DESC LIMIT 1").getString(0);
+        assertTrue(stored.contains("\"parameters\":{\"umbral\":1.0,\"monto\":12345678901234567.89}"), stored);
+    }
+
+    @Test
+    void anEnrollmentWaitsForTheIslandAndThenFindsItsTokenRevoked() throws Exception {
+        Answer created = call("POST", BASE, owner(),
+                "{\"name\": \"Bodega Lenta\", \"placement\": \"" + CUSTOMER + "\"}");
+        UUID island = UUID.fromString(created.body().at("/island/id").asText());
+        String body = enrollBody(created.body().at("/enrollment/token").asText(), TestAuth.generate("Ed25519"),
+                TestAuth.generate("X25519"));
+        SqlConnection holder = pool.getConnectionAndAwait();
+        try {
+            Transaction tx = holder.beginAndAwait();
+            holder.preparedQuery("SELECT id FROM miot_trama.island WHERE id = $1 FOR UPDATE")
+                    .executeAndAwait(Tuple.of(island));
+            CompletableFuture<Answer> enrollment = callLater("POST", ENROLL, null, body);
+            awaitALockWait();
+            holder.preparedQuery("UPDATE miot_trama.island_enrollment_token SET revoked_at = now()"
+                    + " WHERE island_id = $1").executeAndAwait(Tuple.of(island));
+            tx.commitAndAwait();
+            Answer answer = enrollment.get(20, TimeUnit.SECONDS);
+            assertEquals(401, answer.status());
+            assertEquals("enrollment_invalid", answer.code());
+        } finally {
+            holder.closeAndAwait();
+        }
     }
 
     @Test
@@ -339,7 +539,7 @@ class IslandsApiTest {
         Answer token = call("POST", staffEnrollment, staff(), null);
         assertEquals(201, token.status());
         KeyPair signing = TestAuth.generate("Ed25519");
-        assertEquals(200, call("POST", "/api/v1/trama/islands/enroll", null,
+        assertEquals(200, call("POST", ENROLL, null,
                 enrollBody(token.body().path("token").asText(), signing, TestAuth.generate("X25519"))).status());
 
         String customer = call("POST", BASE, owner(), "{\"name\": \"Planta\", \"placement\": \"CUSTOMER_NETWORK\"}")
@@ -349,11 +549,62 @@ class IslandsApiTest {
         assertEquals(2, call("GET", BASE, owner(), null).body().path("items").size());
     }
 
+    /** A new enrollment of the island, with new keys. */
+    private Enrolled enrollAgain(Enrolled island) throws Exception {
+        String token = call("POST", BASE + "/" + island.id() + "/enrollment", owner(), null).body().path("token")
+                .asText();
+        KeyPair signing = TestAuth.generate("Ed25519");
+        KeyPair encryption = TestAuth.generate("X25519");
+        JsonNode body = call("POST", ENROLL, null, enrollBody(token, signing, encryption)).body();
+        return new Enrolled(island.id(), UUID.fromString(body.path("serviceAccountId").asText()),
+                UUID.fromString(body.path("keyId").asText()), signing, encryption);
+    }
+
+    /** An API key of the island's service account. */
+    private String apiKey(Enrolled island) {
+        String secret = "s".repeat(40);
+        exec("INSERT INTO miot_iam.iam_api_key (service_account_id, key_id, secret_hash, name) VALUES ('"
+                + island.account() + "', 'islaapikey01', encode(sha256('" + secret + "'::bytea), 'hex'), 'isla')");
+        return "Bearer miot_sk_islaapikey01_" + secret;
+    }
+
+    private String requestRun(String islandPath, String recipe) throws Exception {
+        return call("POST", islandPath + "/run-requests", owner(), "{\"recipe\": \"" + recipe + "\"}").body()
+                .path("requestId").asText();
+    }
+
+    /** Connects the island, applies {@code change} to the database and sends a heartbeat: how the connection closed. */
+    private String cutOff(Enrolled island, String change) throws Exception {
+        OpampClient client = connect(island);
+        client.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        client.next();
+        exec(change);
+        client.send(heartbeat(1));
+        return reason(client);
+    }
+
+    private static String reason(OpampClient client) throws Exception {
+        CloseReason closed = client.closed.get(10, TimeUnit.SECONDS);
+        return closed.getCode() + " " + closed.getMessage();
+    }
+
+    private void notice(UUID island, String event) {
+        exec("SELECT pg_notify('" + PgIslandStore.CHANNEL + "', '{\"island\": \"" + island + "\", "
+                + event.substring(1) + "')");
+    }
+
+    /** Waits until a statement of this database waits for a row lock. */
+    private void awaitALockWait() {
+        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20))
+                .until(() -> row("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                        + " AND wait_event_type = 'Lock'").getLong(0) > 0);
+    }
+
     private Enrolled enroll(String name, String placement) throws Exception {
         Answer created = call("POST", BASE, owner(), "{\"name\": \"" + name + "\", \"placement\": \"" + placement + "\"}");
         KeyPair signing = TestAuth.generate("Ed25519");
         KeyPair encryption = TestAuth.generate("X25519");
-        JsonNode body = call("POST", "/api/v1/trama/islands/enroll", null,
+        JsonNode body = call("POST", ENROLL, null,
                 enrollBody(created.body().at("/enrollment/token").asText(), signing, encryption)).body();
         return new Enrolled(UUID.fromString(body.at("/island/id").asText()),
                 UUID.fromString(body.path("serviceAccountId").asText()), UUID.fromString(body.path("keyId").asText()),
@@ -377,6 +628,15 @@ class IslandsApiTest {
     }
 
     private Answer call(String method, String path, String authorization, String body) throws Exception {
+        return answer(http.send(request(method, path, authorization, body), HttpResponse.BodyHandlers.ofString()));
+    }
+
+    private CompletableFuture<Answer> callLater(String method, String path, String authorization, String body) {
+        return http.sendAsync(request(method, path, authorization, body), HttpResponse.BodyHandlers.ofString())
+                .thenApply(IslandsApiTest::answer);
+    }
+
+    private HttpRequest request(String method, String path, String authorization, String body) {
         HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve(path))
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(body))
@@ -385,9 +645,16 @@ class IslandsApiTest {
         if (authorization != null) {
             request.header("Authorization", authorization);
         }
-        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return request.build();
+    }
+
+    private static Answer answer(HttpResponse<String> response) {
         String text = response.body();
-        return new Answer(response.statusCode(), text == null || text.isBlank() ? null : JSON.readTree(text));
+        try {
+            return new Answer(response.statusCode(), text == null || text.isBlank() ? null : JSON.readTree(text));
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static String owner() {
@@ -440,14 +707,16 @@ class IslandsApiTest {
                         .addNonIdentifyingAttributes(attribute("os.type", "linux"))
                         .addNonIdentifyingAttributes(attribute("host.arch", "x86_64")))
                 .setHealth(Opamp.ComponentHealth.newBuilder().setHealthy(true))
-                .setEffectiveConfig(Opamp.EffectiveConfig.newBuilder().setConfigMap(Opamp.AgentConfigMap.newBuilder()
-                        .putConfigMap("effective.json", Opamp.AgentConfigObject.newBuilder().setContentType(
-                                "application/json").setBody(ByteString.copyFrom(
-                                        "{\"format\":1,\"plan\":1,\"boardServer\":\"none\"}",
-                                        StandardCharsets.UTF_8)).build())))
+                .setEffectiveConfig(effective("{\"format\":1,\"plan\":1,\"boardServer\":\"none\"}"))
                 .setRemoteConfigStatus(Opamp.RemoteConfigStatus.newBuilder().setLastRemoteConfigHash(hash)
                         .setStatus(status))
                 .build();
+    }
+
+    private static Opamp.EffectiveConfig effective(String json) {
+        return Opamp.EffectiveConfig.newBuilder().setConfigMap(Opamp.AgentConfigMap.newBuilder()
+                .putConfigMap("effective.json", Opamp.AgentConfigObject.newBuilder().setContentType("application/json")
+                        .setBody(ByteString.copyFrom(json, StandardCharsets.UTF_8)).build())).build();
     }
 
     private static Opamp.AgentToServer heartbeat(long sequence) {
@@ -465,6 +734,10 @@ class IslandsApiTest {
 
     private void exec(String sql) {
         pool.query(sql).execute().await().atMost(Duration.ofSeconds(10));
+    }
+
+    private Row row(String sql) {
+        return pool.query(sql).execute().await().atMost(Duration.ofSeconds(10)).iterator().next();
     }
 
     /** The island side of an OpAMP connection. */

@@ -14,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,13 +81,15 @@ public class ServiceAccountKeys {
         return keyId;
     }
 
-    /** Revokes the account's keys that are not revoked yet; how many. */
-    public int revokeKeys(Account account, String actor) {
-        int revoked = query("UPDATE miot_iam.iam_service_account_key SET revoked_at = now()"
-                + " WHERE service_account_id = $1 AND revoked_at IS NULL", Tuple.of(account.id())).rowCount();
-        if (revoked > 0) {
+    /** Revokes the account's keys that are not revoked yet; their ids. */
+    public List<UUID> revokeKeys(Account account, String actor) {
+        List<UUID> revoked = new ArrayList<>();
+        query("UPDATE miot_iam.iam_service_account_key SET revoked_at = now()"
+                + " WHERE service_account_id = $1 AND revoked_at IS NULL RETURNING id", Tuple.of(account.id()))
+                .forEach(r -> revoked.add(r.getUUID("id")));
+        if (!revoked.isEmpty()) {
             audit(account.organizationId(), actor, "service-account-key.revoked", account.name(),
-                    Map.of("keys", revoked));
+                    Map.of("keys", revoked.size()));
         }
         return revoked;
     }

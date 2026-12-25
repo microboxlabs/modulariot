@@ -1,0 +1,103 @@
+# Trama islands
+
+An island is an agent that runs Trama recipes in an organization's network or on platform servers. This module enrolls islands, stores their plans and sealed connection values, sends both over OpAMP and stores the runs they report.
+
+## App endpoints
+
+Paths are under `/api/v1/orgs/{organizationId}/trama/islands`. `GET` needs `trama:islands.view`; every other method needs `trama:islands.manage`.
+
+| Request | Answer | Notes |
+|---|---|---|
+| `GET /` | `200 {items}` | |
+| `POST /` `{name, placement}` | `201 {island, enrollment}` | `enrollment` is null for `MICROBOXLABS_CLOUD` |
+| `GET /{id}` | `200` island | |
+| `DELETE /{id}` | `204` | Revokes the keys, disables the service account, closes the connection |
+| `POST /{id}/enrollment` | `201 {token, expiresAt}` | `CUSTOMER_NETWORK` only. Revokes earlier open tokens. Valid 1 hour |
+| `GET /{id}/plan` | `200 {number, hash, document, createdAt, createdBy}` | |
+| `PUT /{id}/plan` `{document}` | `200 {number, hash}` | Pending run requests carry over |
+| `POST /{id}/run-requests` `{recipe}` | `202 {requestId, number}` | Adds the request to a new plan version |
+| `PUT /{id}/connections/{name}` `{type, sealed, encryptionKeyId}` | `204` | |
+| `DELETE /{id}/connections/{name}` | `204` | |
+| `PUT /{id}/board-server` `{runnerId, sealed, encryptionKeyId}` | `204` | |
+| `DELETE /{id}/board-server` | `204` | |
+| `GET /{id}/runs?limit=&before=` | `200 {items}` | Newest first. `limit` 1–200, default 50 |
+| `POST /{id}/restart` | `202` | `409 offline` when the island was not seen in the last 90 s |
+
+`hash` is the hash of the remote config the island should hold. Compare it with `plan.appliedHash` in the island.
+
+## Island and staff endpoints
+
+| Request | Caller | Answer |
+|---|---|---|
+| `POST /api/v1/trama/islands/enroll` `{token, signingKey, encryptionKey, agent}` | anyone with a token | `200 {island, organization, serviceAccountId, keyId}` |
+| `POST /api/v1/trama/islands/runs` `{runs}` | island | `204`. A run id already stored is skipped |
+| WebSocket `/api/v1/trama/opamp` | island | OpAMP |
+| `GET /api/v1/platform/trama/islands?placement=&status=` | staff | `200 {items: [{organization, island}]}` |
+| `POST /api/v1/platform/orgs/{slug}/trama/islands/{id}/enrollment` | staff | `201 {token, expiresAt}`, `MICROBOXLABS_CLOUD` only |
+
+An island signs its requests with an EdDSA JWT; see "Signing keys" in `miot-core/docs/organization-access.md`. Staff are the emails in `miot.platform.owner-emails`. Islands post findings to `POST /api/v1/orgs/{organizationId}/integrations/events` (miot-integrations).
+
+## Errors
+
+The body is `{"error": "<message>", "code": "<code>"}`. A 401 or 403 from the HTTP policy or a missing permission has no `code`.
+
+| Status | Codes |
+|---|---|
+| 400 | `invalid_request`, `invalid_plan`, `invalid_key`, `invalid_runs`, `unknown_recipe` |
+| 401 | `enrollment_invalid` |
+| 403 | `island_required`, `platform_owner_required` |
+| 404 | `not_found`, `no_plan` |
+| 409 | `name_taken`, `stale_key`, `offline`, `too_many_requests`, `managed_install`, `customer_install`, `conflict` |
+
+## OpAMP
+
+| Item | Value |
+|---|---|
+| Frame | Binary message: byte `0x00`, then a protobuf `AgentToServer` or `ServerToAgent` |
+| Server capabilities | `AcceptsStatus`, `OffersRemoteConfig`, `AcceptsEffectiveConfig` |
+| Remote config | `plan.json` and `connections.json`. Hash: SHA-256 of the plan bytes, `0x00`, the connections bytes |
+| Full state | `ReportFullState` when a sequence number is skipped or the first message has no agent description |
+| Stored | `last_seen_at`, description, health, `effective.json`, remote config status |
+| Restart | `Restart` command, only to islands that report `AcceptsRestartCommand` |
+| Close `1000 replaced` | The island opened a newer connection, on any pod |
+| Close `1008 revoked` | The island was deleted |
+
+`connections.json` holds only values sealed for the island's current encryption key. A `PUT` with another `encryptionKeyId` answers `409 stale_key`.
+
+Changes send a `pg_notify` on `miot_trama_islands` with `{"island", "event"}`. Events: `config`, `restart`, `revoked`, `connected`. Each pod listens on one connection and acts on the islands connected to it.
+
+## Configuration
+
+| Property | Default | Effect |
+|---|---|---|
+| `miot.component.trama.enabled` | `miot.component.all.enabled` | At build, includes the beans. At run, adds `db/migration/trama` and starts the notice listener |
+| `miot.iam.key-assertion.audiences` (`MIOT_IAM_KEY_ASSERTION_AUDIENCES`) | unset | Accepted `aud` values of island JWTs, comma-separated. Unset refuses every island JWT |
+| `quarkus.http.auth.permission.trama-enroll.*` | permit | Lets `/api/v1/trama/islands/enroll` through without identity |
+
+## Tables
+
+Schema `miot_trama`, migrations `V0.15.x`.
+
+| Table | Rows |
+|---|---|
+| `island` | One per island: placement, status, service account, encryption key, last OpAMP report, soft delete |
+| `island_enrollment_token` | SHA-256 of each one-time token, with expiry, use and revocation |
+| `island_plan_version` | Every plan version. The highest number is current |
+| `island_connection` | Sealed connection values by name, with the key id they were sealed for |
+| `island_board_server` | The sealed board-server value |
+| `island_run` | Reported runs, by run id |
+
+Signing keys are in `miot_iam.iam_service_account_key` (core `V0.1.36`). Changes write `miot_iam.iam_audit_event` rows with actions `trama.island.*`.
+
+## Tests
+
+| Test | Needs |
+|---|---|
+| `PlanDocumentTest`, `RemoteConfigTest`, `IslandKeysTest`, `RunReportsTest`, `OpampSessionTest` | Nothing |
+| `IslandsApiTest` | PostgreSQL: devservices, or `-Dquarkus.devservices.enabled=false` with `quarkus.datasource.*` set to a scratch database |
+
+```bash
+./mvnw -pl miot-core,miot-trama -am test -Dtest='IslandsApiTest' -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+Never point `IslandsApiTest` at a shared database.

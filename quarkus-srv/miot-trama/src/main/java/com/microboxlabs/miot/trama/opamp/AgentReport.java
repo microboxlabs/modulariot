@@ -26,7 +26,7 @@ import opamp.proto.v1.Opamp;
 public record AgentReport(UUID instanceUid, String version, String description, String health, String effective,
         boolean statusReported, String appliedHash, String applyStatus, String applyError) {
 
-    public static final String EFFECTIVE = "effective.json";
+    public static final String EFFECTIVE_FILE = "effective.json";
     static final int MAX_EFFECTIVE_BYTES = 256 * 1024;
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -88,7 +88,7 @@ public record AgentReport(UUID instanceUid, String version, String description, 
     }
 
     private static String effective(Opamp.EffectiveConfig config) {
-        Opamp.AgentConfigObject file = config.getConfigMap().getConfigMapMap().get(EFFECTIVE);
+        Opamp.AgentConfigObject file = config.getConfigMap().getConfigMapMap().get(EFFECTIVE_FILE);
         if (file == null || file.getBody().size() > MAX_EFFECTIVE_BYTES) {
             return null;
         }

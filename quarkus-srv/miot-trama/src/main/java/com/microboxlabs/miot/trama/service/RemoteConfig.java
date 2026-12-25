@@ -16,8 +16,8 @@ import java.util.List;
  */
 public final class RemoteConfig {
 
-    public static final String PLAN = "plan.json";
-    public static final String CONNECTIONS = "connections.json";
+    public static final String PLAN_FILE = "plan.json";
+    public static final String CONNECTIONS_FILE = "connections.json";
     public static final String CONTENT_TYPE = "application/json";
 
     /** A sealed connection as stored. */

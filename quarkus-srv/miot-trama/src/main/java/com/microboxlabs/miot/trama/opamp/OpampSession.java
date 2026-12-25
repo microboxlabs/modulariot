@@ -106,8 +106,8 @@ public final class OpampSession {
         sentHash = ByteString.copyFrom(config.hash());
         return Opamp.AgentRemoteConfig.newBuilder()
                 .setConfig(Opamp.AgentConfigMap.newBuilder()
-                        .putConfigMap(RemoteConfig.PLAN, file(config.plan()))
-                        .putConfigMap(RemoteConfig.CONNECTIONS, file(config.connections())))
+                        .putConfigMap(RemoteConfig.PLAN_FILE, file(config.plan()))
+                        .putConfigMap(RemoteConfig.CONNECTIONS_FILE, file(config.connections())))
                 .setConfigHash(sentHash)
                 .build();
     }

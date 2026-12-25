@@ -84,8 +84,8 @@ class PlanDocumentTest {
         "{\"serveTables\": \"si\"}"
     })
     void refusesAStructureOutsideTheRules(String document) throws Exception {
-        IslandRefused refused = assertThrows(IslandRefused.class,
-                () -> PlanDocument.fromApp(JSON.readTree(document)).render(1));
+        JsonNode doc = JSON.readTree(document);
+        IslandRefused refused = assertThrows(IslandRefused.class, () -> PlanDocument.fromApp(doc));
         assertEquals(400, refused.status());
         assertEquals("invalid_plan", refused.code());
         assertTrue(refused.getMessage().startsWith("El plan no es válido: "), refused.getMessage());
@@ -103,8 +103,8 @@ class PlanDocumentTest {
         PlanDocument.fromApp(JSON.readTree("{\"recipes\":[{\"recipe\":\"a\",\"files\":{\"f\":\"C:\\\\datos\\\\x.csv\"},"
                 + "\"schedule\":{\"at\":[\"00:00\",\"23:59\"],\"timeZone\":\"UTC\"}}]}")).render(1);
 
-        IslandRefused tooMany = assertThrows(IslandRefused.class, () -> PlanDocument.fromApp(JSON.readTree(
-                "{\"recipes\":[" + recipes + ",{\"recipe\":\"r50\"}]}")));
+        JsonNode fiftyOne = JSON.readTree("{\"recipes\":[" + recipes + ",{\"recipe\":\"r50\"}]}");
+        IslandRefused tooMany = assertThrows(IslandRefused.class, () -> PlanDocument.fromApp(fiftyOne));
         assertEquals("invalid_plan", tooMany.code());
     }
 
@@ -116,7 +116,8 @@ class PlanDocumentTest {
             parameters.append(i == 0 ? "" : ",").append("\"p").append(i).append("\":\"").append(big).append('"');
         }
         JsonNode doc = JSON.readTree("{\"recipes\":[{\"recipe\":\"a\",\"parameters\":{" + parameters + "}}]}");
-        IslandRefused refused = assertThrows(IslandRefused.class, () -> PlanDocument.fromApp(doc).render(1));
+        PlanDocument.Plan plan = PlanDocument.fromApp(doc);
+        IslandRefused refused = assertThrows(IslandRefused.class, () -> plan.render(1));
         assertEquals("invalid_plan", refused.code());
     }
 

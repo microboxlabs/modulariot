@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -41,13 +40,14 @@ class IslandKeysTest {
         Arrays.fill(raw, (byte) 0xfb);
         String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
 
-        assertArrayEquals(raw, IslandKeys.decodeKey(encoded));
+        assertArrayEquals(raw, IslandKeys.decodeKey(encoded).orElseThrow());
         assertEquals(encoded, IslandKeys.encodeKey(raw));
-        assertNull(IslandKeys.decodeKey(Base64.getUrlEncoder().encodeToString(raw)), "padding");
-        assertNull(IslandKeys.decodeKey(Base64.getEncoder().withoutPadding().encodeToString(raw)), "standard alphabet");
-        assertNull(IslandKeys.decodeKey(Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[31])));
-        assertNull(IslandKeys.decodeKey(Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[33])));
-        assertNull(IslandKeys.decodeKey(null));
+        assertTrue(IslandKeys.decodeKey(Base64.getUrlEncoder().encodeToString(raw)).isEmpty(), "padding");
+        assertTrue(IslandKeys.decodeKey(Base64.getEncoder().withoutPadding().encodeToString(raw)).isEmpty(),
+                "standard alphabet");
+        assertTrue(IslandKeys.decodeKey(Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[31])).isEmpty());
+        assertTrue(IslandKeys.decodeKey(Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[33])).isEmpty());
+        assertTrue(IslandKeys.decodeKey(null).isEmpty());
     }
 
     @Test

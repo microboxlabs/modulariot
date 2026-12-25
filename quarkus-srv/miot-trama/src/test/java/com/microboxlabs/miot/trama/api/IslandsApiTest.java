@@ -99,7 +99,7 @@ class IslandsApiTest {
     }
 
     @Test
-    void aCustomerIslandEnrollsAndSyncsItsPlanOverOpamp() throws Exception {
+    void aCustomerIslandEnrollsOnceWithItsToken() throws Exception {
         Answer created = call("POST", BASE, owner(), "{\"name\": \"Bodega Norte\", \"placement\": \"CUSTOMER_NETWORK\"}");
         assertEquals(201, created.status());
         assertEquals("PENDING", created.body().at("/island/status").asText());
@@ -121,8 +121,6 @@ class IslandsApiTest {
         assertEquals("Bodega Norte", enrolled.body().at("/island/name").asText());
         assertEquals(ORG, enrolled.body().at("/organization/slug").asText());
         assertEquals("Bodegas del Sur", enrolled.body().at("/organization/name").asText());
-        Enrolled e = new Enrolled(UUID.fromString(island), UUID.fromString(enrolled.body().path("serviceAccountId")
-                .asText()), UUID.fromString(enrolled.body().path("keyId").asText()), signing, encryption);
 
         Answer again = call("POST", "/api/v1/trama/islands/enroll", null, enrollBody(token, signing, encryption));
         assertEquals(401, again.status());
@@ -135,10 +133,17 @@ class IslandsApiTest {
         JsonNode view = call("GET", BASE + "/" + island, owner(), null).body();
         assertEquals("ENROLLED", view.path("status").asText());
         assertEquals(TestAuth.raw(encryption), view.path("encryptionKey").asText());
-        assertEquals(IslandKeys.encryptionKeyId(IslandKeys.decodeKey(TestAuth.raw(encryption))),
+        assertEquals(IslandKeys.encryptionKeyId(IslandKeys.decodeKey(TestAuth.raw(encryption)).orElseThrow()),
                 view.path("encryptionKeyId").asText());
         assertFalse(view.path("online").asBoolean());
-        String hash = view.at("/plan/hash").asText();
+    }
+
+    @Test
+    void anEnrolledIslandSyncsItsPlanOverOpamp() throws Exception {
+        Enrolled e = enroll("Bodega Norte", "CUSTOMER_NETWORK");
+        String island = e.id().toString();
+        call("PUT", BASE + "/" + island + "/plan", owner(), PLAN);
+        String hash = call("GET", BASE + "/" + island, owner(), null).body().at("/plan/hash").asText();
 
         assertEquals(401, rejectedUpgrade(null));
         assertEquals(401, rejectedUpgrade(owner()));
@@ -161,15 +166,28 @@ class IslandsApiTest {
         client.send(fullState(6, applied, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_APPLIED));
         assertFalse(client.next().hasRemoteConfig());
 
-        view = call("GET", BASE + "/" + island, owner(), null).body();
+        JsonNode view = call("GET", BASE + "/" + island, owner(), null).body();
         assertTrue(view.path("online").asBoolean());
         assertEquals("0.1.0", view.path("version").asText());
         assertEquals(hash, view.at("/plan/appliedHash").asText());
         assertEquals("APPLIED", view.at("/plan/applyStatus").asText());
         assertTrue(view.at("/health/healthy").asBoolean());
         assertEquals("none", view.at("/effective/boardServer").asText());
+        client.connection.closeAndAwait();
+    }
 
-        String keyId = view.path("encryptionKeyId").asText();
+    @Test
+    void aConnectedIslandGetsItsConnectionsTheRestartAndTheRevocation() throws Exception {
+        Enrolled e = enroll("Bodega Norte", "CUSTOMER_NETWORK");
+        String island = e.id().toString();
+        call("PUT", BASE + "/" + island + "/plan", owner(), PLAN);
+        OpampClient client = connect(e);
+        client.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        ByteString applied = client.next().getRemoteConfig().getConfigHash();
+        client.send(fullState(1, applied, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_APPLIED));
+        client.next();
+
+        String keyId = call("GET", BASE + "/" + island, owner(), null).body().path("encryptionKeyId").asText();
         Answer stale = call("PUT", BASE + "/" + island + "/connections/erp", owner(),
                 "{\"type\": \"POSTGRESQL\", \"sealed\": \"" + SEALED + "\", \"encryptionKeyId\": \"0000000000000000\"}");
         assertEquals(409, stale.status());

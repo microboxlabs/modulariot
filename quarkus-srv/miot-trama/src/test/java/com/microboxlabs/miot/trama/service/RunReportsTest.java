@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microboxlabs.miot.trama.store.PgIslandStore.Run;
 import java.time.Instant;
@@ -53,17 +54,20 @@ class RunReportsTest {
     void refusesAReportWithAWrongField(String replacement) throws Exception {
         String[] parts = replacement.split("/", 2);
         String run = RUN.replace(parts[0], parts[1]);
-        IslandRefused refused = assertThrows(IslandRefused.class,
-                () -> RunReports.parse(JSON.readTree("{\"runs\": [" + run + "]}")));
+        JsonNode body = JSON.readTree("{\"runs\": [" + run + "]}");
+        IslandRefused refused = assertThrows(IslandRefused.class, () -> RunReports.parse(body));
         assertEquals("invalid_runs", refused.code());
     }
 
     @Test
     void takesOneToAHundredReports() throws Exception {
-        assertThrows(IslandRefused.class, () -> RunReports.parse(JSON.readTree("{\"runs\": []}")));
-        assertThrows(IslandRefused.class, () -> RunReports.parse(JSON.readTree("{}")));
+        JsonNode none = JSON.readTree("{\"runs\": []}");
+        JsonNode missing = JSON.readTree("{}");
+        assertThrows(IslandRefused.class, () -> RunReports.parse(none));
+        assertThrows(IslandRefused.class, () -> RunReports.parse(missing));
         String many = String.join(",", java.util.Collections.nCopies(101, RUN));
-        assertThrows(IslandRefused.class, () -> RunReports.parse(JSON.readTree("{\"runs\": [" + many + "]}")));
+        JsonNode tooMany = JSON.readTree("{\"runs\": [" + many + "]}");
+        assertThrows(IslandRefused.class, () -> RunReports.parse(tooMany));
         assertEquals(100, RunReports.parse(JSON.readTree("{\"runs\": ["
                 + String.join(",", java.util.Collections.nCopies(100, RUN)) + "]}")).size());
     }

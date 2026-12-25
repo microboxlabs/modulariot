@@ -46,10 +46,13 @@ public class PgIslandStore {
             i.id, i.organization_id, i.name, i.placement, i.status, i.service_account_id, i.encryption_key,
             i.encryption_key_id, i.enrolled_at, i.agent_version, i.last_seen_at, i.health::text AS health,
             i.effective_config::text AS effective, i.applied_hash, i.apply_status, i.apply_error, i.created_at""";
+    private static final String SELECT_ISLAND = "SELECT " + ISLAND_COLUMNS;
     private static final String FROM_ISLAND = " FROM miot_trama.island i WHERE i.deleted_at IS NULL";
     private static final String RUN_COLUMNS = """
             id, island_id, recipe, request_id, scheduled_at, started_at, finished_at, status, seconds, rows_read,
             bytes_read, sources::text AS sources, tables::text AS tables, findings_open, error::text AS error""";
+    private static final String ISLAND_ID = "island_id";
+    private static final String ENCRYPTION_KEY_ID = "encryption_key_id";
 
     public record Organization(long id, String slug, String name) {
     }
@@ -115,31 +118,31 @@ public class PgIslandStore {
     }
 
     public List<Island> islands(long organizationId) {
-        return islands(query("SELECT " + ISLAND_COLUMNS + FROM_ISLAND
+        return islands(query(SELECT_ISLAND + FROM_ISLAND
                 + " AND i.organization_id = $1 ORDER BY i.created_at DESC, i.id DESC", Tuple.of(organizationId)));
     }
 
     /** Locked until the transaction ends when called inside one. */
     public Optional<Island> island(long organizationId, UUID id) {
-        return islands(query("SELECT " + ISLAND_COLUMNS + FROM_ISLAND + " AND i.organization_id = $1 AND i.id = $2"
+        return islands(query(SELECT_ISLAND + FROM_ISLAND + " AND i.organization_id = $1 AND i.id = $2"
                 + PgTx.lock(), Tuple.of(organizationId, id))).stream().findFirst();
     }
 
     /** Locked until the transaction ends when called inside one. */
     public Optional<Island> island(UUID id) {
-        return islands(query("SELECT " + ISLAND_COLUMNS + FROM_ISLAND + " AND i.id = $1" + PgTx.lock(),
+        return islands(query(SELECT_ISLAND + FROM_ISLAND + " AND i.id = $1" + PgTx.lock(),
                 Tuple.of(id))).stream().findFirst();
     }
 
     public Optional<Island> enrolledIsland(UUID serviceAccountId) {
-        return islands(query("SELECT " + ISLAND_COLUMNS + FROM_ISLAND
+        return islands(query(SELECT_ISLAND + FROM_ISLAND
                 + " AND i.service_account_id = $1 AND i.status = 'ENROLLED'", Tuple.of(serviceAccountId)))
                 .stream().findFirst();
     }
 
     /** Every organization's islands, newest first; a null filter matches all. */
     public List<Listed> allIslands(String placement, String status) {
-        RowSet<Row> rows = query("SELECT " + ISLAND_COLUMNS + ", o.slug AS org_slug,"
+        RowSet<Row> rows = query(SELECT_ISLAND + ", o.slug AS org_slug,"
                 + " COALESCE(NULLIF(o.display_name, ''), o.name) AS org_name"
                 + " FROM miot_trama.island i JOIN miot_core.organizations o ON o.id = i.organization_id"
                 + " WHERE i.deleted_at IS NULL AND ($1::text IS NULL OR i.placement = $1::text)"
@@ -196,10 +199,11 @@ public class PgIslandStore {
 
     /** Stores a token's hash; returns when it expires. */
     public Instant insertToken(UUID islandId, String tokenHash, Duration ttl, String actor) {
-        return instant(query("INSERT INTO miot_trama.island_enrollment_token"
+        return query("INSERT INTO miot_trama.island_enrollment_token"
                 + " (island_id, token_hash, created_by, expires_at)"
                 + " VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8)) RETURNING expires_at",
-                Tuple.of(islandId, tokenHash, actor, (double) ttl.toSeconds())).iterator().next(), "expires_at");
+                Tuple.of(islandId, tokenHash, actor, (double) ttl.toSeconds())).iterator().next()
+                .getOffsetDateTime("expires_at").toInstant();
     }
 
     /** An unused, unexpired, unrevoked token of an island that exists, locked until the transaction ends. */
@@ -208,7 +212,7 @@ public class PgIslandStore {
                 + " JOIN miot_trama.island i ON i.id = t.island_id"
                 + " WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > now()"
                 + " AND i.deleted_at IS NULL FOR UPDATE OF t", Tuple.of(tokenHash)))
-                .map(r -> new Token(r.getUUID("id"), r.getUUID("island_id")));
+                .map(r -> new Token(r.getUUID("id"), r.getUUID(ISLAND_ID)));
     }
 
     public void useToken(UUID tokenId) {
@@ -220,7 +224,7 @@ public class PgIslandStore {
         query("SELECT DISTINCT ON (island_id) island_id, number, document, created_at, created_by"
                 + " FROM miot_trama.island_plan_version WHERE island_id = ANY($1)"
                 + " ORDER BY island_id, number DESC", ids(islandIds))
-                .forEach(r -> out.put(r.getUUID("island_id"), new PlanVersion(r.getInteger("number"),
+                .forEach(r -> out.put(r.getUUID(ISLAND_ID), new PlanVersion(r.getInteger("number"),
                         r.getString("document"), instant(r, "created_at"), r.getString("created_by"))));
         return out;
     }
@@ -250,9 +254,9 @@ public class PgIslandStore {
         Map<UUID, List<Connection>> out = new HashMap<>();
         query("SELECT island_id, name, type, sealed, encryption_key_id, updated_at FROM miot_trama.island_connection"
                 + " WHERE island_id = ANY($1) ORDER BY island_id, name", ids(islandIds))
-                .forEach(r -> out.computeIfAbsent(r.getUUID("island_id"), k -> new ArrayList<>())
+                .forEach(r -> out.computeIfAbsent(r.getUUID(ISLAND_ID), k -> new ArrayList<>())
                         .add(new Connection(r.getString("name"), r.getString("type"), r.getString("sealed"),
-                                r.getString("encryption_key_id"), instant(r, "updated_at"))));
+                                r.getString(ENCRYPTION_KEY_ID), instant(r, "updated_at"))));
         return out;
     }
 
@@ -276,8 +280,8 @@ public class PgIslandStore {
         Map<UUID, BoardServer> out = new HashMap<>();
         query("SELECT island_id, runner_id, sealed, encryption_key_id, updated_at FROM miot_trama.island_board_server"
                 + " WHERE island_id = ANY($1)", ids(islandIds))
-                .forEach(r -> out.put(r.getUUID("island_id"), new BoardServer(r.getString("runner_id"),
-                        r.getString("sealed"), r.getString("encryption_key_id"), instant(r, "updated_at"))));
+                .forEach(r -> out.put(r.getUUID(ISLAND_ID), new BoardServer(r.getString("runner_id"),
+                        r.getString("sealed"), r.getString(ENCRYPTION_KEY_ID), instant(r, "updated_at"))));
         return out;
     }
 
@@ -338,7 +342,7 @@ public class PgIslandStore {
         Map<UUID, Run> out = new LinkedHashMap<>();
         query("SELECT DISTINCT ON (island_id) " + RUN_COLUMNS + " FROM miot_trama.island_run"
                 + " WHERE island_id = ANY($1) ORDER BY island_id, started_at DESC, id DESC", ids(islandIds))
-                .forEach(r -> out.put(r.getUUID("island_id"), run(r)));
+                .forEach(r -> out.put(r.getUUID(ISLAND_ID), run(r)));
         return out;
     }
 
@@ -359,7 +363,7 @@ public class PgIslandStore {
         Buffer key = r.getBuffer("encryption_key");
         return new Island(r.getUUID("id"), r.getLong("organization_id"), r.getString("name"),
                 r.getString("placement"), r.getString("status"), r.getUUID("service_account_id"),
-                key == null ? null : IslandKeys.encodeKey(key.getBytes()), r.getString("encryption_key_id"),
+                key == null ? null : IslandKeys.encodeKey(key.getBytes()), r.getString(ENCRYPTION_KEY_ID),
                 instant(r, "enrolled_at"), r.getString("agent_version"), instant(r, "last_seen_at"),
                 r.getString("health"), r.getString("effective"), r.getString("applied_hash"),
                 r.getString("apply_status"), r.getString("apply_error"), instant(r, "created_at"));

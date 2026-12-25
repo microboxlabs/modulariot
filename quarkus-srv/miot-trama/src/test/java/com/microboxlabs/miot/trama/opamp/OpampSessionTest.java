@@ -154,7 +154,7 @@ class OpampSessionTest {
                         .putComponentHealthMap("recetas", Opamp.ComponentHealth.newBuilder().setHealthy(false)
                                 .setLastError("embudo-ventas: source_failed").build()))
                 .setEffectiveConfig(Opamp.EffectiveConfig.newBuilder().setConfigMap(Opamp.AgentConfigMap.newBuilder()
-                        .putConfigMap(AgentReport.EFFECTIVE, Opamp.AgentConfigObject.newBuilder()
+                        .putConfigMap(AgentReport.EFFECTIVE_FILE, Opamp.AgentConfigObject.newBuilder()
                                 .setBody(ByteString.copyFrom("{\"format\":1,\"plan\":0,\"boardServer\":\"none\"}",
                                         StandardCharsets.UTF_8))
                                 .setContentType("application/json").build())))

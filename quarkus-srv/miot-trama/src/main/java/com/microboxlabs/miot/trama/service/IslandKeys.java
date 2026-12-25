@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** The encodings of island keys and enrollment tokens. */
@@ -20,16 +21,16 @@ public final class IslandKeys {
     private IslandKeys() {
     }
 
-    /** The raw 32 bytes of a base64url key without padding; null when it is anything else. */
-    public static byte[] decodeKey(String base64url) {
+    /** The raw 32 bytes of a base64url key without padding; empty when it is anything else. */
+    public static Optional<byte[]> decodeKey(String base64url) {
         if (base64url == null || !KEY.matcher(base64url).matches()) {
-            return null;
+            return Optional.empty();
         }
         try {
             byte[] raw = Base64.getUrlDecoder().decode(base64url);
-            return raw.length == 32 && URL.encodeToString(raw).equals(base64url) ? raw : null;
+            return raw.length == 32 && URL.encodeToString(raw).equals(base64url) ? Optional.of(raw) : Optional.empty();
         } catch (IllegalArgumentException e) {
-            return null;
+            return Optional.empty();
         }
     }
 

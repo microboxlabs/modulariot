@@ -7,11 +7,13 @@ import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.jose4j.json.JsonUtil;
 import org.jose4j.jwa.AlgorithmConstraints;
@@ -38,6 +40,24 @@ public final class KeyAssertion {
 
     /** A stored key as the checks need it. */
     public record StoredKey(UUID serviceAccountId, String algorithm, byte[] publicKey, Instant revokedAt) {
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof StoredKey k && Objects.equals(serviceAccountId, k.serviceAccountId)
+                    && Objects.equals(algorithm, k.algorithm) && Arrays.equals(publicKey, k.publicKey)
+                    && Objects.equals(revokedAt, k.revokedAt);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(serviceAccountId, algorithm, Arrays.hashCode(publicKey), revokedAt);
+        }
+
+        @Override
+        public String toString() {
+            return "StoredKey[serviceAccountId=" + serviceAccountId + ", algorithm=" + algorithm + ", publicKey="
+                    + (publicKey == null ? null : publicKey.length + " bytes") + ", revokedAt=" + revokedAt + "]";
+        }
     }
 
     private KeyAssertion() {
@@ -49,8 +69,7 @@ public final class KeyAssertion {
             return false;
         }
         int dot = token.indexOf('.');
-        Map<String, Object> header = dot > 0 ? json(token.substring(0, dot)) : null;
-        return header != null && ALGORITHM.equals(header.get("alg"));
+        return dot > 0 && ALGORITHM.equals(json(token.substring(0, dot)).get("alg"));
     }
 
     /**
@@ -67,7 +86,7 @@ public final class KeyAssertion {
         }
         Map<String, Object> header = json(parts[0]);
         Map<String, Object> claims = json(parts[1]);
-        if (header == null || claims == null || !ALGORITHM.equals(header.get("alg"))) {
+        if (!ALGORITHM.equals(header.get("alg"))) {
             return null;
         }
         UUID keyId = uuid(header.get("kid"));
@@ -135,7 +154,7 @@ public final class KeyAssertion {
         try {
             return JsonUtil.parseJson(new String(Base64.getUrlDecoder().decode(base64url), StandardCharsets.UTF_8));
         } catch (JoseException | IllegalArgumentException | ClassCastException e) {
-            return null;
+            return Map.of();
         }
     }
 

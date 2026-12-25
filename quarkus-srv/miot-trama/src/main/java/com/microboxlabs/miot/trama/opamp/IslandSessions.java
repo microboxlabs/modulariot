@@ -47,6 +47,7 @@ public class IslandSessions {
         final WebSocketConnection connection;
         final long openedAt;
         final OpampSession session = new OpampSession();
+        private final Object lock = new Object();
 
         Live(UUID island, WebSocketConnection connection) {
             this.island = island;
@@ -100,28 +101,32 @@ public class IslandSessions {
         if (l == null || l.connection != connection) {
             return;
         }
-        synchronized (l) {
+        synchronized (l.lock) {
             try {
-                Opamp.AgentToServer message;
-                try {
-                    message = OpampFrames.decode(frame);
-                } catch (OpampFrames.Malformed e) {
-                    send(l, l.session.error(e.getMessage()));
-                    return;
-                }
-                if (message.getInstanceUid().size() != INSTANCE_UID_LENGTH) {
-                    send(l, l.session.error("instance_uid must have 16 bytes"));
-                    return;
-                }
-                if (!islands.seen(island, AgentReport.of(message))) {
-                    close(l, REVOKED);
-                    return;
-                }
-                send(l, l.session.reply(message, () -> islands.remoteConfig(island)));
+                answer(l, frame);
             } catch (RuntimeException e) {
                 LOG.warnf(e, "OpAMP message of island %s not processed", island);
             }
         }
+    }
+
+    private void answer(Live l, byte[] frame) {
+        Opamp.AgentToServer message;
+        try {
+            message = OpampFrames.decode(frame);
+        } catch (OpampFrames.Malformed e) {
+            send(l, l.session.error(e.getMessage()));
+            return;
+        }
+        if (message.getInstanceUid().size() != INSTANCE_UID_LENGTH) {
+            send(l, l.session.error("instance_uid must have 16 bytes"));
+            return;
+        }
+        if (!islands.seen(l.island, AgentReport.of(message))) {
+            close(l, REVOKED);
+            return;
+        }
+        send(l, l.session.reply(message, () -> islands.remoteConfig(l.island)));
     }
 
     void dispatch(String payload) {
@@ -140,19 +145,15 @@ public class IslandSessions {
         }
         switch (notice.path("event").asText()) {
             case IslandService.CONFIG -> worker(() -> push(l));
-            case IslandService.RESTART -> worker(() -> restart(l));
+            case IslandService.RESTART_EVENT -> worker(() -> restart(l));
             case IslandService.REVOKED -> close(l, REVOKED);
-            case CONNECTED -> {
-                if (newer(notice, l)) {
-                    close(l, REPLACED);
-                }
-            }
+            case CONNECTED -> closeIfReplaced(notice, l);
             default -> LOG.debugf("Island notice ignored: %s", payload);
         }
     }
 
     private void push(Live l) {
-        synchronized (l) {
+        synchronized (l.lock) {
             if (live.get(l.island) != l) {
                 return;
             }
@@ -164,9 +165,15 @@ public class IslandSessions {
     }
 
     private void restart(Live l) {
-        synchronized (l) {
+        synchronized (l.lock) {
             l.session.restart().ifPresentOrElse(message -> send(l, message),
                     () -> LOG.infof("Island %s does not accept the restart command", l.island));
+        }
+    }
+
+    private void closeIfReplaced(JsonNode notice, Live l) {
+        if (newer(notice, l)) {
+            close(l, REPLACED);
         }
     }
 

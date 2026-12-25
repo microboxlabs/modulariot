@@ -17,7 +17,7 @@ public record IslandView(UUID id, String name, String placement, String status, 
         @JsonRawValue String effective, RunView lastRun) {
 
     /** {@code online}: an OpAMP message arrived within this window. */
-    public static final Duration ONLINE = Duration.ofSeconds(90);
+    public static final Duration ONLINE_WINDOW = Duration.ofSeconds(90);
 
     public record Plan(int number, String hash, String appliedHash, String applyStatus, String applyError) {
     }
@@ -44,6 +44,6 @@ public record IslandView(UUID id, String name, String placement, String status, 
     }
 
     public static boolean online(Instant lastSeenAt, Instant now) {
-        return lastSeenAt != null && lastSeenAt.isAfter(now.minus(ONLINE));
+        return lastSeenAt != null && lastSeenAt.isAfter(now.minus(ONLINE_WINDOW));
     }
 }

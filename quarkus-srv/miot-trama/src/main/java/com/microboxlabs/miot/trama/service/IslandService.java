@@ -42,7 +42,7 @@ public class IslandService {
     public static final String MICROBOXLABS_CLOUD = "MICROBOXLABS_CLOUD";
     public static final Duration TOKEN_TTL = Duration.ofHours(1);
     public static final String CONFIG = "config";
-    public static final String RESTART = "restart";
+    public static final String RESTART_EVENT = "restart";
     public static final String REVOKED = "revoked";
 
     private static final Set<String> PLACEMENTS = Set.of(CUSTOMER_NETWORK, MICROBOXLABS_CLOUD);
@@ -249,7 +249,7 @@ public class IslandService {
                 throw IslandRefused.conflict("offline", "La isla no está conectada.");
             }
             audit(island, actor, "trama.island.restart-requested", Map.of());
-            store.notify(island.id(), RESTART);
+            store.notify(island.id(), RESTART_EVENT);
         });
     }
 
@@ -280,12 +280,11 @@ public class IslandService {
      * sent.
      */
     public IslandApi.Enrolled enroll(IslandApi.Enroll body) {
-        byte[] signingKey = body == null ? null : IslandKeys.decodeKey(body.signingKey());
-        byte[] encryptionKey = body == null ? null : IslandKeys.decodeKey(body.encryptionKey());
-        if (signingKey == null || encryptionKey == null) {
-            throw IslandRefused.badRequest("invalid_key",
-                    "signingKey y encryptionKey deben ser claves de 32 bytes en base64url sin relleno.");
+        if (body == null) {
+            throw invalidKey();
         }
+        byte[] signingKey = IslandKeys.decodeKey(body.signingKey()).orElseThrow(IslandService::invalidKey);
+        byte[] encryptionKey = IslandKeys.decodeKey(body.encryptionKey()).orElseThrow(IslandService::invalidKey);
         if (!IslandKeys.wellFormedToken(body.token())) {
             throw enrollmentInvalid();
         }
@@ -484,6 +483,11 @@ public class IslandService {
 
     private static IslandRefused noPlan() {
         return IslandRefused.notFound("no_plan", "La isla no tiene plan.");
+    }
+
+    private static IslandRefused invalidKey() {
+        return IslandRefused.badRequest("invalid_key",
+                "signingKey y encryptionKey deben ser claves de 32 bytes en base64url sin relleno.");
     }
 
     private static IslandRefused enrollmentInvalid() {

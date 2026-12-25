@@ -53,11 +53,25 @@ public final class PlanDocument {
     private static final int MAX_TIMES = 24;
     private static final long MIN_EVERY_MINUTES = 5;
     private static final long MAX_EVERY_MINUTES = 30L * 24 * 60;
-    private static final Pattern EVERY = Pattern.compile("([1-9][0-9]{0,5})([mhd])");
-    private static final Pattern TIME = Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
+    private static final Pattern EVERY = Pattern.compile("([1-9]\\d{0,5})([mhd])");
+    private static final Pattern TIME = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
     private static final Pattern WINDOWS_PATH = Pattern.compile("[A-Za-z]:[\\\\/].*");
-    private static final Set<String> TOP = Set.of("format", "number", "recipes", "requests", "limits", "serveTables");
-    private static final Set<String> RECIPE_FIELDS = Set.of("recipe", "connections", "parameters", "files", "schedule");
+    private static final String FORMAT_KEY = "format";
+    private static final String RECIPES_KEY = "recipes";
+    private static final String REQUESTS_KEY = "requests";
+    private static final String LIMITS_KEY = "limits";
+    private static final String SERVE_TABLES_KEY = "serveTables";
+    private static final String RECIPE_KEY = "recipe";
+    private static final String CONNECTIONS_KEY = "connections";
+    private static final String PARAMETERS_KEY = "parameters";
+    private static final String FILES_KEY = "files";
+    private static final String SCHEDULE_KEY = "schedule";
+    private static final String EVERY_KEY = "every";
+    private static final String TIME_ZONE_KEY = "timeZone";
+    private static final Set<String> TOP = Set.of(FORMAT_KEY, "number", RECIPES_KEY, REQUESTS_KEY, LIMITS_KEY,
+            SERVE_TABLES_KEY);
+    private static final Set<String> RECIPE_FIELDS = Set.of(RECIPE_KEY, CONNECTIONS_KEY, PARAMETERS_KEY, FILES_KEY,
+            SCHEDULE_KEY);
     private static final Set<String> LIMITS = Set.of("concurrentRuns", "runSeconds");
 
     /** A run the app asked for; the island runs each id once. */
@@ -69,7 +83,7 @@ public final class PlanDocument {
 
         public Set<String> recipeNames() {
             Set<String> names = new LinkedHashSet<>();
-            recipes.forEach(r -> names.add(r.path("recipe").asText()));
+            recipes.forEach(r -> names.add(r.path(RECIPE_KEY).asText()));
             return names;
         }
 
@@ -87,15 +101,16 @@ public final class PlanDocument {
         /** The {@code plan.json} body with this number; refused when over {@link #MAX_BYTES}. */
         public String render(int number) {
             ObjectNode doc = JsonNodeFactory.instance.objectNode();
-            doc.put("format", FORMAT);
+            doc.put(FORMAT_KEY, FORMAT);
             doc.put("number", number);
-            doc.set("recipes", recipes);
-            ArrayNode reqs = doc.putArray("requests");
+            doc.set(RECIPES_KEY, recipes);
+            ArrayNode reqs = doc.putArray(REQUESTS_KEY);
             for (Request r : requests) {
-                reqs.addObject().put("id", r.id().toString()).put("recipe", r.recipe()).put("at", r.at().toString());
+                reqs.addObject().put("id", r.id().toString()).put(RECIPE_KEY, r.recipe())
+                        .put("at", r.at().toString());
             }
-            doc.set("limits", limits);
-            doc.put("serveTables", serveTables);
+            doc.set(LIMITS_KEY, limits);
+            doc.put(SERVE_TABLES_KEY, serveTables);
             String text = write(doc);
             if (text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
                 throw invalid("ocupa más de 256 KiB");
@@ -113,22 +128,22 @@ public final class PlanDocument {
             throw invalid("debe ser un objeto JSON");
         }
         unknownFields(document, TOP, "");
-        JsonNode format = document.get("format");
+        JsonNode format = document.get(FORMAT_KEY);
         if (format != null && !(format.isIntegralNumber() && format.asInt() == FORMAT)) {
             throw invalid("format debe ser 1");
         }
-        return new Plan(recipes(document.get("recipes")), limits(document.get("limits")),
-                bool(document.get("serveTables"), "serveTables"), List.of());
+        return new Plan(recipes(document.get(RECIPES_KEY)), limits(document.get(LIMITS_KEY)),
+                bool(document.get(SERVE_TABLES_KEY), SERVE_TABLES_KEY), List.of());
     }
 
     /** A stored {@code plan.json} body, as {@link Plan#render} wrote it. */
     public static Plan fromStored(String text) {
         JsonNode doc = parse(text);
         List<Request> requests = new ArrayList<>();
-        doc.path("requests").forEach(r -> requests.add(new Request(UUID.fromString(r.path("id").asText()),
-                r.path("recipe").asText(), Instant.parse(r.path("at").asText()))));
-        return new Plan((ArrayNode) doc.get("recipes"), (ObjectNode) doc.get("limits"),
-                doc.path("serveTables").asBoolean(false), List.copyOf(requests));
+        doc.path(REQUESTS_KEY).forEach(r -> requests.add(new Request(UUID.fromString(r.path("id").asText()),
+                r.path(RECIPE_KEY).asText(), Instant.parse(r.path("at").asText()))));
+        return new Plan((ArrayNode) doc.get(RECIPES_KEY), (ObjectNode) doc.get(LIMITS_KEY),
+                doc.path(SERVE_TABLES_KEY).asBoolean(false), List.copyOf(requests));
     }
 
     public static JsonNode parse(String text) {
@@ -166,7 +181,7 @@ public final class PlanDocument {
                 throw invalid(at + " debe ser un objeto");
             }
             unknownFields(entry, RECIPE_FIELDS, at + ".");
-            JsonNode recipe = entry.get("recipe");
+            JsonNode recipe = entry.get(RECIPE_KEY);
             if (recipe == null || !recipe.isTextual() || !RECIPE.matcher(recipe.asText()).matches()) {
                 throw invalid(at + ".recipe debe tener entre 1 y 80 caracteres: a-z, 0-9 y guiones");
             }
@@ -174,11 +189,11 @@ public final class PlanDocument {
                 throw invalid(at + ".recipe repite " + recipe.asText());
             }
             ObjectNode r = out.addObject();
-            r.put("recipe", recipe.asText());
-            r.set("connections", names(entry.get("connections"), at + ".connections"));
-            r.set("parameters", parameters(entry.get("parameters"), at + ".parameters"));
-            r.set("files", files(entry.get("files"), at + ".files"));
-            r.set("schedule", schedule(entry.get("schedule"), at + ".schedule"));
+            r.put(RECIPE_KEY, recipe.asText());
+            r.set(CONNECTIONS_KEY, names(entry.get(CONNECTIONS_KEY), at + ".connections"));
+            r.set(PARAMETERS_KEY, parameters(entry.get(PARAMETERS_KEY), at + ".parameters"));
+            r.set(FILES_KEY, files(entry.get(FILES_KEY), at + ".files"));
+            r.set(SCHEDULE_KEY, schedule(entry.get(SCHEDULE_KEY), at + ".schedule"));
         }
         return out;
     }
@@ -244,22 +259,27 @@ public final class PlanDocument {
         if (!node.isObject()) {
             throw invalid(at + " debe ser null, {\"every\": …} o {\"at\": […], \"timeZone\": …}");
         }
-        ObjectNode out = JsonNodeFactory.instance.objectNode();
-        if (node.has("every")) {
-            unknownFields(node, Set.of("every"), at + ".");
-            String every = node.get("every").isTextual() ? node.get("every").asText() : "";
-            Matcher m = EVERY.matcher(every);
-            long minutes = m.matches() ? Long.parseLong(m.group(1)) * switch (m.group(2)) {
-                case "h" -> 60L;
-                case "d" -> 24L * 60;
-                default -> 1L;
-            } : -1;
-            if (minutes < MIN_EVERY_MINUTES || minutes > MAX_EVERY_MINUTES) {
-                throw invalid(at + ".every debe ser <n>m, <n>h o <n>d, entre 5 minutos y 30 días");
-            }
-            return out.put("every", every);
+        return node.has(EVERY_KEY) ? scheduleEvery(node, at) : scheduleAt(node, at);
+    }
+
+    private static ObjectNode scheduleEvery(JsonNode node, String at) {
+        unknownFields(node, Set.of(EVERY_KEY), at + ".");
+        String every = node.get(EVERY_KEY).isTextual() ? node.get(EVERY_KEY).asText() : "";
+        Matcher m = EVERY.matcher(every);
+        long minutes = m.matches() ? Long.parseLong(m.group(1)) * switch (m.group(2)) {
+            case "h" -> 60L;
+            case "d" -> 24L * 60;
+            default -> 1L;
+        } : -1;
+        if (minutes < MIN_EVERY_MINUTES || minutes > MAX_EVERY_MINUTES) {
+            throw invalid(at + ".every debe ser <n>m, <n>h o <n>d, entre 5 minutos y 30 días");
         }
-        unknownFields(node, Set.of("at", "timeZone"), at + ".");
+        return JsonNodeFactory.instance.objectNode().put(EVERY_KEY, every);
+    }
+
+    private static ObjectNode scheduleAt(JsonNode node, String at) {
+        ObjectNode out = JsonNodeFactory.instance.objectNode();
+        unknownFields(node, Set.of("at", TIME_ZONE_KEY), at + ".");
         JsonNode times = node.get("at");
         if (times == null || !times.isArray() || times.isEmpty() || times.size() > MAX_TIMES) {
             throw invalid(at + ".at debe tener entre 1 y 24 horas HH:MM");
@@ -271,11 +291,11 @@ public final class PlanDocument {
             }
             list.add(t.asText());
         }
-        JsonNode zone = node.get("timeZone");
+        JsonNode zone = node.get(TIME_ZONE_KEY);
         if (zone == null || !zone.isTextual() || !ZoneId.getAvailableZoneIds().contains(zone.asText())) {
             throw invalid(at + ".timeZone debe ser una zona horaria IANA, como America/Santiago");
         }
-        return out.put("timeZone", zone.asText());
+        return out.put(TIME_ZONE_KEY, zone.asText());
     }
 
     private static ObjectNode limits(JsonNode node) {

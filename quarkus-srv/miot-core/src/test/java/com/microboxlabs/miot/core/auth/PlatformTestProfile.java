@@ -29,6 +29,9 @@ public class PlatformTestProfile implements QuarkusTestProfile {
     /** The claim that carries role ids in test tokens. */
     public static final String ROLES_CLAIM = "https://miot.test/roles";
 
+    /** The {@code aud} service account key assertions must carry. */
+    public static final String KEY_ASSERTION_AUDIENCE = "https://api.example.test";
+
     @Override
     public Map<String, String> getConfigOverrides() {
         Map<String, String> overrides = new HashMap<>();
@@ -46,6 +49,7 @@ public class PlatformTestProfile implements QuarkusTestProfile {
         overrides.put("miot.app.public-url", "https://app.example.test/app/");
         overrides.put("miot.iam.token-roles.claim", ROLES_CLAIM);
         overrides.put("miot.iam.api-key-own-organization-paths", "/api/v1/asset/track,/api/v1/gps-test/probe");
+        overrides.put("miot.iam.key-assertion.audiences", KEY_ASSERTION_AUDIENCE);
 
         overrides.put("miot.alfresco.auth", "stub");
         overrides.put("quarkus.arc.exclude-types",

@@ -30,6 +30,8 @@ public class TenantRequestFilter implements ContainerRequestFilter {
 
     /** The public price lists (ProductOffersResource) need no tenant. */
     static final String PUBLIC_PRODUCTS = "/api/v1/products/";
+    /** A Trama island enrolls with a one-time token, before it has an identity. */
+    static final String ISLAND_ENROLLMENT = "/api/v1/trama/islands/enroll";
 
     @Inject
     TenantContext tenantContext;
@@ -43,11 +45,12 @@ public class TenantRequestFilter implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext requestContext) {
         String path = requestContext.getUriInfo().getPath();
-        if (!path.startsWith("/api/") || path.startsWith(PUBLIC_PRODUCTS)) {
+        if (!path.startsWith("/api/") || path.startsWith(PUBLIC_PRODUCTS) || path.equals(ISLAND_ENROLLMENT)) {
             return;
         }
 
-        // A service account (API key) has no client id; the organization filter sets the tenant from its org.
+        // A service account (API key or key assertion) has no client id; the organization filter sets the tenant
+        // from its org.
         if (IamIdentityAugmentor.serviceAccountOf(securityIdentity) != null) {
             return;
         }

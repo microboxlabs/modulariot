@@ -41,6 +41,7 @@ public class IamIdentityAugmentor implements SecurityIdentityAugmentor {
     public static final String SERVICE_ACCOUNT_ROLE = "service-account";
     static final String SERVICE_ACCOUNT_ID = "miot.service-account.id";
     static final String SERVICE_ACCOUNT_ORGANIZATION = "miot.service-account.organization";
+    static final String SIGNING_KEY_ID = "miot.service-account.signing-key";
 
     private final AccessEvaluator evaluator;
     private final List<String> clientIdClaims;
@@ -110,14 +111,24 @@ public class IamIdentityAugmentor implements SecurityIdentityAugmentor {
         return Caller.client(OrganizationAccess.clientId(identity, clientIdClaims));
     }
 
-    /** The identity of an API key's service account. */
+    /** The identity of an API key's or a key assertion's service account. */
     public static SecurityIdentity serviceAccountIdentity(ApiKeyService.Holder holder) {
-        return QuarkusSecurityIdentity.builder()
+        QuarkusSecurityIdentity.Builder identity = QuarkusSecurityIdentity.builder()
                 .setPrincipal(new QuarkusPrincipal("service-account:" + holder.serviceAccountId()))
                 .addRole(SERVICE_ACCOUNT_ROLE)
                 .addAttribute(SERVICE_ACCOUNT_ID, holder.serviceAccountId())
-                .addAttribute(SERVICE_ACCOUNT_ORGANIZATION, holder.organizationId())
-                .build();
+                .addAttribute(SERVICE_ACCOUNT_ORGANIZATION, holder.organizationId());
+        if (holder.signingKeyId() != null) {
+            identity.addAttribute(SIGNING_KEY_ID, holder.signingKeyId());
+        }
+        return identity.build();
+    }
+
+    /** The Ed25519 key that signed the service account's key assertion, or null for any other identity. */
+    public static UUID signingKeyOf(SecurityIdentity identity) {
+        return serviceAccountOf(identity) != null && identity.getAttribute(SIGNING_KEY_ID) instanceof UUID key
+                ? key
+                : null;
     }
 
     /** The service account an API key authenticated, or null for any other identity. */

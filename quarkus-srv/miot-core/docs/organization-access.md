@@ -194,6 +194,19 @@ A service account belongs to one organization and acts as `MEMBER` there, plus t
 
 Its keys look like `miot_sk_<id>_<secret>` and go in `Authorization: Bearer`. The secret is shown once; only its SHA-256 is stored. `last_used_at` is updated at most every 5 minutes.
 
+### Signing keys
+
+A service account can also sign in with an Ed25519 key: it signs a short JWT itself and sends it in `Authorization: Bearer`. Only the raw 32-byte public key is stored, in `miot_iam.iam_service_account_key`. Modules create these accounts and keys with `ServiceAccountKeys`; Trama islands use them.
+
+| Check | Rule |
+|---|---|
+| Header | `alg` is `EdDSA`, `kid` is the key's id |
+| Key | Exists, is not revoked, belongs to the account in `sub` |
+| Claims | `iss` = `sub` = the account id; `aud` is one of `miot.iam.key-assertion.audiences`; `exp - iat` ≤ 60 s; `iat` ≤ now + 30 s; `exp` > now − 30 s |
+| Account | Not disabled |
+
+A refused token gets 401 with no detail. `miot.iam.key-assertion.audiences` (`MIOT_IAM_KEY_ASSERTION_AUDIENCES`) lists the accepted base URLs, comma-separated; unset, every such token is refused. `last_used_at` is updated at most every 5 minutes. The identity is the same as an API key's.
+
 ### Exchanging a key for an OAuth token
 
 For services that accept only OAuth tokens, link the service account to one of the organization's stored OAuth2 client_credentials credentials:

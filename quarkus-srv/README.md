@@ -13,6 +13,10 @@ miot-symptoms/        Symptoms dispatcher (CDC → RouteTable → process_sympto
 miot-gateway/         Routing gateway (body-aware traffic forking, canary splits) → README
 miot-edge/            Ingest edge: provider drivers (Zonar) that publish GPS frames to Pulsar, no database
 miot-integrations/    External API connections, credential profiles, auth resolution
+miot-conversational/  WhatsApp channel: message pool, outbound send, inbound webhook
+miot-trips/           Trips and mandates, their stages and resource assignments
+miot-places/          Places: geofences and routes of the organization → README
+miot-trama/           Trama islands: enrollment, plans, runs, OpAMP sync → README
 miot-cli/             Application entrypoint
 ```
 
@@ -66,6 +70,7 @@ miot.component.tracking.enabled=true
 miot.component.symptoms.enabled=true
 miot.component.gateway.enabled=true
 miot.component.integrations.enabled=true
+miot.component.trama.enabled=true
 miot.component.edge.enabled=true
 ```
 
@@ -124,6 +129,8 @@ Migration version ranges are reserved per component so subset deployments can in
 | Symptoms | `miot_symptoms` (also reads StreamHub `prod_iot_gps`) | `V0.8.x` up to `V0.8.5`, then `V0.12.x` |
 | Fleet | `miot_fleet` (reads StreamHub `prod_iot_gps` for signals and trips) | `V0.9.x` |
 | Trips | `miot_trips` | `V0.10.x` |
+| Places | `miot_places` | `V0.13.x` |
+| Trama | `miot_trama` | `V0.15.x` |
 
 These migrations sit outside their component's range. They are applied, so they keep their versions; do not reuse them:
 
@@ -183,6 +190,7 @@ Endpoints are grouped by component tag (Asset Tracking, Integration Connections,
 | Gateway | `POST /internal/fork/rules/{id}/filter` | Add routing keys to in-memory filter |
 | Gateway | `DELETE /internal/fork/rules/{id}/filter/{key}` | Remove a routing key |
 | Gateway | `POST /internal/fork/rules/{id}/filter/reload` | Reload filter from ConfigMap file |
+| Trama | `/api/v1/orgs/{organizationId}/trama/islands`, `/api/v1/trama/*`, `/api/v1/platform/trama/islands` | Trama islands, see `miot-trama/README.md` |
 | Health | `GET /q/health` | Health check (component status) |
 | Metrics | `GET /q/metrics` | Prometheus metrics |
 

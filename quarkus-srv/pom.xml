@@ -22,6 +22,7 @@
         <module>miot-tracking</module>
         <module>miot-symptoms</module>
         <module>miot-places</module>
+        <module>miot-trama</module>
         <module>miot-trips</module>
         <module>miot-gateway</module>
         <module>miot-edge</module>
@@ -187,6 +188,11 @@
             <dependency>
                 <groupId>com.microboxlabs.miot</groupId>
                 <artifactId>miot-places</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.microboxlabs.miot</groupId>
+                <artifactId>miot-trama</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

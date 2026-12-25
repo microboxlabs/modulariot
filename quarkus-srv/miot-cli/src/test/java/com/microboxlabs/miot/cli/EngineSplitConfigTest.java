@@ -103,7 +103,8 @@ class EngineSplitConfigTest {
         SmallRyeConfig c = config(ENGINE_POD);
 
         off(c, "miot.component.fleet.enabled", "miot.component.trips.enabled", "miot.component.places.enabled",
-                "miot.component.integrations.enabled", "miot.component.conversational.enabled",
+                "miot.component.trama.enabled", "miot.component.integrations.enabled",
+                "miot.component.conversational.enabled",
                 "miot.api.enabled", "miot.content.cleanup.enabled", "miot.iam.native-migration.enabled",
                 "miot.integrations.modulith-worker.enabled", "miot.integrations.job-events.live.enabled",
                 "miot.integrations.telephony.reconcile.enabled", "miot.harness-threads.purge.enabled",

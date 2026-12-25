@@ -200,6 +200,7 @@ class EdgeOnlyPodTest {
                     Map.entry("miot.component.conversational.enabled", "false"),
                     Map.entry("miot.component.trips.enabled", "false"),
                     Map.entry("miot.component.places.enabled", "false"),
+                    Map.entry("miot.component.trama.enabled", "false"),
                     Map.entry("miot.component.symptoms.enabled", "false"),
                     Map.entry("miot.component.edge.enabled", "true"),
                     Map.entry("miot.api.enabled", "false"),

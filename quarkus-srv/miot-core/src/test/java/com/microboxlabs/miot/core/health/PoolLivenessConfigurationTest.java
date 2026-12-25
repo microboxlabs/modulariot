@@ -41,7 +41,8 @@ class PoolLivenessConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"fleet", "tracking", "integrations", "conversational", "symptoms", "trips", "places"})
+    @ValueSource(strings = {"fleet", "tracking", "integrations", "conversational", "symptoms", "trips", "places",
+        "trama"})
     void databaseComponentsResolveThePool(String component) {
         var config = new SmallRyeConfigBuilder()
                 .withDefaultValue("miot.component." + component + ".enabled", "true").build();

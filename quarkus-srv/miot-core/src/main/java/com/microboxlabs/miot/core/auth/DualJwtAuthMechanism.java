@@ -4,6 +4,7 @@ import com.microboxlabs.miot.core.config.StandaloneRoutes;
 import com.microboxlabs.miot.core.iam.ApiKeyService;
 import com.microboxlabs.miot.core.iam.IamAuthentication;
 import com.microboxlabs.miot.core.iam.IamIdentityAugmentor;
+import com.microboxlabs.miot.core.iam.KeyAssertion;
 import io.quarkus.security.identity.IdentityProviderManager;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.security.credential.TokenCredential;
@@ -37,7 +38,8 @@ import org.jose4j.keys.resolvers.HttpsJwksVerificationKeyResolver;
 /**
  * Path-based JWT authentication mechanism for Auth0.
  *
- * <p>Routes token verification by resource annotation:
+ * <p>API keys ({@code miot_sk_}) and service account key assertions (JOSE header {@code alg: EdDSA}) are checked
+ * first, on any path. Other tokens are routed by resource annotation:
  * <ul>
  *   <li>Resources annotated with {@link M2MAuth} -> HS256 (shared secret)</li>
  *   <li>All other {@code /api/*} resources -> RS256 (Auth0 JWKS)</li>
@@ -205,6 +207,9 @@ public class DualJwtAuthMechanism implements HttpAuthenticationMechanism {
         String token = authHeader.substring(BEARER_PREFIX.length()).trim();
         if (ApiKeyService.looksLikeKey(token)) {
             return iam.apiKey(token);
+        }
+        if (KeyAssertion.looksLikeAssertion(token)) {
+            return iam.keyAssertion(token);
         }
         boolean isM2m = isM2mPath(path);
         String devEmail = context.request().getHeader(IamIdentityAugmentor.DEV_EMAIL_HEADER);

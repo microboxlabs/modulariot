@@ -1,0 +1,30 @@
+# 🔔 Release Notes v0.6.29 — ModularIoT
+
+### Fecha: 25/12/2026
+
+**Objetivo**
+
+Esta versión permite administrar las islas de Trama desde la plataforma y corrige la página de novedades en modo oscuro.
+
+## 🚀 Evolutivos
+
+- **Islas de Trama.** Una isla corre las recetas de Trama dentro de la red del cliente. Desde Trama 0.2.3, en Configuración › Islas, se crea la isla y se le entrega una clave de alta de un solo uso. [#2909](https://github.com/microboxlabs/modulariot/issues/2909)
+- **Plan de cada isla.** Se definen las recetas que corre cada isla, con horarios fijos o cada cierto tiempo, y se pueden correr a pedido. La isla informa su estado y el resultado de cada ejecución. [#2909](https://github.com/microboxlabs/modulariot/issues/2909)
+- **Conexiones selladas.** Las credenciales de las conexiones se cifran para cada isla: solo esa isla puede leerlas. [#2909](https://github.com/microboxlabs/modulariot/issues/2909)
+
+## 🐛 Correcciones
+
+- **Página de novedades.** En modo oscuro el texto se lee sobre fondo oscuro en toda la ventana, las tablas se muestran como tablas y la página cabe en la pantalla de un teléfono. [#2905](https://github.com/microboxlabs/modulariot/issues/2905)
+
+## 🧾 Versiones del stack
+
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.29` |
+| App | `app@v0.6.29` |
+| Docs | `docs@v0.6.28` |
+| Web | `web@v0.6.28` |
+| Modulith | `modulith@v0.5.66` |
+| Harness | `harness@v0.1.18` |
+
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

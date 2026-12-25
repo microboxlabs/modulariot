@@ -1,0 +1,128 @@
+{
+  "stack_version": "0.6.29",
+  "stack_tag": "miot-stack@v0.6.29",
+  "milestone": "MIOT-0.6.29",
+  "pull_requests": [
+    {
+      "number": 2906,
+      "title": "fix(app): dark background on public pages and tables in release notes",
+      "source_issues": [
+        {
+          "number": 2905,
+          "title": "fix(app): release notes page is unreadable in dark mode and shows tables as raw text"
+        }
+      ]
+    },
+    {
+      "number": 2910,
+      "title": "feat(trama): manage Trama islands over OpAMP",
+      "source_issues": [
+        {
+          "number": 2909,
+          "title": "feat(trama): manage Trama islands from the platform over OpAMP"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    ".github/workflows/quarkus.yml",
+    "quarkus-srv/README.md",
+    "quarkus-srv/miot-cli/pom.xml",
+    "quarkus-srv/miot-cli/src/main/java/com/microboxlabs/miot/cli/FlywayMigrator.java",
+    "quarkus-srv/miot-cli/src/main/resources/application.properties",
+    "quarkus-srv/miot-cli/src/test/java/com/microboxlabs/miot/cli/DeviceEventsAvailabilityTest.java",
+    "quarkus-srv/miot-cli/src/test/java/com/microboxlabs/miot/cli/EdgeOnlyPodTest.java",
+    "quarkus-srv/miot-cli/src/test/java/com/microboxlabs/miot/cli/EngineOnlyPodTest.java",
+    "quarkus-srv/miot-cli/src/test/java/com/microboxlabs/miot/cli/EngineSplitConfigTest.java",
+    "quarkus-srv/miot-core/docs/organization-access.md",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/auth/DualJwtAuthMechanism.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/auth/TenantRequestFilter.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/health/PoolLiveness.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/ApiKeyService.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/IamAuthentication.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/IamIdentityAugmentor.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/KeyAssertion.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/KeyAssertions.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/ServiceAccountKeys.java",
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/iam/model/IamServiceAccountKey.java",
+    "quarkus-srv/miot-core/src/main/resources/db/migration/core/V0.1.36__iam_service_account_keys.sql",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/auth/PlatformTestProfile.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/health/PoolLivenessConfigurationTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/iam/KeyAssertionApiTest.java",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/iam/KeyAssertionTest.java",
+    "quarkus-srv/miot-trama/README.md",
+    "quarkus-srv/miot-trama/pom.xml",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/access/TramaAccessCatalog.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/IslandAgentResource.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/OrgIslandsResource.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/PlatformIslandEnrollmentResource.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/PlatformIslandsResource.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/PlatformOwner.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/TramaResponses.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/dto/IslandApi.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/dto/IslandView.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/dto/RunView.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/AgentReport.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/IslandSessions.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/IslandUpgradeCheck.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/OpampEndpoint.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/OpampFrames.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/OpampSession.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/service/IslandKeys.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/service/IslandRefused.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/service/IslandService.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/service/PlanDocument.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/service/RemoteConfig.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/service/RunReports.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/store/PgIslandStore.java",
+    "quarkus-srv/miot-trama/src/main/protobuf/opamp/v1/anyvalue.proto",
+    "quarkus-srv/miot-trama/src/main/protobuf/opamp/v1/opamp.proto",
+    "quarkus-srv/miot-trama/src/main/resources/db/migration/trama/V0.15.0__create_trama_islands.sql",
+    "quarkus-srv/miot-trama/src/main/resources/db/migration/trama/V0.15.1__island_connection.sql",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/api/IslandsApiTest.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/api/TestAuth.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/api/TramaTestProfile.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/opamp/OpampSessionTest.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/service/IslandKeysTest.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/service/PlanDocumentTest.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/service/RemoteConfigTest.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/service/RunReportsTest.java",
+    "quarkus-srv/pom.xml",
+    "quarkus-srv/start.sh",
+    "turbo-repo/apps/app/next.config.mjs",
+    "turbo-repo/apps/app/src/app/[lang]/release/[version]/page.tsx",
+    "turbo-repo/apps/app/src/app/layout.tsx",
+    "turbo-repo/apps/app/src/features/layout/components/release-view/release-notes.tsx"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.29",
+      "tag": "app@v0.6.29"
+    },
+    "docs": {
+      "changed": false,
+      "changed_since": "docs@v0.6.28",
+      "version": "0.6.28",
+      "tag": "docs@v0.6.28"
+    },
+    "web": {
+      "changed": false,
+      "changed_since": "web@v0.6.28",
+      "version": "0.6.28",
+      "tag": "web@v0.6.28"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.65",
+      "version": "0.5.66",
+      "tag": "modulith@v0.5.66"
+    },
+    "harness": {
+      "changed": false,
+      "changed_since": "harness@v0.1.18",
+      "version": "0.1.18",
+      "tag": "harness@v0.1.18"
+    }
+  }
+}

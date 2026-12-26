@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.ByteString;
 import com.microboxlabs.miot.trama.service.IslandKeys;
+import com.microboxlabs.miot.trama.service.IslandService;
 import com.microboxlabs.miot.trama.store.PgIslandStore;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -75,6 +76,9 @@ class IslandsApiTest {
 
     @Inject
     Pool pool;
+
+    @Inject
+    IslandService islands;
 
     @TestHTTPResource("/")
     URI base;
@@ -615,6 +619,8 @@ class IslandsApiTest {
             assertEquals(0, refused.length());
         }
         assertEquals(415, poll(e.jwt(), "application/json", message).status());
+        assertEquals(413, poll(e.jwt(), OPAMP_TYPE, new byte[1024 * 1024 + 1]).status());
+        assertEquals(413, poll(e.jwt(), OPAMP_TYPE, new byte[3 * 1024 * 1024]).status(), "read up to the limit");
 
         Polled garbage = poll(e.jwt(), OPAMP_TYPE, new byte[] {(byte) 0xff, 0x01});
         assertEquals(400, garbage.status());
@@ -667,6 +673,21 @@ class IslandsApiTest {
                 .setCommand(Opamp.ServerToAgentCommand.newBuilder()
                         .setType(Opamp.CommandType.CommandType_Restart)).build(), restart, "the command alone");
         assertFalse(poll(e, heartbeat(2)).reply().hasCommand(), "once");
+    }
+
+    @Test
+    void onlyTheCurrentConnectionSignedWithItsKeyTakesARestart() throws Exception {
+        Enrolled e = enroll("Bodega Relevo", CUSTOMER);
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+        UUID polls = IslandService.pollConnection(e.id());
+        UUID other = UUID.fromString("01940000-0000-7000-8000-0000000000cc");
+
+        assertFalse(islands.takeRestart(e.id(), other, e.keyId()), "a replaced connection");
+        assertFalse(islands.takeRestart(e.id(), polls, other), "another key");
+        assertTrue(restartWaits(e));
+        assertTrue(islands.takeRestart(e.id(), polls, e.keyId()));
+        assertFalse(restartWaits(e));
     }
 
     @Test

@@ -140,7 +140,7 @@ public class IslandSessions {
             close(l, reason(state));
             return;
         }
-        boolean restart = islands.takeRestart(l.island);
+        boolean restart = islands.takeRestart(l.island, l.id, l.key);
         Supplier<RemoteConfig> current = () -> islands.remoteConfig(l.island);
         Opamp.ServerToAgent reply = restart
                 ? l.session.replyWithRestart(message, current)
@@ -193,7 +193,7 @@ public class IslandSessions {
                 return;
             }
             Optional<Opamp.ServerToAgent> command = l.session.restart();
-            if (command.isPresent() && islands.takeRestart(l.island)) {
+            if (command.isPresent() && islands.takeRestart(l.island, l.id, l.key)) {
                 send(l, command.get());
             }
         }

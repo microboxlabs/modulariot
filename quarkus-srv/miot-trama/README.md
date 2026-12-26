@@ -63,7 +63,7 @@ The body is `{"error": "<message>", "code": "<code>"}`. A 401 or 403 from the HT
 | Full state | `ReportFullState` when the first message, or the message after a skipped sequence number, lacks the agent description or another part of the state the island reports: health, effective config, remote config status |
 | Stored | `last_seen_at`, description, health, `effective.json`, remote config status. NUL characters are removed |
 | Not stored | A `service.version` that is not 1–100 printable ASCII characters, a config hash that is not 32 bytes, an `effective.json` over 256 KiB, not an object or with NUL |
-| Restart | `Restart` command, only to islands that report `AcceptsRestartCommand`. A request sets `restart_requested_at`. The first reply built after it carries the command and clears it: the one the pod holding the WebSocket sends on the notice, or the reply to the island's next message on either transport. A restart waiting over 2 minutes is cleared and not sent |
+| Restart | `Restart` command, only to islands that report `AcceptsRestartCommand`. A request sets `restart_requested_at`. The first reply built after it carries the command and clears it: the one the pod holding the WebSocket sends on the notice, or the reply to the island's next message on either transport. Only the island's current connection, signed with its current key, clears it. A restart waiting over 2 minutes is cleared and not sent |
 | Close `1000 replaced` | The island opened a newer connection, on any pod |
 | Close `1008 revoked` | The island was deleted or enrolled again, its organization was deactivated, its service account was disabled or deleted, or the connection's signing key was revoked |
 
@@ -83,9 +83,9 @@ For networks that block WebSocket. Each POST is one message of the island.
 | `200` | `application/x-protobuf`, one `ServerToAgent` without the header byte |
 | `400` | A `ServerToAgent` with `error_response` `BadRequest`: the body is not an `AgentToServer`, or `instance_uid` does not have 16 bytes |
 | `401` | Empty body. Same cases that refuse the WebSocket upgrade or close it with `1008` |
-| `413`, `415` | Body over 1 MiB; another content type |
+| `413`, `415` | Body over 1 MiB, read up to the first byte past the limit; another content type |
 | Claim | A poll makes the island's poll connection current. An open WebSocket of the island closes with `1000 replaced`. The poll connection id is one per island, so polls on any pod continue one session |
-| Session | The row's `poll_*` columns hold what a WebSocket session keeps in memory, except the sent config hash. A claim by either transport clears them |
+| Session | The row's `poll_*` columns hold what a WebSocket session keeps in memory, except the sent config hash. A claim by either transport clears them. A message with another `instance_uid` clears the reported config hash |
 | Config | Every reply carries it while the island's last reported config hash is not the current one. Never pushed |
 | Restart | A waiting restart makes the reply the `Restart` command alone, if the island accepts it |
 | `agent_disconnect` | Reply with the instance uid only. Nothing is claimed, recorded or cleared, as when a WebSocket closes |

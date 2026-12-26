@@ -54,6 +54,7 @@ public class PgIslandStore {
             i.effective_config::text AS effective, i.applied_hash, i.apply_status, i.apply_error, i.created_at""";
     private static final String SELECT_ISLAND = "SELECT " + ISLAND_COLUMNS;
     private static final String FROM_ISLAND = " FROM miot_trama.island i WHERE i.deleted_at IS NULL";
+    private static final String BY_ID = " AND i.id = $1";
     private static final String ACTIVE_ORGANIZATION =
             " AND EXISTS (SELECT 1 FROM miot_core.organizations o WHERE o.id = i.organization_id AND o.active)";
     /** The island {@code i} is enrolled, its organization is active, its service account exists and is enabled. */
@@ -154,7 +155,7 @@ public class PgIslandStore {
 
     /** Locked until the transaction ends when called inside one. */
     public Optional<Island> island(UUID id) {
-        return islands(query(SELECT_ISLAND + FROM_ISLAND + " AND i.id = $1" + PgTx.lock(),
+        return islands(query(SELECT_ISLAND + FROM_ISLAND + BY_ID + PgTx.lock(),
                 Tuple.of(id))).stream().findFirst();
     }
 
@@ -210,7 +211,7 @@ public class PgIslandStore {
     /** The island's poll state, locked until the transaction ends, if the island accepts signing key {@code keyId}. */
     public Optional<Poll> poll(UUID id, UUID keyId) {
         return first(query("SELECT i.connection_id, i.poll_instance_uid, i.poll_sequence, i.poll_capabilities,"
-                + " i.poll_status_reported, i.poll_reported_hash" + FROM_ISLAND + " AND i.id = $1" + MAY_ACT
+                + " i.poll_status_reported, i.poll_reported_hash" + FROM_ISLAND + BY_ID + MAY_ACT
                 + signedBy(2) + PgTx.lock(), Tuple.of(id, keyId)))
                 .map(r -> new Poll(r.getUUID("connection_id"), pollState(r)));
     }
@@ -232,14 +233,18 @@ public class PgIslandStore {
         query("UPDATE miot_trama.island SET restart_requested_at = now() WHERE id = $1", Tuple.of(id));
     }
 
-    /** Clears the waiting restart; true when one was requested less than {@code maxAge} ago. */
-    public boolean takeRestart(UUID id, Duration maxAge) {
-        return first(query("""
-                WITH waiting AS (SELECT id, restart_requested_at AS requested_at FROM miot_trama.island
-                    WHERE id = $1 AND restart_requested_at IS NOT NULL FOR UPDATE)
-                UPDATE miot_trama.island i SET restart_requested_at = NULL FROM waiting w WHERE i.id = w.id
-                RETURNING w.requested_at > now() - make_interval(secs => $2::float8) AS fresh""",
-                Tuple.of(id, (double) maxAge.toSeconds()))).map(r -> r.getBoolean("fresh")).orElse(false);
+    /**
+     * Clears the waiting restart when {@code connectionId}, signed with {@code keyId}, is the island's current
+     * connection; true when the restart was requested less than {@code maxAge} ago.
+     */
+    public boolean takeRestart(UUID id, UUID connectionId, UUID keyId, Duration maxAge) {
+        return first(query("WITH waiting AS (SELECT i.id, i.restart_requested_at AS requested_at" + FROM_ISLAND + BY_ID
+                + " AND i.connection_id = $2 AND i.restart_requested_at IS NOT NULL" + MAY_ACT + signedBy(3)
+                + " FOR UPDATE OF i)"
+                + " UPDATE miot_trama.island i SET restart_requested_at = NULL FROM waiting w WHERE i.id = w.id"
+                + " RETURNING w.requested_at > now() - make_interval(secs => $4::float8) AS fresh",
+                Tuple.of(id, connectionId, keyId, (double) maxAge.toSeconds())))
+                .map(r -> r.getBoolean("fresh")).orElse(false);
     }
 
     /** Records an OpAMP message of the island's current connection; otherwise records nothing and says why. */
@@ -265,7 +270,7 @@ public class PgIslandStore {
 
     /** {@code REVOKED} when the island no longer accepts the key, else whether the connection is still its own. */
     public ConnectionState connectionState(UUID id, UUID connectionId, UUID keyId) {
-        return first(query("SELECT i.connection_id" + FROM_ISLAND + " AND i.id = $1" + MAY_ACT + signedBy(2),
+        return first(query("SELECT i.connection_id" + FROM_ISLAND + BY_ID + MAY_ACT + signedBy(2),
                 Tuple.of(id, keyId)))
                 .map(r -> connectionId.equals(r.getUUID("connection_id"))
                         ? ConnectionState.CURRENT

@@ -278,9 +278,12 @@ public class IslandService {
         });
     }
 
-    /** Clears the island's waiting restart; true when the reply being built carries it. */
-    public boolean takeRestart(UUID islandId) {
-        return store.takeRestart(islandId, RESTART_WAIT);
+    /**
+     * Clears the island's waiting restart if the connection is still the island's current one; true when the reply
+     * being built on that connection carries it.
+     */
+    public boolean takeRestart(UUID islandId, UUID connectionId, UUID keyId) {
+        return store.takeRestart(islandId, connectionId, keyId, RESTART_WAIT);
     }
 
     /** Islands of every organization, for platform staff; null filters match all. */
@@ -417,7 +420,7 @@ public class IslandService {
                 return Optional.empty();
             }
             OpampSession session = OpampSession.polled(current ? stored.state() : null);
-            boolean restart = takeRestart(islandId);
+            boolean restart = takeRestart(islandId, connection, keyId);
             Opamp.ServerToAgent reply = restart
                     ? session.replyWithRestart(message, () -> remoteConfig(islandId))
                     : session.reply(message, () -> remoteConfig(islandId));

@@ -98,11 +98,18 @@ public final class OpampSession {
         return restart.get();
     }
 
-    /** Records the message; true when the session missed part of the island's state. */
+    /**
+     * Records the message; true when the session missed part of the island's state. A new instance uid is a new
+     * island process, which has not reported a config or been sent one.
+     */
     private boolean receive(Opamp.AgentToServer message) {
-        boolean missedState = lastSequence == null
-                || message.getSequenceNum() != lastSequence + 1
-                || !message.getInstanceUid().equals(instanceUid);
+        boolean newProcess = !message.getInstanceUid().equals(instanceUid);
+        boolean missedState = lastSequence == null || message.getSequenceNum() != lastSequence + 1 || newProcess;
+        if (newProcess) {
+            statusReported = false;
+            reportedHash = ByteString.EMPTY;
+            sentHash = ByteString.EMPTY;
+        }
         instanceUid = message.getInstanceUid();
         lastSequence = message.getSequenceNum();
         if (message.getCapabilities() != 0) {

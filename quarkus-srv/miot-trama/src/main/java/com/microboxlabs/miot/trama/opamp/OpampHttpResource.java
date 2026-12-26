@@ -15,6 +15,9 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.Optional;
 import java.util.UUID;
 import opamp.proto.v1.Opamp;
@@ -48,7 +51,7 @@ public class OpampHttpResource {
     @Consumes(PROTOBUF)
     @Produces(PROTOBUF)
     @Operation(operationId = "pollTramaIslandOpamp", summary = "One OpAMP message of an island over plain HTTP")
-    public Uni<Response> poll(byte[] body) {
+    public Uni<Response> poll(InputStream body) {
         Caller account = IamIdentityAugmentor.serviceAccountOf(identity);
         UUID key = IamIdentityAugmentor.signingKeyOf(identity);
         if (account == null || key == null) {
@@ -58,17 +61,18 @@ public class OpampHttpResource {
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
-    private Response answer(UUID serviceAccountId, UUID key, byte[] body) {
+    private Response answer(UUID serviceAccountId, UUID key, InputStream body) {
         Optional<Island> island = islands.enrolledIsland(serviceAccountId);
         if (island.isEmpty()) {
             return refused();
         }
-        if (body != null && body.length > MAX_MESSAGE_BYTES) {
+        byte[] bytes = readAtMost(body, MAX_MESSAGE_BYTES + 1);
+        if (bytes.length > MAX_MESSAGE_BYTES) {
             return Response.status(Response.Status.REQUEST_ENTITY_TOO_LARGE).build();
         }
         Opamp.AgentToServer message;
         try {
-            message = OpampFrames.decodeBody(body);
+            message = OpampFrames.decodeBody(bytes);
         } catch (OpampFrames.Malformed e) {
             return badRequest(e.getMessage());
         }
@@ -78,6 +82,14 @@ public class OpampHttpResource {
         return islands.poll(island.get().id(), key, message)
                 .map(reply -> Response.ok(reply.toByteArray(), PROTOBUF).build())
                 .orElseGet(OpampHttpResource::refused);
+    }
+
+    private static byte[] readAtMost(InputStream body, int limit) {
+        try (body) {
+            return body.readNBytes(limit);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static Response badRequest(String message) {

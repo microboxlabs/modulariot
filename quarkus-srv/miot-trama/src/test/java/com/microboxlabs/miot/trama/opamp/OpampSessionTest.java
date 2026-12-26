@@ -136,10 +136,27 @@ class OpampSessionTest {
     }
 
     @Test
+    void aNewIslandProcessGetsTheConfigThePreviousOneReported() {
+        OpampSession applied = OpampSession.polled(null);
+        applied.reply(fullState(0, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
+        Opamp.AgentToServer restarted = heartbeat(0).toBuilder()
+                .setInstanceUid(ByteString.copyFrom(bytes(UUID.fromString("01940000-0000-7000-8000-0000000000bb"))))
+                .build();
+
+        OpampSession polled = OpampSession.polled(applied.state());
+        assertTrue(polled.reply(restarted, () -> CONFIG).hasRemoteConfig());
+        assertFalse(polled.state().statusReported());
+
+        OpampSession webSocket = new OpampSession();
+        webSocket.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        assertTrue(webSocket.reply(restarted, () -> CONFIG).hasRemoteConfig(), "a WebSocket sends it again");
+    }
+
+    @Test
     void aWaitingRestartIsTheWholeReplyWhenTheIslandAcceptsIt() {
-        OpampSession session = OpampSession.polled(null);
-        session.reply(fullState(0, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
-        OpampSession next = OpampSession.polled(session.state());
+        OpampSession first = OpampSession.polled(null);
+        first.reply(fullState(0, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
+        OpampSession next = OpampSession.polled(first.state());
         Opamp.ServerToAgent restart = next.replyWithRestart(heartbeat(1), () -> NEXT);
         assertEquals(Opamp.ServerToAgent.newBuilder().setInstanceUid(restart.getInstanceUid()).setCapabilities(0x7)
                 .setCommand(Opamp.ServerToAgentCommand.newBuilder()

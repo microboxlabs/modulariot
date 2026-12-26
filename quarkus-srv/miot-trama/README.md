@@ -63,7 +63,7 @@ The body is `{"error": "<message>", "code": "<code>"}`. A 401 or 403 from the HT
 | Full state | `ReportFullState` when the first message, or the message after a skipped sequence number, lacks the agent description or another part of the state the island reports: health, effective config, remote config status |
 | Stored | `last_seen_at`, description, health, `effective.json`, remote config status. NUL characters are removed |
 | Not stored | A `service.version` that is not 1–100 printable ASCII characters, a config hash that is not 32 bytes, an `effective.json` over 256 KiB, not an object or with NUL |
-| Restart | `Restart` command, only to islands that report `AcceptsRestartCommand` |
+| Restart | `Restart` command, only to islands that report `AcceptsRestartCommand`. A request sets `restart_requested_at`; the reply that carries it clears it. That reply is the one the pod holding the WebSocket sends at once, else the first reply of the next connection or the next HTTP poll |
 | Close `1000 replaced` | The island opened a newer connection, on any pod |
 | Close `1008 revoked` | The island was deleted or enrolled again, its organization was deactivated, its service account was disabled or deleted, or the connection's signing key was revoked |
 
@@ -85,9 +85,9 @@ For networks that block WebSocket. Each POST is one message of the island.
 | `401` | Empty body. Same cases that refuse the WebSocket upgrade or close it with `1008` |
 | `413`, `415` | Body over 1 MiB; another content type |
 | Claim | A poll makes the island's poll connection current. An open WebSocket of the island closes with `1000 replaced`. The poll connection id is one per island, so polls on any pod continue one session |
-| Session | The row's `poll_*` columns hold what a WebSocket session keeps in memory. A claim by either transport clears them. After a missed state the reply sends the config again if the island did not report it |
-| Config | Sent in the reply, never pushed |
-| Restart | For an island on HTTP, `POST /{id}/restart` sets `restart_requested_at`. The next reply is the `Restart` command alone, if the island accepts it. That poll clears it, as does a claim |
+| Session | The row's `poll_*` columns hold what a WebSocket session keeps in memory, except the sent config hash. A claim by either transport clears them |
+| Config | Every reply carries it while the island's last reported config hash is not the current one. Never pushed |
+| Restart | A waiting restart makes the reply the `Restart` command alone, if the island accepts it |
 
 ## Configuration
 

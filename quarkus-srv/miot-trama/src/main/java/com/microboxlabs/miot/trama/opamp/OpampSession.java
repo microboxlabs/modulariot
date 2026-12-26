@@ -23,7 +23,7 @@ public final class OpampSession {
 
     /** {@code instanceUid} and {@code lastSequence} are null before the first message. */
     public record State(ByteString instanceUid, Long lastSequence, long capabilities, boolean statusReported,
-            ByteString reportedHash, ByteString sentHash) {
+            ByteString reportedHash) {
     }
 
     private final boolean polled;
@@ -46,26 +46,26 @@ public final class OpampSession {
             capabilities = state.capabilities();
             statusReported = state.statusReported();
             reportedHash = state.reportedHash();
-            sentHash = state.sentHash();
         }
     }
 
     /**
-     * A plain-HTTP session from the state the previous poll stored; null for the first poll. A reply can be lost
-     * after it was stored, so after a missed state this session sends the config again when the island lacks it.
+     * A plain-HTTP session from the state the previous poll stored; null for the first poll. A reply can be lost, so
+     * every reply carries the config until the island reports its hash.
      */
     public static OpampSession polled(State state) {
         return new OpampSession(state);
     }
 
     public State state() {
-        return new State(instanceUid, lastSequence, capabilities, statusReported, reportedHash, sentHash);
+        return new State(instanceUid, lastSequence, capabilities, statusReported, reportedHash);
     }
 
     /**
      * The reply to a message: capabilities always, {@code ReportFullState} when a first message or the message after
      * a sequence gap lacks part of the state the island reports, and the remote config when the island does not have
-     * the current one and was not sent it already. {@code current} is read only when the island accepts remote config.
+     * the current one and, on a WebSocket, was not sent it already. {@code current} is read only when the island
+     * accepts remote config.
      */
     public Opamp.ServerToAgent reply(Opamp.AgentToServer message, Supplier<RemoteConfig> current) {
         if (message.getInstanceUid().size() != INSTANCE_UID_LENGTH) {
@@ -100,9 +100,6 @@ public final class OpampSession {
             statusReported = true;
             reportedHash = message.getRemoteConfigStatus().getLastRemoteConfigHash();
         }
-        if (missedState && polled) {
-            sentHash = ByteString.EMPTY;
-        }
         return missedState;
     }
 
@@ -115,7 +112,7 @@ public final class OpampSession {
         if (has(AgentCapabilities.AgentCapabilities_AcceptsRemoteConfig_VALUE)) {
             RemoteConfig config = current.get();
             boolean islandHasIt = statusReported && config.hashEquals(reportedHash.toByteArray());
-            if (!islandHasIt && !config.hashEquals(sentHash.toByteArray())) {
+            if (!islandHasIt && (polled || !config.hashEquals(sentHash.toByteArray()))) {
                 reply.setRemoteConfig(remoteConfig(config));
             }
         }

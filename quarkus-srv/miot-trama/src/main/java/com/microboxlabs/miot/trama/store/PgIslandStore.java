@@ -64,8 +64,7 @@ public class PgIslandStore {
             id, island_id, recipe, request_id, scheduled_at, started_at, finished_at, status, seconds, rows_read,
             bytes_read, sources::text AS sources, tables::text AS tables, findings_open, error::text AS error""";
     private static final String NEW_SESSION = " poll_instance_uid = NULL, poll_sequence = NULL,"
-            + " poll_capabilities = NULL, poll_status_reported = NULL, poll_reported_hash = NULL,"
-            + " poll_sent_hash = NULL, restart_requested_at = NULL ";
+            + " poll_capabilities = NULL, poll_status_reported = NULL, poll_reported_hash = NULL ";
     private static final String ISLAND_ID = "island_id";
     private static final String ENCRYPTION_KEY_ID = "encryption_key_id";
 
@@ -193,14 +192,14 @@ public class PgIslandStore {
                     encryption_key_id = $4, enrolled_at = now(), agent_version = $5,
                     agent_description = $6::text::jsonb, instance_uid = NULL, health = NULL, effective_config = NULL,
                     applied_hash = NULL, apply_status = NULL, apply_error = NULL, connection_id = NULL,
-                    transport = NULL,""" + NEW_SESSION + "WHERE id = $1",
+                    transport = NULL, restart_requested_at = NULL,""" + NEW_SESSION + "WHERE id = $1",
                 Tuple.tuple().addUUID(id).addUUID(serviceAccountId).addBuffer(Buffer.buffer(encryptionKey))
                         .addString(encryptionKeyId).addString(version).addString(json(description)));
     }
 
     /**
      * Makes {@code connectionId} the island's current connection if the island accepts signing key {@code keyId}.
-     * The stored poll state and a waiting restart belong to the previous connection and are cleared.
+     * The stored poll state belongs to the previous connection and is cleared.
      */
     public boolean claim(UUID id, UUID connectionId, UUID keyId, String transport) {
         return query("UPDATE miot_trama.island i SET connection_id = $2, transport = $4," + NEW_SESSION
@@ -211,8 +210,7 @@ public class PgIslandStore {
     /** The island's poll state, locked until the transaction ends, if the island accepts signing key {@code keyId}. */
     public Optional<Poll> poll(UUID id, UUID keyId) {
         return first(query("SELECT i.connection_id, i.poll_instance_uid, i.poll_sequence, i.poll_capabilities,"
-                + " i.poll_status_reported, i.poll_reported_hash, i.poll_sent_hash,"
-                + " i.restart_requested_at IS NOT NULL AS restart" + FROM_ISLAND + " AND i.id = $1" + MAY_ACT
+                + " i.poll_status_reported, i.poll_reported_hash, i.restart_requested_at IS NOT NULL AS restart" + FROM_ISLAND + " AND i.id = $1" + MAY_ACT
                 + signedBy(2) + PgTx.lock(), Tuple.of(id, keyId)))
                 .map(r -> new Poll(r.getUUID("connection_id"), pollState(r), r.getBoolean("restart")));
     }
@@ -221,19 +219,24 @@ public class PgIslandStore {
     public void savePoll(UUID id, OpampSession.State state, boolean restartSent) {
         query("""
                 UPDATE miot_trama.island SET poll_instance_uid = $2, poll_sequence = $3, poll_capabilities = $4,
-                    poll_status_reported = $5, poll_reported_hash = $6, poll_sent_hash = $7,
-                    restart_requested_at = CASE WHEN $8 THEN NULL ELSE restart_requested_at END
+                    poll_status_reported = $5, poll_reported_hash = $6,
+                    restart_requested_at = CASE WHEN $7 THEN NULL ELSE restart_requested_at END
                 WHERE id = $1""",
                 Tuple.tuple().addUUID(id).addUUID(state.instanceUid() == null ? null
                                 : AgentReport.uuid(state.instanceUid().toByteArray()))
                         .addLong(state.lastSequence()).addLong(state.capabilities()).addBoolean(state.statusReported())
-                        .addBuffer(Buffer.buffer(state.reportedHash().toByteArray()))
-                        .addBuffer(Buffer.buffer(state.sentHash().toByteArray())).addBoolean(restartSent));
+                        .addBuffer(Buffer.buffer(state.reportedHash().toByteArray())).addBoolean(restartSent));
     }
 
-    /** A restart the island's next HTTP poll delivers. */
+    /** A restart that waits until a reply on either transport carries it. */
     public void requestRestart(UUID id) {
         query("UPDATE miot_trama.island SET restart_requested_at = now() WHERE id = $1", Tuple.of(id));
+    }
+
+    /** Clears the waiting restart; false when none waits. */
+    public boolean takeRestart(UUID id) {
+        return query("UPDATE miot_trama.island SET restart_requested_at = NULL"
+                + " WHERE id = $1 AND restart_requested_at IS NOT NULL", Tuple.of(id)).rowCount() > 0;
     }
 
     /** Records an OpAMP message of the island's current connection; otherwise records nothing and says why. */
@@ -482,8 +485,7 @@ public class PgIslandStore {
         return new OpampSession.State(uid == null ? null : ByteString.copyFrom(ByteBuffer.allocate(16)
                 .putLong(uid.getMostSignificantBits()).putLong(uid.getLeastSignificantBits()).array()),
                 r.getLong("poll_sequence"), capabilities == null ? 0 : capabilities,
-                Boolean.TRUE.equals(r.getBoolean("poll_status_reported")), bytes(r.getBuffer("poll_reported_hash")),
-                bytes(r.getBuffer("poll_sent_hash")));
+                Boolean.TRUE.equals(r.getBoolean("poll_status_reported")), bytes(r.getBuffer("poll_reported_hash")));
     }
 
     private static ByteString bytes(Buffer b) {

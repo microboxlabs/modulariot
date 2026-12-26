@@ -261,8 +261,8 @@ public class IslandService {
     }
 
     /**
-     * Sends the restart command through the pod that holds the island's WebSocket, or in the reply to the island's
-     * next HTTP poll.
+     * Stores a restart until a reply on either transport carries it, and tells the pod holding the island's WebSocket,
+     * which sends it now.
      */
     public void restart(String slug, UUID id, String actor) {
         tx.inTransaction(() -> {
@@ -271,12 +271,14 @@ public class IslandService {
                 throw IslandRefused.conflict("offline", "La isla no está conectada.");
             }
             audit(island, actor, "trama.island.restart-requested", Map.of());
-            if (HTTP.equals(island.transport())) {
-                store.requestRestart(island.id());
-            } else {
-                store.notify(island.id(), RESTART_EVENT);
-            }
+            store.requestRestart(island.id());
+            store.notify(island.id(), RESTART_EVENT);
         });
+    }
+
+    /** Clears the island's waiting restart for the reply that carries it; false when none waits. */
+    public boolean takeRestart(UUID islandId) {
+        return store.takeRestart(islandId);
     }
 
     /** Islands of every organization, for platform staff; null filters match all. */
@@ -393,7 +395,7 @@ public class IslandService {
     /**
      * One OpAMP message over plain HTTP. Claims the island for its poll connection unless that one is current, records
      * the message and answers it from the session state the previous poll stored; a waiting restart goes in the
-     * answer. Empty when the island refuses the key.
+     * answer and is cleared. Empty when the island refuses the key.
      */
     public Optional<Opamp.ServerToAgent> poll(UUID islandId, UUID keyId, Opamp.AgentToServer message) {
         UUID connection = pollConnection(islandId);
@@ -409,7 +411,7 @@ public class IslandService {
                 return Optional.empty();
             }
             OpampSession session = OpampSession.polled(current ? stored.state() : null);
-            boolean restart = current && stored.restart();
+            boolean restart = stored.restart();
             Opamp.ServerToAgent reply = restart
                     ? session.replyWithRestart(message, () -> remoteConfig(islandId))
                     : session.reply(message, () -> remoteConfig(islandId));

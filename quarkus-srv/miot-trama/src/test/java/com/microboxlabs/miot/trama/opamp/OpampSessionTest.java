@@ -107,10 +107,11 @@ class OpampSessionTest {
         assertTrue(first.reply(fullState(0, ByteString.EMPTY), () -> CONFIG).hasRemoteConfig());
 
         OpampSession second = OpampSession.polled(first.state());
-        Opamp.ServerToAgent heartbeat = second.reply(heartbeat(1), () -> CONFIG);
-        assertEquals(0, heartbeat.getFlags());
-        assertFalse(heartbeat.hasRemoteConfig(), "sent by the previous poll");
-        assertEquals(first.state().sentHash(), second.state().sentHash());
+        Opamp.ServerToAgent applied = second.reply(fullState(1, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
+        assertEquals(0, applied.getFlags());
+        assertFalse(applied.hasRemoteConfig());
+        assertFalse(OpampSession.polled(second.state()).reply(heartbeat(2), () -> CONFIG).hasRemoteConfig(),
+                "the reported hash is stored");
 
         OpampSession gap = OpampSession.polled(second.state());
         assertEquals(1, gap.reply(heartbeat(5), () -> CONFIG).getFlags());
@@ -118,15 +119,19 @@ class OpampSessionTest {
     }
 
     @Test
-    void afterAMissedStateAPolledSessionSendsTheConfigAgain() {
-        OpampSession polled = OpampSession.polled(null);
-        polled.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
-        assertTrue(OpampSession.polled(polled.state()).reply(fullState(0, ByteString.EMPTY), () -> CONFIG)
-                .hasRemoteConfig(), "the island sent its message again: the reply may be lost");
+    void aPolledSessionSendsTheConfigUntilTheIslandReportsIt() {
+        OpampSession lost = OpampSession.polled(null);
+        lost.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        OpampSession next = OpampSession.polled(lost.state());
+        Opamp.ServerToAgent again = next.reply(fullState(1, ByteString.EMPTY), () -> CONFIG);
+        assertEquals(0, again.getFlags(), "no gap");
+        assertTrue(again.hasRemoteConfig(), "the reply that carried it may be lost");
+        assertTrue(OpampSession.polled(null).reply(heartbeat(0), () -> CONFIG).hasRemoteConfig(),
+                "an island that never reported a hash");
 
         OpampSession webSocket = new OpampSession();
         webSocket.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
-        assertFalse(webSocket.reply(fullState(0, ByteString.EMPTY), () -> CONFIG).hasRemoteConfig(),
+        assertFalse(webSocket.reply(fullState(1, ByteString.EMPTY), () -> CONFIG).hasRemoteConfig(),
                 "a WebSocket connection sends it once");
     }
 

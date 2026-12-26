@@ -348,7 +348,7 @@ class IslandsApiTest {
         replacement.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
         assertEquals(0x7, replacement.next().getCapabilities());
         notice(first.id(), "{\"event\": \"revoked\", \"keys\": [\"" + first.keyId() + "\"]}");
-        notice(first.id(), "{\"event\": \"restart\"}");
+        assertEquals(202, call("POST", BASE + "/" + first.id() + "/restart", owner(), null).status());
         assertEquals(Opamp.CommandType.CommandType_Restart, replacement.next().getCommand().getType(),
                 "a late notice for the old key leaves the new connection open");
         assertFalse(replacement.closed.isDone());
@@ -574,16 +574,22 @@ class IslandsApiTest {
         ByteString sent = first.reply().getRemoteConfig().getConfigHash();
         assertEquals(hash, HexFormat.of().formatHex(sent.toByteArray()));
 
-        Opamp.ServerToAgent second = poll(e, heartbeat(1)).reply();
-        assertEquals(0, second.getFlags());
-        assertFalse(second.hasRemoteConfig(), "sent in the previous reply");
+        Opamp.ServerToAgent lost = poll(e, fullState(1, ByteString.EMPTY,
+                Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET)).reply();
+        assertEquals(0, lost.getFlags());
+        assertEquals(sent, lost.getRemoteConfig().getConfigHash(), "the island did not report it: the reply was lost");
 
-        Opamp.ServerToAgent gap = poll(e, heartbeat(5)).reply();
+        Opamp.ServerToAgent applied = poll(e, fullState(2, sent,
+                Opamp.RemoteConfigStatuses.RemoteConfigStatuses_APPLIED)).reply();
+        assertFalse(applied.hasRemoteConfig());
+        Opamp.ServerToAgent next = poll(e, heartbeat(3)).reply();
+        assertEquals(0, next.getFlags());
+        assertFalse(next.hasRemoteConfig());
+
+        Opamp.ServerToAgent gap = poll(e, heartbeat(7)).reply();
         assertEquals(1, gap.getFlags(), "a sequence gap asks for the full state");
-        assertEquals(sent, gap.getRemoteConfig().getConfigHash(), "and sends the config the island did not report");
-        assertFalse(poll(e, fullState(6, sent, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_APPLIED)).reply()
-                .hasRemoteConfig());
-        assertEquals(1, poll(e, heartbeat(7).toBuilder().setInstanceUid(ByteString.copyFrom(new byte[16])).build())
+        assertFalse(gap.hasRemoteConfig());
+        assertEquals(1, poll(e, heartbeat(8).toBuilder().setInstanceUid(ByteString.copyFrom(new byte[16])).build())
                 .reply().getFlags(), "a new instance uid");
 
         exec("UPDATE miot_trama.island SET poll_sequence = 40, poll_instance_uid = '" + OpampClient.INSTANCE
@@ -661,6 +667,39 @@ class IslandsApiTest {
                 .setCommand(Opamp.ServerToAgentCommand.newBuilder()
                         .setType(Opamp.CommandType.CommandType_Restart)).build(), restart, "the command alone");
         assertFalse(poll(e, heartbeat(2)).reply().hasCommand(), "once");
+    }
+
+    @Test
+    void aRestartRequestedOverHttpReachesTheIslandAfterItReconnectsByWebSocket() throws Exception {
+        Enrolled e = enroll("Bodega Vuelta", CUSTOMER);
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+
+        OpampClient client = connect(e);
+        client.send(fullState(1, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        Opamp.ServerToAgent first = client.next();
+        assertEquals(Opamp.CommandType.CommandType_Restart, first.getCommand().getType(), "the first reply");
+        assertFalse(first.hasRemoteConfig(), "the command alone");
+        client.send(heartbeat(2));
+        assertFalse(client.next().hasCommand(), "once");
+        assertTrue(row("SELECT restart_requested_at IS NULL FROM miot_trama.island WHERE id = '" + e.id() + "'")
+                .getBoolean(0));
+
+        assertFalse(poll(e, heartbeat(3)).reply().hasCommand(), "nor again over HTTP");
+        assertEquals(REPLACED, reason(client));
+    }
+
+    @Test
+    void aRestartRequestedWhileTheIslandIsAwayWaitsForItsNextConnection() throws Exception {
+        Enrolled e = enroll("Bodega Ausente", CUSTOMER);
+        OpampClient gone = connect(e);
+        gone.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        gone.next();
+        gone.connection.closeAndAwait();
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+
+        Opamp.ServerToAgent polled = poll(e, heartbeat(1)).reply();
+        assertEquals(Opamp.CommandType.CommandType_Restart, polled.getCommand().getType());
     }
 
     @Test

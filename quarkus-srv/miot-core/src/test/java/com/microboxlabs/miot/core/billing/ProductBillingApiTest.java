@@ -390,6 +390,32 @@ class ProductBillingApiTest {
     }
 
     @Test
+    void theTramaIslandsEndpointsAnswerCorsWithAuthorizationForTheCheckoutOrigins() {
+        String origin = BillingTestProfile.ORIGIN;
+        String islands = "/api/v1/orgs/" + ORG + "/trama/islands";
+        String island = islands + "/01940000-0000-7000-8000-000000000001";
+        for (String path : List.of(islands, island, island + "/plan", island + "/connections/erp",
+                island + "/board-server", island + "/runs", island + "/restart")) {
+            given().header("Origin", origin).header("Access-Control-Request-Method", "PUT")
+                    .header("Access-Control-Request-Headers", "authorization, content-type")
+                    .when().options(path).then().log().ifValidationFails().statusCode(204)
+                    .header("Access-Control-Allow-Origin", origin)
+                    .header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
+                    .header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                    .header("Access-Control-Allow-Credentials", nullValue());
+            given().header("Origin", "https://evil.example.test").header("Access-Control-Request-Method", "DELETE")
+                    .when().options(path).then().statusCode(403).header("Access-Control-Allow-Origin", nullValue());
+        }
+        given().header("Origin", origin).when().options(islands).then().statusCode(401)
+                .header("Access-Control-Allow-Origin", nullValue());
+        given().header("Origin", origin).when().delete(island).then().statusCode(401)
+                .header("Access-Control-Allow-Origin", origin).header("Vary", "Origin");
+        given().header("Origin", origin).header("Access-Control-Request-Method", "GET")
+                .when().options("/api/v1/orgs/" + ORG + "/trama/islandsx").then().statusCode(401)
+                .header("Access-Control-Allow-Origin", nullValue());
+    }
+
+    @Test
     void accountCorsAcceptsAPathWithATrailingSlash() {
         String origin = BillingTestProfile.ORIGIN;
         String path = "/api/v1/me/scopes/";

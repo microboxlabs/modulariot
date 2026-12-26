@@ -11,21 +11,56 @@ import opamp.proto.v1.Opamp.ServerCapabilities;
 /**
  * What the platform answers one island connection. Holds the connection's state: the last sequence number, the
  * island's capabilities, the config hash it reported and the one sent to it. Not thread safe; the caller serializes
- * access per connection.
+ * access per connection. A WebSocket connection keeps one session; plain HTTP stores {@link #state()} after each
+ * poll and rebuilds the session with {@link #polled(State)}.
  */
 public final class OpampSession {
 
     public static final long SERVER_CAPABILITIES = ServerCapabilities.ServerCapabilities_AcceptsStatus_VALUE
             | ServerCapabilities.ServerCapabilities_OffersRemoteConfig_VALUE
             | ServerCapabilities.ServerCapabilities_AcceptsEffectiveConfig_VALUE;
-    private static final int INSTANCE_UID_LENGTH = 16;
+    public static final int INSTANCE_UID_LENGTH = 16;
 
+    /** {@code instanceUid} and {@code lastSequence} are null before the first message. */
+    public record State(ByteString instanceUid, Long lastSequence, long capabilities, boolean statusReported,
+            ByteString reportedHash, ByteString sentHash) {
+    }
+
+    private final boolean polled;
     private ByteString instanceUid;
     private Long lastSequence;
     private long capabilities;
     private boolean statusReported;
     private ByteString reportedHash = ByteString.EMPTY;
     private ByteString sentHash = ByteString.EMPTY;
+
+    public OpampSession() {
+        this.polled = false;
+    }
+
+    private OpampSession(State state) {
+        this.polled = true;
+        if (state != null) {
+            instanceUid = state.instanceUid();
+            lastSequence = state.lastSequence();
+            capabilities = state.capabilities();
+            statusReported = state.statusReported();
+            reportedHash = state.reportedHash();
+            sentHash = state.sentHash();
+        }
+    }
+
+    /**
+     * A plain-HTTP session from the state the previous poll stored; null for the first poll. A reply can be lost
+     * after it was stored, so after a missed state this session sends the config again when the island lacks it.
+     */
+    public static OpampSession polled(State state) {
+        return new OpampSession(state);
+    }
+
+    public State state() {
+        return new State(instanceUid, lastSequence, capabilities, statusReported, reportedHash, sentHash);
+    }
 
     /**
      * The reply to a message: capabilities always, {@code ReportFullState} when a first message or the message after
@@ -36,6 +71,23 @@ public final class OpampSession {
         if (message.getInstanceUid().size() != INSTANCE_UID_LENGTH) {
             return error("instance_uid must have 16 bytes");
         }
+        return answer(message, receive(message), current);
+    }
+
+    /**
+     * The reply to a message while a restart waits: the restart command alone, as OpAMP wants a command without
+     * other fields, when the island accepts it; otherwise what {@link #reply} answers.
+     */
+    public Opamp.ServerToAgent replyWithRestart(Opamp.AgentToServer message, Supplier<RemoteConfig> current) {
+        if (message.getInstanceUid().size() != INSTANCE_UID_LENGTH) {
+            return error("instance_uid must have 16 bytes");
+        }
+        boolean missedState = receive(message);
+        return restart().orElseGet(() -> answer(message, missedState, current));
+    }
+
+    /** Records the message; true when the session missed part of the island's state. */
+    private boolean receive(Opamp.AgentToServer message) {
         boolean missedState = lastSequence == null
                 || message.getSequenceNum() != lastSequence + 1
                 || !message.getInstanceUid().equals(instanceUid);
@@ -48,6 +100,14 @@ public final class OpampSession {
             statusReported = true;
             reportedHash = message.getRemoteConfigStatus().getLastRemoteConfigHash();
         }
+        if (missedState && polled) {
+            sentHash = ByteString.EMPTY;
+        }
+        return missedState;
+    }
+
+    private Opamp.ServerToAgent answer(Opamp.AgentToServer message, boolean missedState,
+            Supplier<RemoteConfig> current) {
         Opamp.ServerToAgent.Builder reply = base();
         if (missedState && !fullState(message)) {
             reply.setFlags(Opamp.ServerToAgentFlags.ServerToAgentFlags_ReportFullState_VALUE);

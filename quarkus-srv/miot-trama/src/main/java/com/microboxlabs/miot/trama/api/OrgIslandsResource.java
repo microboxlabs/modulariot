@@ -102,7 +102,7 @@ public class OrgIslandsResource extends OrgResourceSupport {
     @POST
     @Path("/{id}/enrollment")
     @Operation(operationId = "createTramaIslandEnrollment",
-            summary = "A new one-hour enrollment token for an island the customer installs")
+            summary = "A new seven-day enrollment token for an island the customer installs")
     @PermissionsAllowed(value = TramaAccessCatalog.ISLANDS_MANAGE, permission = OrgPermission.class, params = ORG)
     public Uni<Response> enrollment(@PathParam(ORG) String organizationId, @PathParam(ID) String id) {
         String actor = actor();

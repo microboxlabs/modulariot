@@ -12,7 +12,7 @@ Paths are under `/api/v1/orgs/{organizationId}/trama/islands`. `GET` needs `tram
 | `POST /` `{name, placement}` | `201 {island, enrollment}` | `enrollment` is null for `MICROBOXLABS_CLOUD` |
 | `GET /{id}` | `200` island | |
 | `DELETE /{id}` | `204` | Revokes the keys, disables the service account, closes the connection |
-| `POST /{id}/enrollment` | `201 {token, expiresAt}` | `CUSTOMER_NETWORK` only. Revokes earlier open tokens. Valid 1 hour |
+| `POST /{id}/enrollment` | `201 {token, expiresAt}` | `CUSTOMER_NETWORK` only. Revokes earlier open tokens. Valid 7 days |
 | `GET /{id}/plan` | `200 {number, hash, document, createdAt, createdBy}` | |
 | `PUT /{id}/plan` `{document}` | `200 {number, hash}` | Pending run requests of recipes still in `document` carry over. Numbers are stored with the digits sent |
 | `POST /{id}/run-requests` `{recipe}` | `202 {requestId, number}` | Adds the request to a new plan version. A request is removed once its run is reported or after 24 hours |
@@ -23,7 +23,9 @@ Paths are under `/api/v1/orgs/{organizationId}/trama/islands`. `GET` needs `tram
 | `GET /{id}/runs?limit=&before=&beforeId=` | `200 {items}` | Newest first, by `startedAt`, then `id`. `limit` 1–200, default 50. For the next page, pass the last item's `startedAt` as `before` and its `id` as `beforeId`. `before` alone returns the runs that started earlier |
 | `POST /{id}/restart` | `202` | `409 offline` when the island was not seen in the last 90 s |
 
-`hash` is the hash of the remote config the island should hold. Compare it with `plan.appliedHash` in the island.
+`hash` is the hash of the remote config the island should hold. Compare it with `plan.appliedHash` in the island. `online` is true when an OpAMP message arrived in the last 90 s, over either transport. `transport` is `websocket` or `http`: how the island last connected, null before it did.
+
+The routes answer CORS for the origins in `miot.billing.checkout.origins` (`CheckoutCors` in miot-core).
 
 ## Island and staff endpoints
 
@@ -32,6 +34,7 @@ Paths are under `/api/v1/orgs/{organizationId}/trama/islands`. `GET` needs `tram
 | `POST /api/v1/trama/islands/enroll` `{token, signingKey, encryptionKey, agent}` | anyone with a token | `200 {island, organization, serviceAccountId, keyId}` |
 | `POST /api/v1/trama/islands/runs` `{runs}` | island | `204`. A run id already stored is skipped |
 | WebSocket `/api/v1/trama/opamp` | island | OpAMP |
+| `POST /api/v1/trama/opamp` | island | OpAMP over plain HTTP, see below |
 | `GET /api/v1/platform/trama/islands?placement=&status=` | staff | `200 {items: [{organization, island}]}` |
 | `POST /api/v1/platform/orgs/{slug}/trama/islands/{id}/enrollment` | staff | `201 {token, expiresAt}`, `MICROBOXLABS_CLOUD` only |
 
@@ -66,9 +69,25 @@ The body is `{"error": "<message>", "code": "<code>"}`. A 401 or 403 from the HT
 
 `connections.json` holds only values sealed for the island's current encryption key. A `PUT` with another `encryptionKeyId` answers `409 stale_key`.
 
-The island row stores the id of the island's current connection: the last one opened with a signing key the island accepts. The platform closes any other connection of the island at its next message or push.
+The island row stores the id of the island's current connection: the last one opened with a signing key the island accepts, or the island's HTTP poll connection. The platform closes any other connection of the island at its next message or push.
 
 Changes send a `pg_notify` on `miot_trama_islands` with `{"island", "event"}`. Events: `config`, `restart`, `revoked`, `connected`. A `revoked` notice with `keys` closes only the connections signed with those keys. A `connected` notice carries the new `connection` id. Each pod listens on one connection and acts on the islands connected to it.
+
+### OpAMP over plain HTTP
+
+For networks that block WebSocket. Each POST is one message of the island.
+
+| Item | Value |
+|---|---|
+| Request | `POST /api/v1/trama/opamp`, the island's EdDSA JWT, `Content-Type: application/x-protobuf`, body: one `AgentToServer` without the header byte |
+| `200` | `application/x-protobuf`, one `ServerToAgent` without the header byte |
+| `400` | A `ServerToAgent` with `error_response` `BadRequest`: the body is not an `AgentToServer`, or `instance_uid` does not have 16 bytes |
+| `401` | Empty body. Same cases that refuse the WebSocket upgrade or close it with `1008` |
+| `413`, `415` | Body over 1 MiB; another content type |
+| Claim | A poll makes the island's poll connection current. An open WebSocket of the island closes with `1000 replaced`. The poll connection id is one per island, so polls on any pod continue one session |
+| Session | The row's `poll_*` columns hold what a WebSocket session keeps in memory. A claim by either transport clears them. After a missed state the reply sends the config again if the island did not report it |
+| Config | Sent in the reply, never pushed |
+| Restart | For an island on HTTP, `POST /{id}/restart` sets `restart_requested_at`. The next reply is the `Restart` command alone, if the island accepts it. That poll clears it, as does a claim |
 
 ## Configuration
 
@@ -85,7 +104,7 @@ Schema `miot_trama`, migrations `V0.15.x`.
 
 | Table | Rows |
 |---|---|
-| `island` | One per island: placement, status, service account, encryption key, last OpAMP report, OpAMP connection, soft delete |
+| `island` | One per island: placement, status, service account, encryption key, last OpAMP report, OpAMP connection and transport, HTTP poll session, waiting restart, soft delete |
 | `island_enrollment_token` | SHA-256 of each one-time token, with expiry, use and revocation |
 | `island_plan_version` | Every plan version. The highest number is current |
 | `island_connection` | Sealed connection values by name, with the key id they were sealed for |

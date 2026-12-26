@@ -7,6 +7,7 @@ import com.microboxlabs.miot.trama.dto.IslandApi;
 import com.microboxlabs.miot.trama.dto.IslandView;
 import com.microboxlabs.miot.trama.dto.RunView;
 import com.microboxlabs.miot.trama.opamp.AgentReport;
+import com.microboxlabs.miot.trama.opamp.OpampSession;
 import com.microboxlabs.miot.trama.store.PgIslandStore;
 import com.microboxlabs.miot.trama.store.PgIslandStore.ConnectionState;
 import com.microboxlabs.miot.trama.store.PgIslandStore.Island;
@@ -15,6 +16,7 @@ import com.microboxlabs.miot.trama.store.PgIslandStore.PlanVersion;
 import io.quarkus.arc.properties.IfBuildProperty;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +31,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import opamp.proto.v1.Opamp;
+import org.jboss.logging.Logger;
 
 /**
  * Trama islands: creation and enrollment, plans, sealed connections, runs and restarts. Every change writes
@@ -41,7 +45,9 @@ public class IslandService {
 
     public static final String CUSTOMER_NETWORK = "CUSTOMER_NETWORK";
     public static final String MICROBOXLABS_CLOUD = "MICROBOXLABS_CLOUD";
-    public static final Duration TOKEN_TTL = Duration.ofHours(1);
+    public static final Duration TOKEN_TTL = Duration.ofDays(7);
+    public static final String WEBSOCKET = "websocket";
+    public static final String HTTP = "http";
     public static final String CONFIG = "config";
     public static final String RESTART_EVENT = "restart";
     public static final String REVOKED = "revoked";
@@ -51,6 +57,7 @@ public class IslandService {
     /** On {@link #CONNECTED}: the island's new current connection. */
     public static final String CONNECTION = "connection";
 
+    private static final Logger LOG = Logger.getLogger(IslandService.class);
     private static final Set<String> PLACEMENTS = Set.of(CUSTOMER_NETWORK, MICROBOXLABS_CLOUD);
     private static final Set<String> STATUSES = Set.of("PENDING", "ENROLLED");
     private static final String PLATFORM_ACTOR = "trama-platform";
@@ -253,7 +260,10 @@ public class IslandService {
                 .map(RunView::of).toList());
     }
 
-    /** Sends the restart command through the pod that holds the island's connection. */
+    /**
+     * Sends the restart command through the pod that holds the island's WebSocket, or in the reply to the island's
+     * next HTTP poll.
+     */
     public void restart(String slug, UUID id, String actor) {
         tx.inTransaction(() -> {
             Island island = island(slug, id);
@@ -261,7 +271,11 @@ public class IslandService {
                 throw IslandRefused.conflict("offline", "La isla no está conectada.");
             }
             audit(island, actor, "trama.island.restart-requested", Map.of());
-            store.notify(island.id(), RESTART_EVENT);
+            if (HTTP.equals(island.transport())) {
+                store.requestRestart(island.id());
+            } else {
+                store.notify(island.id(), RESTART_EVENT);
+            }
         });
     }
 
@@ -355,14 +369,55 @@ public class IslandService {
                 .orElse(null));
     }
 
-    /** Makes the connection the island's current one and tells the other pods; false if the island refuses its key. */
+    /**
+     * Makes the WebSocket connection the island's current one and tells the other pods; false if the island refuses
+     * its key.
+     */
     public boolean claim(UUID islandId, UUID connectionId, UUID keyId) {
+        return tx.inTransaction(() -> claim(islandId, connectionId, keyId, WEBSOCKET));
+    }
+
+    private boolean claim(UUID islandId, UUID connectionId, UUID keyId, String transport) {
+        if (!store.claim(islandId, connectionId, keyId, transport)) {
+            return false;
+        }
+        store.notify(islandId, CONNECTED, Map.of(CONNECTION, connectionId.toString()));
+        return true;
+    }
+
+    /** The connection id of an island's HTTP polls: one per island, so polls from any pod continue one session. */
+    public static UUID pollConnection(UUID islandId) {
+        return UUID.nameUUIDFromBytes(("trama-opamp-http:" + islandId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * One OpAMP message over plain HTTP. Claims the island for its poll connection unless that one is current, records
+     * the message and answers it from the session state the previous poll stored; a waiting restart goes in the
+     * answer. Empty when the island refuses the key.
+     */
+    public Optional<Opamp.ServerToAgent> poll(UUID islandId, UUID keyId, Opamp.AgentToServer message) {
+        UUID connection = pollConnection(islandId);
         return tx.inTransaction(() -> {
-            if (!store.claim(islandId, connectionId, keyId)) {
-                return false;
+            PgIslandStore.Poll stored = store.poll(islandId, keyId).orElse(null);
+            if (stored == null) {
+                return Optional.empty();
             }
-            store.notify(islandId, CONNECTED, Map.of(CONNECTION, connectionId.toString()));
-            return true;
+            boolean current = connection.equals(stored.connectionId());
+            boolean claimed = current || claim(islandId, connection, keyId, HTTP);
+            if (!claimed
+                    || store.seen(islandId, connection, keyId, AgentReport.of(message)) != ConnectionState.CURRENT) {
+                return Optional.empty();
+            }
+            OpampSession session = OpampSession.polled(current ? stored.state() : null);
+            boolean restart = current && stored.restart();
+            Opamp.ServerToAgent reply = restart
+                    ? session.replyWithRestart(message, () -> remoteConfig(islandId))
+                    : session.reply(message, () -> remoteConfig(islandId));
+            if (restart && !reply.hasCommand()) {
+                LOG.infof("Island %s does not accept the restart command", islandId);
+            }
+            store.savePoll(islandId, session.state(), restart);
+            return Optional.of(reply);
         });
     }
 

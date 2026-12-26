@@ -682,8 +682,7 @@ class IslandsApiTest {
         assertFalse(first.hasRemoteConfig(), "the command alone");
         client.send(heartbeat(2));
         assertFalse(client.next().hasCommand(), "once");
-        assertTrue(row("SELECT restart_requested_at IS NULL FROM miot_trama.island WHERE id = '" + e.id() + "'")
-                .getBoolean(0));
+        assertFalse(restartWaits(e));
 
         assertFalse(poll(e, heartbeat(3)).reply().hasCommand(), "nor again over HTTP");
         assertEquals(REPLACED, reason(client));
@@ -700,6 +699,67 @@ class IslandsApiTest {
 
         Opamp.ServerToAgent polled = poll(e, heartbeat(1)).reply();
         assertEquals(Opamp.CommandType.CommandType_Restart, polled.getCommand().getType());
+    }
+
+    @Test
+    void anHttpDisconnectChangesNothingAsAClosedWebSocketDoes() throws Exception {
+        Enrolled e = enroll("Bodega Cierre", CUSTOMER);
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+        String before = pollRow(e);
+
+        Opamp.AgentToServer bye = heartbeat(1).toBuilder().setAgentDisconnect(Opamp.AgentDisconnect.newBuilder())
+                .build();
+        Polled answer = poll(e, bye);
+        assertEquals(200, answer.status());
+        assertEquals(Opamp.ServerToAgent.newBuilder().setInstanceUid(bye.getInstanceUid()).build(), answer.reply());
+        assertEquals(before, pollRow(e), "not seen, not stored, the restart still waits");
+
+        OpampClient client = connect(e);
+        client.send(fullState(1, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertTrue(client.next().hasCommand(), "the restart the disconnect left");
+        assertEquals(200, poll(e, bye).status());
+        client.send(heartbeat(2));
+        client.next();
+        assertFalse(client.closed.isDone(), "the disconnect does not claim the island");
+        assertEquals("websocket", call("GET", BASE + "/" + e.id(), owner(), null).body().path("transport").asText());
+        client.connection.closeAndAwait();
+    }
+
+    @Test
+    void aRestartWaitingOverTwoMinutesIsDroppedOnBothTransports() throws Exception {
+        Enrolled e = enroll("Bodega Tarde", CUSTOMER);
+        String backdate = "UPDATE miot_trama.island SET restart_requested_at = now() - interval '121 seconds'"
+                + " WHERE id = '" + e.id() + "'";
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        exec(backdate);
+        assertFalse(poll(e, heartbeat(1)).reply().hasCommand());
+        assertFalse(restartWaits(e));
+
+        OpampClient client = connect(e);
+        client.send(fullState(2, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        client.next();
+        exec(backdate);
+        client.send(heartbeat(3));
+        assertFalse(client.next().hasCommand());
+        assertFalse(restartWaits(e));
+        client.connection.closeAndAwait();
+    }
+
+    @Test
+    void aRestartWhoseNoticeIsLostGoesInTheNextWebSocketReplyOnce() throws Exception {
+        Enrolled e = enroll("Bodega Aviso", CUSTOMER);
+        OpampClient client = connect(e);
+        client.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        client.next();
+        exec("UPDATE miot_trama.island SET restart_requested_at = now() WHERE id = '" + e.id() + "'");
+
+        client.send(heartbeat(1));
+        assertEquals(Opamp.CommandType.CommandType_Restart, client.next().getCommand().getType());
+        client.send(heartbeat(2));
+        assertFalse(client.next().hasCommand(), "once");
+        assertFalse(restartWaits(e));
+        client.connection.closeAndAwait();
     }
 
     @Test
@@ -725,6 +785,18 @@ class IslandsApiTest {
             assertEquals(origin.equals(TramaTestProfile.ORIGIN) ? origin : null,
                     list.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
         }
+    }
+
+    private boolean restartWaits(Enrolled island) {
+        return row("SELECT restart_requested_at IS NOT NULL FROM miot_trama.island WHERE id = '" + island.id() + "'")
+                .getBoolean(0);
+    }
+
+    /** What an HTTP poll stores on the island row. */
+    private String pollRow(Enrolled island) {
+        return row("SELECT concat_ws('|', last_seen_at, connection_id, transport, poll_sequence,"
+                + " restart_requested_at IS NOT NULL) FROM miot_trama.island WHERE id = '" + island.id() + "'")
+                .getString(0);
     }
 
     /** A new enrollment of the island, with new keys. */

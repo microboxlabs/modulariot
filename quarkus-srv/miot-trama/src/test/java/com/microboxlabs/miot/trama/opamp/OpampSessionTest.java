@@ -154,6 +154,29 @@ class OpampSessionTest {
     }
 
     @Test
+    void aRestartReplyToAMissedStateLeavesTheFullStateToTheNextMessage() {
+        OpampSession first = new OpampSession();
+        Opamp.ServerToAgent restart = first.replyWithRestart(heartbeat(5), () -> CONFIG);
+        assertTrue(restart.hasCommand());
+        assertEquals(0, restart.getFlags());
+        assertEquals(1, first.reply(heartbeat(6), () -> CONFIG).getFlags(), "after a first message");
+
+        OpampSession gap = new OpampSession();
+        gap.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        assertTrue(gap.replyWithRestart(heartbeat(4), () -> CONFIG).hasCommand());
+        assertEquals(1, gap.reply(heartbeat(5), () -> CONFIG).getFlags(), "after a gap");
+
+        OpampSession polled = OpampSession.polled(null);
+        polled.replyWithRestart(heartbeat(0), () -> CONFIG);
+        assertNull(polled.state().lastSequence(), "a poll stores the earlier state");
+
+        OpampSession inOrder = new OpampSession();
+        inOrder.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        inOrder.replyWithRestart(heartbeat(1), () -> CONFIG);
+        assertEquals(0, inOrder.reply(heartbeat(2), () -> CONFIG).getFlags(), "no missed state: the sequence moves on");
+    }
+
+    @Test
     void anErrorCarriesOnlyTheInstanceUid() {
         Opamp.ServerToAgent error = session.reply(fullState(0, ByteString.EMPTY).toBuilder()
                 .setInstanceUid(ByteString.copyFrom(new byte[3])).build(), () -> CONFIG);

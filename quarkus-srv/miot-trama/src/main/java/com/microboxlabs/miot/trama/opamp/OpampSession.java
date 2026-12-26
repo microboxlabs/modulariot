@@ -76,14 +76,26 @@ public final class OpampSession {
 
     /**
      * The reply to a message while a restart waits: the restart command alone, as OpAMP wants a command without
-     * other fields, when the island accepts it; otherwise what {@link #reply} answers.
+     * other fields, when the island accepts it; otherwise what {@link #reply} answers. A restart reply carries no
+     * {@code ReportFullState}, so after a missed state the session keeps its earlier sequence and instance uid and
+     * the next message asks for the full state again.
      */
     public Opamp.ServerToAgent replyWithRestart(Opamp.AgentToServer message, Supplier<RemoteConfig> current) {
         if (message.getInstanceUid().size() != INSTANCE_UID_LENGTH) {
             return error("instance_uid must have 16 bytes");
         }
+        ByteString earlierUid = instanceUid;
+        Long earlierSequence = lastSequence;
         boolean missedState = receive(message);
-        return restart().orElseGet(() -> answer(message, missedState, current));
+        Optional<Opamp.ServerToAgent> restart = restart();
+        if (restart.isEmpty()) {
+            return answer(message, missedState, current);
+        }
+        if (missedState) {
+            instanceUid = earlierUid;
+            lastSequence = earlierSequence;
+        }
+        return restart.get();
     }
 
     /** Records the message; true when the session missed part of the island's state. */

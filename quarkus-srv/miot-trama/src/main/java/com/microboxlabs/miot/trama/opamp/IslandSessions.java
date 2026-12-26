@@ -20,6 +20,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -33,7 +34,7 @@ import org.jboss.logging.Logger;
  * connection: the last one opened with a signing key the island accepts. On a message or a push, a connection the row
  * does not name is closed. Notices on {@link PgIslandStore#CHANNEL} reach every pod; the one holding the island's
  * connection pushes the new config, sends the restart command or closes it. A restart waits on the island row until
- * a reply carries it: the one the notice sends, or the first reply of the next connection.
+ * a reply carries it: the one the notice sends, or the reply to the island's next message on any connection.
  */
 @ApplicationScoped
 @IfBuildProperty(name = "miot.component.trama.enabled", stringValue = "true")
@@ -53,7 +54,6 @@ public class IslandSessions {
         final WebSocketConnection connection;
         final OpampSession session = new OpampSession();
         private final Object lock = new Object();
-        private boolean replied;
 
         Live(UUID island, UUID key, WebSocketConnection connection) {
             this.island = island;
@@ -140,8 +140,7 @@ public class IslandSessions {
             close(l, reason(state));
             return;
         }
-        boolean restart = !l.replied && islands.takeRestart(l.island);
-        l.replied = true;
+        boolean restart = islands.takeRestart(l.island);
         Supplier<RemoteConfig> current = () -> islands.remoteConfig(l.island);
         Opamp.ServerToAgent reply = restart
                 ? l.session.replyWithRestart(message, current)
@@ -187,14 +186,16 @@ public class IslandSessions {
         }
     }
 
-    /** Before the first reply, or on a closing connection, the restart waits for the next reply. */
+    /** When the session cannot send the command now, the restart waits for the reply to the next message. */
     private void restart(Live l) {
         synchronized (l.lock) {
-            if (!l.connection.isOpen() || !stillCurrent(l) || !l.replied || !islands.takeRestart(l.island)) {
+            if (!l.connection.isOpen() || !stillCurrent(l)) {
                 return;
             }
-            l.session.restart().ifPresentOrElse(message -> send(l, message),
-                    () -> LOG.infof("Island %s does not accept the restart command", l.island));
+            Optional<Opamp.ServerToAgent> command = l.session.restart();
+            if (command.isPresent() && islands.takeRestart(l.island)) {
+                send(l, command.get());
+            }
         }
     }
 

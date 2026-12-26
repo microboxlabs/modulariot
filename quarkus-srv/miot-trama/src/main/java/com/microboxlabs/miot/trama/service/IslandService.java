@@ -46,6 +46,8 @@ public class IslandService {
     public static final String CUSTOMER_NETWORK = "CUSTOMER_NETWORK";
     public static final String MICROBOXLABS_CLOUD = "MICROBOXLABS_CLOUD";
     public static final Duration TOKEN_TTL = Duration.ofDays(7);
+    /** A requested restart older than this is dropped instead of sent. */
+    public static final Duration RESTART_WAIT = Duration.ofMinutes(2);
     public static final String WEBSOCKET = "websocket";
     public static final String HTTP = "http";
     public static final String CONFIG = "config";
@@ -261,8 +263,8 @@ public class IslandService {
     }
 
     /**
-     * Stores a restart until a reply on either transport carries it, and tells the pod holding the island's WebSocket,
-     * which sends it now.
+     * Stores a restart until a reply on either transport carries it, for at most {@link #RESTART_WAIT}, and tells the
+     * pod holding the island's WebSocket, which sends it now.
      */
     public void restart(String slug, UUID id, String actor) {
         tx.inTransaction(() -> {
@@ -276,9 +278,9 @@ public class IslandService {
         });
     }
 
-    /** Clears the island's waiting restart for the reply that carries it; false when none waits. */
+    /** Clears the island's waiting restart; true when the reply being built carries it. */
     public boolean takeRestart(UUID islandId) {
-        return store.takeRestart(islandId);
+        return store.takeRestart(islandId, RESTART_WAIT);
     }
 
     /** Islands of every organization, for platform staff; null filters match all. */
@@ -395,9 +397,13 @@ public class IslandService {
     /**
      * One OpAMP message over plain HTTP. Claims the island for its poll connection unless that one is current, records
      * the message and answers it from the session state the previous poll stored; a waiting restart goes in the
-     * answer and is cleared. Empty when the island refuses the key.
+     * answer and is cleared. Empty when the island refuses the key. A message with {@code agent_disconnect} changes
+     * nothing, as a closed WebSocket, and gets a reply with the instance uid only.
      */
     public Optional<Opamp.ServerToAgent> poll(UUID islandId, UUID keyId, Opamp.AgentToServer message) {
+        if (message.hasAgentDisconnect()) {
+            return Optional.of(Opamp.ServerToAgent.newBuilder().setInstanceUid(message.getInstanceUid()).build());
+        }
         UUID connection = pollConnection(islandId);
         return tx.inTransaction(() -> {
             PgIslandStore.Poll stored = store.poll(islandId, keyId).orElse(null);
@@ -411,14 +417,14 @@ public class IslandService {
                 return Optional.empty();
             }
             OpampSession session = OpampSession.polled(current ? stored.state() : null);
-            boolean restart = stored.restart();
+            boolean restart = takeRestart(islandId);
             Opamp.ServerToAgent reply = restart
                     ? session.replyWithRestart(message, () -> remoteConfig(islandId))
                     : session.reply(message, () -> remoteConfig(islandId));
             if (restart && !reply.hasCommand()) {
                 LOG.infof("Island %s does not accept the restart command", islandId);
             }
-            store.savePoll(islandId, session.state(), restart);
+            store.savePoll(islandId, session.state());
             return Optional.of(reply);
         });
     }

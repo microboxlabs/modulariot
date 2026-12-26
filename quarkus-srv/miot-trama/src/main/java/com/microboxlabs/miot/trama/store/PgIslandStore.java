@@ -81,8 +81,8 @@ public class PgIslandStore {
             String applyStatus, String applyError, Instant createdAt) {
     }
 
-    /** What an HTTP poll reads, locked: the current connection, the stored session state and a waiting restart. */
-    public record Poll(UUID connectionId, OpampSession.State state, boolean restart) {
+    /** What an HTTP poll reads, locked: the current connection and the stored session state. */
+    public record Poll(UUID connectionId, OpampSession.State state) {
     }
 
     public record Listed(Organization organization, Island island) {
@@ -210,22 +210,21 @@ public class PgIslandStore {
     /** The island's poll state, locked until the transaction ends, if the island accepts signing key {@code keyId}. */
     public Optional<Poll> poll(UUID id, UUID keyId) {
         return first(query("SELECT i.connection_id, i.poll_instance_uid, i.poll_sequence, i.poll_capabilities,"
-                + " i.poll_status_reported, i.poll_reported_hash, i.restart_requested_at IS NOT NULL AS restart" + FROM_ISLAND + " AND i.id = $1" + MAY_ACT
+                + " i.poll_status_reported, i.poll_reported_hash" + FROM_ISLAND + " AND i.id = $1" + MAY_ACT
                 + signedBy(2) + PgTx.lock(), Tuple.of(id, keyId)))
-                .map(r -> new Poll(r.getUUID("connection_id"), pollState(r), r.getBoolean("restart")));
+                .map(r -> new Poll(r.getUUID("connection_id"), pollState(r)));
     }
 
-    /** Stores the session state the next poll continues from; {@code restartSent} clears the waiting restart. */
-    public void savePoll(UUID id, OpampSession.State state, boolean restartSent) {
+    /** Stores the session state the next poll continues from. */
+    public void savePoll(UUID id, OpampSession.State state) {
         query("""
                 UPDATE miot_trama.island SET poll_instance_uid = $2, poll_sequence = $3, poll_capabilities = $4,
-                    poll_status_reported = $5, poll_reported_hash = $6,
-                    restart_requested_at = CASE WHEN $7 THEN NULL ELSE restart_requested_at END
+                    poll_status_reported = $5, poll_reported_hash = $6
                 WHERE id = $1""",
                 Tuple.tuple().addUUID(id).addUUID(state.instanceUid() == null ? null
                                 : AgentReport.uuid(state.instanceUid().toByteArray()))
                         .addLong(state.lastSequence()).addLong(state.capabilities()).addBoolean(state.statusReported())
-                        .addBuffer(Buffer.buffer(state.reportedHash().toByteArray())).addBoolean(restartSent));
+                        .addBuffer(Buffer.buffer(state.reportedHash().toByteArray())));
     }
 
     /** A restart that waits until a reply on either transport carries it. */
@@ -233,10 +232,14 @@ public class PgIslandStore {
         query("UPDATE miot_trama.island SET restart_requested_at = now() WHERE id = $1", Tuple.of(id));
     }
 
-    /** Clears the waiting restart; false when none waits. */
-    public boolean takeRestart(UUID id) {
-        return query("UPDATE miot_trama.island SET restart_requested_at = NULL"
-                + " WHERE id = $1 AND restart_requested_at IS NOT NULL", Tuple.of(id)).rowCount() > 0;
+    /** Clears the waiting restart; true when one was requested less than {@code maxAge} ago. */
+    public boolean takeRestart(UUID id, Duration maxAge) {
+        return first(query("""
+                WITH waiting AS (SELECT id, restart_requested_at AS requested_at FROM miot_trama.island
+                    WHERE id = $1 AND restart_requested_at IS NOT NULL FOR UPDATE)
+                UPDATE miot_trama.island i SET restart_requested_at = NULL FROM waiting w WHERE i.id = w.id
+                RETURNING w.requested_at > now() - make_interval(secs => $2::float8) AS fresh""",
+                Tuple.of(id, (double) maxAge.toSeconds()))).map(r -> r.getBoolean("fresh")).orElse(false);
     }
 
     /** Records an OpAMP message of the island's current connection; otherwise records nothing and says why. */

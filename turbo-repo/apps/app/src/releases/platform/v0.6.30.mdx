@@ -1,0 +1,26 @@
+# 🔔 Release Notes v0.6.30 — ModularIoT
+
+### Fecha: 26/12/2026
+
+**Objetivo**
+
+Esta versión permite que una isla de Trama se conecte a la plataforma en redes que bloquean WebSocket, y que los administradores manejen sus islas desde trama.modulariot.com.
+
+## 🚀 Evolutivos
+
+- **Islas en redes que bloquean WebSocket.** Si la red del cliente no deja pasar WebSocket, la isla consulta a la plataforma por HTTPS cada 30 segundos. Un reinicio pedido desde la plataforma le llega en su siguiente consulta. Requiere Trama 0.2.4. [#2913](https://github.com/microboxlabs/modulariot/issues/2913)
+- **Consola de islas en la web.** Los administradores de una organización crean, reinician y quitan islas desde trama.modulariot.com/islands, y ven cómo se conecta cada una. [#2913](https://github.com/microboxlabs/modulariot/issues/2913)
+- **Clave de alta por 7 días.** La clave de alta de una isla sirve una vez y vence a los 7 días. [#2913](https://github.com/microboxlabs/modulariot/issues/2913)
+
+## 🧾 Versiones del stack
+
+| Componente | Versión |
+|---|---|
+| Stack | `miot-stack@v0.6.30` |
+| App | `app@v0.6.30` |
+| Docs | `docs@v0.6.30` |
+| Web | `web@v0.6.30` |
+| Modulith | `modulith@v0.5.67` |
+| Harness | `harness@v0.1.18` |
+
+Las referencias exactas de las imágenes están en `stack-manifest.json`.

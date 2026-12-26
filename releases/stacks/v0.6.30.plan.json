@@ -1,0 +1,67 @@
+{
+  "stack_version": "0.6.30",
+  "stack_tag": "miot-stack@v0.6.30",
+  "milestone": "MIOT-0.6.30",
+  "pull_requests": [
+    {
+      "number": 2914,
+      "title": "feat(trama): OpAMP over HTTP, 7-day enrollment keys, islands CORS",
+      "source_issues": [
+        {
+          "number": 2913,
+          "title": "feat(trama): islands connect over HTTP when WebSocket is blocked; console CORS"
+        }
+      ]
+    }
+  ],
+  "milestone_changed_files": [
+    "quarkus-srv/miot-core/src/main/java/com/microboxlabs/miot/core/api/CheckoutCors.java",
+    "quarkus-srv/miot-core/src/main/resources/application.properties",
+    "quarkus-srv/miot-core/src/test/java/com/microboxlabs/miot/core/billing/ProductBillingApiTest.java",
+    "quarkus-srv/miot-trama/README.md",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/OrgIslandsResource.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/api/PlatformIslandEnrollmentResource.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/dto/IslandView.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/IslandSessions.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/OpampFrames.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/OpampHttpResource.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/opamp/OpampSession.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/service/IslandService.java",
+    "quarkus-srv/miot-trama/src/main/java/com/microboxlabs/miot/trama/store/PgIslandStore.java",
+    "quarkus-srv/miot-trama/src/main/resources/db/migration/trama/V0.15.2__island_http_transport.sql",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/api/IslandsApiTest.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/api/TramaTestProfile.java",
+    "quarkus-srv/miot-trama/src/test/java/com/microboxlabs/miot/trama/opamp/OpampSessionTest.java"
+  ],
+  "components": {
+    "app": {
+      "changed": true,
+      "version": "0.6.30",
+      "tag": "app@v0.6.30"
+    },
+    "docs": {
+      "changed": true,
+      "changed_since": "docs@v0.6.28",
+      "version": "0.6.30",
+      "tag": "docs@v0.6.30"
+    },
+    "web": {
+      "changed": true,
+      "changed_since": "web@v0.6.28",
+      "version": "0.6.30",
+      "tag": "web@v0.6.30"
+    },
+    "modulith": {
+      "changed": true,
+      "changed_since": "modulith@v0.5.66",
+      "version": "0.5.67",
+      "tag": "modulith@v0.5.67"
+    },
+    "harness": {
+      "changed": false,
+      "changed_since": "harness@v0.1.18",
+      "version": "0.1.18",
+      "tag": "harness@v0.1.18"
+    }
+  }
+}

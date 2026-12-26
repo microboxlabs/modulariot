@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.ByteString;
 import com.microboxlabs.miot.trama.service.IslandKeys;
+import com.microboxlabs.miot.trama.service.IslandService;
 import com.microboxlabs.miot.trama.store.PgIslandStore;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -62,6 +63,8 @@ class IslandsApiTest {
     private static final String BASE = "/api/v1/orgs/" + ORG + "/trama/islands";
     private static final String ENROLL = "/api/v1/trama/islands/enroll";
     private static final String ISLAND_RUNS = "/api/v1/trama/islands/runs";
+    private static final String OPAMP = "/api/v1/trama/opamp";
+    private static final String OPAMP_TYPE = "application/x-protobuf";
     private static final String CUSTOMER = "CUSTOMER_NETWORK";
     private static final String REVOKED = "1008 revoked";
     private static final String REPLACED = "1000 replaced";
@@ -74,6 +77,9 @@ class IslandsApiTest {
     @Inject
     Pool pool;
 
+    @Inject
+    IslandService islands;
+
     @TestHTTPResource("/")
     URI base;
 
@@ -83,6 +89,10 @@ class IslandsApiTest {
         String code() {
             return body == null ? null : body.path("code").asText(null);
         }
+    }
+
+    /** The answer to an OpAMP POST; {@code reply} is null unless the body is protobuf. */
+    record Polled(int status, String type, int length, Opamp.ServerToAgent reply) {
     }
 
     /** An enrolled island and the keys its agent holds. */
@@ -120,7 +130,8 @@ class IslandsApiTest {
         String token = created.body().at("/enrollment/token").asText();
         assertTrue(token.startsWith("mti_"));
         Instant expires = Instant.parse(created.body().at("/enrollment/expiresAt").asText());
-        assertTrue(expires.isAfter(Instant.now().plusSeconds(3500)) && expires.isBefore(Instant.now().plusSeconds(3700)));
+        Instant week = Instant.now().plus(Duration.ofDays(7));
+        assertTrue(expires.isAfter(week.minusSeconds(60)) && expires.isBefore(week.plusSeconds(60)), "7 days");
         String island = created.body().at("/island/id").asText();
 
         Answer plan = call("PUT", BASE + "/" + island + "/plan", owner(), PLAN);
@@ -341,7 +352,7 @@ class IslandsApiTest {
         replacement.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
         assertEquals(0x7, replacement.next().getCapabilities());
         notice(first.id(), "{\"event\": \"revoked\", \"keys\": [\"" + first.keyId() + "\"]}");
-        notice(first.id(), "{\"event\": \"restart\"}");
+        assertEquals(202, call("POST", BASE + "/" + first.id() + "/restart", owner(), null).status());
         assertEquals(Opamp.CommandType.CommandType_Restart, replacement.next().getCommand().getType(),
                 "a late notice for the old key leaves the new connection open");
         assertFalse(replacement.closed.isDone());
@@ -549,6 +560,266 @@ class IslandsApiTest {
         assertEquals(2, call("GET", BASE, owner(), null).body().path("items").size());
     }
 
+    @Test
+    void anIslandWhoseProxyBlocksWebSocketPollsOverHttp() throws Exception {
+        Enrolled e = enroll("Bodega Proxy", CUSTOMER);
+        String island = BASE + "/" + e.id();
+        call("PUT", island + "/plan", owner(), PLAN);
+        JsonNode before = call("GET", island, owner(), null).body();
+        assertTrue(before.path("transport").isNull());
+        String hash = before.at("/plan/hash").asText();
+
+        Polled first = poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(200, first.status());
+        assertEquals(OPAMP_TYPE, first.type());
+        assertEquals(0x7, first.reply().getCapabilities());
+        assertEquals(0, first.reply().getFlags());
+        assertEquals(ByteString.copyFrom(OpampClient.bytes(OpampClient.INSTANCE)), first.reply().getInstanceUid());
+        ByteString sent = first.reply().getRemoteConfig().getConfigHash();
+        assertEquals(hash, HexFormat.of().formatHex(sent.toByteArray()));
+
+        Opamp.ServerToAgent lost = poll(e, fullState(1, ByteString.EMPTY,
+                Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET)).reply();
+        assertEquals(0, lost.getFlags());
+        assertEquals(sent, lost.getRemoteConfig().getConfigHash(), "the island did not report it: the reply was lost");
+
+        Opamp.ServerToAgent applied = poll(e, fullState(2, sent,
+                Opamp.RemoteConfigStatuses.RemoteConfigStatuses_APPLIED)).reply();
+        assertFalse(applied.hasRemoteConfig());
+        Opamp.ServerToAgent next = poll(e, heartbeat(3)).reply();
+        assertEquals(0, next.getFlags());
+        assertFalse(next.hasRemoteConfig());
+
+        Opamp.ServerToAgent gap = poll(e, heartbeat(7)).reply();
+        assertEquals(1, gap.getFlags(), "a sequence gap asks for the full state");
+        assertFalse(gap.hasRemoteConfig());
+        assertEquals(1, poll(e, heartbeat(8).toBuilder().setInstanceUid(ByteString.copyFrom(new byte[16])).build())
+                .reply().getFlags(), "a new instance uid");
+
+        exec("UPDATE miot_trama.island SET poll_sequence = 40, poll_instance_uid = '" + OpampClient.INSTANCE
+                + "' WHERE id = '" + e.id() + "'");
+        assertEquals(0, poll(e, heartbeat(41)).reply().getFlags(), "the next request continues from the stored state");
+
+        JsonNode view = call("GET", island, owner(), null).body();
+        assertTrue(view.path("online").asBoolean());
+        assertEquals("http", view.path("transport").asText());
+        assertEquals("0.1.0", view.path("version").asText());
+        assertEquals(hash, view.at("/plan/appliedHash").asText());
+        assertEquals("APPLIED", view.at("/plan/applyStatus").asText());
+    }
+
+    @Test
+    void anHttpPollNeedsAnEnrolledIslandSigningWithItsKeyAndOneBareMessage() throws Exception {
+        Enrolled e = enroll("Bodega Cortafuegos", CUSTOMER);
+        byte[] message = fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET)
+                .toByteArray();
+        for (String caller : new String[] {null, owner(), apiKey(e)}) {
+            Polled refused = poll(caller, OPAMP_TYPE, message);
+            assertEquals(401, refused.status());
+            assertEquals(0, refused.length());
+        }
+        assertEquals(415, poll(e.jwt(), "application/json", message).status());
+        assertEquals(413, poll(e.jwt(), OPAMP_TYPE, new byte[1024 * 1024 + 1]).status());
+        assertEquals(413, poll(e.jwt(), OPAMP_TYPE, new byte[3 * 1024 * 1024]).status(), "read up to the limit");
+
+        Polled garbage = poll(e.jwt(), OPAMP_TYPE, new byte[] {(byte) 0xff, 0x01});
+        assertEquals(400, garbage.status());
+        assertEquals(Opamp.ServerErrorResponseType.ServerErrorResponseType_BadRequest,
+                garbage.reply().getErrorResponse().getType());
+        byte[] framed = new byte[message.length + 1];
+        System.arraycopy(message, 0, framed, 1, message.length);
+        assertEquals(400, poll(e.jwt(), OPAMP_TYPE, framed).status(), "a body with the WebSocket header byte");
+        Polled shortUid = poll(e, heartbeat(0).toBuilder().setInstanceUid(ByteString.copyFrom(new byte[3])).build());
+        assertEquals(400, shortUid.status());
+        assertEquals("instance_uid must have 16 bytes", shortUid.reply().getErrorResponse().getErrorMessage());
+        assertTrue(call("GET", BASE + "/" + e.id(), owner(), null).body().path("lastSeenAt").isNull());
+
+        Enrolled again = enrollAgain(e);
+        assertEquals(401, poll(e.jwt(), OPAMP_TYPE, message).status(), "a revoked key");
+        assertEquals(200, poll(again.jwt(), OPAMP_TYPE, message).status());
+        exec("UPDATE miot_iam.iam_service_account SET disabled = true WHERE id = '" + again.account() + "'");
+        assertEquals(401, poll(again.jwt(), OPAMP_TYPE, message).status(), "a disabled service account");
+    }
+
+    @Test
+    void theLastConnectionWinsAcrossWebSocketAndHttp() throws Exception {
+        Enrolled e = enroll("Bodega Mixta", CUSTOMER);
+        String island = BASE + "/" + e.id();
+        OpampClient webSocket = connect(e);
+        webSocket.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        webSocket.next();
+        assertEquals("websocket", call("GET", island, owner(), null).body().path("transport").asText());
+
+        assertEquals(200, poll(e, fullState(1, ByteString.EMPTY,
+                Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET)).status());
+        assertEquals(REPLACED, reason(webSocket));
+        assertEquals("http", call("GET", island, owner(), null).body().path("transport").asText());
+
+        OpampClient back = connect(e);
+        back.send(fullState(2, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(0x7, back.next().getCapabilities());
+        assertEquals("websocket", call("GET", island, owner(), null).body().path("transport").asText());
+        back.connection.closeAndAwait();
+    }
+
+    @Test
+    void aRestartRequestedBetweenPollsGoesInTheNextReplyOnce() throws Exception {
+        Enrolled e = enroll("Bodega Reinicio", CUSTOMER);
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+
+        Opamp.ServerToAgent restart = poll(e, heartbeat(1)).reply();
+        assertEquals(Opamp.ServerToAgent.newBuilder().setInstanceUid(restart.getInstanceUid()).setCapabilities(0x7)
+                .setCommand(Opamp.ServerToAgentCommand.newBuilder()
+                        .setType(Opamp.CommandType.CommandType_Restart)).build(), restart, "the command alone");
+        assertFalse(poll(e, heartbeat(2)).reply().hasCommand(), "once");
+    }
+
+    @Test
+    void onlyTheCurrentConnectionSignedWithItsKeyTakesARestart() throws Exception {
+        Enrolled e = enroll("Bodega Relevo", CUSTOMER);
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+        UUID polls = IslandService.pollConnection(e.id());
+        UUID other = UUID.fromString("01940000-0000-7000-8000-0000000000cc");
+
+        assertFalse(islands.takeRestart(e.id(), other, e.keyId()), "a replaced connection");
+        assertFalse(islands.takeRestart(e.id(), polls, other), "another key");
+        assertTrue(restartWaits(e));
+        assertTrue(islands.takeRestart(e.id(), polls, e.keyId()));
+        assertFalse(restartWaits(e));
+    }
+
+    @Test
+    void aRestartRequestedOverHttpReachesTheIslandAfterItReconnectsByWebSocket() throws Exception {
+        Enrolled e = enroll("Bodega Vuelta", CUSTOMER);
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+
+        OpampClient client = connect(e);
+        client.send(fullState(1, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        Opamp.ServerToAgent first = client.next();
+        assertEquals(Opamp.CommandType.CommandType_Restart, first.getCommand().getType(), "the first reply");
+        assertFalse(first.hasRemoteConfig(), "the command alone");
+        client.send(heartbeat(2));
+        assertFalse(client.next().hasCommand(), "once");
+        assertFalse(restartWaits(e));
+
+        assertFalse(poll(e, heartbeat(3)).reply().hasCommand(), "nor again over HTTP");
+        assertEquals(REPLACED, reason(client));
+    }
+
+    @Test
+    void aRestartRequestedWhileTheIslandIsAwayWaitsForItsNextConnection() throws Exception {
+        Enrolled e = enroll("Bodega Ausente", CUSTOMER);
+        OpampClient gone = connect(e);
+        gone.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        gone.next();
+        gone.connection.closeAndAwait();
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+
+        Opamp.ServerToAgent polled = poll(e, heartbeat(1)).reply();
+        assertEquals(Opamp.CommandType.CommandType_Restart, polled.getCommand().getType());
+    }
+
+    @Test
+    void anHttpDisconnectChangesNothingAsAClosedWebSocketDoes() throws Exception {
+        Enrolled e = enroll("Bodega Cierre", CUSTOMER);
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertEquals(202, call("POST", BASE + "/" + e.id() + "/restart", owner(), null).status());
+        String before = pollRow(e);
+
+        Opamp.AgentToServer bye = heartbeat(1).toBuilder().setAgentDisconnect(Opamp.AgentDisconnect.newBuilder())
+                .build();
+        Polled answer = poll(e, bye);
+        assertEquals(200, answer.status());
+        assertEquals(Opamp.ServerToAgent.newBuilder().setInstanceUid(bye.getInstanceUid()).build(), answer.reply());
+        assertEquals(before, pollRow(e), "not seen, not stored, the restart still waits");
+
+        OpampClient client = connect(e);
+        client.send(fullState(1, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        assertTrue(client.next().hasCommand(), "the restart the disconnect left");
+        assertEquals(200, poll(e, bye).status());
+        client.send(heartbeat(2));
+        client.next();
+        assertFalse(client.closed.isDone(), "the disconnect does not claim the island");
+        assertEquals("websocket", call("GET", BASE + "/" + e.id(), owner(), null).body().path("transport").asText());
+        client.connection.closeAndAwait();
+    }
+
+    @Test
+    void aRestartWaitingOverTwoMinutesIsDroppedOnBothTransports() throws Exception {
+        Enrolled e = enroll("Bodega Tarde", CUSTOMER);
+        String backdate = "UPDATE miot_trama.island SET restart_requested_at = now() - interval '121 seconds'"
+                + " WHERE id = '" + e.id() + "'";
+        poll(e, fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        exec(backdate);
+        assertFalse(poll(e, heartbeat(1)).reply().hasCommand());
+        assertFalse(restartWaits(e));
+
+        OpampClient client = connect(e);
+        client.send(fullState(2, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        client.next();
+        exec(backdate);
+        client.send(heartbeat(3));
+        assertFalse(client.next().hasCommand());
+        assertFalse(restartWaits(e));
+        client.connection.closeAndAwait();
+    }
+
+    @Test
+    void aRestartWhoseNoticeIsLostGoesInTheNextWebSocketReplyOnce() throws Exception {
+        Enrolled e = enroll("Bodega Aviso", CUSTOMER);
+        OpampClient client = connect(e);
+        client.send(fullState(0, ByteString.EMPTY, Opamp.RemoteConfigStatuses.RemoteConfigStatuses_UNSET));
+        client.next();
+        exec("UPDATE miot_trama.island SET restart_requested_at = now() WHERE id = '" + e.id() + "'");
+
+        client.send(heartbeat(1));
+        assertEquals(Opamp.CommandType.CommandType_Restart, client.next().getCommand().getType());
+        client.send(heartbeat(2));
+        assertFalse(client.next().hasCommand(), "once");
+        assertFalse(restartWaits(e));
+        client.connection.closeAndAwait();
+    }
+
+    @Test
+    void theIslandsApiAnswersCorsForTheProductPages() throws Exception {
+        String island = call("POST", BASE, owner(), "{\"name\": \"Bodega Web\", \"placement\": \"" + CUSTOMER + "\"}")
+                .body().at("/island/id").asText();
+        HttpResponse<String> preflight = http.send(HttpRequest.newBuilder(base.resolve(BASE + "/" + island + "/plan"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", TramaTestProfile.ORIGIN).header("Access-Control-Request-Method", "PUT")
+                .header("Access-Control-Request-Headers", "authorization, content-type").build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(204, preflight.statusCode());
+        assertEquals(TramaTestProfile.ORIGIN,
+                preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+        assertEquals("GET, POST, PUT, DELETE",
+                preflight.headers().firstValue("Access-Control-Allow-Methods").orElse(null));
+
+        for (String origin : new String[] {TramaTestProfile.ORIGIN, "https://evil.example.test"}) {
+            HttpResponse<String> list = http.send(HttpRequest.newBuilder(base.resolve(BASE)).GET()
+                    .header("Origin", origin).header("Authorization", owner()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, list.statusCode());
+            assertEquals(origin.equals(TramaTestProfile.ORIGIN) ? origin : null,
+                    list.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+        }
+    }
+
+    private boolean restartWaits(Enrolled island) {
+        return row("SELECT restart_requested_at IS NOT NULL FROM miot_trama.island WHERE id = '" + island.id() + "'")
+                .getBoolean(0);
+    }
+
+    /** What an HTTP poll stores on the island row. */
+    private String pollRow(Enrolled island) {
+        return row("SELECT concat_ws('|', last_seen_at, connection_id, transport, poll_sequence,"
+                + " restart_requested_at IS NOT NULL) FROM miot_trama.island WHERE id = '" + island.id() + "'")
+                .getString(0);
+    }
+
     /** A new enrollment of the island, with new keys. */
     private Enrolled enrollAgain(Enrolled island) throws Exception {
         String token = call("POST", BASE + "/" + island.id() + "/enrollment", owner(), null).body().path("token")
@@ -625,6 +896,23 @@ class IslandsApiTest {
                 + " \"sources\": [{\"source\": \"ventas\", \"connection\": \"erp\", \"rows\": 100, \"bytes\": 2048}],"
                 + " \"tables\": [{\"table\": \"pedidos\", \"rows\": 80, \"bytes\": 1024}], \"findingsOpen\": 2,"
                 + " \"error\": {\"code\": \"source_failed\", \"stage\": \"source\"}}";
+    }
+
+    private Polled poll(Enrolled island, Opamp.AgentToServer message) throws Exception {
+        return poll(island.jwt(), OPAMP_TYPE, message.toByteArray());
+    }
+
+    private Polled poll(String authorization, String contentType, byte[] body) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve(OPAMP))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).header("Content-Type", contentType)
+                .timeout(Duration.ofSeconds(20));
+        if (authorization != null) {
+            request.header("Authorization", authorization);
+        }
+        HttpResponse<byte[]> response = http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+        String type = response.headers().firstValue("Content-Type").orElse(null);
+        return new Polled(response.statusCode(), type, response.body().length,
+                OPAMP_TYPE.equals(type) ? Opamp.ServerToAgent.parseFrom(response.body()) : null);
     }
 
     private Answer call(String method, String path, String authorization, String body) throws Exception {

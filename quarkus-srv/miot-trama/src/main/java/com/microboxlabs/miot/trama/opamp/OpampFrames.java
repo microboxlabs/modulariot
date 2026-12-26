@@ -3,7 +3,10 @@ package com.microboxlabs.miot.trama.opamp;
 import com.google.protobuf.InvalidProtocolBufferException;
 import opamp.proto.v1.Opamp;
 
-/** OpAMP WebSocket frames: a header byte 0x00 followed by the protobuf message. */
+/**
+ * OpAMP messages on the wire. A WebSocket frame is a header byte 0x00 followed by the protobuf message; a plain-HTTP
+ * body is the protobuf message alone.
+ */
 public final class OpampFrames {
 
     /** A frame the server answers with {@code ServerErrorResponse{type: BAD_REQUEST}}. */
@@ -24,6 +27,14 @@ public final class OpampFrames {
             return Opamp.AgentToServer.parser().parseFrom(frame, 1, frame.length - 1);
         } catch (InvalidProtocolBufferException e) {
             throw new Malformed("The frame is not an AgentToServer message");
+        }
+    }
+
+    public static Opamp.AgentToServer decodeBody(byte[] body) throws Malformed {
+        try {
+            return Opamp.AgentToServer.parseFrom(body == null ? new byte[0] : body);
+        } catch (InvalidProtocolBufferException e) {
+            throw new Malformed("The body is not an AgentToServer message");
         }
     }
 

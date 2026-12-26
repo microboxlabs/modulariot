@@ -102,6 +102,98 @@ class OpampSessionTest {
     }
 
     @Test
+    void aPolledSessionContinuesFromTheStateThePreviousPollStored() {
+        OpampSession first = OpampSession.polled(null);
+        assertTrue(first.reply(fullState(0, ByteString.EMPTY), () -> CONFIG).hasRemoteConfig());
+
+        OpampSession second = OpampSession.polled(first.state());
+        Opamp.ServerToAgent applied = second.reply(fullState(1, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
+        assertEquals(0, applied.getFlags());
+        assertFalse(applied.hasRemoteConfig());
+        assertFalse(OpampSession.polled(second.state()).reply(heartbeat(2), () -> CONFIG).hasRemoteConfig(),
+                "the reported hash is stored");
+
+        OpampSession gap = OpampSession.polled(second.state());
+        assertEquals(1, gap.reply(heartbeat(5), () -> CONFIG).getFlags());
+        assertEquals(5L, gap.state().lastSequence());
+    }
+
+    @Test
+    void aPolledSessionSendsTheConfigUntilTheIslandReportsIt() {
+        OpampSession lost = OpampSession.polled(null);
+        lost.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        OpampSession next = OpampSession.polled(lost.state());
+        Opamp.ServerToAgent again = next.reply(fullState(1, ByteString.EMPTY), () -> CONFIG);
+        assertEquals(0, again.getFlags(), "no gap");
+        assertTrue(again.hasRemoteConfig(), "the reply that carried it may be lost");
+        assertTrue(OpampSession.polled(null).reply(heartbeat(0), () -> CONFIG).hasRemoteConfig(),
+                "an island that never reported a hash");
+
+        OpampSession webSocket = new OpampSession();
+        webSocket.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        assertFalse(webSocket.reply(fullState(1, ByteString.EMPTY), () -> CONFIG).hasRemoteConfig(),
+                "a WebSocket connection sends it once");
+    }
+
+    @Test
+    void aNewIslandProcessGetsTheConfigThePreviousOneReported() {
+        OpampSession applied = OpampSession.polled(null);
+        applied.reply(fullState(0, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
+        Opamp.AgentToServer restarted = heartbeat(0).toBuilder()
+                .setInstanceUid(ByteString.copyFrom(bytes(UUID.fromString("01940000-0000-7000-8000-0000000000bb"))))
+                .build();
+
+        OpampSession polled = OpampSession.polled(applied.state());
+        assertTrue(polled.reply(restarted, () -> CONFIG).hasRemoteConfig());
+        assertFalse(polled.state().statusReported());
+
+        OpampSession webSocket = new OpampSession();
+        webSocket.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        assertTrue(webSocket.reply(restarted, () -> CONFIG).hasRemoteConfig(), "a WebSocket sends it again");
+    }
+
+    @Test
+    void aWaitingRestartIsTheWholeReplyWhenTheIslandAcceptsIt() {
+        OpampSession first = OpampSession.polled(null);
+        first.reply(fullState(0, ByteString.copyFrom(CONFIG.hash())), () -> CONFIG);
+        OpampSession next = OpampSession.polled(first.state());
+        Opamp.ServerToAgent restart = next.replyWithRestart(heartbeat(1), () -> NEXT);
+        assertEquals(Opamp.ServerToAgent.newBuilder().setInstanceUid(restart.getInstanceUid()).setCapabilities(0x7)
+                .setCommand(Opamp.ServerToAgentCommand.newBuilder()
+                        .setType(Opamp.CommandType.CommandType_Restart)).build(), restart);
+        assertTrue(OpampSession.polled(next.state()).reply(heartbeat(2), () -> NEXT).hasRemoteConfig(),
+                "the config left out of the restart reply");
+
+        Opamp.ServerToAgent noRestart = OpampSession.polled(null).replyWithRestart(fullState(0, ByteString.EMPTY)
+                .toBuilder().setCapabilities(0x1807).build(), () -> CONFIG);
+        assertFalse(noRestart.hasCommand());
+        assertTrue(noRestart.hasRemoteConfig());
+    }
+
+    @Test
+    void aRestartReplyToAMissedStateLeavesTheFullStateToTheNextMessage() {
+        OpampSession first = new OpampSession();
+        Opamp.ServerToAgent restart = first.replyWithRestart(heartbeat(5), () -> CONFIG);
+        assertTrue(restart.hasCommand());
+        assertEquals(0, restart.getFlags());
+        assertEquals(1, first.reply(heartbeat(6), () -> CONFIG).getFlags(), "after a first message");
+
+        OpampSession gap = new OpampSession();
+        gap.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        assertTrue(gap.replyWithRestart(heartbeat(4), () -> CONFIG).hasCommand());
+        assertEquals(1, gap.reply(heartbeat(5), () -> CONFIG).getFlags(), "after a gap");
+
+        OpampSession polled = OpampSession.polled(null);
+        polled.replyWithRestart(heartbeat(0), () -> CONFIG);
+        assertNull(polled.state().lastSequence(), "a poll stores the earlier state");
+
+        OpampSession inOrder = new OpampSession();
+        inOrder.reply(fullState(0, ByteString.EMPTY), () -> CONFIG);
+        inOrder.replyWithRestart(heartbeat(1), () -> CONFIG);
+        assertEquals(0, inOrder.reply(heartbeat(2), () -> CONFIG).getFlags(), "no missed state: the sequence moves on");
+    }
+
+    @Test
     void anErrorCarriesOnlyTheInstanceUid() {
         Opamp.ServerToAgent error = session.reply(fullState(0, ByteString.EMPTY).toBuilder()
                 .setInstanceUid(ByteString.copyFrom(new byte[3])).build(), () -> CONFIG);

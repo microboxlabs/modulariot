@@ -17,8 +17,9 @@ import java.util.stream.Collectors;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * CORS for the product's web pages: only {@code miot.billing.checkout.origins}, without credentials, on the paths in
- * {@link #ROUTES}. Runs before authentication, so preflights need no token and a 401 carries the headers.
+ * CORS for the product's web pages (checkout, account and Trama islands): only {@code miot.billing.checkout.origins},
+ * without credentials, on the paths in {@link #ROUTES}. Runs before authentication, so preflights need no token and a
+ * 401 carries the headers.
  */
 @ApplicationScoped
 public class CheckoutCors {
@@ -41,7 +42,9 @@ public class CheckoutCors {
             new Route(Pattern.compile("/api/v1/orgs/[^/]+/products/[^/]+/"
                     + "(plan|subscription|subscription/cancel|subscription/change|subscription/change/cancel"
                     + "|checkout-sessions|promo-codes/check|trial)"),
-                    GET_AND_POST, ACCOUNT_HEADERS, false));
+                    GET_AND_POST, ACCOUNT_HEADERS, false),
+            new Route(Pattern.compile("/api/v1/orgs/[^/]+/trama/islands(/.*)?"), "GET, POST, PUT, DELETE",
+                    ACCOUNT_HEADERS, false));
 
     private final Set<String> origins;
 

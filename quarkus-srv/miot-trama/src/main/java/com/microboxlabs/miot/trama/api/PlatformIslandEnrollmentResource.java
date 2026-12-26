@@ -35,7 +35,7 @@ public class PlatformIslandEnrollmentResource {
     @POST
     @Path("/{id}/enrollment")
     @Operation(operationId = "createManagedTramaIslandEnrollment",
-            summary = "A new one-hour enrollment token for an island Microboxlabs installs")
+            summary = "A new seven-day enrollment token for an island Microboxlabs installs")
     public Uni<Response> enrollment(@PathParam("slug") String slug, @PathParam("id") String id) {
         return PlatformOwner.run(authorizer, actor -> Response.status(Response.Status.CREATED)
                 .entity(islands.managedEnrollment(slug, TramaResponses.id(id), actor)).build());

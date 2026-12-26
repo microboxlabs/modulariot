@@ -9,6 +9,7 @@ public class TramaTestProfile implements QuarkusTestProfile {
 
     public static final String AUDIENCE = "https://api.example.test";
     public static final String STAFF = "staff@example.test";
+    public static final String ORIGIN = "https://trama.example.test";
 
     @Override
     public Map<String, String> getConfigOverrides() {
@@ -23,6 +24,7 @@ public class TramaTestProfile implements QuarkusTestProfile {
         c.put("miot.auth.hs256-audience", "https://api.miot.test/m2m");
         c.put("miot.iam.key-assertion.audiences", AUDIENCE);
         c.put("miot.platform.owner-emails", STAFF);
+        c.put("miot.billing.checkout.origins", ORIGIN);
 
         c.put("miot.alfresco.auth", "stub");
         c.put("quarkus.arc.exclude-types",

@@ -9,14 +9,15 @@ import java.util.UUID;
 
 /**
  * An island as the app reads it. {@code plan.hash} is the hash of the remote config the island should have, so it
- * compares with {@code plan.appliedHash}. {@code health} and {@code effective} are JSON as stored.
+ * compares with {@code plan.appliedHash}. {@code health} and {@code effective} are JSON as stored. {@code transport}
+ * is {@code websocket} or {@code http}: how the island last connected, null before it did.
  */
-public record IslandView(UUID id, String name, String placement, String status, boolean online, Instant lastSeenAt,
-        Instant enrolledAt, Instant createdAt, String version, String encryptionKey, String encryptionKeyId,
-        Plan plan, @JsonRawValue String health, List<Connection> connections, BoardServer boardServer,
-        @JsonRawValue String effective, RunView lastRun) {
+public record IslandView(UUID id, String name, String placement, String status, boolean online, String transport,
+        Instant lastSeenAt, Instant enrolledAt, Instant createdAt, String version, String encryptionKey,
+        String encryptionKeyId, Plan plan, @JsonRawValue String health, List<Connection> connections,
+        BoardServer boardServer, @JsonRawValue String effective, RunView lastRun) {
 
-    /** {@code online}: an OpAMP message arrived within this window. */
+    /** {@code online}: an OpAMP message arrived within this window, over either transport. */
     public static final Duration ONLINE_WINDOW = Duration.ofSeconds(90);
 
     public record Plan(int number, String hash, String appliedHash, String applyStatus, String applyError) {
@@ -32,7 +33,8 @@ public record IslandView(UUID id, String name, String placement, String status, 
             List<PgIslandStore.Connection> connections, PgIslandStore.BoardServer boardServer,
             PgIslandStore.Run lastRun, Instant now) {
         return new IslandView(i.id(), i.name(), i.placement(), i.status(), online(i.lastSeenAt(), now),
-                i.lastSeenAt(), i.enrolledAt(), i.createdAt(), i.version(), i.encryptionKey(), i.encryptionKeyId(),
+                i.transport(), i.lastSeenAt(), i.enrolledAt(), i.createdAt(), i.version(), i.encryptionKey(),
+                i.encryptionKeyId(),
                 plan == null ? null : new Plan(plan.number(), configHash, i.appliedHash(), i.applyStatus(),
                         i.applyError()),
                 i.health(),

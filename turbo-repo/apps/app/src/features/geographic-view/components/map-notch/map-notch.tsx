@@ -4,6 +4,7 @@ import { useState } from "react";
 import { twMerge } from "tailwind-merge";
 import type { IconType } from "react-icons";
 import { HiOutlineLocationMarker, HiX } from "react-icons/hi";
+import { MdHistory } from "react-icons/md";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr, trDynamic } from "@/features/i18n/tr.service";
 import type { GeographicMapViewId } from "../../profiles/geographic-profile-context";
@@ -21,7 +22,8 @@ const ICONO_FUERA = "rotate-90 scale-50 opacity-0";
 export type NotchItem = {
   id: GeographicMapViewId;
   icon: IconType;
-  capability: "placesEditor";
+  /** sin capacidad, la vista está para todos los perfiles */
+  capability?: "placesEditor";
 };
 
 export const NOTCH_ITEMS: NotchItem[] = [
@@ -30,10 +32,12 @@ export const NOTCH_ITEMS: NotchItem[] = [
     icon: HiOutlineLocationMarker,
     capability: "placesEditor",
   },
+  { id: "historic", icon: MdHistory },
 ];
 
 const NOTCH_LABELS: Record<GeographicMapViewId, string> = {
   places: "geographic_view.notch.places",
+  historic: "geographic_view.notch.historic",
 };
 
 function notchLabel(id: GeographicMapViewId, dict: I18nRecord): string {
@@ -180,7 +184,9 @@ export default function MapNotch({
     <MapNotchBar
       dict={dict}
       items={NOTCH_ITEMS.filter(
-        (item) => can(item.capability) && (item.id !== "places" || verLugares)
+        (item) =>
+          (!item.capability || can(item.capability)) &&
+          (item.id !== "places" || verLugares)
       )}
       activeView={activeView}
       onToggle={toggleView}

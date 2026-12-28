@@ -7955,7 +7955,10 @@
       "filterByPlaceholder": "Filter by {label}…",
       "clearFilters": "Clear",
       "applyFilters": "Apply filters",
-      "dateRangeLabel": "Date range"
+      "dateRangeLabel": "Date range",
+      "maxRange": "Up to {days} days",
+      "last24Hours": "Last 24 hours",
+      "last3Days": "Last 3 days"
     },
     "dashlets": {
       "chart_v2": {
@@ -9237,7 +9240,8 @@
     },
     "notch": {
       "label": "Map views",
-      "places": "Places of interest"
+      "places": "Places of interest",
+      "historic": "History"
     },
     "places": {
       "title": "Places of interest",
@@ -9278,8 +9282,59 @@
       "title": "Layers",
       "vehiculos": "Vehicles",
       "geocercas": "Geofences",
-      "trayectos": "Routes"
-    }
+      "trayectos": "Routes",
+      "historic_title": "Historic layers",
+      "historic_camion": "Truck",
+      "historic_sintomas": "Symptoms",
+      "historic_ruta": "Route",
+      "historic_sinSenal": "No signal",
+      "historic_hide": "Hide layers",
+      "historic_show": "Show layers",
+      "historic_move": "Move",
+      "historic_move_hint": "Drag to reorder, or use the arrow keys"
+    },
+    "historic": {
+      "title": "Vehicle history",
+      "signals": "signals",
+      "trip": "Trip",
+      "play": "Play",
+      "pause": "Pause",
+      "playback_speed": "Playback speed",
+      "no_signal": "No signal",
+      "symptoms": "Symptoms",
+      "layout": "Timeline layout",
+      "layout_flotante": "Floating",
+      "layout_ancho": "Full width over the map",
+      "layout_acoplada": "Below the map",
+      "guide_plate": "Type the license plate and press Enter",
+      "guide_range": "Now pick the time range",
+      "moving": "Moving",
+      "stopped": "Stopped",
+      "state": "State",
+      "at_cursor": "Under the cursor",
+      "at_playhead": "Playback",
+      "follow_truck": "Follow truck",
+      "trip_only": "Current trip only",
+      "condition": "Condition",
+      "case_start": "Start",
+      "case_end": "End",
+      "case_open": "Still open",
+      "case_duration": "Duration",
+      "driver": "Driver",
+      "case_treated": "Treated",
+      "no_signal_for": "No signal for",
+      "late_pulses": "Late pulses",
+      "late_max": "max",
+      "late_by": "arrived late by",
+      "cases": "cases",
+      "yes": "Yes",
+      "no": "No",
+      "follow_paused": "Paused because you moved the map; press play to follow again",
+      "breadcrumb": "Signal history"
+    },
+    "load_in_historic": "Load in history",
+    "copy_plate": "Copy license plate",
+    "plate_copied": "License plate copied"
   },
   "release": {
     "other_versions": "Other Versions",

@@ -28,7 +28,7 @@ import { useHeaderCrumbSlot } from "./header-page-actions-context";
  * know show only the name of their first segment (the rest can be ids or link
  * tokens), or "Home" when it has none.
  */
-function useRouteCrumbs(dict: I18nRecord) {
+export function useRouteCrumbs(dict: I18nRecord) {
   const pathname = pathNameWithoutLanguage(usePathname());
   return useMemo(() => {
     const sidebarDict = (((dict.layout as I18nRecord)?.secured as I18nRecord)

@@ -9,6 +9,11 @@ import {
   serviceTypeLabel,
 } from "@/features/calendar/services/service-types";
 import type { DashboardFilterOption } from "@/features/dashboard/types/dashboard.types";
+import type { QuickRangeDef } from "@/features/dashboard/components/dashboard-filter-bar/time-range-picker";
+import {
+  MAX_DIAS_HISTORICO,
+  RANGOS_HISTORICO,
+} from "@/features/geographic-view/historic-ranges";
 import {
   DEFAULT_OPERATOR_FILTER,
   OPERATOR_PARAM,
@@ -25,6 +30,18 @@ export type NavParam = {
    * than dropping it, or landing would put the default straight back.
    */
   defaultValue?: string;
+  /** Solo date_range: el filtro de fechas como el que cada página necesita. */
+  fecha?: OpcionesFecha;
+};
+
+/**
+ * Un date_range con hora (no solo días), sus propios rangos rápidos y un
+ * máximo de días: el de la vista geográfica, que abre Histórico.
+ */
+export type OpcionesFecha = {
+  conHora?: boolean;
+  rangos?: QuickRangeDef[];
+  maxDias?: number;
 };
 
 export type ParamType =
@@ -34,6 +51,7 @@ export type ParamType =
       type: "date_range" | "text" | "bool" | "selector";
       options?: DashboardFilterOption[];
       defaultValue?: string;
+      fecha?: OpcionesFecha;
     };
 
 /** Same closed set the calendar filter offers, so both name a type alike. */
@@ -187,7 +205,22 @@ export function getNavegationParams(dict: I18nRecord, size: number) {
       true
     ),
     symptoms: getParamsFixed(symptoms_params(searchbarDict), dict),
-    "geographic-view": getParamsFixed([setParam("licensePlate", "text")], dict),
+    // patente y rango (con hora) juntos abren Histórico en el mapa
+    "geographic-view": getParamsFixed(
+      [
+        setParam("licensePlate", "text"),
+        {
+          param: "date_range",
+          type: "date_range",
+          fecha: {
+            conHora: true,
+            rangos: RANGOS_HISTORICO,
+            maxDias: MAX_DIAS_HISTORICO,
+          },
+        },
+      ],
+      dict
+    ),
     "collaborators-management": getParamsFixed(
       collaborators_management_params,
       dict,
@@ -220,6 +253,7 @@ function getParamsFixed(
       unique,
       options: typeof param === "string" ? undefined : param.options,
       defaultValue: typeof param === "string" ? undefined : param.defaultValue,
+      fecha: typeof param === "string" ? undefined : param.fecha,
     };
   });
 }

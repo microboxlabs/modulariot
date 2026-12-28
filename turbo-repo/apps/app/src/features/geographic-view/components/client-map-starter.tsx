@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useSWRConfig } from "swr";
 import MapVisualization from "./map-visualization";
 import {
   useMapPositions,
@@ -8,12 +9,35 @@ import {
 } from "@/features/common/providers/client-api.provider";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { MapPositionResume } from "../types/map";
-import { useGeographicProfile } from "../profiles/geographic-profile-context";
+import {
+  historicoListo,
+  useGeographicProfile,
+} from "../profiles/geographic-profile-context";
+
+/** Las claves SWR de la flota en vivo (useMapPositions y su resumen). */
+const CLAVES_FLOTA = ["/app/api/map", "/app/api/map/resume"];
 
 export default function ClientMapStarter({ dict }: { dict: I18nRecord }) {
-  const { activeView } = useGeographicProfile();
-  const { positions: mapPositions, isLoading, error } = useMapPositions();
-  const { data: mapPositionsResume } = useMapPositionsResume();
+  const { activeView, historico } = useGeographicProfile();
+  // siguiendo un vehículo en Histórico: la flota no se pide ni se guarda
+  const siguiendo = activeView === "historic" && historicoListo(historico);
+  // Lugares sí pide la flota (sigue en el mapa); solo el seguimiento de
+  // Histórico la suelta
+  const trucksEnabled = !siguiendo;
+  const { cache } = useSWRConfig();
+  useEffect(() => {
+    if (!siguiendo) return;
+    // sin clave SWR deja de pedir, pero conserva la última respuesta en su
+    // caché: se borra para que esos miles de camiones no queden en memoria
+    for (const clave of CLAVES_FLOTA) cache.delete(clave);
+  }, [siguiendo, cache]);
+  const { positions: mapPositions, isLoading, error } = useMapPositions({
+    enabled: trucksEnabled,
+  });
+
+  const { data: mapPositionsResume } = useMapPositionsResume({
+    enabled: trucksEnabled,
+  });
 
   const mapShown = useRef(false);
   // Places opens without waiting for the trucks; they join when they load.

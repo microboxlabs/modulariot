@@ -7955,7 +7955,10 @@
       "filterByPlaceholder": "Filtrar por {label}…",
       "clearFilters": "Limpiar",
       "applyFilters": "Aplicar filtros",
-      "dateRangeLabel": "Rango de fechas"
+      "dateRangeLabel": "Rango de fechas",
+      "maxRange": "Hasta {days} días",
+      "last24Hours": "Últimas 24 horas",
+      "last3Days": "Últimos 3 días"
     },
     "dashlets": {
       "chart_v2": {
@@ -9237,7 +9240,8 @@
     },
     "notch": {
       "label": "Vistas del mapa",
-      "places": "Lugares de interés"
+      "places": "Lugares de interés",
+      "historic": "Histórico"
     },
     "places": {
       "title": "Lugares de interés",
@@ -9278,8 +9282,59 @@
       "title": "Capas",
       "vehiculos": "Vehículos",
       "geocercas": "Geocercas",
-      "trayectos": "Trayectos"
-    }
+      "trayectos": "Trayectos",
+      "historic_title": "Capas de Histórico",
+      "historic_camion": "Camión",
+      "historic_sintomas": "Síntomas",
+      "historic_ruta": "Ruta",
+      "historic_sinSenal": "Sin señal",
+      "historic_hide": "Ocultar capas",
+      "historic_show": "Mostrar capas",
+      "historic_move": "Mover",
+      "historic_move_hint": "Arrastra para reordenar, o usa las flechas"
+    },
+    "historic": {
+      "title": "Histórico del vehículo",
+      "signals": "señales",
+      "trip": "Viaje",
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "playback_speed": "Velocidad de reproducción",
+      "no_signal": "Sin señal",
+      "symptoms": "Síntomas",
+      "layout": "Ubicación de la línea de tiempo",
+      "layout_flotante": "Flotante",
+      "layout_ancho": "A todo el ancho sobre el mapa",
+      "layout_acoplada": "Debajo del mapa",
+      "guide_plate": "Escribe la patente y presiona Enter",
+      "guide_range": "Ahora elige el rango de tiempo",
+      "moving": "En movimiento",
+      "stopped": "Detenido",
+      "state": "Estado",
+      "at_cursor": "Bajo el cursor",
+      "at_playhead": "Reproducción",
+      "follow_truck": "Seguir camión",
+      "trip_only": "Solo el viaje actual",
+      "condition": "Condición",
+      "case_start": "Inicio",
+      "case_end": "Fin",
+      "case_open": "Sigue abierto",
+      "case_duration": "Duración",
+      "driver": "Conductor",
+      "case_treated": "Tratado",
+      "no_signal_for": "Sin señal durante",
+      "late_pulses": "Pulsos con retraso",
+      "late_max": "máx.",
+      "late_by": "con retraso de",
+      "cases": "casos",
+      "yes": "Sí",
+      "no": "No",
+      "follow_paused": "En pausa porque moviste el mapa; dale play para volver a seguirlo",
+      "breadcrumb": "Histórico de señales"
+    },
+    "load_in_historic": "Cargar en histórico",
+    "copy_plate": "Copiar patente",
+    "plate_copied": "Patente copiada"
   },
   "release": {
     "other_versions": "Otras versiones",

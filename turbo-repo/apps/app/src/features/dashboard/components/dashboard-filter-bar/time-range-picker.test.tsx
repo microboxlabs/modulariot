@@ -159,3 +159,25 @@ describe("TimeRangePicker in date mode", () => {
     );
   });
 });
+
+describe("TimeRangePicker with maxRangeDays", () => {
+  it("hides longer quick ranges and keeps Apply off for a longer custom range", () => {
+    render(
+      <TimeRangePicker
+        dictionary={DICTIONARY}
+        mode="date"
+        ranges="date"
+        maxRangeDays={7}
+        from="2026-08-01"
+        to="2026-08-26"
+        onDateChange={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole("button")[0]);
+    expect(screen.queryByText("last14Days")).toBeNull();
+    expect(screen.getByText("yesterday")).toBeTruthy();
+    const apply = screen.getByText("applyRange") as HTMLButtonElement;
+    expect(apply.disabled).toBe(true);
+  });
+});

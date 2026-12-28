@@ -1,3 +1,12 @@
+import { useState } from "react";
+import { twMerge } from "tailwind-merge";
+import { MdHistory } from "react-icons/md";
+import {
+  HiChevronRight,
+  HiOutlineCheck,
+  HiOutlineClipboardCopy,
+} from "react-icons/hi";
+import { CONTEXT_MENU_ITEM_CLASS } from "@/features/common/components/context-menu";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import ConditionIcon from "@/features/symptoms/components/condition-icon";
 import { pin_conditions } from "@/features/geographic-view/types/pin_conditions";
@@ -13,9 +22,12 @@ import { engineOffLabel } from "@/features/geographic-view/utils/engine-state";
 export default function PinTooltip({
   object,
   dict,
+  onLoadHistoric,
 }: Readonly<{
   object: MapPositionProperties | undefined;
   dict: I18nRecord;
+  /** "Cargar en histórico": abre la vista Histórico con esta patente */
+  onLoadHistoric?: (licensePlate: string) => void;
 }>) {
   if (!object) {
     return null;
@@ -182,6 +194,91 @@ export default function PinTooltip({
           </span>
         </div>
       )}
+      {onLoadHistoric && (
+        <PinActions
+          licensePlate={String(object.properties.asset_id ?? "")}
+          dict={dict}
+          onLoadHistoric={onLoadHistoric}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Fila del menú contextual que se nota clicable sin ser un botón: a todo el
+ * ancho, cursor de mano, fondo al pasar el mouse y una flecha al final.
+ */
+const FILA_ACCION = twMerge(
+  CONTEXT_MENU_ITEM_CLASS,
+  "group cursor-pointer py-2 font-medium"
+);
+
+function Flecha() {
+  return (
+    <HiChevronRight
+      aria-hidden
+      className="h-4 w-4 shrink-0 text-gray-400 transition-transform group-hover:translate-x-0.5 group-hover:text-gray-600 dark:group-hover:text-gray-200"
+    />
+  );
+}
+
+/**
+ * Las acciones del vehículo al pie de la tarjeta, con el aspecto de las filas
+ * del menú contextual (lista de dashboards): filas a todo el ancho.
+ */
+function PinActions({
+  licensePlate,
+  dict,
+  onLoadHistoric,
+}: Readonly<{
+  licensePlate: string;
+  dict: I18nRecord;
+  onLoadHistoric: (licensePlate: string) => void;
+}>) {
+  const [copiada, setCopiada] = useState(false);
+  const t = dict.geographic_view as I18nRecord;
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(licensePlate);
+      setCopiada(true);
+      setTimeout(() => setCopiada(false), 1500);
+    } catch {
+      // sin portapapeles (http, permiso): no hay nada que mostrar
+    }
+  };
+  return (
+    // -mx-3 -mb-3: la tarjeta tiene px-3 pb-3; las filas llegan a sus bordes
+    <div
+      data-pin-actions
+      className="-mx-3 -mb-3 mt-2 divide-y divide-gray-200 border-t border-gray-200 dark:divide-gray-700 dark:border-gray-700"
+    >
+      <button
+        type="button"
+        data-copy-plate
+        className={FILA_ACCION}
+        onClick={copiar}
+      >
+        {copiada ? (
+          <HiOutlineCheck className="h-4 w-4 shrink-0 text-green-500" />
+        ) : (
+          <HiOutlineClipboardCopy className="h-4 w-4 shrink-0" />
+        )}
+        <span className="flex-1">
+          {(copiada ? t.plate_copied : t.copy_plate) as string}
+        </span>
+        <Flecha />
+      </button>
+      <button
+        type="button"
+        data-load-historic
+        className={FILA_ACCION}
+        onClick={() => onLoadHistoric(licensePlate)}
+      >
+        <MdHistory className="h-4 w-4 shrink-0" />
+        <span className="flex-1">{t.load_in_historic as string}</span>
+        <Flecha />
+      </button>
     </div>
   );
 }

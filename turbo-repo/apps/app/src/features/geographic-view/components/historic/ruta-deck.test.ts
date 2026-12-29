@@ -192,3 +192,21 @@ describe("corridasPorDemora with condition levels", () => {
     expect(colorCorrida(corridas[1]).slice(0, 3)).toEqual([225, 29, 72]);
   });
 });
+
+describe("route arrows on a jittery line", () => {
+  it("points them where the line goes and never piles them up", () => {
+    const z = 12;
+    // al este, con pulsos que saltan de un lado a otro y retroceden un poco
+    const zigzag: [number, number][] = [];
+    for (let i = 0; i < 200; i++)
+      zigzag.push([i * 0.0005 - (i % 2) * 0.0007, (i % 2) * 0.0003]);
+    const f = flechasEnRuta([zigzag], z, 80);
+    expect(f.length).toBeGreaterThan(0);
+    for (const x of f) expect(Math.abs(x.angulo)).toBeLessThan(30);
+    const pxPorGrado = (512 * 2 ** z) / 360;
+    for (let i = 1; i < f.length; i++) {
+      const dx = (f[i].posicion[0] - f[i - 1].posicion[0]) * pxPorGrado;
+      expect(Math.abs(dx)).toBeGreaterThanOrEqual(40);
+    }
+  });
+});

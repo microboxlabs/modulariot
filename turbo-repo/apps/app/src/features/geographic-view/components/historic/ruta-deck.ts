@@ -110,6 +110,12 @@ export type Flecha = { posicion: LonLat; angulo: number };
  * Las flechas a lo largo de cada tramo, cada `espaciado` píxeles de pantalla
  * al zoom dado (la primera a medio espacio del inicio, como Mapbox), giradas
  * con la línea: el ángulo es en grados, antihorario desde el este.
+ *
+ * El ángulo sale de la cuerda de medio espacio antes a medio espacio después
+ * (no del segmento donde cae): con pulsos que van y vienen unos metros (dos
+ * fuentes, ruido del GPS) cada segmento apunta a cualquier lado. Y una flecha
+ * a menos de medio espacio en línea recta de la anterior no va: en un
+ * zigzag el largo del camino crece, pero en pantalla quedarían encimadas.
  */
 export function flechasEnRuta(
   tramos: LonLat[][],
@@ -118,27 +124,55 @@ export function flechasEnRuta(
 ): Flecha[] {
   const flechas: Flecha[] = [];
   for (const tramo of tramos) {
-    let falta = espaciado / 2;
-    for (let i = 1; i < tramo.length; i++) {
-      const a = tramo[i - 1];
-      const b = tramo[i];
-      const [ax, ay] = aPixeles(a, zoom);
-      const [bx, by] = aPixeles(b, zoom);
-      const largo = Math.hypot(bx - ax, by - ay);
-      if (largo === 0) continue;
-      // y de píxeles crece hacia el sur: se invierte para el ángulo
-      const angulo = (Math.atan2(-(by - ay), bx - ax) * 180) / Math.PI;
-      let recorrido = 0;
-      while (recorrido + falta <= largo) {
-        recorrido += falta;
-        const f = recorrido / largo;
-        flechas.push({
-          posicion: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f],
-          angulo,
-        });
-        falta = espaciado;
-      }
-      falta -= largo - recorrido;
+    const px = tramo.map((p) => aPixeles(p, zoom));
+    // largo acumulado (px) hasta cada punto
+    const acum = [0];
+    for (let i = 1; i < px.length; i++)
+      acum.push(
+        acum[i - 1] +
+          Math.hypot(px[i][0] - px[i - 1][0], px[i][1] - px[i - 1][1])
+      );
+    const total = acum.at(-1) ?? 0;
+    if (total === 0) continue;
+    // el punto (lon/lat y px) a una distancia del inicio, por el camino
+    let k = 1;
+    const en = (d: number, desdeInicio = false) => {
+      if (desdeInicio) k = 1;
+      while (k < acum.length - 1 && acum[k] < d) k++;
+      const a = k - 1;
+      const largo = acum[k] - acum[a];
+      const f = largo === 0 ? 0 : (d - acum[a]) / largo;
+      return {
+        lonlat: [
+          tramo[a][0] + (tramo[k][0] - tramo[a][0]) * f,
+          tramo[a][1] + (tramo[k][1] - tramo[a][1]) * f,
+        ] as LonLat,
+        px: [
+          px[a][0] + (px[k][0] - px[a][0]) * f,
+          px[a][1] + (px[k][1] - px[a][1]) * f,
+        ],
+      };
+    };
+    let previa: number[] | null = null;
+    for (let d = espaciado / 2; d <= total; d += espaciado) {
+      const atras = en(Math.max(0, d - espaciado / 2), true).px;
+      const adelante = en(Math.min(total, d + espaciado / 2), true).px;
+      const aqui = en(d, true);
+      const dx = adelante[0] - atras[0];
+      const dy = adelante[1] - atras[1];
+      if (dx === 0 && dy === 0) continue;
+      if (
+        previa &&
+        Math.hypot(aqui.px[0] - previa[0], aqui.px[1] - previa[1]) <
+          espaciado / 2
+      )
+        continue;
+      previa = aqui.px;
+      flechas.push({
+        posicion: aqui.lonlat,
+        // y de píxeles crece hacia el sur: se invierte para el ángulo
+        angulo: (Math.atan2(-dy, dx) * 180) / Math.PI,
+      });
     }
   }
   return flechas;

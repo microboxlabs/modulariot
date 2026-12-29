@@ -139,7 +139,8 @@ export { SEPARADOR, minutosDe, iconoCondicion };
 
 type PropsCaso = {
   caso: CasoDelRango;
-  velocidad: number | null;
+  /** undefined: no se muestra la fila de velocidad */
+  velocidad?: number | null;
   dict: I18nRecord;
   tipoIcono: string;
   /** los pulsos que llegaron tarde mientras duró el caso */
@@ -199,15 +200,17 @@ export function DatosCaso({
       <Dato etiqueta={tr("geographic_view.historic.case_duration", dict)}>
         {duracionHueco(minutosDe(caso))}
       </Dato>
-      <Dato etiqueta={tr("geographic_view.speed", dict)}>
-        {velocidad === null ? (
-          "—"
-        ) : (
-          <span className="font-bold text-gray-900 dark:text-white">
-            {velocidad} <span className="font-light">km/h</span>
-          </span>
-        )}
-      </Dato>
+      {velocidad !== undefined && (
+        <Dato etiqueta={tr("geographic_view.speed", dict)}>
+          {velocidad === null ? (
+            "—"
+          ) : (
+            <span className="font-bold text-gray-900 dark:text-white">
+              {velocidad} <span className="font-light">km/h</span>
+            </span>
+          )}
+        </Dato>
+      )}
       {caso.viaje && (
         <Dato etiqueta={tr("geographic_view.trip", dict)}>{caso.viaje}</Dato>
       )}
@@ -235,16 +238,36 @@ export function TarjetaGrupo({
   dict: I18nRecord;
   iconoDe: (nombre: string) => string;
 }>) {
-  const orden = [...casos].sort(
-    (a, b) => b.nivel - a.nivel || a.desde - b.desde
-  );
-  const visibles = orden.slice(0, MAX_EN_LISTA);
   return (
     <div data-tarjeta-grupo className={CAJA}>
       <div className="text-sm font-medium text-gray-900 dark:text-white">
         {casos.length} {tr("geographic_view.historic.cases", dict)}
       </div>
       <hr className={SEPARADOR} />
+      <ListaCasos casos={casos} dict={dict} iconoDe={iconoDe} />
+    </div>
+  );
+}
+
+/**
+ * Los casos en una lista, el peor primero: el ícono del síntoma, su nombre,
+ * cuánto duró y el de su condición. Hasta MAX_EN_LISTA; el resto, contado.
+ */
+export function ListaCasos({
+  casos,
+  dict,
+  iconoDe,
+}: Readonly<{
+  casos: CasoDelRango[];
+  dict: I18nRecord;
+  iconoDe: (nombre: string) => string;
+}>) {
+  const orden = [...casos].sort(
+    (a, b) => b.nivel - a.nivel || a.desde - b.desde
+  );
+  const visibles = orden.slice(0, MAX_EN_LISTA);
+  return (
+    <>
       <ul className="flex flex-col gap-1.5">
         {visibles.map((c) => {
           const nombre = nombreSintoma(c.nombre, dict);
@@ -276,7 +299,7 @@ export function TarjetaGrupo({
           +{orden.length - visibles.length}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

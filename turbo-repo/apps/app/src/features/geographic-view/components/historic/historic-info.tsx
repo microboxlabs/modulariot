@@ -28,14 +28,30 @@ export type InfoInstante = {
   sintoma: SegmentoNivel | null;
   /** si el último pulso llegó tarde, cuántos segundos; si no, null */
   retrasoSeg: number | null;
+  /** metros desde el pulso anterior (null sin pulso) */
+  tramoM: number | null;
+  /** metros recorridos desde el inicio del rango hasta ese pulso */
+  recorridoM: number | null;
 };
+
+/** Los metros recorridos hasta cada pulso, inclusive (suma de `distance`). */
+export function distanciaAcumulada(pulsos: HistoricSignal[]): number[] {
+  let total = 0;
+  return pulsos.map((p) => (total += Number(p.distance) || 0));
+}
+
+/** Metros como km con un decimal. */
+export function km(metros: number): string {
+  return `${(metros / 1000).toFixed(1)} km`;
+}
 
 export function infoEn(
   t: number,
   pulsos: HistoricSignal[],
   tiempos: number[],
   huecos: Hueco[],
-  segmentos: SegmentoNivel[]
+  segmentos: SegmentoNivel[],
+  acumulado?: number[]
 ): InfoInstante {
   const hueco = huecos.find((h) => h.desdeMs < t && t < h.hastaMs) ?? null;
   const i = pulsoAnterior(tiempos, t);
@@ -46,7 +62,9 @@ export function infoEn(
   const sintoma = segmentos.find((s) => s.desde <= t && t < s.hasta) ?? null;
   const pulso = velocidad === null ? undefined : pulsos[i];
   const retrasoSeg = pulso && isLate(pulso) ? frameDelay(pulso) : null;
-  return { t, velocidad, hueco, sintoma, retrasoSeg };
+  const tramoM = pulso ? Number(pulso.distance) || 0 : null;
+  const recorridoM = i < 0 ? null : (acumulado ?? distanciaAcumulada(pulsos))[i];
+  return { t, velocidad, hueco, sintoma, retrasoSeg, tramoM, recorridoM };
 }
 
 const ETIQUETA = "text-[10px] uppercase tracking-wide text-gray-400";
@@ -81,7 +99,8 @@ export default function HistoricInfo({
   bajoCursor: boolean;
 }>) {
   const iconoDe = useIconosSintomas();
-  const { t, velocidad, hueco, sintoma, retrasoSeg } = info;
+  const { t, velocidad, hueco, sintoma, retrasoSeg, tramoM, recorridoM } =
+    info;
   let estado: React.ReactNode;
   if (hueco)
     estado = (
@@ -137,6 +156,21 @@ export default function HistoricInfo({
       >
         <span className="tabular-nums">
           {velocidad === null ? "—" : `${velocidad} km/h`}
+        </span>
+      </Campo>
+      <Campo
+        ancho="min-w-32 flex-1"
+        etiqueta={tr("geographic_view.historic.distance", dict)}
+      >
+        {/* lo recorrido hasta ese pulso, y lo que avanzó desde el anterior */}
+        <span className="truncate tabular-nums">
+          {recorridoM === null ? "—" : km(recorridoM)}
+          {tramoM !== null && tramoM > 0 && (
+            <span className="text-gray-500 dark:text-gray-400">
+              {" · +"}
+              {km(tramoM)}
+            </span>
+          )}
         </span>
       </Campo>
       <Campo

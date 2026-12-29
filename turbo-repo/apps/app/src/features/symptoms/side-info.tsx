@@ -25,6 +25,9 @@ export default function SideInfo({
   error,
   setSelectedTreatment,
   setSelectedTreatmentIndex,
+  onHoverStep,
+  pinnedStep,
+  onPinStep,
 }: {
   dict: I18nRecord;
   treatmentData: TreatmentsGeneralResponseItem | null;
@@ -32,6 +35,12 @@ export default function SideInfo({
   error: Error | null;
   setSelectedTreatment: (treatment: TreatmentsGeneralResponseItem) => void;
   setSelectedTreatmentIndex: (treatmentIndex: ConditionsAgg) => void;
+  /** the timeline step under the mouse, shown on the map */
+  onHoverStep?: (step: ConditionsAgg | null) => void;
+  /** the step clicked to keep it on the map (null: none) */
+  pinnedStep?: ConditionsAgg | null;
+  /** a click on a step: pins it, or unpins it when it is the pinned one */
+  onPinStep?: (step: ConditionsAgg) => void;
 }) {
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -116,6 +125,9 @@ export default function SideInfo({
             setSelectedTreatment={setSelectedTreatment}
             setSelectedTreatmentIndex={setSelectedTreatmentIndex}
             order={order}
+            onHoverStep={onHoverStep}
+            pinnedStep={pinnedStep}
+            onPinStep={onPinStep}
           />
         )}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { sameStep } from "@/features/symptoms/components/map-view/timeline-group";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { useRuntimeConfig } from "@/features/runtime-config/runtime-config-context";
 import { Badge, Card } from "flowbite-react";
@@ -198,6 +199,12 @@ export default function PrototypeGeneralMap({
     useState<TreatmentsGeneralResponseItem | null>(null);
   const [selectedTreatmentIndex, setSelectedTreatmentIndex] =
     useState<ConditionsAgg | null>(null);
+  // the timeline step under the mouse: its stretch shows on the map
+  const [hoveredStep, setHoveredStep] = useState<ConditionsAgg | null>(null);
+  // the step clicked on the timeline: it stays on the map until clicked again
+  const [pinnedStep, setPinnedStep] = useState<ConditionsAgg | null>(null);
+  const togglePinnedStep = (step: ConditionsAgg) =>
+    setPinnedStep((pinned) => (sameStep(pinned, step) ? null : step));
 
   useEffect(() => {
     if (treatmentData?.timeline) {
@@ -401,16 +408,20 @@ export default function PrototypeGeneralMap({
             selectedOption={selectedOption}
             setSelectedOption={setSelectedOption}
             onCallFlowStepChange={setCallFlowStep}
+            onHoverStep={setHoveredStep}
+            pinnedStep={pinnedStep}
+            onPinStep={togglePinnedStep}
           />
         </div>
         {/* Map — shrinks (width) when the inline form opens, and (height)
             makes room for the symptom-context row below it when that's showing. */}
         <div
-          className="flex h-full min-w-0 flex-col gap-2 transition-[width] duration-500 ease-in-out"
+          className="flex h-full min-w-0 flex-col transition-[width] duration-500 ease-in-out"
           style={{ width: layout.mapWidth }}
         >
           <div className="min-h-0 flex-1 rounded-lg shadow-md border border-gray-200 dark:border-gray-700 overflow-hidden">
             <MapVisualizationTrip
+              distanciaEnHeader
               positions={positions}
               error={error}
               isLoading={isLoading}
@@ -426,10 +437,16 @@ export default function PrototypeGeneralMap({
               licensePlate={treatmentData?.trip_info?.asset_id ?? null}
               showAppSignalDetailDefault={false}
               onLugaresChange={setLugaresAbierto}
+              // la línea de tiempo con su botón, sobre lo en vivo (como el bento)
+              lineaConBoton
+              // aquí la línea de tiempo se abre en el ancho del mapa
+              lineaAnchoCompleto={false}
               casePoint={casePoint}
               caseSpans={caseSpans}
               lostSince={treatmentData?.level_reason?.lost_since ?? null}
               caseWindow={caseWindow}
+              hoveredStep={hoveredStep}
+              pinnedStep={pinnedStep}
             />
           </div>
           {/* Keeps the symptom being called about visible without flipping
@@ -444,11 +461,15 @@ export default function PrototypeGeneralMap({
             )}`}
           >
             <div className="overflow-hidden">
+              {/* el espacio sobre la tarjeta va dentro de la fila: plegada, no
+                  deja un hueco bajo el mapa (un gap del contenedor sí) */}
               {selectedTreatmentIndex && (
-                <SymptomContextCard
-                  dict={dict}
-                  subItem={selectedTreatmentIndex}
-                />
+                <div className="pt-2">
+                  <SymptomContextCard
+                    dict={dict}
+                    subItem={selectedTreatmentIndex}
+                  />
+                </div>
               )}
             </div>
           </div>

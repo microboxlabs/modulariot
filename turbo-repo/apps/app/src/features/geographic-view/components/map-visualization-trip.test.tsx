@@ -258,6 +258,41 @@ describe("MapVisualizationTrip controls", () => {
     expect(screen.getByTestId("capas-lugares")).toBeInTheDocument();
   });
 
+  it("in the bento, Lugares and the timeline each ask the page for the full width", () => {
+    const onLugaresChange = vi.fn();
+    render(
+      <MapVisualizationTrip
+        tripId="t1"
+        positions={[
+          {
+            latitude: -33.4,
+            longitude: -70.6,
+            speed: 0,
+            timestamp: "2026-10-20T10:00:00Z",
+          } as never,
+          {
+            latitude: -33.5,
+            longitude: -70.7,
+            speed: 0,
+            timestamp: "2026-10-20T11:00:00Z",
+          } as never,
+        ]}
+        isLoading={false}
+        error={null}
+        filteredLocationData={null}
+        dict={dict}
+        selectedTreatmentIndex={null}
+        licensePlate="AB12"
+        minimized
+        onLugaresChange={onLugaresChange}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Lugares de interés" }));
+    expect(onLugaresChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "Lugares de interés" }));
+    expect(onLugaresChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("tells the page when Lugares opens and closes", () => {
     const onLugaresChange = vi.fn();
     render(

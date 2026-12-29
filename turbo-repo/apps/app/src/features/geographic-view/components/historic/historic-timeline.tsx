@@ -12,7 +12,7 @@ import HistoricChart, {
   segmentosPorNivel,
   type CapasGrafico,
 } from "./historic-chart";
-import HistoricInfo, { infoEn } from "./historic-info";
+import HistoricInfo, { distanciaAcumulada, infoEn } from "./historic-info";
 import type { CasoDelRango } from "./use-casos-del-rango";
 import { viajeEn, viajesDelRango, type Viaje } from "./viajes-del-rango";
 
@@ -31,7 +31,7 @@ const TODAS_LAS_CAPAS: CapasGrafico = {
  * Alto del gráfico (px): horas y navegador con su vista previa ocupan ~56 fijos, la
  * velocidad el resto.
  */
-const ALTO_GRAFICO = 158;
+const ALTO_GRAFICO = 108;
 
 function HistoricTimeline({
   dict,
@@ -50,6 +50,9 @@ function HistoricTimeline({
   onViajeActivo,
   soloViaje = false,
   onCursor,
+  conViajes = true,
+  cursorExterno = null,
+  ventanaForzada = null,
 }: Readonly<{
   dict: I18nRecord;
   pulsos: HistoricSignal[];
@@ -76,6 +79,12 @@ function HistoricTimeline({
   soloViaje?: boolean;
   /** el instante bajo el cursor del gráfico (null fuera de él) */
   onCursor?: (t: number | null) => void;
+  /** la franja de los viajes y su foco; sin ella, todo el rango es uno */
+  conViajes?: boolean;
+  /** un instante enfocado desde afuera: la información muestra ese momento */
+  cursorExterno?: number | null;
+  /** un lapso elegido desde afuera: el gráfico y la reproducción, solo él */
+  ventanaForzada?: { desde: number; hasta: number } | null;
 }>) {
   const { t, setT, pausar } = reproduccion;
   // el instante bajo el cursor del gráfico (null fuera de él)
@@ -85,7 +94,11 @@ function HistoricTimeline({
     [casos, rangoDesde, rangoHasta]
   );
 
-  const viajes = useMemo(() => viajesDelRango(pulsos, tiempos), [pulsos, tiempos]);
+  const acumulado = useMemo(() => distanciaAcumulada(pulsos), [pulsos]);
+  const viajes = useMemo(
+    () => (conViajes ? viajesDelRango(pulsos, tiempos) : []),
+    [conViajes, pulsos, tiempos]
+  );
   const viajeActivo = viajeEn(viajes, cursor ?? (soloViaje ? t : null));
   const idActivo = viajeActivo ? `${viajeActivo.id}|${viajeActivo.i}` : null;
   useEffect(() => {
@@ -107,8 +120,15 @@ function HistoricTimeline({
         {/* qué había bajo el cursor (o, sin él, en la reproducción) */}
         <HistoricInfo
           dict={dict}
-          info={infoEn(cursor ?? t, pulsos, tiempos, huecos, segmentos)}
-          bajoCursor={cursor !== null}
+          info={infoEn(
+            cursor ?? cursorExterno ?? t,
+            pulsos,
+            tiempos,
+            huecos,
+            segmentos,
+            acumulado
+          )}
+          bajoCursor={cursor !== null || cursorExterno !== null}
         />
       </div>
       {/* el gráfico es la línea de reproducción: clic o arrastre mueven el
@@ -134,6 +154,7 @@ function HistoricTimeline({
         viajes={viajes}
         viajeActivo={viajeActivo}
         alto={ALTO_GRAFICO}
+        ventanaForzada={ventanaForzada}
       />
     </div>
   );

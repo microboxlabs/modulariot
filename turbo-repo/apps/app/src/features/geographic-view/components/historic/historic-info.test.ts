@@ -39,4 +39,18 @@ describe("infoEn", () => {
     expect(infoEn(10_000, tarde, [0, 60_000], [], []).retrasoSeg).toBe(900);
     expect(infoEn(70_000, tarde, [0, 60_000], [], []).retrasoSeg).toBeNull();
   });
+
+  it("gives the leg from the previous pulse and the distance so far", () => {
+    const conDistancia = [
+      { speed: 0, distance: 0 },
+      { speed: 50, distance: 1200 },
+      { speed: 50, distance: 800 },
+    ] as HistoricSignal[];
+    const info = infoEn(70_000, conDistancia, [0, 60_000, 120_000], [], []);
+    expect(info.tramoM).toBe(1200);
+    expect(info.recorridoM).toBe(1200);
+    expect(
+      infoEn(130_000, conDistancia, [0, 60_000, 120_000], [], []).recorridoM
+    ).toBe(2000);
+  });
 });

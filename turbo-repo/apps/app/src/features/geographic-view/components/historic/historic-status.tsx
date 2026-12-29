@@ -14,6 +14,7 @@ import {
   historicoListo,
   type HistoricQuery,
 } from "../../profiles/geographic-profile-context";
+import { km } from "./historic-info";
 
 type Paso = "licensePlate" | "date_range";
 
@@ -22,12 +23,15 @@ export default function HistoricStatus({
   historico,
   cargando,
   senales,
+  metros = 0,
   error,
 }: Readonly<{
   dict: I18nRecord;
   historico: HistoricQuery;
   cargando: boolean;
   senales: number;
+  /** la distancia recorrida en el rango (metros) */
+  metros?: number;
   error: boolean;
 }>) {
   const listo = historicoListo(historico);
@@ -74,7 +78,7 @@ export default function HistoricStatus({
   else if (senales === 0)
     texto = tr("signal_historic.no_signals_in_range", dict);
   else
-    texto = `${senales} ${tr("geographic_view.historic.signals", dict)}`;
+    texto = `${senales} ${tr("geographic_view.historic.signals", dict)} · ${km(metros)}`;
 
   return (
     <HeaderBreadcrumbAddon>

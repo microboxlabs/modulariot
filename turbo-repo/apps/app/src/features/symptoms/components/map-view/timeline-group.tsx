@@ -65,18 +65,69 @@ function timelineDurationText(minutes: number): string {
   return `${Math.floor(minutes)} m`;
 }
 
+/**
+ * A step's background: a stronger amber while pinned on the map, a soft amber for the
+ * case's own steps (the card's border already marks the case, so no box
+ * each), else only a hover.
+ */
+function stepTint(pinned: boolean, own: boolean): string {
+  if (pinned)
+    return "bg-amber-100 hover:bg-amber-200/70 dark:bg-amber-500/25 dark:hover:bg-amber-500/30";
+  if (own)
+    return "bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20";
+  return "hover:bg-gray-50 dark:hover:bg-gray-800";
+}
+
+/** Whether two steps are the same one: same symptom, same start. */
+export function sameStep(
+  a: ConditionsAgg | null | undefined,
+  b: ConditionsAgg | null | undefined
+): boolean {
+  return !!a && !!b && a.symptom_id === b.symptom_id && a.start === b.start;
+}
+
+/**
+ * The case as one step: from its first step's start to its last step's end
+ * (open while any step is), at its highest level.
+ */
+export function wholeCase(item: TimelineElement): ConditionsAgg | null {
+  const steps = (item.conditions_agg ?? []).filter((step) => step.start);
+  const first = steps[0];
+  if (!first) return null;
+  const starts = steps.map((step) => Date.parse(step.start));
+  const open = steps.some((step) => !step.end);
+  const ends = steps.map((step) => Date.parse(step.end));
+  const level = Math.max(...steps.map((step) => Number(step.icu_code) || 0));
+  return {
+    ...first,
+    start: new Date(Math.min(...starts)).toISOString(),
+    end: open ? "" : new Date(Math.max(...ends)).toISOString(),
+    icu_code: String(level),
+    treatments: steps.flatMap((step) => step.treatments),
+  };
+}
+
 export default function TimelineGroup({
   item,
   dict,
   treatmentData,
   setSelectedTreatment,
   setSelectedTreatmentIndex,
+  onHoverStep,
+  pinnedStep = null,
+  onPinStep,
 }: Readonly<{
   item: TimelineElement;
   dict: I18nRecord;
   treatmentData: TreatmentsGeneralResponseItem;
   setSelectedTreatment: (treatment: TreatmentsGeneralResponseItem) => void;
   setSelectedTreatmentIndex: (treatmentIndex: ConditionsAgg) => void;
+  /** the step under the mouse (null on leaving it), for the map */
+  onHoverStep?: (step: ConditionsAgg | null) => void;
+  /** the step clicked to keep it on the map (null: none) */
+  pinnedStep?: ConditionsAgg | null;
+  /** a click on a step: pins it, or unpins it when it is the pinned one */
+  onPinStep?: (step: ConditionsAgg) => void;
 }>) {
   const [isExpanded, setIsExpanded] = useState(false);
   const selectedItemRef = useRef<HTMLDivElement>(null);
@@ -136,8 +187,13 @@ export default function TimelineGroup({
         className="flex flex-col cursor-pointer"
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        {/* Header - Always visible */}
-        <div className="p-2 flex items-center justify-between">
+        {/* Header - Always visible; under the mouse, the whole case shows
+            on the map, from its first step to its last */}
+        <div
+          className="p-2 flex items-center justify-between"
+          onMouseEnter={() => onHoverStep?.(wholeCase(item))}
+          onMouseLeave={() => onHoverStep?.(null)}
+        >
           <div className="flex items-center gap-4">
             <SymptomIcon
               type={item.conditions_agg?.[0]?.type ?? ""}
@@ -258,10 +314,19 @@ export default function TimelineGroup({
               </>
             )}
 
-            <div className="flex flex-col gap-1">
+            {/* steps joined by a thin line in a dimmer shade of the card's
+                border, not separated by gaps */}
+            <div
+              className={`flex flex-col divide-y ${
+                isCurrent
+                  ? "divide-amber-300/40 dark:divide-amber-500/30"
+                  : "divide-gray-200 dark:divide-gray-800"
+              }`}
+            >
               {item.conditions_agg.map((subItem, subIndex) => {
                 const isSelected =
                   subItem.symptom_id == treatmentData.symptom_info?.id;
+                const isPinned = sameStep(subItem, pinnedStep);
                 const durationMin =
                   subItem.start && subItem.end
                     ? Math.floor(
@@ -277,10 +342,14 @@ export default function TimelineGroup({
                     onClick={() => {
                       setSelectedTreatment(treatmentData);
                       setSelectedTreatmentIndex(subItem);
+                      onPinStep?.(subItem);
                     }}
-                    className={`flex cursor-pointer flex-col p-2 rounded-b-md transition-colors hover:bg-gray-50 dark:hover:bg-gray-800 ${
+                    aria-pressed={onPinStep ? isPinned : undefined}
+                    onMouseEnter={() => onHoverStep?.(subItem)}
+                    onMouseLeave={() => onHoverStep?.(null)}
+                    className={`flex cursor-pointer flex-col p-2 transition-colors last:rounded-b-lg ${
                       subItem.treatments.length > 0 ? "min-h-10" : ""
-                    } ${isSelected ? "border border-amber-300" : ""} ${
+                    } ${stepTint(isPinned, isSelected)} ${
                       subItem.is_symptom == 0 ||
                       subItem.type == "EVENTS END" ||
                       subItem.type == "TRIP_START"
@@ -301,7 +370,13 @@ export default function TimelineGroup({
                             dict={dict}
                           />
                         </div>
-                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                        <p
+                          className={`text-xs font-medium ${
+                            isPinned
+                              ? "text-gray-900 dark:text-white"
+                              : "text-gray-500 dark:text-gray-400"
+                          }`}
+                        >
                           <FormattedDate date={subItem.start} format="time" />
                           {durationMin !== null && <> | {durationMin} min</>}
                         </p>

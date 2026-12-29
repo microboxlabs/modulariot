@@ -51,6 +51,7 @@ function barFilterColumns(dict: I18nRecord): BaseTableColumn<TableItemType>[] {
       label: bar(OPERATOR_PARAM),
       value: none,
       filter: "options",
+      single: true,
       options: [
         { value: "required", label: bar("operator_required") },
         { value: "none", label: bar("operator_none") },

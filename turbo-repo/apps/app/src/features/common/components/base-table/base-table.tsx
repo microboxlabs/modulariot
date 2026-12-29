@@ -72,6 +72,11 @@ export interface BaseTableColumn<T> {
    */
   readonly options?: readonly { value: string; label: string }[];
   /**
+   * The "options" filter takes one choice at a time: its capsule reads the
+   * choice instead of a count.
+   */
+  readonly single?: boolean;
+  /**
    * A row's several values, for an "options" filter over a column that holds
    * more than one, such as channels: a row passes when any is chosen.
    */
@@ -566,6 +571,7 @@ export function ColumnHeader<T>({
         align={isLast ? "right" : "left"}
         // The values can be wider than the column.
         menuClassName="w-max min-w-full max-w-64"
+        single={column.single}
       />
     );
   }

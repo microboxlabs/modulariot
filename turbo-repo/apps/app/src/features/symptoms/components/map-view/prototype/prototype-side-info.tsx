@@ -132,6 +132,9 @@ export default function PrototypeSideInfo({
   selectedOption,
   setSelectedOption,
   onCallFlowStepChange,
+  onHoverStep,
+  pinnedStep,
+  onPinStep,
 }: Readonly<{
   dict: I18nRecord;
   treatmentData: TreatmentsGeneralResponseItem | null;
@@ -139,6 +142,12 @@ export default function PrototypeSideInfo({
   error: Error | null;
   setSelectedTreatment: (treatment: TreatmentsGeneralResponseItem) => void;
   setSelectedTreatmentIndex: (treatmentIndex: ConditionsAgg) => void;
+  /** the timeline step under the mouse, shown on the map */
+  onHoverStep?: (step: ConditionsAgg | null) => void;
+  /** the step clicked to keep it on the map (null: none) */
+  pinnedStep?: ConditionsAgg | null;
+  /** a click on a step: pins it, or unpins it when it is the pinned one */
+  onPinStep?: (step: ConditionsAgg) => void;
   isFormOpen: boolean;
   setIsFormOpen: (isFormOpen: boolean) => void;
   selectedOption: SelectedOption;
@@ -273,6 +282,9 @@ export default function PrototypeSideInfo({
                 setSelectedTreatment={setSelectedTreatment}
                 setSelectedTreatmentIndex={setSelectedTreatmentIndex}
                 order={order}
+                onHoverStep={onHoverStep}
+                pinnedStep={pinnedStep}
+                onPinStep={onPinStep}
               />
             )}
           </div>

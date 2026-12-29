@@ -188,3 +188,17 @@ describe("PulseTooltip speed lines", () => {
     expect(container.textContent).not.toContain("por encima");
   });
 });
+
+describe("PulseTooltip with more under a list of pulses", () => {
+  it("shows what is passed under the list", () => {
+    const { getByText } = render(
+      <PulseTooltip
+        dict={dict}
+        object={{ elements: [0], appCount: 0, gpsCount: 1, description: {} }}
+      >
+        <span>Síntomas del paso</span>
+      </PulseTooltip>
+    );
+    expect(getByText("Síntomas del paso")).toBeTruthy();
+  });
+});

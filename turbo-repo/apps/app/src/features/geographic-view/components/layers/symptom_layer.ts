@@ -41,8 +41,13 @@ export class SymptomLayer extends CompositeLayer<any> {
   renderLayers(): Layer[] {
     const data: SintomaConImagen[] = this.props.data ?? [];
     const { onHover, pickable } = this.props;
-    // un caso enfocado (bajo el mouse): los demás, casi transparentes
-    const enfocado: string | null = this.props.enfocado ?? null;
+    // un caso enfocado (bajo el mouse), o los de un lapso enfocado: los
+    // demás, casi transparentes (una lista vacía los atenúa a todos)
+    const enfocado: string | readonly string[] | null =
+      this.props.enfocado ?? null;
+    const visible = (id: string) =>
+      enfocado === null ||
+      (typeof enfocado === "string" ? id === enfocado : enfocado.includes(id));
     return [
       new IconLayer({
         id: `${this.props.id}-marcador`,
@@ -60,7 +65,7 @@ export class SymptomLayer extends CompositeLayer<any> {
         }),
         getSize: TAMANO,
         getColor: (d: SintomaConImagen) =>
-          !enfocado || d.id === enfocado ? [255, 255, 255, 255] : [255, 255, 255, 45],
+          visible(d.id) ? [255, 255, 255, 255] : [255, 255, 255, 45],
         updateTriggers: { getColor: enfocado },
         pickable,
         onHover,

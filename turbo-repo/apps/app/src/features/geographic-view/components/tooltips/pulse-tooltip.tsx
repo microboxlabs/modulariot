@@ -448,9 +448,12 @@ function SinglePulseCard({
 export default function PulseTooltip({
   object,
   dict,
+  children,
 }: {
   object: PulseType | PulseListType | undefined;
   dict: I18nRecord;
+  /** more about a list of pulses, under it (e.g. the symptoms in that time) */
+  children?: React.ReactNode;
 }) {
   if (!object) {
     return null;
@@ -461,7 +464,12 @@ export default function PulseTooltip({
   }
 
   if ("elements" in object) {
-    return <PulseListCard object={object} dict={dict} />;
+    return (
+      <>
+        <PulseListCard object={object} dict={dict} />
+        {children}
+      </>
+    );
   }
 
   if ("asset_id" in object.properties) {

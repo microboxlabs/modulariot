@@ -2,8 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { TreatmentsGeneralResponseItem } from "@/app/api/treatments/general/route.type";
-import type { ConditionsAgg } from "@/features/symptoms/types/timeline";
+import type {
+  ConditionsAgg,
+  TimelineElement,
+} from "@/features/symptoms/types/timeline";
 import TimelineComponent from "./timeline";
+import { sameStep, wholeCase } from "./timeline-group";
 
 vi.mock("../symtom-icon", () => ({ default: () => <span /> }));
 vi.mock("../condition-icon", () => ({ default: () => <span /> }));
@@ -184,5 +188,40 @@ describe("TimelineComponent with the trip's cases", () => {
     expect(select).toHaveBeenCalledWith(
       expect.objectContaining({ symptom_id: -10, icu_code: "3" })
     );
+  });
+});
+
+describe("wholeCase", () => {
+  const step = (start: string, end: string, icu: string) =>
+    ({ start, end, icu_code: icu, treatments: [] }) as unknown as ConditionsAgg;
+
+  it("spans the case from its first step to its last, at its highest level", () => {
+    const whole = wholeCase({
+      conditions_agg: [
+        step("2026-12-27T20:39:00Z", "2026-12-27T21:18:00Z", "2"),
+        step("2026-12-27T21:19:00Z", "2026-12-27T22:25:00Z", "3"),
+      ],
+    } as unknown as TimelineElement);
+    expect(whole?.start).toBe("2026-12-27T20:39:00.000Z");
+    expect(whole?.end).toBe("2026-12-27T22:25:00.000Z");
+    expect(whole?.icu_code).toBe("3");
+  });
+
+  it("stays open while a step is", () => {
+    const whole = wholeCase({
+      conditions_agg: [step("2026-12-27T20:39:00Z", "", "2")],
+    } as unknown as TimelineElement);
+    expect(whole?.end).toBe("");
+  });
+});
+
+describe("sameStep", () => {
+  const step = (symptom_id: number, start: string) =>
+    ({ symptom_id, start }) as unknown as ConditionsAgg;
+
+  it("is the same step by symptom and start", () => {
+    expect(sameStep(step(1, "a"), step(1, "a"))).toBe(true);
+    expect(sameStep(step(1, "a"), step(1, "b"))).toBe(false);
+    expect(sameStep(step(1, "a"), null)).toBe(false);
   });
 });

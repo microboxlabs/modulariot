@@ -1,6 +1,7 @@
 "use client";
 
 //import TitleCardSkeleton from "./title-card-skeleton";
+import { sameStep } from "@/features/symptoms/components/map-view/timeline-group";
 import { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { Card } from "flowbite-react";
 import Image from "next/image";
@@ -51,6 +52,12 @@ export default function GeneralMap({
     useState<TreatmentsGeneralResponseItem | null>(null);
   const [selectedTreatmentIndex, setSelectedTreatmentIndex] =
     useState<ConditionsAgg | null>(null);
+  // the timeline step under the mouse: its stretch shows on the map
+  const [hoveredStep, setHoveredStep] = useState<ConditionsAgg | null>(null);
+  // the step clicked on the timeline: it stays on the map until clicked again
+  const [pinnedStep, setPinnedStep] = useState<ConditionsAgg | null>(null);
+  const togglePinnedStep = (step: ConditionsAgg) =>
+    setPinnedStep((pinned) => (sameStep(pinned, step) ? null : step));
 
   useEffect(() => {
     if (treatmentData?.timeline) {
@@ -256,6 +263,9 @@ export default function GeneralMap({
             error={errorTreatments}
             setSelectedTreatment={setSelectedTreatment}
             setSelectedTreatmentIndex={setSelectedTreatmentIndex}
+            onHoverStep={setHoveredStep}
+            pinnedStep={pinnedStep}
+            onPinStep={togglePinnedStep}
           />
           {/* Map */}
         </div>
@@ -264,6 +274,7 @@ export default function GeneralMap({
           style={{ width: layout.mapWidth, minWidth: 0 }}
         >
           <MapVisualizationTrip
+            distanciaEnHeader
             positions={positions}
             error={error}
             isLoading={isLoading}
@@ -279,6 +290,10 @@ export default function GeneralMap({
             licensePlate={treatmentData?.trip_info?.asset_id ?? null}
             showAppSignalDetailDefault={false}
             onLugaresChange={setLugaresAbierto}
+            // la línea de tiempo con su botón, sobre lo en vivo (como el bento)
+            lineaConBoton
+            hoveredStep={hoveredStep}
+            pinnedStep={pinnedStep}
           />
         </div>
       </div>

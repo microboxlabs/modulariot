@@ -286,7 +286,7 @@ export class PinLayer extends CompositeLayer<any> {
 
     return [
       new IconLayer({
-        id: "IconLayer-base",
+        id: `${this.props.id}-IconLayer-base`,
         data: clusters,
         getIcon: (d: any) => ({
           url: createSVGIcon(
@@ -313,11 +313,11 @@ export class PinLayer extends CompositeLayer<any> {
         },
       }) as Layer,
       new PinCountLayer({
-        id: "pin-counter",
+        id: `${this.props.id}-pin-counter`,
         data: clusters.filter((d) => d.properties.cluster),
       }) as Layer,
       new IconLayer({
-        id: "IconLayer-pin",
+        id: `${this.props.id}-IconLayer-pin`,
         data: clusters,
         getIcon: (d: ClusterFeature) =>
           conditionAtlasIcon(d.properties.symptoms_condition),

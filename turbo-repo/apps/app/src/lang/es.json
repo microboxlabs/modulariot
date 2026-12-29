@@ -9239,7 +9239,8 @@
     "notch": {
       "label": "Vistas del mapa",
       "places": "Lugares de interés",
-      "historic": "Histórico"
+      "historic": "Histórico",
+      "timeline": "Línea de tiempo"
     },
     "places": {
       "title": "Lugares de interés",
@@ -9292,6 +9293,7 @@
       "historic_move_hint": "Arrastra para reordenar, o usa las flechas"
     },
     "historic": {
+      "distance": "Distancia",
       "title": "Histórico del vehículo",
       "signals": "señales",
       "trip": "Viaje",
@@ -9312,6 +9314,11 @@
       "at_cursor": "Bajo el cursor",
       "at_playhead": "Reproducción",
       "follow_truck": "Seguir camión",
+      "live": "En vivo",
+      "back_to_live": "Volver a en vivo",
+      "view_line": "Línea",
+      "view_pulses": "Pulsos",
+      "view_as": "Mostrar el viaje como",
       "trip_only": "Solo el viaje actual",
       "condition": "Condición",
       "case_start": "Inicio",

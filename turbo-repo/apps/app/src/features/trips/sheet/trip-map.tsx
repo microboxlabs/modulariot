@@ -9,7 +9,13 @@ import type { BoardCard } from "../board/board-api";
 export function TripMap({
   card,
   general,
-}: Readonly<{ card: BoardCard; general: I18nRecord }>) {
+  onLugaresChange,
+}: Readonly<{
+  card: BoardCard;
+  general: I18nRecord;
+  /** Lugares o la línea de tiempo se abrieron o cerraron (la página da más ancho) */
+  onLugaresChange?: (abierto: boolean) => void;
+}>) {
   const { positions, error, isLoading } = useTripPositions(
     card.tripId,
     card.truck ?? ""
@@ -26,6 +32,7 @@ export function TripMap({
         selectedTreatmentIndex={null}
         minimized={true}
         licensePlate={card.truck}
+        onLugaresChange={onLugaresChange}
       />
     </div>
   );

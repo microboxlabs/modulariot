@@ -96,6 +96,12 @@ export function nombreSintoma(nombre: string, dict: I18nRecord): string {
   return tipos?.[nombre] || nombre;
 }
 
+/** Dónde empieza el gráfico: bajo la franja de los viajes, si la hay, y la
+ * fila de las fechas. */
+export function arribaDelGrafico(conViajes: boolean): number {
+  return conViajes ? 36 : 16;
+}
+
 /** Las medianoches dentro del rango (sin la de su comienzo). */
 export function medianoches(desde: number, hasta: number): number[] {
   const res: number[] = [];
@@ -161,6 +167,7 @@ export default function HistoricChart({
   viajes = [],
   viajeActivo = null,
   alto = 140,
+  ventanaForzada = null,
 }: Readonly<{
   dict: I18nRecord;
   pulsos: HistoricSignal[];
@@ -186,6 +193,9 @@ export default function HistoricChart({
   viajeActivo?: Viaje | null;
   /** alto del gráfico en px */
   alto?: number;
+  /** un lapso elegido desde afuera: el navegador se ajusta a él; al
+   * soltarlo (null), vuelve a todo el rango */
+  ventanaForzada?: { desde: number; hasta: number } | null;
 }>) {
   const elemento = useRef<HTMLDivElement>(null);
   const grafico = useRef<ECharts | null>(null);
@@ -256,9 +266,14 @@ export default function HistoricChart({
       grid: [
         // el gráfico: velocidad, síntomas y sin señal en el mismo lugar
         // a todo el ancho; arriba, lugar para la fecha de cada día
-        { left: 0, right: 0, top: viajes.length ? 36 : 16, bottom: 52 },
+        {
+          left: 0,
+          right: 0,
+          top: arribaDelGrafico(viajes.length > 0),
+          bottom: 52,
+        },
         // la vista previa del navegador: la velocidad de todo el rango
-        { left: 0, right: 0, bottom: 4, height: 24 },
+        { left: 0, right: 0, bottom: 4, height: 16 },
         // arriba de todo, sobre las fechas: la franja de los viajes
         { left: 0, right: 0, top: 0, height: 18 },
       ],
@@ -351,7 +366,7 @@ export default function HistoricChart({
           type: "slider",
           xAxisIndex: [0, 2],
           filterMode: "none",
-          height: 24,
+          height: 16,
           bottom: 4,
           left: 0,
           right: 0,
@@ -635,6 +650,25 @@ export default function HistoricChart({
       });
   }, [opcion]);
 
+  // el lapso elegido desde afuera: el navegador va a él (y avisa onVentana);
+  // al soltarlo, de nuevo todo el rango
+  const huboForzada = useRef(false);
+  useEffect(() => {
+    const g = grafico.current;
+    if (!g) return;
+    if (ventanaForzada) {
+      huboForzada.current = true;
+      g.dispatchAction({
+        type: "dataZoom",
+        startValue: ventanaForzada.desde,
+        endValue: ventanaForzada.hasta,
+      });
+    } else if (huboForzada.current) {
+      huboForzada.current = false;
+      g.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
+    }
+  }, [ventanaForzada]);
+
   // el caso resaltado desde el mapa: su lapso con borde, en su color
   useEffect(() => {
     const color = resaltado
@@ -776,8 +810,11 @@ export default function HistoricChart({
   }, [cabezal]);
 
   // la fecha del día que se ve a la izquierda, fija ahí (como en los
-  // gráficos de precios): con un día largo, igual se sabe qué día es
+  // gráficos de precios): con un día largo, igual se sabe qué día es. Va a
+  // la altura de las fechas de cada medianoche, resaltada: es el día actual
   const diaVisible = inicioVisible ?? rangoDesde;
+  const altoFecha = 14;
+  const arribaFecha = arribaDelGrafico(viajes.length > 0) - altoFecha - 1;
   return (
     <div className="relative w-full">
       <div
@@ -788,7 +825,8 @@ export default function HistoricChart({
       />
       <span
         data-historic-day
-        className="pointer-events-none absolute top-0 left-0 rounded bg-white/90 px-1 text-[10px] font-medium text-gray-600 dark:bg-gray-800/90 dark:text-gray-300"
+        style={{ top: arribaFecha, height: altoFecha }}
+        className="pointer-events-none absolute left-0 flex items-center rounded bg-blue-100 px-1 text-[10px] font-semibold text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"
       >
         {dayjs(diaVisible).format("DD/MM/YYYY")}
       </span>

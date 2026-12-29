@@ -24,6 +24,8 @@ export type NotchItem = {
   icon: IconType;
   /** sin capacidad, la vista está para todos los perfiles */
   capability?: "placesEditor";
+  /** otra etiqueta (clave i18n) en vez de la de la vista */
+  labelKey?: string;
 };
 
 export const NOTCH_ITEMS: NotchItem[] = [
@@ -151,7 +153,11 @@ export function MapNotchBar({
           key={item.id}
           id={item.id}
           icon={item.icon}
-          label={notchLabel(item.id, dict)}
+          label={
+            item.labelKey
+              ? trDynamic(item.labelKey, dict)
+              : notchLabel(item.id, dict)
+          }
           selected={activeView === item.id}
           onToggle={onToggle}
         />

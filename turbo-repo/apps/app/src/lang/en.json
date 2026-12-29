@@ -9239,7 +9239,8 @@
     "notch": {
       "label": "Map views",
       "places": "Places of interest",
-      "historic": "History"
+      "historic": "History",
+      "timeline": "Timeline"
     },
     "places": {
       "title": "Places of interest",
@@ -9292,6 +9293,7 @@
       "historic_move_hint": "Drag to reorder, or use the arrow keys"
     },
     "historic": {
+      "distance": "Distance",
       "title": "Vehicle history",
       "signals": "signals",
       "trip": "Trip",
@@ -9312,6 +9314,11 @@
       "at_cursor": "Under the cursor",
       "at_playhead": "Playback",
       "follow_truck": "Follow truck",
+      "live": "Live",
+      "back_to_live": "Back to live",
+      "view_line": "Line",
+      "view_pulses": "Pulses",
+      "view_as": "Show the trip as",
       "trip_only": "Current trip only",
       "condition": "Condition",
       "case_start": "Start",

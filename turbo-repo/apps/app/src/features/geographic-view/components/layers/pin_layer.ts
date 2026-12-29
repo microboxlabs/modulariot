@@ -58,7 +58,7 @@ export class PinLayer extends CompositeLayer<any> {
 
     const layers: Layer[] = [
       new IconLayer({
-        id: "IconLayer-base",
+        id: `${this.props.id}-IconLayer-base`,
         data,
         getIcon: (_d: PinPosition) => ({
           url: createSVGIcon(faceCondition, offline, engineOff),
@@ -89,7 +89,7 @@ export class PinLayer extends CompositeLayer<any> {
         headingToIconAngle(viewport, d.longitude, d.latitude, d.heading || 0);
       layers.push(
         new IconLayer({
-          id: "IconLayer-symptom",
+          id: `${this.props.id}-IconLayer-symptom`,
           data,
           iconAtlas: conditions_atlas.src,
           iconMapping: icon_definition,
@@ -111,7 +111,7 @@ export class PinLayer extends CompositeLayer<any> {
     if ((offline || engineOff) && label) {
       layers.push(
         new TextLayer({
-          id: "offline-label",
+          id: `${this.props.id}-offline-label`,
           data,
           getPosition: (d: PinPosition) => [d.longitude, d.latitude],
           getText: () => label,

@@ -13,6 +13,7 @@ import {
   type Layer,
   LineLayer,
   LinearInterpolator,
+  PathLayer,
   ScatterplotLayer,
 } from "deck.gl";
 import type { LayersList, PickingInfo } from "@deck.gl/core";
@@ -67,8 +68,22 @@ import {
 } from "@/features/places";
 import PlacesFloatingOverlay from "./places-overlay/places-floating-overlay";
 import PlacesToggle from "./places-overlay/places-toggle";
+import { useHistoricoMapa } from "./historic/use-historico-mapa";
+import type { HistoricSignal } from "@/features/signal-history/types/historic-signal.type";
+import { withDistances } from "@/features/signal-history/utils/signal-legs";
+import { COLOR_NIVEL } from "./historic/historic-chart";
+import {
+  useCasosDelRango,
+  type CasoDelRango,
+} from "./historic/use-casos-del-rango";
+import { retrasoEnCaso } from "./historic/historic-symptom-markers";
+import { ListaCasosFijables } from "./historic/tarjeta-fijada";
+import { useIconosSintomas } from "./historic/historic-sintomas";
+import dayjs from "dayjs";
 import { PlacesI18nProvider } from "@/features/places/i18n/places-i18n";
 import MapControlsFrame from "./map-controls-frame";
+import { HeaderBreadcrumbAddon } from "@/features/layout/components/unified-header/header-page-actions-context";
+import { headerCountClass } from "@/features/layout/components/unified-header/header-count";
 import {
   usePermisoEditorLugares,
   usePermisoVerLugares,
@@ -186,6 +201,209 @@ function applySelectionCardPosition(
 const NO_SPANS: CaseSpan[] = [];
 
 /**
+ * The trip's positions as historic signals, oldest first, each with its
+ * distance from the one before.
+ */
+export function senalesDeViaje(positions: MapPosition[]): HistoricSignal[] {
+  const ordenadas = [...positions].sort(
+    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)
+  );
+  return withDistances(
+    ordenadas.map((p) => ({
+      assetid: p.assetid,
+      heading: p.heading,
+      location: p.location,
+      speed: p.speed,
+      timestamp: p.timestamp,
+      tripid: "",
+      latitude: p.latitude,
+      longitude: p.longitude,
+      signal_description: p.signal_description ?? null,
+      signal_detail: p.signal_detail ?? null,
+      received_at: p.received_at ?? null,
+      delay_s: p.delay_s ?? null,
+    }))
+  );
+}
+
+/** The symptoms during a pinned step, under its pulses in their card. */
+function SintomasDelPaso({
+  dict,
+  casos,
+  iconoDe,
+  senales,
+  bloqueado,
+  onPrevia,
+  onBloquear,
+}: Readonly<{
+  dict: I18nRecord;
+  casos: CasoDelRango[];
+  iconoDe: (nombre: string) => string;
+  /** las señales del viaje: la velocidad y los atrasos de cada caso */
+  senales: HistoricSignal[];
+  bloqueado: string | null;
+  onPrevia: (caso: CasoDelRango | null) => void;
+  onBloquear: (caso: CasoDelRango | null) => void;
+}>) {
+  if (casos.length === 0) return null;
+  const orden = [...casos].sort(
+    (a, b) => b.nivel - a.nivel || a.desde - b.desde
+  );
+  return (
+    <div data-paso-sintomas className="bg-white px-3 pb-3 dark:bg-gray-800">
+      <hr className="mb-2 border-gray-200 dark:border-gray-700" />
+      <div className="mb-1.5 text-sm font-medium text-gray-900 dark:text-white">
+        {tr("geographic_view.historic.symptoms", dict)} · {casos.length}
+      </div>
+      <ListaCasosFijables
+        casos={orden}
+        dict={dict}
+        iconoDe={iconoDe}
+        velocidadDe={(c) => velocidadAlEmpezar(senales, c.desde)}
+        retrasoDe={(c) => retrasoEnCaso(senales, c.desde, c.hasta)}
+        bloqueado={bloqueado}
+        onPrevia={onPrevia}
+        onBloquear={onBloquear}
+        detalleAlLado
+      />
+    </div>
+  );
+}
+
+/** La velocidad de la primera señal desde que empezó el caso (km/h). */
+export function velocidadAlEmpezar(
+  senales: HistoricSignal[],
+  desde: number
+): number | null {
+  const s = senales.find((p) => Date.parse(p.timestamp) >= desde);
+  return s ? Math.round(s.speed) : null;
+}
+
+/** Las posiciones dentro de [desde, hasta] (sin ventana, todas). */
+export function posicionesEnVentana(
+  positions: MapPosition[],
+  desde: number | null,
+  hasta: number | null
+): MapPosition[] {
+  if (desde === null || hasta === null) return positions;
+  return positions.filter((p) => {
+    const t = Date.parse(p.timestamp);
+    return t >= desde && t <= hasta;
+  });
+}
+
+/** Los pulsos (GeoJSON, uno por posición) dentro de la ventana. */
+function enVentana<G extends { features: unknown[] }>(
+  geoJson: G,
+  positions: MapPosition[] | null | undefined,
+  desde: number | null,
+  hasta: number | null
+): G {
+  if (desde === null || hasta === null || !positions) return geoJson;
+  return {
+    ...geoJson,
+    features: geoJson.features.filter((_, i) => {
+      const t = Date.parse(positions[i]?.timestamp ?? "");
+      return t >= desde && t <= hasta;
+    }),
+  };
+}
+
+/** The indices of the positions taken during a step. */
+export function pulsesInStep(
+  positions: MapPosition[] | null | undefined,
+  caso: CasoDelRango
+): number[] {
+  const indices: number[] = [];
+  (positions ?? []).forEach((p, i) => {
+    const t = Date.parse(p.timestamp);
+    if (t >= caso.desde && t <= caso.hasta) indices.push(i);
+  });
+  return indices;
+}
+
+/** A timeline step as one of the range's cases, for the map's focus. */
+export function casoDePaso(paso: ConditionsAgg | null): CasoDelRango | null {
+  if (!paso?.start) return null;
+  const desde = Date.parse(paso.start);
+  if (!Number.isFinite(desde)) return null;
+  const fin = paso.end ? Date.parse(paso.end) : Number.NaN;
+  const abierto = !Number.isFinite(fin);
+  return {
+    id: `paso:${paso.symptom_id ?? ""}:${paso.start}`,
+    nombre: paso.symptom_description ?? "",
+    nivel: Number(paso.icu_code) || 0,
+    desde,
+    hasta: abierto ? Date.now() : fin,
+    abierto,
+    viaje: "",
+    conductor: "",
+    condicion: paso.icu_condition ?? "",
+    tratado: paso.treatments.length > 0,
+  };
+}
+
+function rgbaNivel(
+  nivel: number,
+  alfa: number
+): [number, number, number, number] {
+  const n = Number.parseInt(
+    (COLOR_NIVEL[nivel] ?? COLOR_NIVEL[0]).slice(1),
+    16
+  );
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, alfa];
+}
+
+/**
+ * The pulses' stretch of a step: a line in its level's colour over the dots,
+ * and where it ended, a white ring (as historic marks a case's end).
+ */
+function capasTramoDelPaso(
+  positions: MapPosition[],
+  caso: CasoDelRango
+): Layer[] {
+  const tramo = positions.filter((p) => {
+    const t = Date.parse(p.timestamp);
+    return t >= caso.desde && t <= caso.hasta;
+  });
+  if (tramo.length === 0) return [];
+  const camino = tramo.map(
+    (p) => [p.longitude, p.latitude] as [number, number]
+  );
+  const fin = camino.at(-1);
+  return [
+    new PathLayer<{ camino: [number, number][] }>({
+      id: "paso-tramo",
+      data: [{ camino }],
+      getPath: (d) => d.camino,
+      getColor: rgbaNivel(caso.nivel, 230),
+      getWidth: 5,
+      widthUnits: "pixels",
+      capRounded: true,
+      jointRounded: true,
+      parameters: { depthCompare: "always" },
+    }),
+    ...(fin && !caso.abierto
+      ? [
+          new ScatterplotLayer<{ p: [number, number] }>({
+            id: "paso-fin",
+            data: [{ p: fin }],
+            getPosition: (d) => d.p,
+            getRadius: 6,
+            radiusUnits: "pixels",
+            stroked: true,
+            getFillColor: [255, 255, 255, 255],
+            getLineColor: rgbaNivel(caso.nivel, 255),
+            getLineWidth: 2.5,
+            lineWidthUnits: "pixels",
+            parameters: { depthCompare: "always" },
+          }),
+        ]
+      : []),
+  ];
+}
+
+/**
  * The silence connection, independent of the other map layers. Late frames
  * are drawn by the pulse layer itself, gray instead of blue.
  */
@@ -231,6 +449,14 @@ type MapVisualizationProps = {
   ) => void;
   setSelectedTreatmentIndex?: (treatmentIndex: ConditionsAgg | null) => void;
   minimized?: boolean;
+  /**
+   * la línea de tiempo se abre con su botón bajo Lugares y va sobre los
+   * datos en vivo (en vivo / volver a en vivo). Sin decirlo: la del mapa
+   * chico (bento, viaje)
+   */
+  lineaConBoton?: boolean;
+  /** abrir la línea de tiempo pide a la página todo el ancho, como Lugares */
+  lineaAnchoCompleto?: boolean;
   licensePlate?: string | null;
   showAppSignalDetailDefault?: boolean;
   /**
@@ -249,6 +475,16 @@ type MapVisualizationProps = {
    * (white border) and the map opens framed on them.
    */
   caseWindow?: CaseWindow | null;
+  /** The timeline step under the mouse: its stretch is drawn on the map. */
+  hoveredStep?: ConditionsAgg | null;
+  /**
+   * The timeline step clicked to keep it: its stretch stays drawn while the
+   * map moves, and its pulses are selected with their card.
+   */
+  pinnedStep?: ConditionsAgg | null;
+  /** la distancia y el ETA al origen como insignias junto al breadcrumb del
+   * header (la página del viaje), no sobre el mapa */
+  distanciaEnHeader?: boolean;
 };
 
 export type CasePoint = { longitude: number; latitude: number };
@@ -310,6 +546,26 @@ function DistanciaAlOrigen({
         <span>{etaHoras == null ? "—" : formatEtaHours(etaHoras)}</span>
       </span>
     </div>
+  );
+}
+
+/** La distancia y el ETA al origen, como insignias junto al breadcrumb. */
+function DistanciaEnHeader({
+  dict,
+  km,
+  etaHoras,
+}: Readonly<{ dict: I18nRecord; km: number; etaHoras: number | null }>) {
+  return (
+    <HeaderBreadcrumbAddon>
+      <span data-distancia-origen className={headerCountClass}>
+        {tr("geographic_view.distance_to_origin", dict)}: {km.toFixed(1)}{" "}
+        {tr("geographic_view.km", dict)}
+      </span>
+      <span data-eta-origen className={headerCountClass}>
+        {tr("geographic_view.eta_to_origin", dict)}:{" "}
+        {etaHoras == null ? "—" : formatEtaHours(etaHoras)}
+      </span>
+    </HeaderBreadcrumbAddon>
   );
 }
 
@@ -496,6 +752,7 @@ export default function MapVisualizationTrip({
   tripId,
   positions,
   isLoading,
+  error,
   filteredLocationData,
   reportedEngineStatus,
   dict,
@@ -503,6 +760,8 @@ export default function MapVisualizationTrip({
   setSelectedTreatment,
   setSelectedTreatmentIndex,
   minimized = false,
+  lineaConBoton = minimized,
+  lineaAnchoCompleto = true,
   licensePlate,
   showAppSignalDetailDefault = false,
   onLugaresChange,
@@ -510,6 +769,9 @@ export default function MapVisualizationTrip({
   caseSpans = NO_SPANS,
   lostSince = null,
   caseWindow = null,
+  hoveredStep = null,
+  pinnedStep = null,
+  distanciaEnHeader = false,
 }: MapVisualizationProps) {
   const pinSelectionCardToCorner = !minimized;
   const [rotation, _] = useState(0);
@@ -552,8 +814,163 @@ export default function MapVisualizationTrip({
     mapStyle,
     zoom,
     geofencesMode,
-    onLugaresChange,
+    // Lugares e Histórico piden el mismo ancho a la página
+    onLugaresChange: (abierto) =>
+      onLugaresChange?.(
+        abierto || (lineaAnchoCompleto && historicoAbiertoRef.current)
+      ),
   });
+
+  // la línea de tiempo del viaje, siempre abierta: el recorrido como en la
+  // vista geográfica (línea) o con sus pulsos; reemplaza el rango de pulsos
+  // el rango: del primer al último pulso del viaje
+  const rangoViaje = useMemo(() => {
+    const ts = (positions ?? [])
+      .map((p) => Date.parse(p.timestamp))
+      .filter(Number.isFinite);
+    if (ts.length === 0) return null;
+    return {
+      desde: new Date(Math.min(...ts)).toISOString(),
+      hasta: new Date(Math.max(...ts)).toISOString(),
+    };
+  }, [positions]);
+  // la línea de tiempo del viaje va siempre (con patente y pulsos); en el
+  // mapa chico (bento), solo al abrir Histórico con su botón bajo Lugares,
+  // que como Lugares le pide a la página todo el ancho
+  const [historicoAbierto, setHistoricoAbierto] = useState(false);
+  const historicoAbiertoRef = useRef(false);
+  const cambiarHistorico = (abierto: boolean) => {
+    // uno a la vez: abrir Histórico cierra Lugares (con su aviso si hay
+    // cambios sin guardar)
+    if (abierto && lugaresAbierto) alternarLugares();
+    historicoAbiertoRef.current = abierto;
+    setHistoricoAbierto(abierto);
+    if (lineaAnchoCompleto) onLugaresChange?.(abierto);
+  };
+  const alternarLugaresSolo = () => {
+    if (!lugaresAbierto && historicoAbierto) cambiarHistorico(false);
+    alternarLugares();
+  };
+  const enHistorico =
+    !!licensePlate && !!rangoViaje && (!lineaConBoton || historicoAbierto);
+  // en el bento es una línea de tiempo sobre lo en vivo: los pulsos, el pin
+  // del vehículo y su leyenda siguen; fuera del bento, el histórico los
+  // reemplaza
+  const reemplazaVivo = enHistorico && !lineaConBoton;
+  // en Histórico, el viaje como pulsos (los de siempre) en vez de la línea
+  // en el bento empieza con los pulsos (lo en vivo); la línea, a un clic
+  const [verPulsos, setVerPulsos] = useState(lineaConBoton);
+  const lineaHistorica = enHistorico && !verPulsos;
+  // las señales del viaje como las del histórico, con la distancia entre una
+  // y otra calculada aquí (el viaje no la trae)
+  const senalesDelViaje = useMemo(
+    () => ({
+      positions: senalesDeViaje(positions ?? []),
+      isLoading,
+      error,
+    }),
+    [positions, isLoading, error]
+  );
+  // el paso de la línea de tiempo bajo el mouse, como un caso del rango
+  // (o, sin él, el fijado con un clic)
+  const casoHover = useMemo(
+    () => casoDePaso(hoveredStep ?? pinnedStep),
+    [hoveredStep, pinnedStep]
+  );
+  const casoFijado = useMemo(() => casoDePaso(pinnedStep), [pinnedStep]);
+  const ventanaDelPaso = useMemo(
+    () =>
+      casoFijado ? { desde: casoFijado.desde, hasta: casoFijado.hasta } : null,
+    [casoFijado]
+  );
+  // un síntoma de la tarjeta del paso: bajo el mouse (previa) o con un clic
+  const [sintomaPrevia, setSintomaPrevia] = useState<CasoDelRango | null>(null);
+  const [sintomaFijado, setSintomaFijado] = useState<CasoDelRango | null>(null);
+  useEffect(() => {
+    setSintomaPrevia(null);
+    setSintomaFijado(null);
+  }, [casoFijado?.id]);
+  // lo que se muestra en el mapa: el síntoma de la tarjeta, si no el paso
+  const casoMarcado = sintomaPrevia ?? sintomaFijado ?? casoHover;
+  // en la línea de tiempo, el paso fijado solo encuadra: el camión sigue al
+  // cabezal (lo de bajo el mouse sí lo lleva a su inicio)
+  const pasoBajoMouse = useMemo(() => casoDePaso(hoveredStep), [hoveredStep]);
+  const focoDelMapa = sintomaPrevia ?? sintomaFijado ?? pasoBajoMouse;
+  // los síntomas del vehículo en el lapso del paso fijado, para su tarjeta
+  const { casos: casosDelRangoFijado } = useCasosDelRango(
+    casoFijado ? (licensePlate ?? "") : "",
+    casoFijado ? dayjs(casoFijado.desde).format() : "",
+    casoFijado ? dayjs(casoFijado.hasta).format() : ""
+  );
+  const casosDelPaso = useMemo(
+    () =>
+      casoFijado
+        ? casosDelRangoFijado.filter(
+            (c) => c.desde <= casoFijado.hasta && c.hasta >= casoFijado.desde
+          )
+        : [],
+    [casoFijado, casosDelRangoFijado]
+  );
+  const iconoDe = useIconosSintomas();
+  // The detector's state of the vehicle: its newest position turns gray and
+  // carries "Sin señal · hace N min" while the signal does not arrive.
+  const newestIndex = (positions?.length ?? 0) - 1;
+  const newest = positions?.at(-1);
+  const signal = useAssetSignal(newest?.assetid, newest?.timestamp);
+  const offline =
+    !!newest && isOffline(signal) && isNewestFrame(newest.timestamp, signal);
+  const offlineText = offline ? offlineLabel(signal, dict) : null;
+  const pinOffline = offline && displayPosition === newestIndex;
+  // Engine off on the newest frame turns the pin gray with its normal face and
+  // labels it "Motor apagado". Lost signal wins.
+  const engineOff = newestEngineOff(newest, reportedEngineStatus);
+  const engineText = engineOffLabel(engineOff, offline, dict);
+  const pinEngineOff = !!engineText && displayPosition === newestIndex;
+  const engineLabel = useMemo(
+    () =>
+      newest && engineText
+        ? { timestamp: newest.timestamp, label: engineText }
+        : null,
+    [newest, engineText]
+  );
+
+  const historicoMapa = useHistoricoMapa({
+    activo: enHistorico,
+    placa: licensePlate ?? "",
+    desde: rangoViaje?.desde ?? "",
+    hasta: rangoViaje?.hasta ?? "",
+    mapRef,
+    zoom,
+    mapStyle,
+    dict,
+    // el viaje entero: sin franja de viajes ni foco en uno
+    conViajes: false,
+    focoExterno: focoDelMapa,
+    lapsoFijado: casoFijado,
+    // las señales del viaje (las mismas de los pulsos), no el histórico
+    senales: senalesDelViaje,
+    verPulsos,
+    onVerPulsos: setVerPulsos,
+    // el paso fijado: la línea de tiempo recorre solo su lapso
+    ventanaExterna: ventanaDelPaso,
+    // en el bento, la línea de tiempo va sobre lo en vivo
+    conVivo: lineaConBoton,
+    // en vivo según el detector; "unknown" o sin datos: por el último pulso
+    senalEnVivo:
+      signal?.state === "online"
+        ? true
+        : signal?.state === "offline"
+          ? false
+          : null,
+  });
+  // lo que se recorre en la línea de tiempo: los pulsos se recortan a ello
+  // (sobre lo en vivo, solo mirando el pasado: en vivo se ve entero)
+  const recortaPulsos = reemplazaVivo || (enHistorico && !historicoMapa.enVivo);
+  const ventanaDesde = recortaPulsos ? historicoMapa.ventana.desde : null;
+  const ventanaHasta = recortaPulsos ? historicoMapa.ventana.hasta : null;
+  useEffect(() => {
+    if (lineaHistorica) setHoverInfo(undefined);
+  }, [lineaHistorica]);
 
   const { timelapse } = useTimelapse(
     licensePlate ?? null,
@@ -657,28 +1074,6 @@ export default function MapVisualizationTrip({
       flyTo(mapRef.current, coordinates, 6.5);
     }
   }, [filteredLocationData, caseLng, hasCaseWindow]);
-
-  // The detector's state of the vehicle: its newest position turns gray and
-  // carries "Sin señal · hace N min" while the signal does not arrive.
-  const newestIndex = (positions?.length ?? 0) - 1;
-  const newest = positions?.at(-1);
-  const signal = useAssetSignal(newest?.assetid, newest?.timestamp);
-  const offline =
-    !!newest && isOffline(signal) && isNewestFrame(newest.timestamp, signal);
-  const offlineText = offline ? offlineLabel(signal, dict) : null;
-  const pinOffline = offline && displayPosition === newestIndex;
-  // Engine off on the newest frame turns the pin gray with its normal face and
-  // labels it "Motor apagado". Lost signal wins.
-  const engineOff = newestEngineOff(newest, reportedEngineStatus);
-  const engineText = engineOffLabel(engineOff, offline, dict);
-  const pinEngineOff = !!engineText && displayPosition === newestIndex;
-  const engineLabel = useMemo(
-    () =>
-      newest && engineText
-        ? { timestamp: newest.timestamp, label: engineText }
-        : null,
-    [newest, engineText]
-  );
 
   // Transform API data to GeoJSON format
   const geoJson = useMemo(
@@ -787,6 +1182,44 @@ export default function MapVisualizationTrip({
     pinSelectionCardToCorner,
   ]);
 
+  // A pinned timeline step selects the pulses taken in its time and opens
+  // their card; unpinning it goes back to the case's own selection.
+  const habiaFijado = useRef(false);
+  useEffect(() => {
+    if (!casoFijado) {
+      if (!habiaFijado.current) return;
+      habiaFijado.current = false;
+      setSelectedPulse(
+        matchingPulseKey ? matchingPulseKey.split(",").map(Number) : []
+      );
+      setHoverInfo(undefined);
+      return;
+    }
+    habiaFijado.current = true;
+    const indices = pulsesInStep(positions, casoFijado);
+    setSelectedPulse(indices);
+    if (indices.length === 0) {
+      setHoverInfo(undefined);
+      return;
+    }
+    const selected = new Set(indices);
+    const sourceCounts = countPulseSources(
+      (positions ?? []).filter((_position, index) => selected.has(index))
+    );
+    setHoverInfo({
+      x: pinSelectionCardToCorner ? SELECTION_CARD_INSET : 10,
+      y: pinSelectionCardToCorner ? SELECTION_CARD_INSET : 10,
+      object: {
+        elements: indices,
+        description: {},
+        appCount: sourceCounts.app,
+        gpsCount: sourceCounts.gps,
+      },
+    } as PickingInfo<PulseListType>);
+    // `positions` stays out: a refresh must not reopen a closed card
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [casoFijado?.id, pinSelectionCardToCorner]);
+
   // Memoize the geofence processing
   const processedGeofence = React.useMemo(() => {
     if (
@@ -859,8 +1292,9 @@ export default function MapVisualizationTrip({
       ? null
       : estimateEtaHours(distanceToOriginKm, vehicle?.speed);
 
-  // Memoize the layers array
-  const layers = React.useMemo(() => {
+  // Memoize the layers array; también el pin en vivo, para ponerlo en el
+  // lugar del camión de la línea de tiempo cuando se está en vivo
+  const { capas: layers, pinVivo } = React.useMemo(() => {
     const baseLayers = [];
 
     // Add geofence layer if available
@@ -879,10 +1313,16 @@ export default function MapVisualizationTrip({
       );
     }
 
-    if (geoJson && showPulse) {
+    // el tramo del paso como línea: solo sin la línea de tiempo (en su vista
+    // de pulsos, los pulsos ya se recortan al paso y no se unen)
+    if (casoMarcado && positions?.length && !reemplazaVivo) {
+      baseLayers.push(...capasTramoDelPaso(positions, casoMarcado));
+    }
+
+    if (geoJson && showPulse && !lineaHistorica) {
       baseLayers.push(
         new PulsePinLayer({
-          data: geoJson,
+          data: enVentana(geoJson, positions, ventanaDesde, ventanaHasta),
           rotation,
           pickable: true,
           onClick: (info: PickingInfo<PulseProps>) => {
@@ -944,59 +1384,67 @@ export default function MapVisualizationTrip({
       );
     }
 
-    if (positions?.length != 0) {
-      baseLayers.push(
-        new PinLayer({
-          data: positions ? [positions[displayPosition]] : [],
-          onClick: (info: PickingInfo<any>) => {
-            applySelectionCardPosition(info, pinSelectionCardToCorner);
+    // el vehículo en vivo (cara, sin señal, motor apagado y su tarjeta). Con
+    // la línea de tiempo abierta va en el lugar del camión de ella (ver
+    // capasHistoricas): así respeta el orden de la tarjeta de capas
+    const pinVivo =
+      positions?.length != 0
+        ? new PinLayer({
+            data: positions ? [positions[displayPosition]] : [],
+            onClick: (info: PickingInfo<any>) => {
+              applySelectionCardPosition(info, pinSelectionCardToCorner);
 
-            const pinLimit = stepLimitAt(info.object?.timestamp, caseSpans);
-            // Create a properly typed formatted info object
-            const formattedInfo: PickingInfo<PulseType> = {
-              ...info,
-              object: {
-                properties: {
-                  icu_code: info.object?.properties?.icu_code ?? 0,
-                  asset_id: info.object?.assetid,
-                  rotation: info.object?.heading * (180 / Math.PI),
-                  latitude: info.object?.latitude,
-                  longitude: info.object?.longitude,
-                  speed: pinLimit?.speed ?? info.object?.speed,
-                  timestamp: info.object?.timestamp,
-                  signal_description: info.object?.signal_description,
-                  signal_detail: info.object?.signal_detail,
-                  delay_s: frameDelay(info.object),
-                  speed_limit: pinLimit?.limit ?? null,
-                  speed_limit_zone: pinLimit?.zone ?? null,
-                  signal_label: pinOffline ? offlineText : null,
-                  engine_label: pinEngineOff ? engineText : null,
+              const pinLimit = stepLimitAt(info.object?.timestamp, caseSpans);
+              // Create a properly typed formatted info object
+              const formattedInfo: PickingInfo<PulseType> = {
+                ...info,
+                object: {
+                  properties: {
+                    icu_code: info.object?.properties?.icu_code ?? 0,
+                    asset_id: info.object?.assetid,
+                    rotation: info.object?.heading * (180 / Math.PI),
+                    latitude: info.object?.latitude,
+                    longitude: info.object?.longitude,
+                    speed: pinLimit?.speed ?? info.object?.speed,
+                    timestamp: info.object?.timestamp,
+                    signal_description: info.object?.signal_description,
+                    signal_detail: info.object?.signal_detail,
+                    delay_s: frameDelay(info.object),
+                    speed_limit: pinLimit?.limit ?? null,
+                    speed_limit_zone: pinLimit?.zone ?? null,
+                    signal_label: pinOffline ? offlineText : null,
+                    engine_label: pinEngineOff ? engineText : null,
+                  },
                 },
-              },
-            };
+              };
 
-            setHoverInfo(formattedInfo as any);
-            // The trip map only ever shows this one vehicle
-            const target = toLngLat(
-              info.object?.longitude,
-              info.object?.latitude
-            );
-            if (mapRef.current && target) {
-              zoomToVehicle(mapRef.current, target);
-            }
-          },
-          offline: pinOffline,
-          engineOff: pinEngineOff,
-          label: offlineText ?? engineText,
-          updateTriggers: {
-            data: positions,
-          },
-        })
+              setHoverInfo(formattedInfo as any);
+              // The trip map only ever shows this one vehicle
+              const target = toLngLat(
+                info.object?.longitude,
+                info.object?.latitude
+              );
+              if (mapRef.current && target) {
+                zoomToVehicle(mapRef.current, target);
+              }
+            },
+            offline: pinOffline,
+            engineOff: pinEngineOff,
+            label: offlineText ?? engineText,
+            updateTriggers: {
+              data: positions,
+            },
+          })
+        : null;
+    if (pinVivo && !enHistorico) baseLayers.push(pinVivo);
+
+    if (showPulse && positions?.length && !lineaHistorica) {
+      baseLayers.push(
+        ...frameDelayLayers(
+          posicionesEnVentana(positions, ventanaDesde, ventanaHasta),
+          lostSince
+        )
       );
-    }
-
-    if (showPulse && positions?.length) {
-      baseLayers.push(...frameDelayLayers(positions, lostSince));
     }
 
     if (caseLng != null && caseLat != null) {
@@ -1017,12 +1465,14 @@ export default function MapVisualizationTrip({
       );
     }
 
-    return baseLayers;
+    return { capas: baseLayers, pinVivo };
   }, [
     caseLng,
     caseLat,
     lostSince,
     geoJson,
+    ventanaDesde,
+    ventanaHasta,
     positions,
     processedGeofence,
     rotation,
@@ -1042,6 +1492,9 @@ export default function MapVisualizationTrip({
     pinEngineOff,
     engineText,
     caseSpans,
+    enHistorico,
+    lineaHistorica,
+    casoMarcado,
   ]);
 
   /** Al cerrar la tarjeta de pulsos: soltar lo seleccionado. */
@@ -1060,163 +1513,225 @@ export default function MapVisualizationTrip({
     // filtros, la barra de Lugares) queda sobre la barra superior y sus menús
     <PlacesI18nProvider dict={dict}>
       <div className="isolate flex h-full w-full overflow-hidden">
-        <div className="relative h-full min-w-0 flex-1 overflow-hidden">
-          {(pictures_list.length > 0 || timelapse) && !minimized ? (
-            <div className="z-[700] absolute top-0 left-0 h-full pointer-events-none">
-              <ImageSelector
-                images={pictures_list}
+        {/* el mapa y, acoplada debajo, la línea de tiempo de Histórico */}
+        <div className="flex h-full min-w-0 flex-1 flex-col">
+          <div className="relative min-h-0 w-full flex-1 overflow-hidden">
+            {(pictures_list.length > 0 || timelapse) && !minimized ? (
+              <div className="z-[700] absolute top-0 left-0 h-full pointer-events-none">
+                <ImageSelector
+                  images={pictures_list}
+                  dictionary={dict}
+                  timelapse={timelapse}
+                />
+              </div>
+            ) : null}
+            {historicoMapa.controles && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-5 z-[700] flex justify-center">
+                {historicoMapa.controles}
+              </div>
+            )}
+            <div
+              className={`z-[700] absolute bottom-0 left-0 right-0 w-full pointer-events-none ${enHistorico ? "hidden" : ""}`}
+            >
+              <ToolBar
                 dictionary={dict}
-                timelapse={timelapse}
+                positions={positions ?? []}
+                display_position={{
+                  displayPosition,
+                  setDisplayPosition,
+                }}
+                selected_style={{
+                  selectedStyle: mapStyle,
+                  setSelectedStyle: setMapStyle,
+                }}
+                camera_movement={{
+                  camera_movement,
+                  setCameraMovement,
+                }}
+                show_stops={{
+                  showStops,
+                  setShowStops,
+                }}
+                geofences_mode={{
+                  geofencesMode,
+                  setGeofencesMode,
+                  modes: modosGeocercas,
+                }}
+                show_pulse={{
+                  showPulse,
+                  setShowPulse,
+                }}
+                show_app_signal_detail={{
+                  showAppSignalDetail,
+                  setShowAppSignalDetail,
+                }}
+                // con la línea de tiempo bajo Lugares, la vieja del menú
+                // (el rango de pulsos) sobra
+                timelineComponent={
+                  lineaConBoton ? undefined : (
+                    <PulseRange
+                      positions={positions ?? []}
+                      displayPosition={displayPosition}
+                      setDisplayPosition={setDisplayPosition}
+                    />
+                  )
+                }
               />
             </div>
-          ) : null}
-          <div className="z-[700] absolute bottom-0 left-0 right-0 w-full pointer-events-none">
-            <ToolBar
-              dictionary={dict}
-              positions={positions ?? []}
-              display_position={{
-                displayPosition,
-                setDisplayPosition,
-              }}
-              selected_style={{
-                selectedStyle: mapStyle,
-                setSelectedStyle: setMapStyle,
-              }}
-              camera_movement={{
-                camera_movement,
-                setCameraMovement,
-              }}
-              show_stops={{
-                showStops,
-                setShowStops,
-              }}
-              geofences_mode={{
-                geofencesMode,
-                setGeofencesMode,
-                modes: modosGeocercas,
-              }}
-              show_pulse={{
-                showPulse,
-                setShowPulse,
-              }}
-              show_app_signal_detail={{
-                showAppSignalDetail,
-                setShowAppSignalDetail,
-              }}
-              timelineComponent={
-                <PulseRange
-                  positions={positions ?? []}
-                  displayPosition={displayPosition}
-                  setDisplayPosition={setDisplayPosition}
-                />
+            <MapVisualization
+              mapStyle={
+                mapStyle as
+                  | "satellite"
+                  | "streets"
+                  | "dark"
+                  | "light"
+                  | "outdoors"
+                  | "hybrid"
               }
-            />
-          </div>
-          <MapVisualization
-            mapStyle={
-              mapStyle as
-                | "satellite"
-                | "streets"
-                | "dark"
-                | "light"
-                | "outdoors"
-                | "hybrid"
-            }
-            layers={capasDelMapa(
-              layers,
-              verGeocercas ? lugares.capasNombres : [],
-              editandoLugares
-            )}
-            isLoading={false}
-            mapRef={mapRef}
-            // con la barra de Lugares al lado, el borde que la toca va recto
-            rounded={editandoLugares ? "left" : true}
-            onZoomChange={alCambioZoom}
-            minZoom={TRIP_MAP_MIN_ZOOM}
-            onMapLoad={() => setMapReady(true)}
-            {...lugares.propsMapa}
-          >
-            {verGeocercas && (
-              <PlacesMapLayers
-                ws={lugares.ws}
-                vistaGeneral={!editandoLugares}
-              />
-            )}
-          </MapVisualization>
-
-          {/* resumen de los pulsos elegidos: arrastrable, abre a la izquierda
-            (20 px, como los demás controles) y centrada en el alto */}
-          {hoverInfo && (
-            <MapTooltip
-              {...selectionCardPlacement(pinSelectionCardToCorner)}
-              setHoverInfo={setHoverInfo}
-              onExitAction={cerrarPulsos}
+              layers={capasDelMapa(
+                enHistorico
+                  ? [
+                      ...layers,
+                      // en vivo, el camión es el vehículo en vivo (su cara,
+                      // motor apagado, su tarjeta) en el mismo lugar del orden
+                      ...historicoMapa.capas.map((capa) =>
+                        historicoMapa.enVivo &&
+                        capa.id === "historic-truck" &&
+                        pinVivo
+                          ? pinVivo
+                          : capa
+                      ),
+                    ]
+                  : layers,
+                verGeocercas ? lugares.capasNombres : [],
+                editandoLugares
+              )}
+              isLoading={false}
+              mapRef={mapRef}
+              // con la barra de Lugares al lado, el borde que la toca va recto
+              rounded={editandoLugares ? "left" : true}
+              onZoomChange={alCambioZoom}
+              minZoom={TRIP_MAP_MIN_ZOOM}
+              onMapLoad={() => setMapReady(true)}
+              {...lugares.propsMapa}
+              onMapClick={
+                lugares.propsMapa.onMapClick ??
+                (enHistorico ? historicoMapa.alClicMapa : undefined)
+              }
             >
-              <PulseTooltip
-                object={pulseWithSignal(
-                  hoverInfo.object as PulseListType | PulseType,
-                  newest?.assetid,
-                  signal,
-                  dict,
-                  filteredLocationData?.description,
-                  engineLabel
-                )}
-                dict={dict}
-              />
-            </MapTooltip>
-          )}
-          {/* mismos 20 px de margen que la barra de herramientas de abajo (p-5) */}
-          <MapControlsFrame
-            className="z-[760]"
-            topCenter={
-              // un solo lugar arriba al centro: mientras carga o no hay datos,
-              // el aviso; con datos, la distancia y el ETA al origen
-              isLoading || showsNoData(isLoading, positions, casePoint) ? (
-                <EstadoDelViaje dict={dict} cargando={isLoading} />
-              ) : (
-                !minimized &&
-                distanceToOriginKm != null && (
-                  <DistanciaAlOrigen
+              {verGeocercas && (
+                <PlacesMapLayers
+                  ws={lugares.ws}
+                  vistaGeneral={!editandoLugares}
+                />
+              )}
+            </MapVisualization>
+
+            {/* resumen de los pulsos elegidos: arrastrable, abre a la izquierda
+            (20 px, como los demás controles) y centrada en el alto */}
+            {enHistorico && historicoMapa.tarjetas}
+            {hoverInfo &&
+              (!lineaHistorica || casoFijado || historicoMapa.enVivo) && (
+                <MapTooltip
+                  {...selectionCardPlacement(pinSelectionCardToCorner)}
+                  setHoverInfo={setHoverInfo}
+                  onExitAction={cerrarPulsos}
+                >
+                  <PulseTooltip
+                    object={pulseWithSignal(
+                      hoverInfo.object as PulseListType | PulseType,
+                      newest?.assetid,
+                      signal,
+                      dict,
+                      filteredLocationData?.description,
+                      engineLabel
+                    )}
                     dict={dict}
-                    km={distanceToOriginKm}
-                    etaHoras={etaToOriginHours}
-                  />
+                  >
+                    {casoFijado && (
+                      <SintomasDelPaso
+                        dict={dict}
+                        casos={casosDelPaso}
+                        iconoDe={iconoDe}
+                        senales={senalesDelViaje.positions}
+                        bloqueado={sintomaFijado?.id ?? null}
+                        onPrevia={setSintomaPrevia}
+                        onBloquear={setSintomaFijado}
+                      />
+                    )}
+                  </PulseTooltip>
+                </MapTooltip>
+              )}
+            {distanciaEnHeader && distanceToOriginKm != null && (
+              <DistanciaEnHeader
+                dict={dict}
+                km={distanceToOriginKm}
+                etaHoras={etaToOriginHours}
+              />
+            )}
+            {/* mismos 20 px de margen que la barra de herramientas de abajo (p-5) */}
+            <MapControlsFrame
+              className="z-[760]"
+              topCenter={
+                // un solo lugar arriba al centro: mientras carga o no hay datos,
+                // el aviso; con datos, la distancia y el ETA al origen
+                isLoading || showsNoData(isLoading, positions, casePoint) ? (
+                  <EstadoDelViaje dict={dict} cargando={isLoading} />
+                ) : (
+                  !minimized &&
+                  !distanciaEnHeader &&
+                  distanceToOriginKm != null && (
+                    <DistanciaAlOrigen
+                      dict={dict}
+                      km={distanceToOriginKm}
+                      etaHoras={etaToOriginHours}
+                    />
+                  )
                 )
-              )
-            }
-            topRight={
-              <>
-                {verLugares && (
+              }
+              topRight={
+                <>
                   <PlacesToggle
                     dict={dict}
                     abierto={lugaresAbierto}
-                    onCambiar={alternarLugares}
+                    onCambiar={verLugares ? alternarLugaresSolo : undefined}
+                    historico={
+                      lineaConBoton && licensePlate && rangoViaje
+                        ? {
+                            abierto: historicoAbierto,
+                            onCambiar: cambiarHistorico,
+                            comoLinea: true,
+                          }
+                        : undefined
+                    }
                   />
-                )}
-                {positions && positions.length > 0 && (
-                  <PulseSourceLegend
-                    dict={dict}
-                    showStops={showStops}
-                    isDarkMap={isDarkMap}
-                  />
-                )}
-              </>
-            }
-          />
-          {/* geocercas solo de lectura: nombre y categorías bajo el mouse */}
-          {!editandoLugares && lugares.ws.tooltipBadge && (
-            <PlaceBadgeTooltip
-              badge={lugares.ws.tooltipBadge.badge}
-              x={lugares.ws.tooltipBadge.x}
-              y={lugares.ws.tooltipBadge.y}
+                  {/* la leyenda de los pulsos, solo cuando se ven los pulsos */}
+                  {positions && positions.length > 0 && !lineaHistorica && (
+                    <PulseSourceLegend
+                      dict={dict}
+                      showStops={showStops}
+                      isDarkMap={isDarkMap}
+                    />
+                  )}
+                </>
+              }
             />
-          )}
-          {/* menús y barras de dibujo de Lugares: sobre el mapa */}
-          {editandoLugares && (
-            <div className="contents [&>*]:z-[750]">
-              <PlacesEditorOverlays ws={lugares.ws} dict={dict} />
-            </div>
-          )}
+            {/* geocercas solo de lectura: nombre y categorías bajo el mouse */}
+            {!editandoLugares && lugares.ws.tooltipBadge && (
+              <PlaceBadgeTooltip
+                badge={lugares.ws.tooltipBadge.badge}
+                x={lugares.ws.tooltipBadge.x}
+                y={lugares.ws.tooltipBadge.y}
+              />
+            )}
+            {/* menús y barras de dibujo de Lugares: sobre el mapa */}
+            {editandoLugares && (
+              <div className="contents [&>*]:z-[750]">
+                <PlacesEditorOverlays ws={lugares.ws} dict={dict} />
+              </div>
+            )}
+          </div>
+          {historicoMapa.barraInferior}
         </div>
         <PlacesFloatingOverlay
           dict={dict}

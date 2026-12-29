@@ -46,6 +46,9 @@ export default function TimelineComponent({
   setSelectedTreatmentIndex,
   order,
   className = "",
+  onHoverStep,
+  pinnedStep,
+  onPinStep,
 }: {
   dict: I18nRecord;
   treatmentData: TreatmentsGeneralResponseItem | null;
@@ -53,6 +56,12 @@ export default function TimelineComponent({
   setSelectedTreatmentIndex: (treatmentIndex: ConditionsAgg) => void;
   order: "asc" | "desc";
   className?: string;
+  /** the step under the mouse (null on leaving it), for the map */
+  onHoverStep?: (step: ConditionsAgg | null) => void;
+  /** the step clicked to keep it on the map (null: none) */
+  pinnedStep?: ConditionsAgg | null;
+  /** a click on a step: pins it, or unpins it when it is the pinned one */
+  onPinStep?: (step: ConditionsAgg) => void;
 }) {
   if (!treatmentData || !treatmentData?.timeline) {
     return <p className="text-center dark:text-red-500">No data</p>;
@@ -105,6 +114,9 @@ export default function TimelineComponent({
                       treatmentData={treatmentData}
                       setSelectedTreatment={setSelectedTreatment}
                       setSelectedTreatmentIndex={setSelectedTreatmentIndex}
+                      onHoverStep={onHoverStep}
+                      pinnedStep={pinnedStep}
+                      onPinStep={onPinStep}
                     />
                   );
                 }

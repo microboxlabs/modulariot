@@ -30,10 +30,14 @@ const PANEL_CLASS =
  * Every filter in a place of the same width: eight to a line on a wide
  * screen (all of the symptoms' on one), four from a small one, two on a
  * phone. A group spans as many as it has filters (its
- * `--places`), so groups of four fill a line between them.
+ * `--places`), so groups of four fill a line between them. Each place is
+ * two grid columns, so a filter can take a place and a half.
  */
 const GRID_CLASS =
-  "grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-4 min-[87.5rem]:grid-cols-8";
+  "grid grid-cols-4 gap-x-2 gap-y-1.5 sm:grid-cols-8 min-[87.5rem]:grid-cols-[repeat(16,minmax(0,1fr))]";
+
+/** Places (halves allowed) as grid columns: two to a place. */
+const columnas = (places: number) => Math.round(places * 2);
 const GROUP_CLASS =
   "col-span-full grid min-w-0 grid-cols-subgrid gap-y-0.5 sm:[grid-column:span_var(--places)]";
 
@@ -72,7 +76,7 @@ export interface PanelChip {
  */
 export interface PanelField {
   readonly key: string;
-  /** How many places of the grid it takes; one when absent. */
+  /** How many places of the grid it takes (halves too); one when absent. */
   readonly span?: number;
   /** What it filters by now, one chip each. */
   readonly chips: (filters: TableFilters) => readonly PanelChip[];
@@ -177,7 +181,10 @@ function ColumnFilter<T>({
           })
         }
         menuClassName="w-max min-w-full max-w-64"
-        active={on}
+        // on while something is chosen, its default too; with nothing
+        // chosen it is every row, so it looks off
+        active={(filters.options[key]?.length ?? 0) > 0}
+        single={column.single}
         leading={leading}
         bare={bare}
       />
@@ -461,16 +468,19 @@ export function FilterPanel<T>({
               aria-label={group.label}
               style={
                 {
-                  "--places": group.joined
-                    ? (group.span ?? 1)
-                    : group.columns.reduce(
-                        (places, column) => places + (spans?.[column.key] ?? 1),
-                        0
-                      ) +
-                      group.fields.reduce(
-                        (places, field) => places + (field.span ?? 1),
-                        0
-                      ),
+                  "--places": columnas(
+                    group.joined
+                      ? (group.span ?? 1)
+                      : group.columns.reduce(
+                          (places, column) =>
+                            places + (spans?.[column.key] ?? 1),
+                          0
+                        ) +
+                          group.fields.reduce(
+                            (places, field) => places + (field.span ?? 1),
+                            0
+                          )
+                  ),
                 } as CSSProperties
               }
               className={GROUP_CLASS}
@@ -486,7 +496,7 @@ export function FilterPanel<T>({
               {group.joined && group.columns.length === 2 ? (
                 // Two filters as halves of one capsule.
                 <div
-                  style={{ gridColumn: `span ${group.span ?? 1}` }}
+                  style={{ gridColumn: `span ${columnas(group.span ?? 1)}` }}
                   className={twMerge(
                     CAPSULE_CLASS,
                     "relative grid min-w-0 grid-cols-2 items-center",
@@ -534,7 +544,7 @@ export function FilterPanel<T>({
                       key={key}
                       data-focus-key={key}
                       className="min-w-0"
-                      style={{ gridColumn: `span ${spans?.[key] ?? 1}` }}
+                      style={{ gridColumn: `span ${columnas(spans?.[key] ?? 1)}` }}
                     >
                       <ColumnFilter
                         column={column}
@@ -555,7 +565,7 @@ export function FilterPanel<T>({
                   <div
                     key={key}
                     className="min-w-0"
-                    style={{ gridColumn: `span ${field.span ?? 1}` }}
+                    style={{ gridColumn: `span ${columnas(field.span ?? 1)}` }}
                   >
                     {field.render({ filters, onFiltersChange })}
                   </div>

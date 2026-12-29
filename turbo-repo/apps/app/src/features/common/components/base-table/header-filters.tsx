@@ -259,6 +259,7 @@ export function OptionsFilter({
   searchLabel,
   noMatchesLabel,
   bare = false,
+  single = false,
 }: Readonly<{
   /** Half of a capsule that holds two: no border or ground of its own. */
   bare?: boolean;
@@ -295,6 +296,8 @@ export function OptionsFilter({
   searchLabel?: string;
   /** In the menu when the search matches no option. */
   noMatchesLabel?: string;
+  /** One choice at a time: the capsule reads it, choosing replaces it. */
+  single?: boolean;
 }>) {
   const count = selected.length;
   const filtering = active ?? count > 0;
@@ -324,8 +327,10 @@ export function OptionsFilter({
         )}
         button={
           <>
-            <span className="truncate">{label}</span>
-            {filtering && count > 0 && (
+            <span className="truncate">
+              {single && count > 0 ? optionLabel(selected[0]) : label}
+            </span>
+            {!single && filtering && count > 0 && (
               <span className="rounded-full bg-blue-600 px-1.5 text-xs text-white">
                 {count}
               </span>
@@ -363,7 +368,15 @@ export function OptionsFilter({
                 key={option}
                 label={optionLabel(option)}
                 checked={selected.includes(option)}
-                onToggle={() => onChange(toggled(selected, option))}
+                onToggle={() =>
+                  onChange(
+                    single
+                      ? selected.includes(option)
+                        ? []
+                        : [option]
+                      : toggled(selected, option)
+                  )
+                }
               />
             ))}
             {count > 0 && (

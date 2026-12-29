@@ -110,17 +110,17 @@ describe("FilterPanel", () => {
     });
   });
 
-  it("has nothing to clear while a menu keeps its default, and goes back to it", () => {
+  it("shows a menu default but has nothing to clear, and goes back to it", () => {
     const resting = { status: ["open"] };
     const { unmount } = show(
       { ...NO_TABLE_FILTERS, options: { status: ["open"] } },
       resting
     );
     noClearAll();
-    // Not filtering, so it does not read as filtering: no count of chosen.
+    // Its default still filters, so it shows what it has chosen.
     expect(
       screen.getByRole("button", { name: "Filtrar por estado" })
-    ).not.toHaveTextContent("1");
+    ).toHaveTextContent("1");
     unmount();
     const { onFiltersChange } = show(
       { ...NO_TABLE_FILTERS, options: { status: ["closed"] } },
@@ -130,5 +130,16 @@ describe("FilterPanel", () => {
     expect(onFiltersChange).toHaveBeenCalledWith(
       expect.objectContaining({ options: resting })
     );
+  });
+
+  it("looks off with nothing chosen, even when its default has a choice", () => {
+    // Cleared below its default: every row, so not blue, though it counts.
+    show(
+      { ...NO_TABLE_FILTERS, options: { status: [] } },
+      { status: ["open"] }
+    );
+    const boton = screen.getByRole("button", { name: "Filtrar por estado" });
+    expect(boton.className).not.toContain("border-blue-500");
+    expect(clearAll()).toBeInTheDocument();
   });
 });

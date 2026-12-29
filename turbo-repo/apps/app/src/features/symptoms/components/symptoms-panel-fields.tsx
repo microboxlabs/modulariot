@@ -371,6 +371,8 @@ export function symptomPanelFields(
   return [
     {
       key: ROUTE_KEY,
+      // origin and destination share a place and a half with the driver's
+      span: 1.5,
       chips: ({ search }) =>
         (["origin", "destination"] as const).flatMap<PanelChip>((key) => {
           const text = (search[key] ?? "").trim();
@@ -399,7 +401,7 @@ export function symptomPanelFields(
     },
     {
       key: DRIVER_KEY,
-      span: 2,
+      span: 1.5,
       chips: (filters) => {
         const driver = people.text(filters).trim();
         const carrier = (filters.search.carrier ?? "").trim();

@@ -114,6 +114,9 @@ export default function PrototypeGeneralMap({
     treatmentData,
     loading,
     error: errorTreatments,
+    notFound,
+    retrying,
+    retry,
   } = useTreatmentsGeneral(id);
 
   // Persisted in the URL (`?open=1&menu=…`) so a refresh or a shared link
@@ -245,13 +248,15 @@ export default function PrototypeGeneralMap({
     [id, treatmentData]
   );
 
+  // Only a case that does not exist leaves the page. Any other failure (a slow
+  // or unreachable backend) keeps the map, and the side panel offers a retry.
   useEffect(() => {
-    if (errorTreatments) {
+    if (notFound) {
       router.push("/not-found");
     }
-  }, [errorTreatments, router]);
+  }, [notFound, router]);
 
-  if (errorTreatments) return null;
+  if (notFound) return null;
   const symptomsDict = dict.symptoms as I18nRecord;
   const tripInfo = treatmentData?.trip_info;
   return (
@@ -400,7 +405,9 @@ export default function PrototypeGeneralMap({
             dict={dict}
             treatmentData={treatmentData}
             loading={loading}
-            error={errorTreatments}
+            error={treatmentData ? null : errorTreatments}
+            onRetry={retry}
+            retrying={retrying}
             setSelectedTreatment={setSelectedTreatment}
             setSelectedTreatmentIndex={setSelectedTreatmentIndex}
             isFormOpen={isFormOpen}

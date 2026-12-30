@@ -443,7 +443,6 @@ export default function PrototypeGeneralMap({
               lineaAnchoCompleto={false}
               casePoint={casePoint}
               caseSpans={caseSpans}
-              lostSince={treatmentData?.level_reason?.lost_since ?? null}
               caseWindow={caseWindow}
               hoveredStep={hoveredStep}
               pinnedStep={pinnedStep}

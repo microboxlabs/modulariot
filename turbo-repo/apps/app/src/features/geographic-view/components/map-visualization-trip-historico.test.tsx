@@ -7,7 +7,6 @@ import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import type { MapPosition } from "../types/map";
 import MapVisualizationTrip, {
   casoDePaso,
-  posicionesEnVentana,
   pulsesInStep,
   senalesDeViaje,
   velocidadAlEmpezar,
@@ -323,23 +322,5 @@ describe("pulsesInStep", () => {
     expect(
       velocidadAlEmpezar(senales, Date.parse("2026-12-01T11:00:00Z"))
     ).toBeNull();
-  });
-});
-
-describe("posicionesEnVentana", () => {
-  it("keeps only the pulses inside the timeline's window", () => {
-    const ps = [
-      { timestamp: "2026-12-27T10:00:00Z" },
-      { timestamp: "2026-12-27T10:10:00Z" },
-      { timestamp: "2026-12-27T10:20:00Z" },
-    ] as MapPosition[];
-    expect(
-      posicionesEnVentana(
-        ps,
-        Date.parse("2026-12-27T10:05:00Z"),
-        Date.parse("2026-12-27T10:20:00Z")
-      ).map((p) => p.timestamp)
-    ).toEqual(["2026-12-27T10:10:00Z", "2026-12-27T10:20:00Z"]);
-    expect(posicionesEnVentana(ps, null, null)).toHaveLength(3);
   });
 });

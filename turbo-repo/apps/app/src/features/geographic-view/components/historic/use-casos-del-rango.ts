@@ -64,20 +64,28 @@ export function casosComoTramos(
 }
 
 export function useCasosDelRango(placa: string, desde: string, hasta: string) {
-  const { data, isLoading } = useSWR<SymptomTableResponse>(
-    casosUrl(placa, desde, hasta),
-    async (url: string) => {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(String(r.status));
-      return r.json();
-    },
-    { revalidateOnFocus: false }
-  );
+  const { data, error, isLoading, isValidating, mutate } =
+    useSWR<SymptomTableResponse>(
+      casosUrl(placa, desde, hasta),
+      async (url: string) => {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      },
+      { revalidateOnFocus: false }
+    );
   // la misma lista mientras no cambien los datos: si no, cada render del
   // mapa (zoom, hover) rehacía los síntomas, su agrupado y su capa
   const casos = useMemo(
     () => casosComoTramos(data, Date.parse(hasta)),
     [data, hasta]
   );
-  return { casos, cargando: isLoading };
+  return {
+    casos,
+    cargando: isLoading,
+    error: !!error,
+    /** pidiéndolos otra vez, solo o con `reintentar` */
+    reintentando: !!error && isValidating,
+    reintentar: () => void mutate(),
+  };
 }

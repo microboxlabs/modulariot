@@ -41,6 +41,7 @@ import {
   useGeographicProfile,
 } from "../profiles/geographic-profile-context";
 import HistoricStatus from "./historic/historic-status";
+import HistoricLoadPill from "./historic/historic-load-pill";
 import { PARAM_PLACA, useEscribirEnUrl } from "../profiles/historic-url-sync";
 import HistoricBreadcrumb from "./historic/historic-breadcrumb";
 import { useHistoricoMapa } from "./historic/use-historico-mapa";
@@ -399,6 +400,16 @@ export default function MapVisualization({
                     className="p-0"
                   />
                 </SlidePanel>
+              }
+              topCenter={
+                siguiendo && (
+                  <HistoricLoadPill
+                    dict={dict}
+                    placa={historico.placa}
+                    senales={recorrido.positions.length}
+                    carga={historicoMapa.carga}
+                  />
+                )
               }
               topRight={
                 <>

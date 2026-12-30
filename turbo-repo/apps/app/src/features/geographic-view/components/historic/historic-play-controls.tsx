@@ -33,6 +33,7 @@ export default function HistoricPlayControls({
   verPulsos = false,
   onVerPulsos,
   vivo,
+  bloqueado = false,
 }: Readonly<{
   dict: I18nRecord;
   reproduccion: ReturnType<typeof useReproduccion>;
@@ -52,10 +53,16 @@ export default function HistoricPlayControls({
   onVerPulsos?: (pulsos: boolean) => void;
   /** sobre datos en vivo: si se está en vivo o en el pasado, y volver */
   vivo?: { enVivo: boolean; onIrAVivo: () => void };
+  /** a la vista pero sin uso: el recorrido aún se está cargando */
+  bloqueado?: boolean;
 }>) {
   const { reproduciendo, alternar, velocidad, setVelocidad } = reproduccion;
   return (
-    <div data-historic-controls className={PILDORA}>
+    <fieldset
+      data-historic-controls
+      disabled={bloqueado}
+      className={twMerge(PILDORA, bloqueado && "*:opacity-50")}
+    >
       {vivo && (
         <>
           {/* en vivo: el punto rojo late; en el pasado, un clic vuelve */}
@@ -206,7 +213,7 @@ export default function HistoricPlayControls({
           </Tooltip>
         </>
       )}
-    </div>
+    </fieldset>
   );
 }
 

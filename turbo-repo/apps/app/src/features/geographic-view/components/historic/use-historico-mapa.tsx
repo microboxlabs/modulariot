@@ -25,7 +25,10 @@ import { handleDownloadCsv } from "@/features/signal-history/utils/download-csv"
 import { flyTo } from "@/features/map-visualization/map-view-utils";
 import { PinLayer as PinCamion } from "../layers/pin_layer";
 import { SymptomLayer } from "../layers/symptom_layer";
-import HistoricTimeline from "./historic-timeline";
+import HistoricTimeline, {
+  HistoricTimelineSkeleton,
+} from "./historic-timeline";
+import type { CargaHistorico } from "./historic-load-pill";
 import { COLOR_NIVEL } from "./historic-chart";
 import type { Viaje } from "./viajes-del-rango";
 import HistoricPlayControls from "./historic-play-controls";
@@ -74,7 +77,12 @@ export type HistoricoMapa = {
   /** con `conVivo`: el cabezal está en el último pulso (lo en vivo) */
   enVivo: boolean;
   /** los pulsos pedidos (cargando, error, cuántos) */
-  recorrido: ReturnType<typeof useHistoricPulse>;
+  recorrido: Pick<
+    ReturnType<typeof useHistoricPulse>,
+    "positions" | "isLoading" | "error"
+  >;
+  /** cómo va lo que se pidió (pulsos y síntomas) y cómo volver a pedirlo */
+  carga: CargaHistorico;
   /** lo que se recorre en la línea de tiempo (ms): la ventana del navegador */
   ventana: { desde: number; hasta: number };
   /** las capas del recorrido, el camión y los síntomas, en orden de dibujo */
@@ -174,6 +182,9 @@ export function useHistoricoMapa({
     siguiendo && !senales ? hasta : ""
   );
   const recorrido = senales ?? pedido;
+  // pidiendo el recorrido: lo que trabaja sobre él entero (reproducir, la
+  // línea de tiempo, el CSV) espera. Con señales de la página no se bloquea
+  const cargando = siguiendo && !senales && pedido.isLoading;
   // capas que se apagan y ordenan para ver cuál pesa
   const capasHist = useCapasHistorico();
   const [verPanelCapas, setVerPanelCapas] = usePanelCapas();
@@ -290,7 +301,7 @@ export function useHistoricoMapa({
     [pulsos, tiempos, umbralSinSenal]
   );
   // los síntomas del vehículo en el rango, para el gráfico
-  const { casos } = useCasosDelRango(
+  const { casos, ...cargaSintomas } = useCasosDelRango(
     siguiendo ? historico.placa.trim() : "",
     historico.desde,
     historico.hasta
@@ -323,8 +334,25 @@ export function useHistoricoMapa({
     );
   }, [pulsos, tiempos, ventana, umbralSinSenal]);
 
+  // si la persona mueve el mapa mientras carga, al terminar no se encuadra
+  const mapaMovido = useRef(false);
+  useEffect(() => {
+    if (!cargando) return;
+    mapaMovido.current = false;
+    const map = mapRef.current?.getMap();
+    if (!map) return;
+    const alMover = (e: { originalEvent?: unknown }) => {
+      // solo los movimientos de la persona, no los del código
+      if (e.originalEvent) mapaMovido.current = true;
+    };
+    map.on("movestart", alMover);
+    return () => {
+      map.off("movestart", alMover);
+    };
+  }, [cargando, placa, desde, hasta, mapRef]);
   // al terminar de cargar, encuadrar el recorrido
   useEffect(() => {
+    if (mapaMovido.current) return;
     if (!siguiendo || recorrido.isLoading || !mapRef.current) return;
     if (ruta.length === 1) {
       flyTo(mapRef.current, ruta[0], 15);
@@ -407,6 +435,16 @@ export function useHistoricoMapa({
   useEffect(() => {
     if (!siguiendo) cerrarFijado();
   }, [siguiendo, cerrarFijado]);
+  // otra búsqueda: nada de la anterior (reproducción, foco, tarjetas) queda;
+  // la línea de tiempo, que lo actualizaba, no está mientras carga
+  useEffect(() => {
+    if (!cargando) return;
+    pausar();
+    setViajeActivo(null);
+    setCursorGrafico(null);
+    setTarjetaCamion(null);
+    cerrarFijado();
+  }, [cargando, placa, desde, hasta, pausar, cerrarFijado]);
   // el caso enfocado en el mapa: la fila bajo el mouse, el marcador bajo el
   // mouse (un vistazo) o el elegido con un clic, en ese orden
   // lo enfocado desde afuera: lo de bajo el mouse o, si no, el lapso fijado
@@ -639,6 +677,7 @@ export function useHistoricoMapa({
     <HistoricPlayControls
       vivo={hayVivo ? { enVivo, onIrAVivo: irAVivo } : undefined}
       dict={dict}
+      bloqueado={cargando}
       reproduccion={reproduccion}
       seguir={seguirCamion}
       suspendido={seguirSuspendido}
@@ -648,7 +687,8 @@ export function useHistoricoMapa({
       verPulsos={verPulsos}
       onVerPulsos={onVerPulsos}
       onDescargarCsv={
-        pulsos.length > 0
+        // cargando, el botón se ve (bloqueado, como los demás)
+        cargando || pulsos.length > 0
           ? () => {
               // las señales de lo que se ve (la ventana del navegador)
               const enVentana = pulsos.filter(
@@ -771,8 +811,10 @@ export function useHistoricoMapa({
   const alMoverCabezal = useCallback(() => setSeguirSuspendido(false), []);
   const rangoDesde = Date.parse(historico.desde);
   const rangoHasta = Date.parse(historico.hasta);
-  const lineaDeTiempo =
-    siguiendo && pulsos.length > 0 ? (
+  let lineaDeTiempo: ReactNode = null;
+  if (cargando) lineaDeTiempo = <HistoricTimelineSkeleton />;
+  else if (siguiendo && pulsos.length > 0)
+    lineaDeTiempo = (
       <HistoricTimeline
         dict={dict}
         pulsos={pulsos}
@@ -796,7 +838,7 @@ export function useHistoricoMapa({
         soloViaje={soloViaje}
         conViajes={conViajes}
       />
-    ) : null;
+    );
 
   const tarjetas = (
     <>
@@ -938,6 +980,12 @@ export function useHistoricoMapa({
   return {
     enVivo,
     recorrido,
+    carga: {
+      cargando,
+      error: !!recorrido.error,
+      reintentar: pedido.retry,
+      sintomas: cargaSintomas,
+    },
     ventana: { desde: repDesde, hasta: repHasta },
     capas,
     tarjetas,

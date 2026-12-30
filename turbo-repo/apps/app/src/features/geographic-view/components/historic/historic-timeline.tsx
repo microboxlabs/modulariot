@@ -160,5 +160,38 @@ function HistoricTimeline({
   );
 }
 
+/**
+ * La barra mientras se carga el recorrido: con las mismas cajas y alto que la
+ * real, para que el mapa no cambie de tamaño cuando llega.
+ */
+export function HistoricTimelineSkeleton() {
+  return (
+    <div
+      data-historic-timeline-skeleton
+      aria-hidden
+      className={`pointer-events-none flex w-full flex-col gap-2 px-3 py-2 ${CAJA}`}
+    >
+      <div className="flex items-start gap-3 text-xs">
+        <div className="flex min-w-0 flex-1 animate-pulse items-center gap-4 overflow-hidden rounded-lg border border-gray-200 px-3 py-1 dark:border-gray-700">
+          {["fecha", "velocidad", "distancia", "estado", "sintomas"].map(
+            (campo) => (
+              <div key={campo} className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[10px]">&nbsp;</span>
+                <span className="flex h-5 items-center">
+                  <span className="h-3 w-24 max-w-full rounded bg-gray-200 dark:bg-gray-700" />
+                </span>
+              </div>
+            )
+          )}
+        </div>
+      </div>
+      <div
+        style={{ height: ALTO_GRAFICO }}
+        className="w-full animate-pulse rounded-lg bg-gray-100 dark:bg-gray-700/50"
+      />
+    </div>
+  );
+}
+
 /** Solo se redibuja si cambian sus datos o el cabezal (no al hacer zoom). */
 export default memo(HistoricTimeline);

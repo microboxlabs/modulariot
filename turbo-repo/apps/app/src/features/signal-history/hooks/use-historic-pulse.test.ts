@@ -111,4 +111,32 @@ describe("useHistoricPulse", () => {
     expect(FakeEventSource.opened).toHaveLength(0);
     expect(result.current.isLoading).toBe(false);
   });
+
+  it("is loading from the first render of a new request", () => {
+    const seen: boolean[] = [];
+    const { rerender } = renderHook(
+      ({ asset }) => {
+        const pulse = useHistoricPulse(asset, FROM, TO);
+        seen.push(pulse.isLoading);
+        return pulse;
+      },
+      { initialProps: { asset: "" } }
+    );
+    expect(seen).not.toContain(true);
+    seen.length = 0;
+    rerender({ asset: "AB12" });
+    expect(seen).not.toContain(false);
+  });
+
+  it("asks again on retry and drops the error", () => {
+    const { result } = renderHook(() => useHistoricPulse("AB12", FROM, TO));
+    act(() => FakeEventSource.opened[0].onerror?.());
+    expect(result.current.error).not.toBeNull();
+
+    act(() => result.current.retry());
+
+    expect(FakeEventSource.opened).toHaveLength(2);
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
 });

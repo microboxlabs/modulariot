@@ -1,10 +1,10 @@
 "use client";
 
 // Histórico guía la búsqueda desde la barra de filtros: abre la patente y
-// luego el rango, con el paso al pie de cada panel. Con los dos puestos, cómo
-// va la búsqueda se muestra junto al breadcrumb del header.
+// luego el rango, con el paso al pie de cada panel. Con los dos puestos, el
+// resultado se muestra junto al breadcrumb del header (cómo va la búsqueda y
+// sus errores, sobre el mapa: historic-load-pill).
 import { useEffect } from "react";
-import { Spinner } from "flowbite-react";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 import { tr } from "@/features/i18n/tr.service";
 import { pedirAbrirFiltro } from "@/features/layout/components/secured-navbar/searchbar/abrir-filtro";
@@ -65,25 +65,16 @@ export default function HistoricStatus({
   // salir de Histórico cierra lo que se abrió
   useEffect(() => () => pedirAbrirFiltro(null), []);
 
-  if (paso) return null;
-
-  let texto: React.ReactNode;
-  if (cargando) texto = <Spinner size="xs" />;
-  else if (error)
-    texto = (
-      <span className="text-red-500">
-        {tr("signal_historic.signals_load_failed", dict)}
-      </span>
-    );
-  else if (senales === 0)
-    texto = tr("signal_historic.no_signals_in_range", dict);
-  else
-    texto = `${senales} ${tr("geographic_view.historic.signals", dict)} · ${km(metros)}`;
+  if (paso || cargando || error || senales === 0) return null;
 
   return (
     <HeaderBreadcrumbAddon>
-      <span data-historic-status aria-live="polite" className={headerCountClass}>
-        {texto}
+      <span
+        data-historic-status
+        aria-live="polite"
+        className={headerCountClass}
+      >
+        {senales} {tr("geographic_view.historic.signals", dict)} · {km(metros)}
       </span>
     </HeaderBreadcrumbAddon>
   );

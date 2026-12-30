@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { HistoricSignal } from "../types/historic-signal.type";
 
 const FLUSH_MS = 250;
@@ -20,18 +20,20 @@ export function useHistoricPulse(
 ) {
   const [positions, setPositions] = useState<HistoricSignal[]>([]);
   const [error, setError] = useState<Error | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  // The request that ended. Loading is derived from it, so a new request is
+  // loading from its first render, never "empty" for a frame.
+  const [ended, setEnded] = useState<string | null>(null);
+  const url = historicPulsesUrl(assetId, p_from, p_to);
+  const request = url && `${attempt} ${url}`;
+  const isLoading = request !== null && ended !== request;
 
   useEffect(() => {
-    const url = historicPulsesUrl(assetId, p_from, p_to);
     setPositions([]);
     setError(null);
-    if (!url) {
-      setIsLoading(false);
-      return;
-    }
+    setEnded(null);
+    if (!url) return;
 
-    setIsLoading(true);
     const positionBuffer: HistoricSignal[] = [];
     let opened = false;
     let failed = false;
@@ -70,14 +72,16 @@ export function useHistoricPulse(
       if (!opened || failed) {
         setError(new Error("The signals could not be loaded"));
       }
-      setIsLoading(false);
+      setEnded(request);
     };
 
     return () => {
       if (flush) clearTimeout(flush);
       eventSource.close();
     };
-  }, [assetId, p_from, p_to]);
+  }, [url, request]);
 
-  return { positions, error, isLoading };
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  return { positions, error, isLoading, retry };
 }

@@ -59,4 +59,20 @@ describe("HistoricPlayControls", () => {
     const { container } = show();
     expect(container.querySelector("[data-historic-view]")).toBeNull();
   });
+
+  it("stays visible but disabled while the route loads", () => {
+    const { getAllByRole } = render(
+      <HistoricPlayControls
+        dict={{} as I18nRecord}
+        bloqueado
+        reproduccion={reproduccion}
+        seguir={false}
+        onSeguir={vi.fn()}
+        soloViaje={false}
+        onDescargarCsv={vi.fn()}
+      />
+    );
+    for (const boton of getAllByRole("button"))
+      expect(boton.matches(":disabled")).toBe(true);
+  });
 });

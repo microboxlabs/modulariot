@@ -8,6 +8,11 @@ const nav = vi.hoisted(() => ({
   calls: [] as string[],
   save: { ok: true },
 }));
+const treatment = vi.hoisted(() => ({
+  error: null as Error | null,
+  notFound: false,
+  retry: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => {
   const router = {
@@ -25,7 +30,8 @@ vi.mock("../../../hooks/use-treatments-general", () => ({
   useTreatmentsGeneral: () => ({
     treatmentData: null,
     loading: false,
-    error: null,
+    retrying: false,
+    ...treatment,
   }),
 }));
 vi.mock("@/features/geographic-view/hooks/use-trip-positions", () => ({
@@ -43,7 +49,7 @@ vi.mock("./call-center/call-session", () => ({
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("../../tag-manager", () => ({ default: () => null }));
 vi.mock("@/features/geographic-view/components/map-visualization-trip", () => ({
-  default: () => null,
+  default: () => <p>Map</p>,
 }));
 vi.mock("./prototype-side-info", async () => {
   const { useParams, useRouter } = await import("next/navigation");
@@ -51,12 +57,17 @@ vi.mock("./prototype-side-info", async () => {
     default: function SideInfo({
       isFormOpen,
       setIsFormOpen,
+      error,
+      onRetry,
     }: Readonly<{
+      error: Error | null;
+      onRetry: () => void;
       isFormOpen: boolean;
       setIsFormOpen: (open: boolean) => void;
     }>) {
       const router = useRouter();
       const { lang } = useParams<{ lang: string }>();
+      if (error) return <button onClick={onRetry}>Retry</button>;
       if (!isFormOpen) return <p>Timeline</p>;
       // Same contract as the treatment forms' save.
       const apply = () => {
@@ -86,6 +97,29 @@ function renderCase() {
 beforeEach(() => {
   nav.calls.length = 0;
   nav.save.ok = true;
+  treatment.error = null;
+  treatment.notFound = false;
+  treatment.retry.mockClear();
+});
+
+describe("a case that does not load", () => {
+  it("keeps the map and offers a retry when the request fails", () => {
+    treatment.error = new Error("502");
+    render(<PrototypeGeneralMap dict={es as I18nRecord} id="-7" />);
+
+    expect(nav.calls).not.toContain("push /not-found");
+    expect(screen.getByText("Map")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(treatment.retry).toHaveBeenCalledOnce();
+  });
+
+  it("goes to the not-found page when the case does not exist", () => {
+    treatment.error = new Error("404");
+    treatment.notFound = true;
+    render(<PrototypeGeneralMap dict={es as I18nRecord} id="-7" />);
+
+    expect(nav.calls).toContain("push /not-found");
+  });
 });
 
 describe("treatment panel navigation", () => {

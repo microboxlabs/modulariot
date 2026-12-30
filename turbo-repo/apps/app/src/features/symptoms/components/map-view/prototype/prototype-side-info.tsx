@@ -125,6 +125,8 @@ export default function PrototypeSideInfo({
   treatmentData,
   loading,
   error,
+  onRetry,
+  retrying,
   setSelectedTreatment,
   setSelectedTreatmentIndex,
   isFormOpen,
@@ -140,6 +142,9 @@ export default function PrototypeSideInfo({
   treatmentData: TreatmentsGeneralResponseItem | null;
   loading: boolean;
   error: Error | null;
+  /** asks for the case again after `error` */
+  onRetry?: () => void;
+  retrying?: boolean;
   setSelectedTreatment: (treatment: TreatmentsGeneralResponseItem) => void;
   setSelectedTreatmentIndex: (treatmentIndex: ConditionsAgg) => void;
   /** the timeline step under the mouse, shown on the map */
@@ -182,10 +187,18 @@ export default function PrototypeSideInfo({
 
   if (error) {
     return (
-      <div className="flex flex-col gap-5 p-5 h-full">
-        <div className="text-red-500 text-center p-4">
-          {error?.message || "No treatment data available"}
-        </div>
+      <div
+        role="alert"
+        className="flex h-full flex-col items-center justify-center gap-4 p-5 text-center"
+      >
+        <p className="text-gray-900 dark:text-white">
+          {tr("symptoms.case_load_error", dict)}
+        </p>
+        {onRetry && (
+          <Button color="blue" size="sm" disabled={retrying} onClick={onRetry}>
+            {tr("symptoms.case_load_retry", dict)}
+          </Button>
+        )}
       </div>
     );
   }

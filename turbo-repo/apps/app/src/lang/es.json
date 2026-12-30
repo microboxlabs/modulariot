@@ -8583,6 +8583,8 @@
     "read_only_treated": "Caso tratado. Solo lectura.",
     "read_only_ignored": "Caso ignorado. Reanuda el caso para tratarlo.",
     "read_only_closed": "Caso cerrado. Solo lectura.",
+    "case_load_error": "No se pudo cargar el caso. Inténtalo de nuevo.",
+    "case_load_retry": "Reintentar",
     "list": {
       "description": "Los casos abiertos de la flota, en vivo. Filtra desde las columnas y abre uno para tratarlo.",
       "operators": {

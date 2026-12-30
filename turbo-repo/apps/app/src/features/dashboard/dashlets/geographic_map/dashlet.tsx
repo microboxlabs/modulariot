@@ -326,13 +326,13 @@ function MapContent({
         type: "Feature" as const,
         asset_id: p.assetid,
         speed_limit: p.speed_limit_condition,
-        gps_provider: p.telcom_gps_provider,
+        gps_provider: p.gps_provider ?? p.telcom_gps_provider,
         cluster: false,
         properties: {
           ...p,
           asset_id: p.assetid,
           speed_limit: p.speed_limit_condition,
-          gps_provider: p.telcom_gps_provider,
+          gps_provider: p.gps_provider ?? p.telcom_gps_provider,
           cluster: false,
         },
         geometry: {

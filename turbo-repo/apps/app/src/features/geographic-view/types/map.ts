@@ -21,6 +21,8 @@ export interface MapPosition {
   assetid: string;
   /** The GPS database's live-position key; normalized to both aliases by useMapPositions. */
   asset_id?: string;
+  /** The official name of the integration that sends the truck's signal. */
+  gps_provider?: string | null;
   carrier_name: string;
   driver_name: string;
   engine_status: string;

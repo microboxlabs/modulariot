@@ -11,7 +11,6 @@ import "mapbox-gl/dist/mapbox-gl.css"; // for the base style of mapbox maps
 import {
   FlyToInterpolator,
   type Layer,
-  LineLayer,
   LinearInterpolator,
   PathLayer,
   ScatterplotLayer,
@@ -112,7 +111,7 @@ import {
   type CaseWindow,
   pulsesInWindow,
 } from "@/features/symptoms/model/case-window";
-import { dashSegments, frameDelay, silenceGap } from "../utils/frame-delays";
+import { frameDelay } from "../utils/frame-delays";
 
 // This is defined so i can then try to add a "visualization selector" if the user wants the satelital view or not
 const mapboxStyles = {
@@ -279,19 +278,6 @@ export function velocidadAlEmpezar(
   return s ? Math.round(s.speed) : null;
 }
 
-/** Las posiciones dentro de [desde, hasta] (sin ventana, todas). */
-export function posicionesEnVentana(
-  positions: MapPosition[],
-  desde: number | null,
-  hasta: number | null
-): MapPosition[] {
-  if (desde === null || hasta === null) return positions;
-  return positions.filter((p) => {
-    const t = Date.parse(p.timestamp);
-    return t >= desde && t <= hasta;
-  });
-}
-
 /** Los pulsos (GeoJSON, uno por posición) dentro de la ventana. */
 function enVentana<G extends { features: unknown[] }>(
   geoJson: G,
@@ -403,33 +389,6 @@ function capasTramoDelPaso(
   ];
 }
 
-/**
- * The silence connection, independent of the other map layers. Late frames
- * are drawn by the pulse layer itself, gray instead of blue.
- */
-function frameDelayLayers(
-  positions: MapPosition[],
-  lostSince: string | null
-): Layer[] {
-  const layers: Layer[] = [];
-  const gap = silenceGap(positions, lostSince);
-  if (gap) {
-    layers.push(
-      new LineLayer({
-        id: "silence-gap",
-        data: dashSegments(gap.from, gap.to),
-        getSourcePosition: (d) => d.from,
-        getTargetPosition: (d) => d.to,
-        getColor: [255, 255, 255, 230],
-        getWidth: 3,
-        widthUnits: "pixels",
-        parameters: { depthCompare: "always" },
-      })
-    );
-  }
-  return layers;
-}
-
 // The map is tilted, so below this zoom the scroll wheel can pull the camera
 // to the map's edge or to latitude 0, far from the trip.
 const TRIP_MAP_MIN_ZOOM = 2;
@@ -468,8 +427,6 @@ type MapVisualizationProps = {
   casePoint?: CasePoint | null;
   /** The page's symptom intervals: its frames take the symptom's level color. */
   caseSpans?: CaseSpan[];
-  /** A lost signal's last frame before the silence: the silence is drawn dashed. */
-  lostSince?: string | null;
   /**
    * An engine case's own time inside a longer track: its pulses are selected
    * (white border) and the map opens framed on them.
@@ -767,7 +724,6 @@ export default function MapVisualizationTrip({
   onLugaresChange,
   casePoint = null,
   caseSpans = NO_SPANS,
-  lostSince = null,
   caseWindow = null,
   hoveredStep = null,
   pinnedStep = null,
@@ -1438,15 +1394,6 @@ export default function MapVisualizationTrip({
         : null;
     if (pinVivo && !enHistorico) baseLayers.push(pinVivo);
 
-    if (showPulse && positions?.length && !lineaHistorica) {
-      baseLayers.push(
-        ...frameDelayLayers(
-          posicionesEnVentana(positions, ventanaDesde, ventanaHasta),
-          lostSince
-        )
-      );
-    }
-
     if (caseLng != null && caseLat != null) {
       baseLayers.push(
         new ScatterplotLayer<CasePoint>({
@@ -1469,7 +1416,6 @@ export default function MapVisualizationTrip({
   }, [
     caseLng,
     caseLat,
-    lostSince,
     geoJson,
     ventanaDesde,
     ventanaHasta,

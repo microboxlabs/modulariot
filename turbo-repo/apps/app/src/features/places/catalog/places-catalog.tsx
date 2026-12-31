@@ -339,6 +339,12 @@ export function PlacesCatalogLists({
     sel
   );
 
+  // el ojo solo cambia lo que se ve: no pide el permiso de edición
+  const vista = {
+    ocultos: ws.ocultosEnMapa,
+    onAlternar: ws.alternarEnMapa,
+  };
+
   return (
     <div className={twMerge("flex min-h-0 flex-1 flex-col gap-2", className)}>
       <CatalogSearchBar
@@ -403,6 +409,7 @@ export function PlacesCatalogLists({
                   seleccionadoId={ws.editandoLugarId}
                   onIr={ws.irALugar}
                   onHover={ws.setHoveredPlaceId}
+                  vista={vista}
                   {...accionesLugar}
                   versionDe={(id) => ws.versionDe("lugar", id)}
                 />
@@ -413,6 +420,7 @@ export function PlacesCatalogLists({
                   busqueda={ws.busca}
                   seleccionadoId={ws.editandoTrayId}
                   onIr={ws.irATrayecto}
+                  vista={vista}
                   {...accionesTrayecto}
                   versionDe={(id) => ws.versionDe("trayecto", id)}
                 />

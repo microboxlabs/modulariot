@@ -8,7 +8,9 @@ import {
   ListCardRow,
   ListSection,
   marcaDe,
+  vistaDe,
   type MarcasLista,
+  type VistaMapa,
 } from "./list-card";
 import type { Trayecto } from "../places.types";
 import { longitudM, textoDistancia } from "../routes/recorrido";
@@ -31,10 +33,13 @@ export function TrayectoList({
   onEditar,
   onEliminar,
   marcas,
+  vista,
   versionDe,
 }: Readonly<{
   /** Casillas para elegir varios (borrar en lote). */
   marcas?: MarcasLista;
+  /** Ojo de cada fila: verla o no en el mapa. */
+  vista?: VistaMapa;
   /** Versión vigente de cada trayecto. */
   versionDe?: (trayectoId: string) => string | null;
   trayectos: Trayecto[];
@@ -75,6 +80,7 @@ export function TrayectoList({
           onEditar={onEditar && (() => onEditar(t))}
           onEliminar={onEliminar && (() => onEliminar(t))}
           marca={marcaDe(marcas, t.trayecto_id)}
+          vista={vistaDe(vista, t.trayecto_id)}
           extras={
             <VersionBadge
               version={versionDe?.(t.trayecto_id)}

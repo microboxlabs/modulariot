@@ -10873,6 +10873,8 @@
       "hide_inners_of": "Ocultar interiores de {nombre}",
       "show_inners_of": "Mostrar interiores de {nombre}",
       "see_on_map": "Ver en el mapa",
+      "hide_on_map": "Ocultar {nombre} en el mapa",
+      "show_on_map": "Mostrar {nombre} en el mapa",
       "places_one": "{n} lugar",
       "places_many": "{n} lugares",
       "routes_one": "{n} trayecto",

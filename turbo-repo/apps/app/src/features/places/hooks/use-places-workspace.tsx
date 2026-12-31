@@ -610,6 +610,18 @@ export function usePlacesWorkspace(
   const [form, setForm] = useState<FormLugar>({ ...FORM_VACIO });
   const [pasoLugar, setPasoLugar] = useState<PasoLugar>("geocerca");
   const [hoveredPlaceId, setHoveredPlaceId] = useState<string | null>(null);
+  // apagados con el ojo de la lista: cada uno por separado (ocultar una
+  // geocerca no oculta sus interiores). Solo es la vista: no se guarda
+  const [ocultosEnMapa, setOcultosEnMapa] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const alternarEnMapa = useCallback((id: string) => {
+    setOcultosEnMapa((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
   // trayecto
   const [tray, setTray] = useState({ ...TRAY_VACIO });
   const [puntoMapaId, setPuntoMapaId] = useState<string | null>(null);
@@ -892,7 +904,7 @@ export function usePlacesWorkspace(
       todosLugares.filter((l) =>
         importando
           ? idsConflictoImp.has(l.place_id)
-          : !idsOcultosMapa.has(l.place_id)
+          : !idsOcultosMapa.has(l.place_id) && !ocultosEnMapa.has(l.place_id)
       ),
       true,
       tx
@@ -915,6 +927,7 @@ export function usePlacesWorkspace(
     tx,
     todosLugares,
     idsOcultosMapa,
+    ocultosEnMapa,
     importando,
     idsConflictoImp,
     coloresImport,
@@ -926,7 +939,8 @@ export function usePlacesWorkspace(
           .filter((t) =>
             importando
               ? idsConflictoImp.has(t.trayecto_id)
-              : t.trayecto_id !== editandoTrayId
+              : t.trayecto_id !== editandoTrayId &&
+                !ocultosEnMapa.has(t.trayecto_id)
           )
           .map((t) => ({
             pts: t.points,
@@ -935,7 +949,14 @@ export function usePlacesWorkspace(
             color: importando ? coloresImport.get(t.trayecto_id) : undefined,
           }))
       ),
-    [todosTrayectos, editandoTrayId, importando, idsConflictoImp, coloresImport]
+    [
+      todosTrayectos,
+      editandoTrayId,
+      ocultosEnMapa,
+      importando,
+      idsConflictoImp,
+      coloresImport,
+    ]
   );
 
   // importando: badges de lo importado (arriba de la forma) y de lo guardado
@@ -2524,6 +2545,8 @@ export function usePlacesWorkspace(
     editandoTrayId,
     fcPropios,
     fcTray,
+    ocultosEnMapa,
+    alternarEnMapa,
     prevLugarFC,
     prevTrayRawFC,
     prevTrayAdjFC,

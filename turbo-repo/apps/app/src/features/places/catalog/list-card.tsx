@@ -11,6 +11,8 @@ import {
 } from "flowbite-react";
 import {
   HiDotsVertical,
+  HiOutlineEye,
+  HiOutlineEyeOff,
   HiOutlinePencil,
   HiOutlineTrash,
 } from "react-icons/hi";
@@ -26,6 +28,25 @@ export type MarcasLista = {
   /** Hay algo elegido: todas las filas muestran su casilla. */
   siempre: boolean;
 };
+
+/** Qué filas están apagadas en el mapa y cómo cambiarlo (el ojo). */
+export type VistaMapa = {
+  ocultos: ReadonlySet<string>;
+  onAlternar: (id: string) => void;
+};
+
+export type VistaFila = { oculto: boolean; onAlternar: () => void };
+
+export function vistaDe(
+  vista: VistaMapa | undefined,
+  id: string
+): VistaFila | undefined {
+  if (!vista) return undefined;
+  return {
+    oculto: vista.ocultos.has(id),
+    onAlternar: () => vista.onAlternar(id),
+  };
+}
 
 export type MarcaFila = {
   marcado: boolean;
@@ -238,6 +259,30 @@ function RowMenu({
   );
 }
 
+/** Ojo de una fila: la muestra u oculta en el mapa. Solo el ícono, sin fondo. */
+function BotonVista({
+  nombre,
+  vista,
+}: Readonly<{ nombre: string; vista: VistaFila }>) {
+  const t = usePlacesT();
+  const Icono = vista.oculto ? HiOutlineEyeOff : HiOutlineEye;
+  const texto = t(
+    vista.oculto ? "catalog.show_on_map" : "catalog.hide_on_map",
+    { nombre }
+  );
+  return (
+    <button
+      type="button"
+      aria-label={texto}
+      title={texto}
+      onClick={vista.onAlternar}
+      className="flex-none cursor-pointer border-0 bg-transparent p-1 text-gray-400 hover:text-gray-900 dark:text-gray-500 dark:hover:text-white"
+    >
+      <Icono className="h-4 w-4" />
+    </button>
+  );
+}
+
 /** Nombre accesible del botón cuando la fila pliega interiores. */
 function etiquetaExpandir(
   t: TextosLugares,
@@ -267,7 +312,10 @@ export function ListCardRow({
   onExpandir,
   expandido,
   marca,
+  vista,
 }: Readonly<{
+  /** Ojo para mostrarla u ocultarla en el mapa. */
+  vista?: VistaFila;
   /** Casilla para elegir la fila (acciones en lote). */
   marca?: MarcaFila;
   icono?: ReactNode;
@@ -321,7 +369,10 @@ export function ListCardRow({
       )}
       <button
         type="button"
-        className="min-w-0 flex-1 text-left"
+        className={twMerge(
+          "min-w-0 flex-1 text-left",
+          vista?.oculto && "opacity-50"
+        )}
         title={t("catalog.see_on_map")}
         aria-expanded={onExpandir ? expandido : undefined}
         aria-label={etiquetaExpandir(t, nombre, onExpandir, expandido)}
@@ -344,6 +395,7 @@ export function ListCardRow({
       </button>
       <div className="flex flex-none items-center">
         {extras}
+        {vista && <BotonVista nombre={nombre} vista={vista} />}
         {onEditar && onEliminar && (
           <RowMenu
             nombre={nombre}

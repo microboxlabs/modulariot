@@ -1,3 +1,4 @@
+import type { Feature } from "geojson";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -738,3 +739,45 @@ it.each([
     vi.useRealTimers();
   }
 );
+
+it("leaves out of the map what the eye hides", () => {
+  const { result } = renderHook(() => usePlacesWorkspace({ current: null }));
+  const place = (id: string) =>
+    lugarDesdeForm({ ...FORM_VACIO, name: id, lat: 1, lon: 1 }, [], id);
+  const child = {
+    ...place("local-child"),
+    metadata: { _parent_place_id: "local-parent" },
+  };
+  act(() => {
+    result.current.local.saveLugar(place("local-parent"));
+    result.current.local.saveLugar(child);
+    result.current.local.saveTrayecto({
+      trayecto_id: "local-route",
+      name: "Demo route",
+      kind: "interno",
+      width_m: 30,
+      points: [
+        [1, 1],
+        [2, 2],
+      ],
+      waypoints: null,
+      parent_name: null,
+      ajustado: false,
+      external_id: null,
+    });
+  });
+  const drawn = () =>
+    result.current.fcPropios.features.map(
+      (f: Feature) => f.properties?.place_id
+    );
+  expect(drawn()).toEqual(["local-parent", "local-child"]);
+  expect(result.current.fcTray.features).toHaveLength(1);
+
+  // the parent alone: its inner geofence stays
+  act(() => result.current.alternarEnMapa("local-parent"));
+  expect(drawn()).toEqual(["local-child"]);
+  act(() => result.current.alternarEnMapa("local-route"));
+  expect(result.current.fcTray.features).toEqual([]);
+  act(() => result.current.alternarEnMapa("local-parent"));
+  expect(drawn()).toEqual(["local-parent", "local-child"]);
+});

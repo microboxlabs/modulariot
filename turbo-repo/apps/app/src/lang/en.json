@@ -10873,6 +10873,8 @@
       "hide_inners_of": "Hide inner geofences of {nombre}",
       "show_inners_of": "Show inner geofences of {nombre}",
       "see_on_map": "See on the map",
+      "hide_on_map": "Hide {nombre} on the map",
+      "show_on_map": "Show {nombre} on the map",
       "places_one": "{n} place",
       "places_many": "{n} places",
       "routes_one": "{n} route",

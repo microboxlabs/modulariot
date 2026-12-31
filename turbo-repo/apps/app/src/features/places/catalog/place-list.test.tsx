@@ -187,4 +187,26 @@ describe("PlaceList", () => {
     );
     expect(screen.getByText("Lote VIP")).toBeInTheDocument();
   });
+
+  it("hides a geofence or one of its inners on the map with its eye", () => {
+    const onAlternar = vi.fn();
+    setup({
+      lugares: [
+        lugar({}),
+        lugar({
+          place_id: "h1",
+          name: "Lote A",
+          metadata: { [PARENT_KEY]: "p1" },
+        }),
+      ],
+      vista: { ocultos: new Set(["h1"]), onAlternar },
+      // the eye only changes the view: it stays without edit permission
+      onEditar: undefined,
+      onEliminar: undefined,
+    });
+    fireEvent.click(screen.getByLabelText("Ocultar Planta Norte en el mapa"));
+    expect(onAlternar).toHaveBeenLastCalledWith("p1");
+    fireEvent.click(screen.getByLabelText("Mostrar Lote A en el mapa"));
+    expect(onAlternar).toHaveBeenLastCalledWith("h1");
+  });
 });

@@ -8,7 +8,9 @@ import {
   ListCardRow,
   ListSection,
   marcaDe,
+  vistaDe,
   type MarcasLista,
+  type VistaMapa,
 } from "./list-card";
 import { esDeStreamhub } from "../data/streamhub-geofences";
 import { parentPlaceId } from "../geofences/inner-geofences";
@@ -63,10 +65,13 @@ export default function PlaceList({
   onEliminar,
   onHover,
   marcas,
+  vista,
   versionDe,
 }: Readonly<{
   /** Casillas para elegir varios (borrar en lote). */
   marcas?: MarcasLista;
+  /** Ojo de cada fila: verla o no en el mapa. */
+  vista?: VistaMapa;
   /** Versión vigente de cada lugar (las interiores van con su padre). */
   versionDe?: (placeId: string) => string | null;
   lugares: Lugar[];
@@ -131,6 +136,7 @@ export default function PlaceList({
             onEliminar={onEliminar}
             onHover={onHover}
             marcas={marcas}
+            vista={vista}
             version={versionDe?.(padre.place_id)}
           />
         );
@@ -150,9 +156,12 @@ function PlaceGroup({
   onEliminar,
   onHover,
   marcas,
+  vista,
   version,
 }: Readonly<{
   marcas?: MarcasLista;
+  /** Ojo de cada fila: verla o no en el mapa. */
+  vista?: VistaMapa;
   version?: string | null;
   padre: Lugar;
   hijos: Lugar[];
@@ -181,6 +190,7 @@ function PlaceGroup({
         onEliminar={onEliminar}
         onHover={onHover}
         marcas={marcas}
+        vista={vista}
         version={version}
       />
       {!plegado && hijos.length > 0 && (
@@ -197,6 +207,7 @@ function PlaceGroup({
               onEliminar={onEliminar}
               onHover={onHover}
               marcas={marcas}
+              vista={vista}
             />
           ))}
         </ul>
@@ -218,9 +229,12 @@ function LugarRow({
   onExpandir,
   expandido,
   marcas,
+  vista,
   version,
 }: Readonly<{
   marcas?: MarcasLista;
+  /** Ojo de cada fila: verla o no en el mapa. */
+  vista?: VistaMapa;
   version?: string | null;
   lugar: Lugar;
   compact?: boolean;
@@ -267,6 +281,7 @@ function LugarRow({
       onHoverStart={marcarHover}
       onHoverEnd={soltarHover}
       marca={marcaDe(marcas, l.place_id)}
+      vista={vistaDe(vista, l.place_id)}
       extras={<VersionBadge version={version} className="mr-1" />}
     />
   );

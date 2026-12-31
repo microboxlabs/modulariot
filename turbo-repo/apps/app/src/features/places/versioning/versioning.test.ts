@@ -187,4 +187,10 @@ describe("places versioning", () => {
     expect(nextVersion("1.2.3", "MINOR")).toBe("1.3.0");
     expect(nextVersion("1.2.3", "MAJOR")).toBe("2.0.0");
   });
+
+  it("a new line color on a route is a patch", () => {
+    expect(cambiosTrayecto(tray, { ...tray, color: "#E02424" })).toEqual([
+      { texto: "Color cambiado", bump: "PATCH" },
+    ]);
+  });
 });

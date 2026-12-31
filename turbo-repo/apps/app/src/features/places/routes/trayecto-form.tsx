@@ -16,13 +16,15 @@ import {
   inputCls,
   inputErrorCls,
 } from "../ui/form-ui";
-import type {
-  FormTrayecto,
-  LatLon,
-  Lugar,
-  PasoTrayecto,
-  TipoPunto,
+import {
+  colorDeTrayecto,
+  type FormTrayecto,
+  type LatLon,
+  type Lugar,
+  type PasoTrayecto,
+  type TipoPunto,
 } from "../places.types";
+import GeofenceColorPicker from "../geofences/geofence-color-picker";
 import { IconPicker } from "../ui/icons";
 import RecorridoCard, { type OnRecorrido } from "./recorrido-card";
 import { SizeInput } from "../geofences/poly-base-fields";
@@ -321,7 +323,12 @@ export default function TrayectoForm({
           />
 
           <Field label={tx("form.name_required")}>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
+              <GeofenceColorPicker
+                color={colorDeTrayecto(tray)}
+                onChange={(color) => set("color", color)}
+                title={tx("routes.line_color")}
+              />
               <IconPicker
                 value={tray.icon}
                 fallback="ruta"

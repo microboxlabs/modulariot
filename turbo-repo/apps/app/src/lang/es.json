@@ -11239,6 +11239,7 @@
       "kind": "Tipo",
       "kind_road": "Vial (ruta)",
       "kind_internal": "Interno (faena)",
+      "line_color": "Color de la línea",
       "corridor_width": "Ancho del corredor"
     }
   }

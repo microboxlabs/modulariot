@@ -19,7 +19,7 @@ import {
   GEOJSON_EXACTO,
   type PlacesWorkspace,
 } from "../hooks/use-places-workspace";
-import type { FormLugar } from "../places.types";
+import { colorDeTrayecto, type FormLugar } from "../places.types";
 
 const COLOR_ESTADO_IMPORT: ExpressionSpecification = [
   "match",
@@ -103,6 +103,7 @@ export default function PlacesMapLayers({
   } = ws;
 
   const hovered = hoveredPlaceId ?? "";
+  const colorTray = colorDeTrayecto(tray);
 
   return (
     <>
@@ -164,7 +165,7 @@ export default function PlacesMapLayers({
             id="tray-line"
             type="line"
             paint={{
-              // importando, cada trayecto en conflicto trae su propio color
+              // el elegido; importando, el propio de cada uno en conflicto
               "line-color": ["coalesce", ["get", "color"], "#1C64F2"],
               "line-width": 2.5,
               "line-opacity": 0.8,
@@ -229,7 +230,7 @@ export default function PlacesMapLayers({
           id="prev-tray-raw-l"
           type="line"
           paint={{
-            "line-color": "#1C64F2",
+            "line-color": colorTray,
             "line-width": 2,
             "line-dasharray": [2, 2],
           }}
@@ -245,7 +246,7 @@ export default function PlacesMapLayers({
         <Layer
           id="prev-tray-adj-l"
           type="line"
-          paint={{ "line-color": "#1C64F2", "line-width": 3 }}
+          paint={{ "line-color": colorTray, "line-width": 3 }}
         />
         <FlechasRuta id="prev-tray-adj-flechas" />
       </Source>

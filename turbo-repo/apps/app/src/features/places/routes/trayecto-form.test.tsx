@@ -355,4 +355,9 @@ describe("TrayectoForm", () => {
       expect(setTray).toHaveBeenCalled();
     });
   });
+
+  it("offers the geofence color picker for the line", () => {
+    setup(undefined, { paso: "datos", tray: { color: "#E02424" } });
+    expect(screen.getByTitle("Color de la línea")).toBeInTheDocument();
+  });
 });

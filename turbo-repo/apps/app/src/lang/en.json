@@ -11239,6 +11239,7 @@
       "kind": "Type",
       "kind_road": "Road (route)",
       "kind_internal": "Internal (site)",
+      "line_color": "Line color",
       "corridor_width": "Corridor width"
     }
   }

@@ -375,7 +375,7 @@ function cambiosRecorrido(
 /**
  * Qué cambió en un trayecto entre que se abrió y se guarda.
  * MAYOR: el recorrido, el tipo de ruta o su ancho; MENOR: categorías y qué
- * es cada punto; PARCHE: nombre, ícono e ID externo.
+ * es cada punto; PARCHE: nombre, color, ícono e ID externo.
  */
 export function cambiosTrayecto(
   antes: FormTrayecto,
@@ -441,6 +441,8 @@ export function cambiosTrayecto(
       "PATCH"
     )
   );
+  if (antes.color !== despues.color)
+    out.push({ texto: t("versioning.color_changed"), bump: "PATCH" });
   if (antes.icon !== despues.icon)
     out.push({ texto: t("versioning.icon_changed"), bump: "PATCH" });
   return out;

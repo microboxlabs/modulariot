@@ -2,6 +2,7 @@
 // el mapa: los datos que dibuja place-name-layer.
 import type { Feature, FeatureCollection } from "geojson";
 import { centroide } from "./map-handles";
+import { distanciaM } from "../geofences/geofence-editor";
 import { parentPlaceId } from "../geofences/inner-geofences";
 import { radioLugarM } from "./geofence-lod";
 import type { LatLon, Lugar } from "../places.types";
@@ -17,7 +18,7 @@ export function anclaLugar(
   return l.center ?? l.polygon?.[0] ?? null;
 }
 
-/** Vértices [lat, lon] de un anillo GeoJSON [lon, lat] (sin los incompletos). */
+/** Vértices [lat, lon] de un anillo o línea GeoJSON [lon, lat] (sin los incompletos). */
 function verticesDeAnillo(ring: number[][]): LatLon[] {
   const verts: LatLon[] = [];
   for (const [lon, lat] of ring) {
@@ -32,11 +33,25 @@ function anclaDePoligono(ring: number[][] | undefined): LatLon | null {
   return verts.length >= 3 ? centroide(verts) : null;
 }
 
-/** Un trayecto: el badge va en el vértice del medio de su camino. */
+/**
+ * Un trayecto: el badge va a la mitad de su largo, sobre la línea (no en el
+ * punto del medio de la lista: con dos puntos sería el final).
+ */
 function anclaDeLinea(coords: number[][]): LatLon | null {
-  const medio = coords[Math.floor(coords.length / 2)];
-  if (medio?.[0] == null || medio[1] == null) return null;
-  return [medio[1], medio[0]];
+  const pts = verticesDeAnillo(coords);
+  const tramos = pts.slice(1).map((p, i) => distanciaM(pts[i]!, p));
+  let resta = tramos.reduce((suma, m) => suma + m, 0) / 2;
+  for (const [i, largo] of tramos.entries()) {
+    if (largo > 0 && resta <= largo) {
+      const [lat0, lon0] = pts[i]!;
+      const [lat1, lon1] = pts[i + 1]!;
+      const parte = resta / largo;
+      return [lat0 + (lat1 - lat0) * parte, lon0 + (lon1 - lon0) * parte];
+    }
+    resta -= largo;
+  }
+  // todos los puntos en el mismo lugar
+  return pts[0] ?? null;
 }
 
 /** Centroide de un Feature ya pintado (mismo ancla que la forma en el mapa). */
@@ -135,7 +150,7 @@ export type ItemNombre = {
   sinIcono?: boolean;
 };
 
-/** Badges de los trayectos dibujados: con su nombre, en el medio del camino. */
+/** Badges de los trayectos dibujados: con su nombre, a la mitad del camino. */
 export function itemsTrayectos(fcTray: FeatureCollection): ItemNombre[] {
   return itemsDesdeFC(fcTray).map((i) => ({ ...i, trayectoId: i.id }));
 }

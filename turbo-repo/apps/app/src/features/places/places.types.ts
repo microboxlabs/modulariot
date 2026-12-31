@@ -60,6 +60,8 @@ export type Trayecto = {
   external_id: string | null;
   /** Solo se conserva en el respaldo local (el lab no tiene campo icono). */
   icon?: string | null;
+  /** Hex de la línea en el mapa; sin él, el azul del sistema. */
+  color?: string | null;
   /** Igual que el icono: el servidor aún no tiene campo para categorías. */
   categorias?: string[] | null;
   /** Tipo de cada waypoint, en el mismo orden (también solo local). */
@@ -139,6 +141,7 @@ export const TRAY_VACIO = {
   id: null as string | null,
   name: "",
   icon: "",
+  color: "",
   kind: "vial" as "vial" | "interno",
   width_m: 30,
   external_id: "",
@@ -248,6 +251,10 @@ export const iconoDeLugar = (l: Lugar): string =>
 
 export const colorDeLugar = (l: Lugar, fallback = COLOR_LUGAR_DEF): string =>
   l.metadata?.[COLOR_KEY] || l.color || fallback;
+
+/** Color de la línea de un trayecto (guardado o en el formulario). */
+export const colorDeTrayecto = (t: Pick<Trayecto, "color">): string =>
+  t.color || COLOR_LUGAR_DEF;
 
 export function colorDeFormLugar(
   form: FormLugar,

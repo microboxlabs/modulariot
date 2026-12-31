@@ -174,6 +174,7 @@ export function trayectoDesdeForm(
     ajustado: tray.ajustado,
     external_id: tray.external_id || null,
     icon: tray.icon || null,
+    color: tray.color || null,
     categorias: tray.categorias.length > 0 ? tray.categorias : null,
     categorias_lista: tray.categorias.length > 0 ? tray.categorias_lista : null,
     categorias_puntos_lista: tray.categorias_puntos_lista,

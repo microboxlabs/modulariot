@@ -67,6 +67,7 @@ import {
   listaDeLugar,
   colorDeFormLugar,
   colorDeLugar,
+  colorDeTrayecto,
   iconoDeLugar,
   metadataAFilas,
 } from "../places.types";
@@ -932,7 +933,9 @@ export function usePlacesWorkspace(
             pts: t.points,
             id: t.trayecto_id,
             name: t.name,
-            color: importando ? coloresImport.get(t.trayecto_id) : undefined,
+            color: importando
+              ? coloresImport.get(t.trayecto_id)
+              : colorDeTrayecto(t),
           }))
       ),
     [todosTrayectos, editandoTrayId, importando, idsConflictoImp, coloresImport]
@@ -1766,6 +1769,7 @@ export function usePlacesWorkspace(
       id: t.trayecto_id,
       name: t.name,
       icon: t.icon ?? "",
+      color: t.color ?? "",
       kind: (t.kind as "vial" | "interno") ?? "vial",
       width_m: t.width_m ?? 30,
       external_id: t.external_id ?? "",
@@ -2172,10 +2176,11 @@ export function usePlacesWorkspace(
     const antes = id ? trayectos.find((t) => t.trayecto_id === id) : undefined;
     if (antes?.categorias?.length && !antes.categorias_lista?.trim())
       return "rechazada";
-    // el archivo no trae ícono ni categorías: al reemplazar, quedan los guardados
+    // el archivo no trae ícono, color ni categorías: al reemplazar, quedan los guardados
     const body = requestDesdeTrayecto({
       ...trayectoDeFila(fila, id ?? ""),
       icon: antes?.icon ?? null,
+      color: antes?.color ?? null,
       categorias: antes?.categorias ?? null,
       categorias_lista: antes?.categorias_lista ?? null,
       external_id: fila.external_id || antes?.external_id || null,

@@ -10,7 +10,7 @@ import {
   marcaDe,
   type MarcasLista,
 } from "./list-card";
-import type { Trayecto } from "../places.types";
+import { colorDeTrayecto, type Trayecto } from "../places.types";
 import { longitudM, textoDistancia } from "../routes/recorrido";
 import { usePlacesT, type TextosLugares } from "../i18n/places-i18n";
 
@@ -65,7 +65,8 @@ export function TrayectoList({
             <PlaceIcon
               id={t.icon}
               fallback="ruta"
-              className="h-4 w-4 flex-none text-blue-600"
+              className="h-4 w-4 flex-none"
+              style={{ color: colorDeTrayecto(t) }}
             />
           }
           nombre={t.name}

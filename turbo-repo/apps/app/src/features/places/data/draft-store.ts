@@ -109,6 +109,7 @@ const routeSchema = z
     id: z.string().nullable(),
     name: z.string(),
     icon: z.string(),
+    color: z.string(),
     kind: z.enum(["vial", "interno"]),
     width_m: finite,
     external_id: z.string(),

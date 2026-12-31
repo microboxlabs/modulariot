@@ -70,6 +70,7 @@ const trayecto: Trayecto = {
   ajustado: true,
   external_id: null,
   icon: "ruta",
+  color: "#E02424",
   categorias: ["norte"],
   categorias_lista: "categorias_trayecto",
   tipos_puntos: ["parada"],

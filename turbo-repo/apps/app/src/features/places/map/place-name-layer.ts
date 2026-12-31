@@ -2,6 +2,7 @@ import { IconLayer, type IconLayerProps } from "deck.gl";
 import type { LayersList } from "@deck.gl/core";
 import type { ItemNombre } from "./place-labels";
 import { trazosDeIcono } from "./place-name-icons";
+import { imagenDeIcono } from "./place-icon-images";
 import { agruparConInteriores } from "./geofence-lod";
 import {
   centroDeAnclas,
@@ -161,6 +162,28 @@ function dibujarIcono(
   ctx.restore();
 }
 
+/** Icono del registro (el elegido en el picker), teñido del color dado. */
+function dibujarImagenIcono(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  color: string,
+  x: number,
+  y: number,
+  tam: number
+) {
+  const tinte = document.createElement("canvas").getContext("2d");
+  if (!tinte) return;
+  const lado = Math.round(tam * DPR);
+  tinte.canvas.width = lado;
+  tinte.canvas.height = lado;
+  tinte.drawImage(img, 0, 0, lado, lado);
+  // el color reemplaza al del SVG solo donde hay trazo o relleno
+  tinte.globalCompositeOperation = "source-in";
+  tinte.fillStyle = color;
+  tinte.fillRect(0, 0, lado, lado);
+  ctx.drawImage(tinte.canvas, x, y, tam, tam);
+}
+
 /** Canvas listo para dibujar en coordenadas de pantalla (w × h). */
 function lienzo(w: number, h: number, ctx: CanvasRenderingContext2D) {
   const canvas = ctx.canvas;
@@ -189,7 +212,9 @@ export function claveChip(
   resaltado = false
 ): string {
   const fontSize = item.inner ? 12 : 13;
-  const icono = item.sinIcono ? "-" : item.icon;
+  // cuando el icono elegido termina de cargar es otra imagen
+  const cargado = imagenDeIcono(item.icon) ? "+" : "";
+  const icono = item.sinIcono ? "-" : `${item.icon}${cargado}`;
   return `${item.name}|${item.color}|${icono}|${fontSize}|${tema}|${resaltado}`;
 }
 
@@ -243,7 +268,10 @@ export function chipEtiqueta(
   // el icono, siempre centrado en el alto del badge (tenga las líneas que tenga)
   if (!item.sinIcono) {
     const colorIco = resaltado ? RESALTADO.texto : colorIcono(item.color);
-    dibujarIcono(ctx, item.icon, colorIco, PAD_L, (h - ICON) / 2, ICON);
+    const img = imagenDeIcono(item.icon);
+    const y = (h - ICON) / 2;
+    if (img) dibujarImagenIcono(ctx, img, colorIco, PAD_L, y, ICON);
+    else dibujarIcono(ctx, item.icon, colorIco, PAD_L, y, ICON);
   }
 
   ctx.fillStyle = paleta.texto;

@@ -738,3 +738,25 @@ it.each([
     vi.useRealTimers();
   }
 );
+
+it("draws a route with the icon picked in its form", () => {
+  const { result } = renderHook(() => usePlacesWorkspace({ current: null }));
+  act(() =>
+    result.current.local.saveTrayecto({
+      trayecto_id: "local-route",
+      name: "Demo route",
+      kind: "interno",
+      width_m: 30,
+      points: [
+        [1, 1],
+        [2, 2],
+      ],
+      waypoints: null,
+      parent_name: null,
+      ajustado: false,
+      external_id: null,
+      icon: "hi2-star",
+    })
+  );
+  expect(result.current.fcTray.features[0]?.properties?.icon).toBe("hi2-star");
+});

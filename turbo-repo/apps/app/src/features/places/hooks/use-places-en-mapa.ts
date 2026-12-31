@@ -16,6 +16,7 @@ import {
   type ItemNombre,
 } from "../map/place-labels";
 import { capasNombresGeocercas } from "../map/place-name-layer";
+import { useIconosBadges } from "../map/place-icon-images";
 import { usePlacesWorkspace } from "./use-places-workspace";
 import type { I18nRecord } from "@/features/i18n/i18n.service.types";
 
@@ -148,6 +149,7 @@ export function usePlacesEnMapa(
     [mapRef]
   );
 
+  const iconosCargados = useIconosBadges(nombresItems);
   const capaId = `place-names-${generacion.current}`;
   const capasNombres = useMemo(
     () =>
@@ -162,8 +164,11 @@ export function usePlacesEnMapa(
         onAcercar: abrirCluster,
         textos: ws.t,
       }),
+    // iconosCargados: al llegar un icono, su badge se vuelve a dibujar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       nombresItems,
+      iconosCargados,
       capaId,
       mapStyle,
       zoom,

@@ -91,22 +91,55 @@ describe("place labels", () => {
     ).toEqual([1, 1]);
   });
 
-  it("anchors a route's badge at the middle vertex of its line", () => {
-    expect(
-      anclaDeFeature({
+  it.each([
+    [
+      "two points: between them, not at the end",
+      [
+        [-70, 0],
+        [-71, 0],
+      ],
+      [0, -70.5],
+    ],
+    [
+      "many points at one end: half the distance, not half the list",
+      [
+        [0, 0],
+        [0.1, 0],
+        [0.2, 0],
+        [0.3, 0],
+        [4, 0],
+      ],
+      [0, 2],
+    ],
+    [
+      "a corner: along the path, not in a straight line",
+      [
+        [0, 0],
+        [1, 0],
+        [1, 3],
+      ],
+      [1, 1],
+    ],
+    [
+      "every point in the same place",
+      [
+        [5, 5],
+        [5, 5],
+      ],
+      [5, 5],
+    ],
+  ])(
+    "anchors a route's badge halfway along it: %s",
+    (_, coordinates, esperado) => {
+      const ancla = anclaDeFeature({
         type: "Feature",
         properties: {},
-        geometry: {
-          type: "LineString",
-          coordinates: [
-            [-70, -33],
-            [-71, -34],
-            [-72, -35],
-          ],
-        },
-      })
-    ).toEqual([-34, -71]);
-  });
+        geometry: { type: "LineString", coordinates },
+      });
+      expect(ancla?.[0]).toBeCloseTo(esperado[0]!, 6);
+      expect(ancla?.[1]).toBeCloseTo(esperado[1]!, 6);
+    }
+  );
 
   it("puts a route's badge in the middle of its line, marked as a route", () => {
     const [badge] = itemsTrayectos({
@@ -131,7 +164,8 @@ describe("place labels", () => {
       name: "Ruta 68",
       icon: "ruta",
       trayectoId: "t1",
-      ancla: [-33.2, -70.5],
     });
+    expect(badge?.ancla[0]).toBeCloseTo(-33.2, 2);
+    expect(badge?.ancla[1]).toBeCloseTo(-70.5, 2);
   });
 });

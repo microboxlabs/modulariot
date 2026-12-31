@@ -365,7 +365,13 @@ function fcLugares(
   return { type: "FeatureCollection", features };
 }
 const fcLineas = (
-  xs: { pts: [number, number][]; id?: string; name?: string; color?: string }[]
+  xs: {
+    pts: [number, number][];
+    id?: string;
+    name?: string;
+    color?: string;
+    icon?: string;
+  }[]
 ): FeatureCollection => ({
   type: "FeatureCollection",
   features: xs
@@ -377,7 +383,7 @@ const fcLineas = (
         // badges (importando): id y nombre del trayecto
         place_id: x.id ?? "",
         name: x.name ?? "",
-        icon: "ruta",
+        icon: x.icon || "ruta",
         ...(x.color ? { color: x.color } : {}),
       },
       geometry: {
@@ -932,6 +938,7 @@ export function usePlacesWorkspace(
             pts: t.points,
             id: t.trayecto_id,
             name: t.name,
+            icon: t.icon ?? undefined,
             color: importando ? coloresImport.get(t.trayecto_id) : undefined,
           }))
       ),

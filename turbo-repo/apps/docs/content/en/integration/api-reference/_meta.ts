@@ -1,5 +1,4 @@
 export default {
   index: 'Overview',
-  'asset-track': 'Asset Track',
-  'event-evidence': 'Event Evidence'
+  'asset-track': 'Asset Track'
 }
